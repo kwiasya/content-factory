@@ -10,7 +10,8 @@ format/codec, the canvas size and fps (``--canvas`` > the Script's ``canvas`` > 
 H.264 High, 2160x3840, 30 fps, about 45 Mbit/s by default; AAC 48 kHz,
 ``ColorSpaceTag='Rec.709'``, ``GammaTag='Rec.709-A'``). ``--canvas 1080x1920`` renders a
 comparison file at that size (22 Mbit/s); Resolve scales the timeline to it. It targets
-``reels/<reel>/out/<reel>.mp4``, deletes this timeline's old render jobs, queues one job,
+``reels/<reel>/out/<reel>.mp4``, deletes this timeline's old render jobs, moves an existing
+render (with its ``.normalized`` file and reports) to a new ``out/prev-<time>/``, queues one job,
 renders it with progress, restores the UI page, and runs ``cf.render_check`` on the file.
 A JSON report goes to ``out/render-report.json`` (``render-report.<x>.json`` for an ``--out``
 named ``<reel>.<x>.mp4``; the check report likewise). Exit code: non-zero when the render
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -150,6 +152,28 @@ def job_mismatches(job: dict, expect: dict, out: Path) -> list[str]:
     return bad
 
 
+def move_old_render(out: Path, suffix: str) -> Path | None:
+    renders = [f for f in (out, render_check.normalized_path(out)) if f.exists()]
+    if not renders:
+        return None
+    reports = [out.parent / f"{kind}{suffix}.json" for kind in ("render-check", "render-report")]
+    try:
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(renders[0].stat().st_mtime))
+        prev, n = out.parent / f"prev-{stamp}", 1
+        while True:
+            try:
+                prev.mkdir()
+                break
+            except FileExistsError:
+                n += 1
+                prev = out.parent / f"prev-{stamp}-{n}"
+        for f in renders + [r for r in reports if r.exists()]:
+            shutil.move(str(f), prev / f.name)
+    except OSError as exc:
+        raise RenderError(f"could not move the old render {out} aside, nothing rendered: {exc}") from exc
+    return prev
+
+
 class Renderer:
     def __init__(self, reel_dir: Path, footage_dir: Path, preset: str | None, out: Path | None, project: str | None,
                  canvas: str | None = None, hdr: bool = False, target_tp: float = render_check.TARGET_TP):
@@ -261,8 +285,9 @@ class Renderer:
                 removed.append(job["JobId"])
         self.report["old_jobs_removed"] = removed
         self.out.parent.mkdir(parents=True, exist_ok=True)
-        if self.out.exists():
-            self.out.unlink()
+        prev = move_old_render(self.out, self.suffix)
+        if prev:
+            self.report["previous"] = str(prev)
         for key, value in (("SelectAllFrames", True), ("TargetDir", str(self.out.parent)),
                            ("CustomName", self.out.stem), ("UseUniqueFilenames", False)):
             if not d.call(p.SetRenderSettings, {key: value}):

@@ -221,6 +221,14 @@ class DetailTest(VideosTestCase):
         self.assertIn("w1/reels/short-01/out/short-01.mp4", media)
         self.assertEqual([p["media"] for p in detail["proxies"]], ["w1/proxy/A.mp4"])
 
+    def test_renders_moved_to_prev_are_not_listed_as_renders(self):
+        write(self.reel / "out" / "short-01.mp4", MP4)
+        write(self.reel / "out" / "prev-20261108-101112" / "short-01.mp4", MP4)
+        detail = self.ok(self.client.get("/api/videos/w1~short-01"))
+        kinds = {f["path"]: f["kind"] for f in detail["files"]}
+        self.assertEqual(kinds["out/short-01.mp4"], "render")
+        self.assertEqual(kinds["out/prev-20261108-101112/short-01.mp4"], "other")
+
 
 class LegacyKeysTest(VideosTestCase):
     def write_legacy(self, slug: str = "legacy") -> Path:

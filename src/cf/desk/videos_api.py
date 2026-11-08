@@ -54,6 +54,8 @@ def kind_of(rel: str) -> str:
         return TOP_TEXTS[name]
     if suffix in SUBTITLE_SUFFIXES:
         return "subtitle"
+    if parts[0] == "out" and len(parts) > 2 and parts[1].startswith("prev-"):
+        return "other"
     if suffix in VIDEO_SUFFIXES and len(parts) > 1 and parts[0] in MEDIA_FOLDERS:
         return MEDIA_FOLDERS[parts[0]]
     return "other"
