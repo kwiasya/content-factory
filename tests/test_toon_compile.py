@@ -286,7 +286,7 @@ def test_rigs_resolve_cast_dark_face_skin_and_hand_fills(full):
 
 def test_cards_carry_icon_chip_and_foot(full):
     rule = shot(full, "s02")["cards"][0]
-    assert (rule["icon"], rule["chip"], rule["foot"]) == ("alert", "07:42", "CH 1 NOW")
+    assert (rule["icon"], rule["chip"], rule["foot"]) == ("alert", "11:05", "LOG 3 LIVE")
     title = shot(full, "s04")["cards"][0]
     assert (title["kind"], title["icon"], title["chip"], title["foot"]) == ("title", None, "EP 1", None)
     assert shot(full, "s05")["cards"][0]["number"] == "9,999"

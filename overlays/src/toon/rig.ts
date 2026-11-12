@@ -21,7 +21,7 @@ export const scaleM = (sx: number, sy = sx): M => [sx, 0, 0, sy, 0, 0];
 export const applyM = (m: M, p: [number, number]): [number, number] => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
 
 const pathPoints = (d: string): [number, number][] => {
-  const tokens = d.match(/[MLHVCQZ]|-?\d*\.?\d+(?:e-?\d+)?/gi) ?? [];
+  const tokens = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
   const pts: [number, number][] = [];
   let cmd = "";
   let x = 0;

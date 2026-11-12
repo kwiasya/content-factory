@@ -17,6 +17,14 @@ test("poly and path boxes come from their points whatever the direction", () => 
   assert.deepEqual(partBox({ type: "path", d: "M -7 0 L 7 0 Q 9 14 0 10 C -3 4 -4 -2 -6 -1 H -12 V 3 Z" }, "up"), { x: -12, y: -2, w: 21, h: 16 });
 });
 
+test("path numbers may carry exponents with either sign, as Python reads them", () => {
+  assert.deepEqual(partBox({ type: "path", d: "M -1e+1 0 L 2.5E1 5e-1 L .5 3 Z" }, "up"), { x: -10, y: 0, w: 35, h: 3 });
+});
+
+test("a relative path command throws", () => {
+  assert.throws(() => partBox({ type: "path", d: "M 0 0 l 5 5" }, "up"), /only absolute/);
+});
+
 test("worldMatrices chains pivots and adds the pose rotation to the rest rotation", () => {
   const m = worldMatrices(front(), { head: { dy: 6 }, arm_l: { rot: 4 } });
   close(applyM(m.head, [0, 0]), [0, -162]);

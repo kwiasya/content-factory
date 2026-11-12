@@ -1154,9 +1154,9 @@
           "anchor": "screen",
           "at_f": 3,
           "body": "No mugs on the counter.",
-          "chip": "07:42",
+          "chip": "11:05",
           "dur_f": 80,
-          "foot": "CH 1 NOW",
+          "foot": "LOG 3 LIVE",
           "header": "HOUSE RULE",
           "icon": "alert",
           "id": "s02.k1",
@@ -1505,7 +1505,7 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:f85cbbd79797dd40bc6d2bd02d9555177419bce2d3dc2afe82a58d3835f666f1",
+  "source_hash": "sha256:8bbec1c305d10aa2c953c6596c4d8272a748b07500a8a0cdc9e5f8e36ef893a9",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "9026a683bc64ddbccfd3d2429f350fe1c911f1b321636421f160a3b5aa86ab36",

@@ -470,6 +470,19 @@ def test_zero_width_space_is_removed_and_a_bell_character_is_a_problem():
     assert has(f.problems, "s02.k1", "body", "U+0007")
 
 
+@pytest.mark.parametrize("ch", ["\x0b", "\x0c", "\r", "\x1c", "\x1d", "\x1e", "\x1f", "\x85"])
+def test_a_control_character_outside_tab_and_newline_is_kept_and_is_a_problem(ch, tmp_path):
+    assert schema.normalize_text(f"A{ch}B") == f"A{ch}B"
+    doc = json.loads((BAD / "zero_width_space_and_a_bell_character.json").read_text(encoding="utf-8"))
+    for entry in doc["cast"].values():
+        if entry.get("rig"):
+            entry["rig"] = str(BAD / entry["rig"])
+    doc["scenes"][0]["shots"][1]["cards"][0]["body"] = f"Now with{ch}a portal."
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert has(schema.check_path(path).problems, "s02.k1", "body", f"U+{ord(ch):04X}")
+
+
 @pytest.mark.parametrize(("raw", "clean"), [
     ("A B", "A B"), ("A\tB\nC", "A B C"), ("  A   B  ", "A B"), ("É", "É"),
     ("A B C　D", "A B C D"), ("TO​AST﻿", "TOAST"), ("A⁠B‍C", "ABC"),

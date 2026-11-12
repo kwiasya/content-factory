@@ -534,7 +534,7 @@ def normalize_text(text: str) -> str:
     for ch in text:
         if ch in ZERO_WIDTH:
             continue
-        out.append(" " if ch.isspace() or unicodedata.category(ch) == "Zs" else ch)
+        out.append(" " if ch in "\t\n" or unicodedata.category(ch) in ("Zs", "Zl", "Zp") else ch)
     return re.sub(" +", " ", unicodedata.normalize("NFC", "".join(out))).strip()
 
 

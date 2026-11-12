@@ -129,8 +129,8 @@ export const contractTimeline = (): ToonTimeline => ({
         actor({ cast: "vex", rig: "hero", plane: "mid", x: 1800, y: 1800, scale: 0.8, cast_ink: "#2F5BFF" }),
       ],
       cards: [
-        { id: "s01.k1", kind: "rule", header: "EMERGENCY ALERT", body: "Do not touch the toaster.", number: null, ink: "#FF4B33", at_f: 3, dur_f: 40, out: "peel", anchor: "screen", x: null, y: null, words: 7, icon: "alert", chip: "07:42", foot: "CH 1" },
-        { id: "s01.k2", kind: "label", header: "TOWN", body: null, number: null, ink: "#19C9A3", at_f: 6, dur_f: 30, out: "cut", anchor: "world", x: 1200, y: 1300, words: 1, icon: null, chip: null, foot: null },
+        { id: "s01.k1", kind: "rule", header: "MUG NOTICE", body: "Do not touch the toaster.", number: null, ink: "#FF4B33", at_f: 3, dur_f: 40, out: "peel", anchor: "screen", x: null, y: null, words: 7, icon: "alert", chip: "11:05", foot: "LOG 3" },
+        { id: "s01.k2", kind: "label", header: "PIER", body: null, number: null, ink: "#19C9A3", at_f: 6, dur_f: 30, out: "cut", anchor: "world", x: 1200, y: 1300, words: 1, icon: null, chip: null, foot: null },
       ],
       has_cards: true,
       notes: "Milo walks to the toaster.",
@@ -171,11 +171,11 @@ export const contractTimeline = (): ToonTimeline => ({
   ],
   transitions: [
     { id: "t-s02", kind: "ink_wipe", from: "s01", to: "s02", cut_f: 48, record_f: 45, dur_f: 6, from_f: [45, 48], to_f: [48, 51], ink: null },
-    { id: "t-s03", kind: "spot_flash", from: "s02", to: "s03", cut_f: 78, record_f: 77, dur_f: 2, from_f: [77, 78], to_f: [78, 79], ink: "#FF4FA3", chip: "CH 1" },
+    { id: "t-s03", kind: "spot_flash", from: "s02", to: "s03", cut_f: 78, record_f: 77, dur_f: 2, from_f: [77, 78], to_f: [78, 79], ink: "#FF4FA3", chip: "LOG 3" },
   ],
   captions: [
     { id: "s01.c1", shot: "s01", text: "I FIXED THE TOASTER", lines: ["I FIXED THE", "TOASTER"], words: 4, key: "TOASTER", key_span: [12, 19], ink: "#FFD60A", record_f: 4, dur_f: 20, aspects: ["9x16", "16x9"] },
-    { id: "s02.c1", shot: "s02", text: "BARN TIME", lines: ["BARN TIME"], words: 2, key: "BARN", key_span: [0, 4], ink: "#19C9A3", record_f: 48, dur_f: 8, aspects: ["9x16", "16x9"] },
+    { id: "s02.c1", shot: "s02", text: "SOUP TIME", lines: ["SOUP TIME"], words: 2, key: "SOUP", key_span: [0, 4], ink: "#19C9A3", record_f: 48, dur_f: 8, aspects: ["9x16", "16x9"] },
     { id: "s04.c1", shot: "s04", text: "IT WORKS", lines: ["IT WORKS"], words: 2, key: "WORKS", key_span: [3, 8], ink: "#FF4FA3", record_f: 110, dur_f: 12, aspects: ["9x16"] },
   ],
   lines: [],

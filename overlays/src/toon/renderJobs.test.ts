@@ -87,7 +87,7 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
   Card: {
     id: { apply: (t) => void (rule(t).id = "s01.k9") },
     kind: { apply: (t) => void (rule(t).kind = "count") },
-    header: { apply: (t) => void (rule(t).header = "CALM ALERT") },
+    header: { apply: (t) => void (rule(t).header = "PIER NOTICE") },
     body: { apply: (t) => void (rule(t).body = "Touch it once.") },
     number: { apply: (t) => void (rule(t).number = 7) },
     ink: { apply: (t) => void (rule(t).ink = "#FFD60A") },
@@ -99,8 +99,8 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
     y: { apply: (t) => void (rule(t).y = 1000) },
     words: { apply: (t) => void (rule(t).words += 1) },
     icon: { apply: (t) => void (rule(t).icon = null) },
-    chip: { apply: (t) => void (rule(t).chip = "08:15") },
-    foot: { apply: (t) => void (rule(t).foot = "CH 2") },
+    chip: { apply: (t) => void (rule(t).chip = "11:06") },
+    foot: { apply: (t) => void (rule(t).foot = "LOG 4") },
   },
   Caption: {
     id: { apply: (t) => void (cap(t).id = "s01.c9"), rename: (id) => id.replace(/^s01\.c1\./, "s01.c9.") },
@@ -118,7 +118,7 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
   Transition: {
     id: { apply: (t) => void (flash(t).id = "t-flash"), rename: (id) => id.replace(/^t-s03\./, "t-flash.") },
     kind: { apply: (t) => void (flash(t).kind = "panel_slide") },
-    chip: { apply: (t) => void (flash(t).chip = "CH 2") },
+    chip: { apply: (t) => void (flash(t).chip = "LOG 4") },
     ink: { apply: (t) => void (flash(t).ink = "#19C9A3") },
     from: { apply: (t) => void (flash(t).from = "s01") },
     to: { apply: (t) => void (flash(t).to = "s04") },
