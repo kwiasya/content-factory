@@ -14,6 +14,7 @@ import { assertTimeline } from "./src/toon/timeline.ts";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 const CALLER_CWD = process.env.INIT_CWD || process.cwd();
+process.chdir(HERE);
 const LOCK = path.join(os.tmpdir(), "cf-overlays-render.lock");
 const USAGE =
   "usage: node render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips [--aspect 9x16|16x9|both] [--only s01,s03] [--preview] [--concurrency N] [--force]";
