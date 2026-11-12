@@ -1,0 +1,1553 @@
+{
+  "aspects": {
+    "16x9": {
+      "height": 1080,
+      "preset": "landscape",
+      "reference_width": 1920,
+      "width": 1920
+    },
+    "9x16": {
+      "height": 1920,
+      "preset": "portrait",
+      "reference_width": 1080,
+      "width": 1080
+    }
+  },
+  "captions": [
+    {
+      "aspects": [
+        "9x16"
+      ],
+      "dur_f": 32,
+      "id": "s01.c1",
+      "ink": "#FFD60A",
+      "key": "MUG",
+      "key_span": [
+        4,
+        7
+      ],
+      "lines": [
+        "THE MUG IS BACK"
+      ],
+      "record_f": 4,
+      "shot": "s01",
+      "text": "THE MUG IS BACK",
+      "words": 4
+    },
+    {
+      "aspects": [
+        "9x16",
+        "16x9"
+      ],
+      "dur_f": 24,
+      "id": "s06.c1",
+      "ink": "#FF4FA3",
+      "key": "BACK",
+      "key_span": [
+        6,
+        10
+      ],
+      "lines": [
+        "STILL BACK"
+      ],
+      "record_f": 346,
+      "shot": "s06",
+      "text": "STILL BACK",
+      "words": 2
+    }
+  ],
+  "duration_f": 382,
+  "episode": "full",
+  "fps": 30,
+  "handles_f": 15,
+  "lines": [
+    {
+      "cast": "walker",
+      "dur_f": 30,
+      "id": "s01.l1",
+      "record_f": 4,
+      "shot": "s01",
+      "text": "The mug is back.",
+      "vo": null
+    }
+  ],
+  "locations": {
+    "kitchen": {
+      "planes": {
+        "far": [
+          {
+            "fill": "#CFC6B2",
+            "h": 800,
+            "type": "rect",
+            "w": 3200,
+            "x": 0,
+            "y": 700
+          },
+          {
+            "fill": "#D3D8D0",
+            "h": 320,
+            "opacity": 0.8,
+            "r": 24,
+            "type": "rect",
+            "w": 500,
+            "x": 300,
+            "y": 760
+          }
+        ],
+        "fg": [
+          {
+            "fill": "#4A4560",
+            "h": 340,
+            "type": "ellipse",
+            "w": 600,
+            "x": 2500,
+            "y": 2100
+          }
+        ],
+        "mid": [
+          {
+            "blur": 30,
+            "fill": "haze",
+            "h": 500,
+            "opacity": 0.6,
+            "type": "ellipse",
+            "w": 900,
+            "x": 1500,
+            "y": 1150
+          }
+        ],
+        "sky": [
+          {
+            "fill": "sky",
+            "h": 900,
+            "type": "rect",
+            "w": 3200,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "stage": [
+          {
+            "fill": "#B9AE98",
+            "h": 900,
+            "type": "rect",
+            "w": 3200,
+            "x": 0,
+            "y": 1500
+          },
+          {
+            "fill": "#8C7B66",
+            "h": 600,
+            "r": 12,
+            "type": "rect",
+            "w": 900,
+            "x": 1300,
+            "y": 1300
+          }
+        ]
+      },
+      "size": [
+        3200,
+        2400
+      ]
+    }
+  },
+  "markers": [
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Fixture shot s01.",
+        "scene": "sc01",
+        "shot": "s01"
+      },
+      "name": "s01",
+      "note": "The mug is back.",
+      "offset_f": 0
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Fixture shot s02.",
+        "scene": "sc01",
+        "shot": "s02"
+      },
+      "name": "s02",
+      "note": "Fixture shot s02.",
+      "offset_f": 60
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Fixture shot s03.",
+        "scene": "sc01",
+        "shot": "s03"
+      },
+      "name": "s03",
+      "note": "Fixture shot s03.",
+      "offset_f": 150
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Fixture shot s04.",
+        "scene": "sc02",
+        "shot": "s04"
+      },
+      "name": "s04",
+      "note": "Fixture shot s04.",
+      "offset_f": 210
+    },
+    {
+      "color": "Red",
+      "custom": {
+        "notes": "Fixture shot s05.",
+        "scene": "sc03",
+        "shot": "s05"
+      },
+      "name": "s05",
+      "note": "Fixture shot s05.",
+      "offset_f": 270
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Fixture shot s06.",
+        "scene": "sc03",
+        "shot": "s06"
+      },
+      "name": "s06",
+      "note": "Fixture shot s06.",
+      "offset_f": 342
+    }
+  ],
+  "music": [],
+  "rigs": {
+    "caped": {
+      "contact": [
+        112.5,
+        18
+      ],
+      "defaults": {
+        "brows": "neutral",
+        "eyes": "half",
+        "hands": "fist",
+        "mouth": "flat",
+        "pose": "idle",
+        "view": "front"
+      },
+      "height_H": 3.4,
+      "id": "caped",
+      "kind": "hero",
+      "palette": {
+        "cast_ink": "cobalt",
+        "costume": [],
+        "hair": "auburn",
+        "skin": "light_warm"
+      },
+      "poses": {
+        "idle": {
+          "arm_l": {
+            "rot": 4
+          },
+          "arm_r": {
+            "rot": -4
+          }
+        },
+        "point": {
+          "arm_r": {
+            "rot": -80
+          }
+        },
+        "step": {
+          "chest": {
+            "dx": 6
+          },
+          "leg_l": {
+            "rot": -14
+          },
+          "leg_r": {
+            "rot": 10
+          }
+        }
+      },
+      "schema": "cf-rig/1",
+      "views": {
+        "front": {
+          "face": {
+            "brow_wh": [
+              26,
+              6
+            ],
+            "brow_y": -60,
+            "eye_wh": [
+              14,
+              26
+            ],
+            "eyes": [
+              [
+                -18,
+                -46
+              ],
+              [
+                18,
+                -46
+              ]
+            ],
+            "mouth": [
+              0,
+              -18
+            ],
+            "mouth_scale": 1,
+            "part": "head",
+            "pupil_r": 4,
+            "skin": "#EAB894",
+            "skin_shade": "#DE9F7C"
+          },
+          "face_box": [
+            -50,
+            -84,
+            100,
+            84
+          ],
+          "parts": [
+            {
+              "dir": "up",
+              "fill": "#2F5BFF",
+              "id": "chest",
+              "line": "outer",
+              "parent": null,
+              "pivot": [
+                0,
+                -120
+              ],
+              "role": "torso",
+              "shape": {
+                "h": 136,
+                "type": "wedge",
+                "w": 150,
+                "w2": 70
+              },
+              "z": 0
+            },
+            {
+              "dir": "down",
+              "fill": "#F4ECDD",
+              "id": "emblem",
+              "line": "inner",
+              "parent": "chest",
+              "pivot": [
+                0,
+                -92
+              ],
+              "shape": {
+                "h": 30,
+                "type": "wedge",
+                "w": 40,
+                "w2": 0
+              },
+              "z": 1
+            },
+            {
+              "dir": "down",
+              "fill": "#2F5BFF",
+              "id": "leg_l",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                -22,
+                0
+              ],
+              "shape": {
+                "h": 100,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": -1
+            },
+            {
+              "dir": "down",
+              "fill": "#2F5BFF",
+              "id": "leg_r",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                22,
+                0
+              ],
+              "shape": {
+                "h": 100,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": -1
+            },
+            {
+              "dir": "down",
+              "fill": "#3A3554",
+              "id": "boot_l",
+              "line": "outer",
+              "parent": "leg_l",
+              "pivot": [
+                0,
+                100
+              ],
+              "shape": {
+                "h": 20,
+                "type": "rect",
+                "w": 30
+              },
+              "z": 0
+            },
+            {
+              "dir": "down",
+              "fill": "#3A3554",
+              "id": "boot_r",
+              "line": "outer",
+              "parent": "leg_r",
+              "pivot": [
+                0,
+                100
+              ],
+              "shape": {
+                "h": 20,
+                "type": "rect",
+                "w": 30
+              },
+              "z": 0
+            },
+            {
+              "dir": "down",
+              "fill": "#2F5BFF",
+              "id": "arm_l",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                -72,
+                -126
+              ],
+              "shape": {
+                "h": 104,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": 1
+            },
+            {
+              "dir": "down",
+              "fill": "#2F5BFF",
+              "id": "arm_r",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                72,
+                -126
+              ],
+              "shape": {
+                "h": 104,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": 1
+            },
+            {
+              "dir": "down",
+              "fill": "#F4ECDD",
+              "id": "gauntlet_l",
+              "line": "outer",
+              "parent": "arm_l",
+              "pivot": [
+                0,
+                80
+              ],
+              "shape": {
+                "h": 28,
+                "type": "rect",
+                "w": 30
+              },
+              "z": 1
+            },
+            {
+              "dir": "down",
+              "fill": "#F4ECDD",
+              "id": "gauntlet_r",
+              "line": "outer",
+              "parent": "arm_r",
+              "pivot": [
+                0,
+                80
+              ],
+              "shape": {
+                "h": 28,
+                "type": "rect",
+                "w": 30
+              },
+              "z": 1
+            },
+            {
+              "dir": "up",
+              "fill": "#EAB894",
+              "id": "head",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                0,
+                -136
+              ],
+              "role": "head",
+              "shape": {
+                "h": 84,
+                "type": "bean",
+                "w": 100
+              },
+              "z": 2
+            },
+            {
+              "dir": "down",
+              "fill": "#EAB894",
+              "id": "jaw",
+              "line": "inner",
+              "parent": "head",
+              "pivot": [
+                0,
+                0
+              ],
+              "shape": {
+                "h": 22,
+                "type": "wedge",
+                "w": 80,
+                "w2": 44
+              },
+              "z": 3
+            },
+            {
+              "dir": "down",
+              "fill": "#93503A",
+              "id": "hair",
+              "line": "inner",
+              "parent": "head",
+              "pivot": [
+                0,
+                -66
+              ],
+              "shape": {
+                "d": "M -50 0 L -40 -22 L 44 -18 L 50 0 Z",
+                "type": "path"
+              },
+              "z": 4
+            },
+            {
+              "dir": "up",
+              "fill": "#2741B0",
+              "id": "cape",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                0,
+                0
+              ],
+              "shade": 1.4,
+              "shape": {
+                "pts": [
+                  [
+                    -70,
+                    -130
+                  ],
+                  [
+                    70,
+                    -130
+                  ],
+                  [
+                    90,
+                    -10
+                  ],
+                  [
+                    -90,
+                    -10
+                  ]
+                ],
+                "r": 6,
+                "type": "poly"
+              },
+              "z": -2
+            }
+          ],
+          "slots": {
+            "hand_l": {
+              "at": [
+                0,
+                28
+              ],
+              "fill": "#F4ECDD",
+              "part": "gauntlet_l",
+              "set": "hands",
+              "size_u": 24,
+              "style": "block"
+            },
+            "hand_r": {
+              "at": [
+                0,
+                28
+              ],
+              "fill": "#F4ECDD",
+              "part": "gauntlet_r",
+              "set": "hands",
+              "size_u": 24,
+              "style": "block"
+            }
+          }
+        }
+      }
+    },
+    "mug": {
+      "defaults": {
+        "brows": "neutral",
+        "eyes": "half",
+        "hands": "open",
+        "mouth": "X",
+        "pose": "rest",
+        "view": "front"
+      },
+      "id": "mug",
+      "kind": "prop",
+      "palette": {
+        "cast_ink": null,
+        "costume": [
+          "rust"
+        ],
+        "hair": null,
+        "skin": "light"
+      },
+      "poses": {
+        "rest": {}
+      },
+      "schema": "cf-rig/1",
+      "views": {
+        "front": {
+          "parts": [
+            {
+              "dir": "up",
+              "fill": "#B8613E",
+              "id": "cup",
+              "line": "prop",
+              "parent": null,
+              "pivot": [
+                0,
+                0
+              ],
+              "shape": {
+                "h": 46,
+                "r": 6,
+                "type": "rect",
+                "w": 40
+              },
+              "z": 0
+            },
+            {
+              "dir": "center",
+              "fill": "#B8613E",
+              "id": "handle",
+              "line": "prop",
+              "parent": "cup",
+              "pivot": [
+                20,
+                -24
+              ],
+              "shape": {
+                "d": "M 0 -10 C 14 -10 14 10 0 10",
+                "type": "path"
+              },
+              "z": -1
+            }
+          ],
+          "slots": {}
+        }
+      }
+    },
+    "walker": {
+      "contact": [
+        82.5,
+        13.2
+      ],
+      "cycles": {
+        "walk": {
+          "period_f": 16,
+          "poses": [
+            "stride_a",
+            "idle",
+            "stride_b",
+            "idle"
+          ],
+          "stride_u": 60
+        }
+      },
+      "defaults": {
+        "brows": "neutral",
+        "eyes": "half",
+        "hands": "open",
+        "mouth": "X",
+        "pose": "idle",
+        "view": "front"
+      },
+      "height_H": 2.6,
+      "id": "walker",
+      "kind": "civilian",
+      "palette": {
+        "cast_ink": null,
+        "costume": [
+          "olive",
+          "denim"
+        ],
+        "hair": "brown",
+        "skin": "light"
+      },
+      "poses": {
+        "idle": {
+          "arm_l": {
+            "rot": 6
+          },
+          "arm_r": {
+            "rot": -6
+          }
+        },
+        "lean": {
+          "body": {
+            "rot": -4
+          },
+          "head": {
+            "rot": 3
+          }
+        },
+        "shrug": {
+          "arm_l": {
+            "rot": -40
+          },
+          "arm_r": {
+            "rot": 40
+          },
+          "head": {
+            "dy": 4
+          }
+        },
+        "stride_a": {
+          "arm_l": {
+            "rot": 10
+          },
+          "arm_r": {
+            "rot": -10
+          },
+          "leg_l": {
+            "rot": -14
+          },
+          "leg_r": {
+            "rot": 12
+          }
+        },
+        "stride_b": {
+          "arm_l": {
+            "rot": -10
+          },
+          "arm_r": {
+            "rot": 10
+          },
+          "leg_l": {
+            "rot": 12
+          },
+          "leg_r": {
+            "rot": -14
+          }
+        }
+      },
+      "schema": "cf-rig/1",
+      "views": {
+        "front": {
+          "face": {
+            "brow_wh": [
+              26,
+              6
+            ],
+            "brow_y": -66,
+            "eye_wh": [
+              14,
+              26
+            ],
+            "eyes": [
+              [
+                -18,
+                -50
+              ],
+              [
+                18,
+                -50
+              ]
+            ],
+            "mouth": [
+              0,
+              -20
+            ],
+            "mouth_scale": 1,
+            "part": "head",
+            "pupil_r": 4,
+            "skin": "#EDC1A0",
+            "skin_shade": "#E5A98A"
+          },
+          "face_box": [
+            -50,
+            -92,
+            100,
+            92
+          ],
+          "parts": [
+            {
+              "dir": "up",
+              "fill": "#8E9C6C",
+              "id": "body",
+              "line": "outer",
+              "parent": null,
+              "pivot": [
+                0,
+                -60
+              ],
+              "role": "torso",
+              "shape": {
+                "h": 108,
+                "type": "capsule",
+                "w": 110
+              },
+              "z": 0
+            },
+            {
+              "dir": "down",
+              "fill": "#5B7398",
+              "id": "leg_l",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                -24,
+                0
+              ],
+              "shape": {
+                "h": 60,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": -1
+            },
+            {
+              "dir": "down",
+              "fill": "#5B7398",
+              "id": "leg_r",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                24,
+                0
+              ],
+              "shape": {
+                "h": 60,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": -1
+            },
+            {
+              "dir": "down",
+              "fill": "#EDC1A0",
+              "id": "arm_l",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                -50,
+                -96
+              ],
+              "shape": {
+                "h": 84,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": 1
+            },
+            {
+              "dir": "down",
+              "fill": "#EDC1A0",
+              "id": "arm_r",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                50,
+                -96
+              ],
+              "shape": {
+                "h": 84,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": 1
+            },
+            {
+              "dir": "up",
+              "fill": "#EDC1A0",
+              "id": "head",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                0,
+                -108
+              ],
+              "role": "head",
+              "shape": {
+                "h": 92,
+                "type": "bean",
+                "w": 100
+              },
+              "z": 2
+            },
+            {
+              "dir": "down",
+              "fill": "#E5A98A",
+              "id": "nose",
+              "line": "none",
+              "parent": "head",
+              "pivot": [
+                0,
+                -36
+              ],
+              "shape": {
+                "h": 10,
+                "type": "ellipse",
+                "w": 14
+              },
+              "z": 3
+            },
+            {
+              "dir": "down",
+              "fill": "#6B4A35",
+              "id": "hair",
+              "line": "inner",
+              "parent": "head",
+              "pivot": [
+                0,
+                -70
+              ],
+              "shape": {
+                "d": "M -50 0 Q 0 -34 50 0 L 46 -14 Q 0 -40 -46 -14 Z",
+                "type": "path"
+              },
+              "z": 4
+            },
+            {
+              "dir": "center",
+              "fill": "#8E9C6C",
+              "id": "collar",
+              "line": "inner",
+              "parent": "body",
+              "pivot": [
+                0,
+                -100
+              ],
+              "shade": 0.5,
+              "shape": {
+                "pts": [
+                  [
+                    -30,
+                    -6
+                  ],
+                  [
+                    30,
+                    -6
+                  ],
+                  [
+                    0,
+                    12
+                  ]
+                ],
+                "r": 3,
+                "type": "poly"
+              },
+              "z": 1
+            },
+            {
+              "dir": "center",
+              "fill": "#E2D6C3",
+              "id": "patch",
+              "line": "inner",
+              "parent": "body",
+              "pivot": [
+                -20,
+                -40
+              ],
+              "rot": 8,
+              "shade": 0,
+              "shape": {
+                "h": 14,
+                "r": 3,
+                "type": "rect",
+                "w": 20
+              },
+              "z": 1
+            }
+          ],
+          "slots": {
+            "hand_l": {
+              "at": [
+                0,
+                84
+              ],
+              "fill": "#EDC1A0",
+              "part": "arm_l",
+              "set": "hands",
+              "size_u": 9,
+              "style": "round"
+            },
+            "hand_r": {
+              "at": [
+                0,
+                84
+              ],
+              "fill": "#EDC1A0",
+              "part": "arm_r",
+              "set": "hands",
+              "size_u": 9,
+              "style": "round"
+            }
+          }
+        }
+      }
+    }
+  },
+  "schema": "cf-toon-timeline/1",
+  "sfx": [],
+  "shots": [
+    {
+      "actors": [
+        {
+          "cast": "walker",
+          "cast_ink": null,
+          "cycles": [
+            {
+              "at_f": 8,
+              "dur_f": 32,
+              "name": "walk"
+            }
+          ],
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "gaze": "right",
+            "mouth": "X"
+          },
+          "flip": true,
+          "keys": [
+            {
+              "at_f": 8,
+              "move_f": 0,
+              "x": 880
+            },
+            {
+              "at_f": 24,
+              "move_f": 6,
+              "pose": "lean",
+              "x": 1060
+            },
+            {
+              "at_f": 40,
+              "face": {
+                "gaze": "center",
+                "mouth": "flat"
+              },
+              "flip": false,
+              "snap": true
+            }
+          ],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "walker",
+          "scale": 3.0,
+          "view": "front",
+          "x": 700,
+          "y": 1900
+        },
+        {
+          "cast": "mug",
+          "cast_ink": null,
+          "cycles": [],
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "gaze": "center",
+            "mouth": "X"
+          },
+          "flip": false,
+          "keys": [],
+          "plane": "stage",
+          "pose": "rest",
+          "rig": "mug",
+          "scale": 2.0,
+          "view": "front",
+          "x": 1700,
+          "y": 1300
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [],
+      "deadpan_from_f": null,
+      "dur_f": 60,
+      "has_cards": false,
+      "id": "s01",
+      "in_slice": true,
+      "index": 0,
+      "key": {
+        "haze": "#DCE6E0",
+        "key_deg": 315,
+        "name": "day_calm",
+        "sky": [
+          "#BFD9DD",
+          "#F0E6CF"
+        ],
+        "tint": [
+          "#F4ECDD",
+          0.0
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Fixture shot s01.",
+      "record_f": 0,
+      "register": "flat",
+      "render_f": [
+        -15,
+        75
+      ],
+      "scene": "sc01"
+    },
+    {
+      "actors": [],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [
+        {
+          "anchor": "screen",
+          "at_f": 3,
+          "body": "No mugs on the counter.",
+          "chip": "07:42",
+          "dur_f": 80,
+          "foot": "CH 1 NOW",
+          "header": "HOUSE RULE",
+          "icon": "alert",
+          "id": "s02.k1",
+          "ink": "#FF4B33",
+          "kind": "rule",
+          "number": null,
+          "out": "peel",
+          "words": 7,
+          "x": null,
+          "y": null
+        }
+      ],
+      "deadpan_from_f": null,
+      "dur_f": 90,
+      "has_cards": true,
+      "id": "s02",
+      "in_slice": true,
+      "index": 1,
+      "key": {
+        "haze": "#DCE6E0",
+        "key_deg": 315,
+        "name": "day_calm",
+        "sky": [
+          "#BFD9DD",
+          "#F0E6CF"
+        ],
+        "tint": [
+          "#F4ECDD",
+          0.0
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Fixture shot s02.",
+      "record_f": 60,
+      "register": "flat",
+      "render_f": [
+        -15,
+        105
+      ],
+      "scene": "sc01"
+    },
+    {
+      "actors": [],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [
+        {
+          "anchor": "world",
+          "at_f": 2,
+          "body": null,
+          "chip": null,
+          "dur_f": 48,
+          "foot": null,
+          "header": "THE MUG",
+          "icon": null,
+          "id": "s03.k1",
+          "ink": "#19C9A3",
+          "kind": "label",
+          "number": null,
+          "out": "cut",
+          "words": 2,
+          "x": 1700,
+          "y": 1250
+        }
+      ],
+      "deadpan_from_f": null,
+      "dur_f": 60,
+      "has_cards": true,
+      "id": "s03",
+      "in_slice": true,
+      "index": 2,
+      "key": {
+        "haze": "#DCE6E0",
+        "key_deg": 315,
+        "name": "day_calm",
+        "sky": [
+          "#BFD9DD",
+          "#F0E6CF"
+        ],
+        "tint": [
+          "#F4ECDD",
+          0.0
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Fixture shot s03.",
+      "record_f": 150,
+      "register": "flat",
+      "render_f": [
+        -15,
+        75
+      ],
+      "scene": "sc01"
+    },
+    {
+      "actors": [
+        {
+          "cast": "caped",
+          "cast_ink": "#2F5BFF",
+          "cycles": [],
+          "face": {
+            "brows": "angry",
+            "eyes": "wide",
+            "gaze": "center",
+            "mouth": "grit"
+          },
+          "flip": false,
+          "keys": [],
+          "plane": "stage",
+          "pose": "point",
+          "rig": "caped",
+          "scale": 3.0,
+          "view": "front",
+          "x": 900,
+          "y": 1900
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [
+        {
+          "anchor": "screen",
+          "at_f": 2,
+          "body": null,
+          "chip": "EP 1",
+          "dur_f": 50,
+          "foot": null,
+          "header": "MAX POWER",
+          "icon": null,
+          "id": "s04.k1",
+          "ink": "#FFD60A",
+          "kind": "title",
+          "number": null,
+          "out": "cut",
+          "words": 2,
+          "x": null,
+          "y": null
+        }
+      ],
+      "deadpan_from_f": null,
+      "dur_f": 60,
+      "has_cards": true,
+      "id": "s04",
+      "in_slice": true,
+      "index": 3,
+      "key": {
+        "halftone": true,
+        "key_deg": 300,
+        "name": "power",
+        "rim": "#FFD60A",
+        "tint": [
+          "#2F5BFF",
+          0.5
+        ],
+        "tint_ink": "#2F5BFF"
+      },
+      "location": null,
+      "notes": "Fixture shot s04.",
+      "record_f": 210,
+      "register": "splash",
+      "render_f": [
+        -15,
+        75
+      ],
+      "scene": "sc02"
+    },
+    {
+      "actors": [
+        {
+          "cast": "walker",
+          "cast_ink": null,
+          "cycles": [],
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "gaze": "center",
+            "mouth": "X"
+          },
+          "flip": false,
+          "keys": [],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "walker",
+          "scale": 3.0,
+          "view": "front",
+          "x": 900,
+          "y": 1900
+        }
+      ],
+      "beat": "punchline",
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [
+        {
+          "anchor": "screen",
+          "at_f": 2,
+          "body": null,
+          "chip": null,
+          "dur_f": 40,
+          "foot": null,
+          "header": "MUGS",
+          "icon": null,
+          "id": "s05.k1",
+          "ink": "#19C9A3",
+          "kind": "count",
+          "number": "9,999",
+          "out": "cut",
+          "words": 1,
+          "x": null,
+          "y": null
+        }
+      ],
+      "deadpan_from_f": 42,
+      "dur_f": 72,
+      "has_cards": true,
+      "id": "s05",
+      "in_slice": true,
+      "index": 4,
+      "key": {
+        "haze": "#F0D9B8",
+        "key_deg": 290,
+        "name": "golden",
+        "sky": [
+          "#F2B880",
+          "#F6E3BE"
+        ],
+        "tint": [
+          "#FF8A3D",
+          0.12
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Fixture shot s05.",
+      "record_f": 270,
+      "register": "flat",
+      "render_f": [
+        -15,
+        87
+      ],
+      "scene": "sc03"
+    },
+    {
+      "actors": [
+        {
+          "cast": "walker",
+          "cast_ink": null,
+          "cycles": [],
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "gaze": "center",
+            "mouth": "X"
+          },
+          "flip": false,
+          "keys": [],
+          "plane": "fg",
+          "pose": "idle",
+          "rig": "walker",
+          "scale": 3.0,
+          "view": "front",
+          "x": 1200,
+          "y": 2300
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1300,
+          "y": 1400,
+          "zoom": 1.05
+        },
+        "9x16": {
+          "move": null,
+          "x": 900,
+          "y": 1400,
+          "zoom": 1.4
+        }
+      },
+      "cards": [],
+      "deadpan_from_f": null,
+      "dur_f": 40,
+      "has_cards": false,
+      "id": "s06",
+      "in_slice": true,
+      "index": 5,
+      "key": {
+        "haze": "#F0D9B8",
+        "key_deg": 290,
+        "name": "golden",
+        "sky": [
+          "#F2B880",
+          "#F6E3BE"
+        ],
+        "tint": [
+          "#FF8A3D",
+          0.12
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Fixture shot s06.",
+      "record_f": 342,
+      "register": "flat",
+      "render_f": [
+        -15,
+        55
+      ],
+      "scene": "sc03"
+    }
+  ],
+  "source_hash": "sha256:f85cbbd79797dd40bc6d2bd02d9555177419bce2d3dc2afe82a58d3835f666f1",
+  "style": {
+    "path": "formats/cartoon/style.json",
+    "sha256": "9026a683bc64ddbccfd3d2429f350fe1c911f1b321636421f160a3b5aa86ab36",
+    "version": "deadprint-0.1"
+  },
+  "title": "Every optional field",
+  "transitions": [
+    {
+      "cut_f": 210,
+      "dur_f": 2,
+      "from": "s03",
+      "from_f": [
+        209,
+        210
+      ],
+      "id": "t-s04",
+      "ink": "#2F5BFF",
+      "kind": "spot_flash",
+      "record_f": 209,
+      "to": "s04",
+      "to_f": [
+        210,
+        211
+      ]
+    },
+    {
+      "cut_f": 342,
+      "dur_f": 6,
+      "from": "s05",
+      "from_f": [
+        339,
+        342
+      ],
+      "id": "t-s06",
+      "ink": null,
+      "kind": "ink_wipe",
+      "record_f": 339,
+      "to": "s06",
+      "to_f": [
+        342,
+        345
+      ]
+    }
+  ]
+}

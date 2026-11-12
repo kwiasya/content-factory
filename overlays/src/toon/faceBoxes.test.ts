@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { contractDp, contractTimeline } from "./fixtures/contract.ts";
+import { contractTimeline } from "./fixtures/contract.ts";
 import { faceBoxes } from "./faceBoxes.ts";
 
-const dp = contractDp(JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")));
+const dp = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
 
 test("a still actor's face box is its head-frame box inflated by face_margin_u, on screen in reference px", () => {
   assert.deepEqual(faceBoxes(contractTimeline(), "9x16", 110, 12, dp), [{ shot: "s04", cast: "milo", box: [452, 1232, 216, 200] }]);

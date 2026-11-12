@@ -15,6 +15,7 @@
 ```
 <video>/toon/episode.json          Script (cf-episode/1)
 <video>/toon/rigs/*.rig.json       Rigs (cf-rig/1), paths relative to episode.json
+<video>/toon/locations/*.json      location files ({size, palette, planes}), paths relative to episode.json
 <video>/toon/timeline.json         python -m cf.toon compile
 <video>/toon/clips/                render-toon.mjs output
 <video>/toon/render-index.json     render-toon.mjs
@@ -88,7 +89,7 @@ python -m cf.toon render   <video dir> --timeline NAME [--fix-loudness]
 
 ## `cf-episode/1`
 
-Top level: `schema`, `id`, `title`, `format` (`cartoon`), `private`, `fps`, `aspects`, `cast` (`{id: {rig, name, voice}}`), `locations`, `scenes`, `music`, `record` (null or `{shot id: record_f}`), `slice` (null or a list of Shot ids). The demo `formats/cartoon/demo/episode.json` shows the common fields; `tests/fixtures/toon/full/` uses every optional one.
+Top level: `schema`, `id`, `title`, `format` (`cartoon`), `private`, `fps`, `aspects`, `cast` (`{id: {rig, name, voice}}`), `locations`, `scenes`, `music`, `record` (null or `{shot id: record_f}`), `slice` (null or a list of Shot ids). The demo `formats/cartoon/demo/episode.json` shows the common fields; `tests/fixtures/toon/full/` uses every optional one; its compiled `timeline.json` is committed for the engine tests and must equal a fresh compile.
 
 - Location: an object, or a path (relative to `episode.json`) to a JSON file holding the same object. Keys: `size` `[w, h]`, optional `palette` `{name: "#RRGGBB"}`, `planes` `sky | far | mid | stage | fg`, each a list of `rect | ellipse | path` items. Items may carry `r` (corner radius ≥ 0), `opacity` (0–1) and `blur` (px ≥ 0). World fills: `sky`, `haze`, `paper`, `paper_shade`, `ink_soft`, `civilian.<name>`, `world.<palette name>`.
 - World colour check: each palette colour an item uses, mixed toward the scene key's haze by its plane's `haze` and then toward the key's tint, has OKLCH chroma ≤ `color.world_chroma_max` (sky plane: `sky_chroma_max`) under every scene key that uses the location. `#000000` and `#FFFFFF` are never palette colours.

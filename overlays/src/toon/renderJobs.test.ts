@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import hashFields from "./hash-fields.json" with { type: "json" };
-import { contractDp, contractTimeline } from "./fixtures/contract.ts";
+import { contractTimeline } from "./fixtures/contract.ts";
 import { fileName, jobHash } from "./hash.ts";
 import { renderJobs, type Job } from "./renderJobs.ts";
 import type { ToonTimeline } from "./timeline.ts";
 
 const style = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8"));
-const dp = contractDp(style);
+const dp = style.deadprint;
 const load = (): ToonTimeline => contractTimeline();
 const opts = { outDir: "/tmp/clips", preview: true, engineHash: "sha256:engine", dp };
 
@@ -140,7 +140,14 @@ const changedKinds = (a: Job[], b: Job[], rename: (id: string) => string = (id) 
   return out;
 };
 
-const TIMELINES: [string, () => ToonTimeline][] = [["contract fixture", load]];
+const compiled = (rel: string) => (): ToonTimeline => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), "utf8"));
+const demo = compiled("../../../formats/cartoon/demo/timeline.json");
+const full = compiled("../../../tests/fixtures/toon/full/timeline.json");
+const TIMELINES: [string, () => ToonTimeline][] = [
+  ["contract fixture", load],
+  ["compiled demo", demo],
+  ["compiled full fixture", full],
+];
 
 test("every Shot, Actor, Card, Caption and Transition key is hashed or listed as unhashed with a reason", () => {
   for (const type of TYPES)
@@ -179,6 +186,21 @@ test("every Shot, Actor, Card, Caption and Transition key is hashed or listed as
       for (const kind of changed) if (!allowed.has(kind)) problems.push(`${type}.${k} is ${v.join("+")} but also changed ${kind}`);
     }
   assert.deepEqual(problems, []);
+});
+
+test("the compiled demo and full fixture give a job per pass, aspect and in-slice shot", () => {
+  for (const [name, make] of TIMELINES.slice(1)) {
+    const t = make();
+    const jobs = renderJobs(t, ["9x16", "16x9"], opts);
+    const shots = t.shots.filter((s) => s.in_slice);
+    for (const a of ["9x16", "16x9"] as const) {
+      const ids = jobs.filter((j) => j.aspect === a).map((j) => j.id);
+      for (const s of shots) assert.ok(ids.includes(`${s.id}.picture.${a}`), `${name}: ${s.id}.picture.${a}`);
+      for (const s of shots.filter((x) => x.has_cards)) assert.ok(ids.includes(`${s.id}.cards.${a}`), `${name}: ${s.id}.cards.${a}`);
+      for (const c of t.captions.filter((x) => x.aspects.includes(a) && shots.some((s) => s.id === x.shot)))
+        assert.ok(ids.includes(`${c.id}.${a}`), `${name}: ${c.id}.${a}`);
+    }
+  }
 });
 
 test("the fixture gives pictures, cards, transitions, captions and previews per aspect", () => {

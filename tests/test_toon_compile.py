@@ -203,6 +203,10 @@ def full():
     return tc.compile_episode(FULL)
 
 
+def test_full_fixture_compiles_to_the_committed_timeline(full):
+    assert tc.dumps(full) == (FULL / "timeline.json").read_text(encoding="utf-8")
+
+
 def shot(doc: dict, sid: str) -> dict:
     return next(s for s in doc["shots"] if s["id"] == sid)
 

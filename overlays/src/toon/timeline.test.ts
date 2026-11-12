@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { contractTimeline } from "./fixtures/contract.ts";
 import { assertRenderIndex, assertTimeline } from "./timeline.ts";
 
 const load = () => JSON.parse(JSON.stringify(contractTimeline()));
 
-test("assertTimeline accepts the contract fixture", () => {
+const compiled = (rel: string) => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), "utf8"));
+
+test("assertTimeline accepts the contract fixture, the compiled demo and the compiled full fixture", () => {
   assert.equal(assertTimeline(load()).shots.length, 4);
+  assert.equal(assertTimeline(compiled("../../../formats/cartoon/demo/timeline.json")).shots.length, 5);
+  assertTimeline(compiled("../../../tests/fixtures/toon/full/timeline.json"));
 });
 
 test("assertTimeline rejects a wrong schema string naming the field", () => {

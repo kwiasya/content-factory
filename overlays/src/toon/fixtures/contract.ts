@@ -1,4 +1,3 @@
-import type { Deadprint, ToonStyle } from "../tokens.ts";
 import type { Actor, Rig, RigFace, RigView, Shot, ToonTimeline } from "../timeline.ts";
 
 const view = (headX: number, bodyH: number, eyes: RigFace["eyes"]): RigView => ({
@@ -184,12 +183,3 @@ export const contractTimeline = (): ToonTimeline => ({
   music: [],
   markers: [],
 });
-
-export const contractDp = (style: ToonStyle): Deadprint => {
-  const dp = style.deadprint;
-  return {
-    ...dp,
-    character: { ...dp.character, face_margin_u: 4, shadow: { ...dp.character.shadow, offset_u: 16 } },
-    timing_f: { ...dp.timing_f, pose_move: 4, anticipation: 3, overshoot: 2, anticipation_amt: 0.1, overshoot_amt: 0.08, breath_period: 90 },
-  };
-};
