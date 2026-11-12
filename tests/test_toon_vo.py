@@ -270,7 +270,7 @@ def test_short_word_reaches_the_same_mono_target_as_a_full_line():
 
 
 def test_grow_uses_tempo_within_the_room_before_the_next_line(tmp_path, worker_log):
-    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex"), line("Hi.", 34, 2, "milo")]})
+    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex"), line("Hi.", 34, 8, "milo")]})
     assert run(video, grow=True) == 0
     entry = index(video)["s03.l1"]
     assert lines_of(video)["s03.l1"]["dur_f"] == 26
@@ -367,3 +367,13 @@ def test_validate_rejects_a_take_whose_key_is_another_voice(tmp_path, worker_log
     (video / "toon" / "vo" / "vo-index.json").unlink()
     (problem,) = schema.check_path(video).problems
     assert problem.startswith("s01.l1 vo:") and "another text or voice" in problem
+
+
+def test_grow_leaves_the_next_lines_early_start_slack(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s02": [line("Wrong kitchen.", 4, 22, "vex"), line("Hi there friend.", 32, 25)]})
+    out: list[str] = []
+    run(video, out, grow=True)
+    lines = lines_of(video)
+    assert lines["s02.l1"]["dur_f"] == 25
+    assert index(video)["s02.l1"]["grown_from"] == 22
+    assert 1.09 < index(video)["s02.l1"]["tempo"] <= 1.12

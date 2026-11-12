@@ -350,7 +350,7 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
         raise VoError(f"fps {fps} does not divide {RATE}: no whole samples per frame")
     spf = RATE // fps
     lines = collect(ep, toon, style)
-    starts = [ln.record_f for ln in lines]
+    every = list(lines)
     shot_f = schema.record_frames(ep)
     duration = max(shot_f[shot["id"]] + shot["dur_f"] for _, shot in schema.iter_shots(ep))
     if only:
@@ -382,6 +382,21 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     failed = 0
     changed = False
     fkey = fit_key(style)
+    speeches: dict[str, np.ndarray] = {}
+
+    def speech(ln: Line) -> np.ndarray:
+        if ln.key not in speeches:
+            x, rate = read_raw(ln.raw)
+            speeches[ln.key] = resample(trim(x, rate), rate, RATE)
+        return speeches[ln.key]
+
+    def early_start(ln: Line) -> int:
+        """Frames ``ln`` would need before its ``at_f`` to fit at ``max_tempo`` (0 when it fits or has no take)."""
+        try:
+            n = len(speech(ln)) if ln.raw.is_file() else 0
+        except (VoError, OSError, wave.Error, EOFError, ValueError):
+            return 0
+        return max(0, math.ceil(n / (spf * max_tempo)) - ln.data["dur_f"])
     for ln in lines:
         entry = {"key": ln.key, "fit_key": fkey, "file": None, "frames": None, "tempo": None, "lufs": None,
                  "bus_lufs": None, "true_peak_dbtp": None, "limiter_gr_db": None, "speech_s": None, "grown_from": None,
@@ -389,18 +404,21 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
         try:
             if not ln.raw.is_file():
                 raise VoError(f"{ln.id}: no take ({worker_error or 'the worker made none'})")
-            x, rate = read_raw(ln.raw)
-            y = resample(trim(x, rate), rate, RATE)
+            y = speech(ln)
             dur_f = ln.data["dur_f"]
             try:
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
             except FitError as e:
                 if not grow:
                     raise
-                later = [s for s in starts if s > ln.record_f]
-                room = min([duration, *later] + ([ln.end_f] if ln.end_f is not None else [])) - ln.record_f
+                nxt = min((o for o in every if o.record_f > ln.record_f), key=lambda o: o.record_f, default=None)
+                slack = early_start(nxt) if nxt is not None else 0
+                ends = [duration] + ([nxt.record_f - slack] if nxt is not None else []) + (
+                    [ln.end_f] if ln.end_f is not None else [])
+                room = min(ends) - ln.record_f
                 if room <= dur_f or len(y) > room * spf * max_tempo:
-                    raise FitError(f"{e}; --grow has room for {room} frames") from None
+                    left = f" ({slack} left for {nxt.id} to start early)" if slack else ""
+                    raise FitError(f"{e}; --grow has room for {room} frames{left}") from None
                 entry["grown_from"] = dur_f
                 dur_f = min(math.ceil(len(y) / spf), room)
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
