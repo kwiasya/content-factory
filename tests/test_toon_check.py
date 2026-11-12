@@ -143,3 +143,26 @@ def test_cli_writes_gap_md_and_exits_1_on_a_failed_row(tmp_path, capsys):
     assert doc["failed"] == 1
     assert [r["status"] for r in doc["rows"] if r["kind"] == "cut"] == ["fail"]
     assert "| fail |" in (tmp_path / "reference" / "gap.md").read_text()
+
+
+def test_items_after_a_planned_shift_are_compared_shifted_and_say_so():
+    ref = reference(
+        cuts_f=[100, 200],
+        vo=[
+            {"n": 1, "text": "The kettle hums.", "start_f": 50, "end_f": 80},
+            {"n": 2, "text": "Nobody answers.", "start_f": 210, "end_f": 240},
+        ],
+        captions=[{"text": "NOBODY ANSWERS", "start_f": 212, "end_f": 240}],
+        shifts=[{"at_f": 150, "by_f": 30, "note": "s02 lengthened for its line"}],
+    )
+    lines = [("The kettle hums.", 50, 30), ("Nobody answers.", 241, 30)]
+    rows = check.gap(ref, timeline([100, 130, 70], lines, [("NOBODY ANSWERS", 242)]))
+    cuts = rows_of(rows, "cut")
+    assert [(r["ref_f"], r["shift_f"], r["ours_f"], r["delta_f"], r["status"]) for r in cuts] == [
+        (100, 0, 100, 0, "pass"),
+        (200, 30, 230, 0, "pass"),
+    ]
+    assert "shifted +30" in cuts[1]["note"] and cuts[0]["note"] == ""
+    vo = rows_of(rows, "vo")
+    assert [(r["shift_f"], r["delta_f"], r["status"]) for r in vo] == [(0, 0, "pass"), (30, 1, "pass")]
+    assert rows_of(rows, "caption")[0]["delta_f"] == 0

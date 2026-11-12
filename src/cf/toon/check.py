@@ -10,7 +10,9 @@
   first segment, later segments are ``merged``); pass at ``|delta| <= 4``, fail when the line runs into the
   next one or no line starts the segment;
 - caption: the count and each chunk's nearest start, informative only;
-- an item whose reference span ends after ``end_f`` is ``extended`` and never fails.
+- an item whose reference span ends after ``end_f`` is ``extended`` and never fails;
+- ``shifts`` (optional, ``[{at_f, by_f, note}]``) are planned re-timings: a reference item at or after ``at_f``
+  is compared with its frame plus the summed ``by_f`` (``shift_f`` in the row), and its note says so.
 
 The CLI writes ``<video>/reference/gap.md`` and ``gap.json``, prints the table and exits 1 on a failed
 cut or vo row (2 when a file cannot be read).
@@ -32,11 +34,20 @@ SOFT_CUT_TOL_F = 3
 VO_TOL_F = 4
 
 
+def _shift(ref: dict, f: int) -> tuple[int, str]:
+    hits = [s for s in ref.get("shifts") or [] if f >= s["at_f"]]
+    by = sum(s["by_f"] for s in hits)
+    if not hits:
+        return 0, ""
+    return by, f"shifted {by:+d} on purpose ({'; '.join(s.get('note', '') for s in hits)})"
+
+
 def _row(kind: str, item: str, ref_f: int, ours: str | None, ours_f: int | None, tol: int | None,
-         status: str, note: str = "") -> dict:
-    delta = None if ours_f is None else ours_f - ref_f
-    return {"kind": kind, "item": item, "ref_f": ref_f, "ours": ours, "ours_f": ours_f, "delta_f": delta,
-            "tol_f": tol, "status": status, "note": note}
+         status: str, note: str = "", shift: tuple[int, str] = (0, "")) -> dict:
+    delta = None if ours_f is None else ours_f - ref_f - shift[0]
+    note = "; ".join(x for x in (shift[1], note) if x)
+    return {"kind": kind, "item": item, "ref_f": ref_f, "shift_f": shift[0], "ours": ours, "ours_f": ours_f,
+            "delta_f": delta, "tol_f": tol, "status": status, "note": note}
 
 
 def _extend(row: dict, ref_end: int, end_f: int) -> dict:
@@ -51,11 +62,13 @@ def _cut_rows(ref: dict, timeline: dict) -> list[dict]:
     soft = set(ref.get("soft_cuts_f") or [])
     rows = []
     for cut in ref["cuts_f"]:
-        b = min(bounds, key=lambda x: (abs(x - cut), x))
+        shift = _shift(ref, cut)
+        want = cut + shift[0]
+        b = min(bounds, key=lambda x: (abs(x - want), x))
         tol = SOFT_CUT_TOL_F if cut in soft else CUT_TOL_F
-        status = "pass" if abs(b - cut) <= tol else "fail"
-        rows.append(_extend(_row("cut", "soft cut" if cut in soft else "cut", cut, None, b, tol, status),
-                            cut, ref["end_f"]))
+        status = "pass" if abs(b - want) <= tol else "fail"
+        rows.append(_extend(_row("cut", "soft cut" if cut in soft else "cut", cut, None, b, tol, status,
+                                 shift=shift), cut, ref["end_f"]))
     return rows
 
 
@@ -72,24 +85,25 @@ def _vo_rows(ref: dict, timeline: dict) -> list[dict]:
         n = len(rows)
         item = f"vo {seg['n']}"
         text = normalise(seg["text"])
+        shift = _shift(ref, seg["start_f"])
         line = lines[i] if i < len(lines) else None
         if cur is not None and rest.startswith(text):
             rest = rest[len(text):].strip()
             rows.append(_row("vo", item, seg["start_f"], cur["id"], None, None, "merged",
-                             f"inside {cur['id']}"))
+                             f"inside {cur['id']}", shift))
         elif line is not None and normalise(line["text"]).startswith(text):
             cur, rest = line, normalise(line["text"])[len(text):].strip()
             start = line["record_f"]
-            status = "pass" if abs(start - seg["start_f"]) <= VO_TOL_F else "fail"
+            status = "pass" if abs(start - seg["start_f"] - shift[0]) <= VO_TOL_F else "fail"
             note = ""
             nxt = lines[i + 1] if i + 1 < len(lines) else None
             over = 0 if nxt is None else start + line["dur_f"] - nxt["record_f"]
             if over > 0:
                 status, note = "fail", f"runs {over} f into {nxt['id']}"
-            rows.append(_row("vo", item, seg["start_f"], line["id"], start, VO_TOL_F, status, note))
+            rows.append(_row("vo", item, seg["start_f"], line["id"], start, VO_TOL_F, status, note, shift))
             i += 1
         else:
-            rows.append(_row("vo", item, seg["start_f"], None, None, VO_TOL_F, "fail", "no line starts it"))
+            rows.append(_row("vo", item, seg["start_f"], None, None, VO_TOL_F, "fail", "no line starts it", shift))
         _extend(rows[n], seg["end_f"], ref["end_f"])
     return rows
 
@@ -99,9 +113,11 @@ def _caption_rows(ref: dict, timeline: dict) -> list[dict]:
     refs = ref.get("captions") or []
     rows = [_row("caption count", "captions", len(refs), None, len(ours), None, "info")]
     for c in refs:
-        near = min(ours, key=lambda x: (abs(x["record_f"] - c["start_f"]), x["record_f"]), default=None)
+        shift = _shift(ref, c["start_f"])
+        want = c["start_f"] + shift[0]
+        near = min(ours, key=lambda x: (abs(x["record_f"] - want), x["record_f"]), default=None)
         row = _row("caption", c["text"], c["start_f"], near and near["id"], near and near["record_f"], None,
-                   "info", near["text"] if near else "no caption")
+                   "info", near["text"] if near else "no caption", shift)
         rows.append(_extend(row, c["end_f"], ref["end_f"]))
     return rows
 
@@ -114,7 +130,7 @@ def gap(reference: dict, timeline: dict) -> list[dict]:
     return _cut_rows(reference, timeline) + _vo_rows(reference, timeline) + _caption_rows(reference, timeline)
 
 
-COLUMNS = ("kind", "item", "ref_f", "ours", "ours_f", "delta_f", "tol_f", "status", "note")
+COLUMNS = ("kind", "item", "ref_f", "shift_f", "ours", "ours_f", "delta_f", "tol_f", "status", "note")
 
 
 def _cell(x) -> str:
@@ -136,6 +152,8 @@ def report_md(reference: dict, timeline: dict, rows: list[dict]) -> str:
         f"- reference ends at frame {reference['end_f']}, ours at {timeline['duration_f']} ({reference['fps']} fps)",
         f"- tolerances: cut ±{CUT_TOL_F}, soft cut ±{SOFT_CUT_TOL_F}, VO start ±{VO_TOL_F} frames; captions are"
         " informative; `extended` rows end after the reference end and never fail",
+        *[f"- planned shift: {x['by_f']:+d} frames from reference frame {x['at_f']} ({x.get('note', '')})"
+          for x in reference.get("shifts") or []],
         f"- failed rows: {len(bad)}",
         "",
     ]
