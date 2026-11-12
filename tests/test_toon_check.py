@@ -57,10 +57,10 @@ def test_soft_cut_allows_three():
 
 def test_vo_start_within_four_frames():
     ref = reference(vo=[
-        {"n": 1, "text": "If the zombie apocalypse starts,", "start_f": 4, "end_f": 60},
-        {"n": 2, "text": "don't run to town.", "start_f": 90, "end_f": 118},
+        {"n": 1, "text": "When the kettle sings at noon,", "start_f": 4, "end_f": 60},
+        {"n": 2, "text": "keep the lid on tight.", "start_f": 90, "end_f": 118},
     ])
-    lines = [("If the zombie apocalypse starts,", 8, 56), ("Don't run to town.", 95, 23)]
+    lines = [("When the kettle sings at noon,", 8, 56), ("Keep the lid on tight.", 95, 23)]
     rows = rows_of(check.gap(ref, timeline([300], lines)), "vo")
     assert [(r["ref_f"], r["ours"], r["ours_f"], r["delta_f"], r["status"]) for r in rows] == [
         (4, "x.l1", 8, 4, "pass"),
@@ -86,12 +86,12 @@ def test_merged_line_matches_its_first_segment():
 
 def test_line_running_into_the_next_fails():
     ref = reference(vo=[
-        {"n": 1, "text": "Don't run to town.", "start_f": 10, "end_f": 40},
+        {"n": 1, "text": "Keep the lid on tight.", "start_f": 10, "end_f": 40},
         {"n": 2, "text": "Don't.", "start_f": 50, "end_f": 68},
     ])
-    rows = rows_of(check.gap(ref, timeline([300], [("Don't run to town.", 10, 40), ("Don't.", 50, 18)])), "vo")
+    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 40), ("Don't.", 50, 18)])), "vo")
     assert [r["status"] for r in rows] == ["pass", "pass"]
-    rows = rows_of(check.gap(ref, timeline([300], [("Don't run to town.", 10, 43), ("Don't.", 50, 18)])), "vo")
+    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 43), ("Don't.", 50, 18)])), "vo")
     assert [r["status"] for r in rows] == ["fail", "pass"]
     assert "x.l2" in rows[0]["note"] and "3" in rows[0]["note"]
 
