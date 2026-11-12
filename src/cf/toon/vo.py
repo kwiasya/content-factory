@@ -32,11 +32,13 @@ ENGINE = "chatterbox-tts 0.1.7 ResembleAI/chatterbox"
 MAX_TEMPO = 1.12
 SILENCE_DBFS = -50
 PAD_MS = 40
-PEAK_ONLY_S = 0.4
+SHORT_SPEECH_S = 1.0
 LRA = 11
 LIMITER_CEILING_DB = -1.5
-LIMITER_PASSES = 2
+LEVEL_PASSES = 8
 LUFS_TOLERANCE = 0.5
+SHORT_MAX_GR_DB = 7.0
+SHORT_LUFS_BELOW = 2.5
 RATE = schema.VO_RATE
 VOICE_DEFAULTS = {"engine": "chatterbox", "prompt": None, "exaggeration": 0.5, "cfg_weight": 0.5,
                   "temperature": 0.8, "seed": 0}
@@ -142,37 +144,53 @@ def measure(y: np.ndarray, style: dict) -> tuple[float | None, float | None]:
     return (m["input_i"] if _finite(m, "input_i") else None), (m["input_tp"] if _finite(m, "input_tp") else None)
 
 
-def normalise(y: np.ndarray, style: dict, *, peak_only: bool) -> tuple[np.ndarray, float]:
-    """Gain the fitted slot to the style loudness, then ``alimiter`` at LIMITER_CEILING_DB; returns the audio and
-    the limiter's gain reduction in dB. ``peak_only`` (speech under 0.4 s) is a true-peak gain to the ceiling.
+def _limit(y: np.ndarray, ceiling_db: float) -> np.ndarray:
+    limiter = f"alimiter=limit={10 ** (ceiling_db / 20):.6f}:attack=1:release=50:level=disabled:latency=1"
+    return _ffmpeg(y, RATE, limiter)[0]
+
+
+def normalise(y: np.ndarray, style: dict, *, short: bool) -> tuple[np.ndarray, float]:
+    """Gain the fitted slot to the style loudness and limit it; returns the audio and the limiter's gain reduction.
+
+    The limiter starts at LIMITER_CEILING_DB and is lowered until the true peak (ffmpeg's 4x oversampled
+    measurement) is at or below ``style.audio.true_peak_dbtp``. ``short`` speech (under SHORT_SPEECH_S) gives up
+    loudness rather than take more than SHORT_MAX_GR_DB of gain reduction. At most LEVEL_PASSES passes.
     """
-    target = style["audio"]["target_lufs"]
-    if peak_only:
-        peak = true_peak(y)
-        return (y * (10 ** (LIMITER_CEILING_DB / 20) / peak) if peak > 0 else y), 0.0
-    limiter = (f"alimiter=limit={10 ** (LIMITER_CEILING_DB / 20):.6f}:attack=1:release=50:level=disabled"
-               ":latency=1")
+    target, tp = style["audio"]["target_lufs"], style["audio"]["true_peak_dbtp"]
     lufs, _ = measure(y, style)
-    if lufs is None:
-        raise VoError("loudness not measurable")
-    gained = y
-    for _ in range(LIMITER_PASSES):
-        gained = gained * 10 ** ((target - lufs) / 20)
-        limited, _ = _ffmpeg(gained, RATE, limiter)
-        lufs, _ = measure(limited, style)
-        if lufs is None:
-            raise VoError("loudness not measurable after the limiter")
-    reduction = 20 * math.log10(np.abs(gained).max() / np.abs(limited).max())
-    return limited, round(max(reduction, 0.0), 2)
+    peak = true_peak(y)
+    if peak == 0:
+        raise VoError("silent take")
+    gain_db = target - lufs if lufs is not None else LIMITER_CEILING_DB - 20 * math.log10(peak)
+    ceiling = LIMITER_CEILING_DB
+    limited, reduction = y, 0.0
+    for _ in range(LEVEL_PASSES):
+        gained = y * 10 ** (gain_db / 20)
+        limited = _limit(gained, ceiling)
+        reduction = max(0.0, 20 * math.log10(np.abs(gained).max() / np.abs(limited).max()))
+        if short and reduction > SHORT_MAX_GR_DB + 0.1:
+            gain_db -= reduction - SHORT_MAX_GR_DB
+            continue
+        lufs, peak_db = measure(limited, style)
+        if peak_db is None or peak_db > tp:
+            ceiling -= (peak_db - tp if peak_db is not None else 0) + 0.1
+            continue
+        if lufs is None or abs(lufs - target) <= 0.1:
+            break
+        if short and lufs < target and reduction >= SHORT_MAX_GR_DB - 0.1:
+            break
+        gain_db += target - lufs
+    return limited, round(reduction, 2)
 
 
-def check_level(lid: str, audio: np.ndarray, style: dict, *, peak_only: bool) -> tuple[float | None, float]:
+def check_level(lid: str, audio: np.ndarray, style: dict, *, short: bool) -> tuple[float | None, float]:
     target, tp = style["audio"]["target_lufs"], style["audio"]["true_peak_dbtp"]
     lufs, peak = measure(audio, style)
     if peak is None or peak > tp:
         raise VoError(f"{lid}: true peak {peak} dBTP above {tp}")
-    if not peak_only and (lufs is None or abs(lufs - target) > LUFS_TOLERANCE):
-        raise VoError(f"{lid}: {lufs} LUFS, want {target} +-{LUFS_TOLERANCE}")
+    low = target - (SHORT_LUFS_BELOW if short else LUFS_TOLERANCE)
+    if lufs is None and not short or lufs is not None and not low <= lufs <= target + LUFS_TOLERANCE:
+        raise VoError(f"{lid}: {lufs} LUFS, want {low:g} to {target + LUFS_TOLERANCE:g}")
     return lufs, peak
 
 
@@ -320,27 +338,28 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     changed = False
     for ln in lines:
         entry = {"key": ln.key, "file": None, "frames": None, "tempo": None, "lufs": None, "true_peak_dbtp": None,
-                 "limiter_gr_db": None, "grown_from": None, "status": "failed"}
+                 "limiter_gr_db": None, "speech_s": None, "grown_from": None, "status": "failed"}
         try:
             if not ln.raw.is_file():
                 raise VoError(f"{ln.id}: no take ({worker_error or 'the worker made none'})")
             x, rate = read_raw(ln.raw)
             y = resample(trim(x, rate), rate, RATE)
-            short = len(y) / RATE < PEAK_ONLY_S
+            short = len(y) / RATE < SHORT_SPEECH_S
             dur_f = ln.data["dur_f"]
             try:
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
-            except FitError:
-                need = math.ceil(len(y) / spf)
-                later = [s for s in starts if s > ln.record_f]
-                limit = min([duration, *later] + ([ln.end_f] if ln.end_f is not None else []))
-                if not grow or need <= dur_f or ln.record_f + need > limit:
+            except FitError as e:
+                if not grow:
                     raise
+                later = [s for s in starts if s > ln.record_f]
+                room = min([duration, *later] + ([ln.end_f] if ln.end_f is not None else [])) - ln.record_f
+                if room <= dur_f or len(y) > room * spf * max_tempo:
+                    raise FitError(f"{e}; --grow has room for {room} frames") from None
                 entry["grown_from"] = dur_f
-                dur_f = need
-                audio, tempo = fit(ln.id, y, dur_f * spf, 1.0, spf)
-            audio, reduction = normalise(audio, style, peak_only=short)
-            lufs, peak = check_level(ln.id, audio, style, peak_only=short)
+                dur_f = min(math.ceil(len(y) / spf), room)
+                audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
+            audio, reduction = normalise(audio, style, short=short)
+            lufs, peak = check_level(ln.id, audio, style, short=short)
             name = f"{ln.id}-{ln.key[:8]}-{dur_f}f.wav"
             write_wav24(vo_dir / name, audio)
             ref = f"vo/{name}"
@@ -348,8 +367,11 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 ln.data["vo"] = ref
                 ln.data["dur_f"] = dur_f
                 changed = True
+            prev = entries.get(ln.id) or {}
+            if entry["grown_from"] is None and prev.get("key") == ln.key and prev.get("file") == ref:
+                entry["grown_from"] = prev.get("grown_from")
             entry.update(file=ref, frames=len(audio), tempo=tempo, lufs=lufs, true_peak_dbtp=peak,
-                         limiter_gr_db=reduction,
+                         limiter_gr_db=reduction, speech_s=round(len(y) / RATE, 3),
                          status="new" if ln.key in made else "cached")
         except (VoError, OSError, wave.Error, EOFError, ValueError) as e:
             failed += 1

@@ -233,3 +233,52 @@ def test_fitted_line_is_minus_14_lufs_and_peaks_at_most_minus_1(tmp_path, worker
     assert abs(entry["lufs"] - lufs) <= 0.2
     assert entry["true_peak_dbtp"] <= -1.0
     assert entry["limiter_gr_db"] > 3
+
+
+def test_limiter_holds_the_true_peak_not_the_sample_peak():
+    import numpy as np
+
+    from cf.toon import tokens
+
+    style = tokens.load_style()
+    n = np.arange(2 * 48000)
+    burst = (n % 24000) < 240
+    take = 0.15 * np.sin(2 * np.pi * 220 * n / 48000) * ~burst + 0.9 * np.sin(np.pi / 2 * n + np.pi / 4) * burst
+    audio, _ = vo.normalise(take, style, short=False)
+    lufs, peak = vo.measure(audio, style)
+    assert peak <= -1.0
+    assert abs(lufs - -14) <= 0.5
+
+
+def test_short_word_is_levelled_by_the_short_rule_and_passes():
+    import numpy as np
+
+    from cf.toon import tokens
+
+    style = tokens.load_style()
+    t = np.arange(int(0.54 * 48000)) / 48000
+    word = 0.7 * np.exp(-t / 0.07) * np.sin(2 * np.pi * 180 * t) + 0.04 * np.sin(2 * np.pi * 220 * t)
+    slot = np.pad(word, (0, 18 * 1600 - len(word)))
+    audio, reduction = vo.normalise(slot, style, short=True)
+    assert reduction <= vo.SHORT_MAX_GR_DB + 0.1
+    lufs, peak = vo.check_level("s08.l1", audio, style, short=True)
+    assert peak <= -1.0
+    assert -14 - vo.SHORT_LUFS_BELOW <= lufs <= -14 + vo.LUFS_TOLERANCE
+
+
+def test_grow_uses_tempo_within_the_room_before_the_next_line(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex"), line("Hi.", 34, 2, "milo")]})
+    assert run(video, grow=True) == 0
+    entry = index(video)["s03.l1"]
+    assert lines_of(video)["s03.l1"]["dur_f"] == 26
+    assert entry["grown_from"] == 22
+    assert 1.05 < entry["tempo"] <= 1.12
+
+
+def test_cached_rerun_keeps_grown_from(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex")], "s05": [line("Hi there.", 4, 30)]})
+    assert run(video, grow=True) == 0
+    assert run(video, grow=True) == 0
+    entry = index(video)["s03.l1"]
+    assert entry["status"] == "cached" and entry["grown_from"] == 22
+    assert lines_of(video)["s03.l1"]["dur_f"] == 28
