@@ -45,9 +45,18 @@ test("an actor's env carries the shot frame, its seed and the shot's light, rim 
     rim: null,
     silhouette: null,
     deadpanFrom: 6,
+    splashInk: "#3A3554",
   });
   const splash = actorEnv(t.shots[2], t.shots[2].actors[0], 0, 3, dp);
   assert.deepEqual([splash.seed, splash.rim, splash.register], ["s03|vex|0", "#FFD60A", "splash"]);
+});
+
+test("an actor's env carries the Splash ink: the cast ink under a power key, ink_soft under a threat key in Splash", () => {
+  const t = contractTimeline();
+  const power = t.shots[2];
+  assert.equal(actorEnv(power, power.actors[0], 0, 0, dp).splashInk, "#2F5BFF");
+  const threat = { ...power, key: { name: "threat", tint: ["#5B5A8C", 0.25] as [string, number], key_deg: 0, rim: "#FFD60A" } };
+  assert.equal(actorEnv(threat, threat.actors[0], 0, 0, dp).splashInk, "#3A3554");
 });
 
 test("an fg actor's env carries its silhouette colour, the fg world colour of ink_soft", () => {

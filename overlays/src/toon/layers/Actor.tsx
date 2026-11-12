@@ -1,105 +1,210 @@
-import React from "react";
-import { mul, partBox, translate, worldMatrices, type M } from "../rig.ts";
+import React, { useId } from "react";
+import { mul, partBox, scaleM, translate, worldMatrices, type M } from "../rig.ts";
+import { browPrim, ellipsePath, eyePrims, mouthPrims, roundRectPath, type Prim } from "../rig/faceParts.ts";
+import { handPrims } from "../rig/hands.ts";
+import { breath, isBlinking } from "../rig/idle.ts";
+import { contactShadow, facePalette, shadowShift, splashLook, tintFill, type Vec } from "../rig/shading.ts";
 import type { ActorState } from "../steps.ts";
-import type { PartDir, Rig, Shape } from "../timeline.ts";
+import type { PartDir, Rig, RigPart, Shape } from "../timeline.ts";
 import { tokens } from "../theme.ts";
 import type { ActorEnv } from "../world.ts";
 
-const matrix = (m: M) => `matrix(${m.join(" ")})`;
+const matrix = (m: M) => `matrix(${m.map((v) => Math.round(v * 10000) / 10000).join(" ")})`;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const HAND_SHADE = 0.5;
 
-const EYE_H: Record<string, number> = { open: 26, wide: 32, half: 14, closed: 2, "happy-squint": 6, pinpoint: 26 };
-const MOUTH: Record<string, [number, number]> = {
-  X: [24, 4], A: [16, 6], B: [22, 10], C: [24, 16], D: [30, 22], E: [20, 14], F: [18, 8], G: [22, 8], H: [26, 18],
-  grin: [36, 12], frown: [28, 6], grit: [34, 10], smirk: [22, 6], "shock-o": [18, 20], flat: [28, 4],
+const rpoly = (pts: [number, number][], r: number): string => {
+  if (r <= 0) return `M ${pts.map((p) => p.join(" ")).join(" L ")} Z`;
+  const k = pts.length;
+  let d = "";
+  for (let i = 0; i < k; i++) {
+    const p = pts[i];
+    const a = pts[(i - 1 + k) % k];
+    const b = pts[(i + 1) % k];
+    const da = Math.hypot(a[0] - p[0], a[1] - p[1]) || 1;
+    const db = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
+    const ra = Math.min(r, da / 2);
+    const rb = Math.min(r, db / 2);
+    const p1 = [p[0] + ((a[0] - p[0]) * ra) / da, p[1] + ((a[1] - p[1]) * ra) / da];
+    const p2 = [p[0] + ((b[0] - p[0]) * rb) / db, p[1] + ((b[1] - p[1]) * rb) / db];
+    d += `${i ? " L" : "M"} ${r2(p1[0])} ${r2(p1[1])} Q ${p[0]} ${p[1]} ${r2(p2[0])} ${r2(p2[1])}`;
+  }
+  return `${d} Z`;
 };
-const BROW_TILT: Record<string, [number, number]> = { neutral: [0, 0], up: [0, 0], angry: [14, -14], sad: [-12, 12], "one-up": [0, 0] };
 
-const ShapeEl: React.FC<{ shape: Shape; dir: PartDir; fill: string; stroke: string; strokeW: number }> = ({ shape, dir, fill, stroke, strokeW }) => {
-  const { w, h, y: top } = partBox(shape, dir);
-  const common = { fill, stroke, strokeWidth: strokeW, strokeLinejoin: "round" as const };
+export const shapePath = (shape: Shape, dir: PartDir): string => {
+  const { x, y, w, h } = partBox(shape, dir);
   switch (shape.type) {
     case "ellipse":
-      return <ellipse cx={0} cy={top + h / 2} rx={w / 2} ry={h / 2} {...common} />;
+      return ellipsePath(0, y + h / 2, w / 2, h / 2);
     case "capsule":
-      return <rect x={-w / 2} y={top} width={w} height={h} rx={Math.min(w, h) / 2} {...common} />;
+      return roundRectPath(x, y, w, h, Math.min(w, h) / 2);
     case "bean":
-      return <rect x={-w / 2} y={top} width={w} height={h} rx={w * 0.42} ry={h * 0.46} {...common} />;
+      return roundRectPath(x, y, w, h, w * 0.42, h * 0.46);
     case "rect":
-      return <rect x={-w / 2} y={top} width={w} height={h} rx={shape.r ?? Math.min(w, h) * 0.12} {...common} />;
+      return roundRectPath(x, y, w, h, shape.r ?? Math.min(w, h) * 0.12);
     case "wedge": {
       const w2 = shape.w2 ?? w / 2;
-      const pts = [[-w / 2, top], [w / 2, top], [w2 / 2, top + h], [-w2 / 2, top + h]];
-      return <polygon points={pts.map((p) => p.join(",")).join(" ")} {...common} />;
+      return rpoly([[-w / 2, y], [w / 2, y], [w2 / 2, y + h], [-w2 / 2, y + h]], 0);
     }
     case "poly":
-      return <polygon points={(shape.pts ?? []).map((p) => p.join(",")).join(" ")} {...common} />;
+      return rpoly(shape.pts ?? [], shape.r ?? 0);
     case "path":
-      return <path d={shape.d} {...common} />;
+      return shape.d ?? "";
   }
 };
 
-export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: ActorEnv }> = ({ rig, state, scale }) => {
+const toLocal = (m: M, v: Vec): Vec => {
+  const det = m[0] * m[3] - m[1] * m[2];
+  return [(m[3] * v[0] - m[2] * v[1]) / det, (-m[1] * v[0] + m[0] * v[1]) / det];
+};
+
+export const Prims: React.FC<{ prims: Prim[]; id: string }> = ({ prims, id }) => (
+  <>
+    {prims.map((p, i) => {
+      const key = `${id}-${i}`;
+      if (p.el === "clip")
+        return (
+          <React.Fragment key={key}>
+            <clipPath id={key}>
+              <path d={p.d} />
+            </clipPath>
+            <g clipPath={`url(#${key})`}>
+              <Prims prims={p.children} id={key} />
+            </g>
+          </React.Fragment>
+        );
+      if (p.el === "circle") return <circle key={key} cx={p.cx} cy={p.cy} r={p.r} fill={p.fill} />;
+      const stroke = p.stroke ? { stroke: p.stroke, strokeWidth: p.sw, strokeLinejoin: "round" as const, strokeLinecap: "round" as const } : {};
+      if (p.el === "rect")
+        return <rect key={key} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.rx} fill={p.fill} {...stroke} transform={p.rot ? `rotate(${p.rot.join(" ")})` : undefined} />;
+      return <path key={key} d={p.d} fill={p.fill} {...stroke} />;
+    })}
+  </>
+);
+
+type Piece = { id: string; d: string; m: M; fill: string; edge: number; sil: boolean; shade: number; extra?: React.ReactNode };
+
+export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: ActorEnv }> = ({ rig, state, scale, env }) => {
+  const uid = `a${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   const dp = tokens.dp;
-  const ink = tokens.color("ink");
+  const ch = dp.character;
+  const ink = dp.color.ink;
   const view = rig.views[state.view];
   if (!view) throw new Error(`rig ${rig.id}: unknown view ${state.view}`);
+  const flip = state.flip;
+  const splash = env.register === "splash";
+  const step = dp.steps.character;
   const mats = worldMatrices(view, state.pose);
-  const parts = [...view.parts].sort((a, b) => a.z - b.z);
-  const lineW = (line: string) => (line === "none" ? 0 : (dp.character.line_u[line] ?? 0));
-  const face = { ...rig.defaults, ...state.face };
-  const inner = dp.character.line_u.inner;
+  const b = breath(env.seed, env.f, { inCycle: state.cycle !== null, deadpanFrom: env.deadpanFrom }, dp.timing_f, step);
+  const partM = (p: RigPart): M => (p.role === "torso" && b !== 0 ? mul(mats[p.id], scaleM(1, 1 + b)) : mats[p.id]);
+  const edgeW = (line: RigPart["line"]) => (line === "none" ? 0 : line === "prop" ? ch.line_u.prop : ch.line_u.inner);
+  const face = state.face;
   const vf = view.face;
-  const faceEl = vf ? (
-    <g transform={matrix(mats[vf.part])}>
-      {vf.eyes.map((e, i) => {
-        if (!e) return null;
-        const eh = ((EYE_H[face.eyes] ?? EYE_H.open) * vf.eye_wh[1]) / EYE_H.open;
-        const ew = vf.eye_wh[0];
+  const byId = new Map(view.parts.map((p) => [p.id, p]));
+  const inHead = (p: RigPart): boolean => {
+    for (let q: RigPart | undefined = p; q; q = q.parent === null ? undefined : byId.get(q.parent)) if (vf && q.id === vf.part) return true;
+    return false;
+  };
+  const parts = view.parts.map((p, i) => ({ p, i })).sort((a, c) => a.p.z - c.p.z || a.i - c.i).map((x) => x.p);
+  const lastHead = vf ? parts.reduce((acc, p, i) => (inHead(p) ? i : acc), -1) : -1;
+
+  const pieces: (Piece | { face: true })[] = [];
+  parts.forEach((p, i) => {
+    pieces.push({ id: p.id, d: shapePath(p.shape, p.dir), m: partM(p), fill: tintFill(p.fill, env), edge: edgeW(p.line), sil: p.line === "outer", shade: p.shade ?? 1 });
+    for (const [name, slot] of Object.entries(view.slots)) {
+      if (slot.part !== p.id) continue;
+      const at = mul(mats[p.id], translate(slot.at[0], slot.at[1]));
+      const hm = at[4] < 0 ? mul(at, scaleM(-1, 1)) : at;
+      handPrims(face.hands, slot.style, slot.size_u, tintFill(slot.fill, env), ink).forEach((h, j) => {
+        if (h.el !== "path") return;
+        if (h.stroke) pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: h.fill === "none" ? 0 : (h.sw ?? 0), sil: p.line === "outer" && h.fill !== "none", shade: h.fill === "none" ? 0 : HAND_SHADE, extra: h.fill === "none" ? <path d={h.d} fill="none" stroke={ink} strokeWidth={h.sw} strokeLinecap="round" /> : undefined });
+        else pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: 0, sil: false, shade: 0 });
+      });
+    }
+    if (i === lastHead) pieces.push({ face: true });
+  });
+  const solid = pieces.filter((x): x is Piece => !("face" in x) && x.fill !== "none");
+
+  const place = `translate(${state.x} ${state.y}) scale(${scale * (flip ? -1 : 1)} ${scale})`;
+  if (env.silhouette)
+    return (
+      <g transform={place} fill={env.silhouette}>
+        {solid.map((x) => (
+          <path key={x.id} d={x.d} transform={matrix(x.m)} />
+        ))}
+      </g>
+    );
+
+  const silWidth = 2 * ch.line_u.outer;
+  const silhouette = solid.filter((x) => x.sil);
+  const silGroup = (color: string, shift?: Vec) => (
+    <g fill={color} stroke={color} strokeWidth={silWidth} strokeLinejoin="round" transform={shift ? `translate(${r2(shift[0])} ${r2(shift[1])})` : undefined}>
+      {silhouette.map((x) => (
+        <path key={x.id} d={x.d} transform={matrix(x.m)} />
+      ))}
+    </g>
+  );
+  const look = splash ? splashLook(env, dp, scale, flip) : null;
+  const ht = look ? `${uid}ht` : "";
+  const contact = contactShadow(rig);
+  const shadowOpacity = splash ? (look?.halftone.opacity ?? 0) : ch.shadow.part_mult;
+
+  const faceEl = () => {
+    if (!vf) return null;
+    const pal = facePalette(vf.skin, env, dp);
+    const eyes = isBlinking(env.seed, env.f, dp.timing_f, step) ? "closed" : face.eyes;
+    const eyePs = vf.eyes.flatMap((e) => (e ? eyePrims(eyes, face.gaze, e, vf.eye_wh, vf.pupil_r, pal) : []));
+    const browPs = vf.eyes.flatMap((e, i) => (e ? [browPrim(face.brows, i === 0 ? 0 : 1, [e[0], vf.brow_y], vf.brow_wh, ink)] : []));
+    return (
+      <g key="face" transform={matrix(mats[vf.part])}>
+        <Prims prims={eyePs} id={`${uid}e`} />
+        <g transform={`translate(${vf.mouth[0]} ${vf.mouth[1]}) scale(${vf.mouth_scale})`}>
+          <Prims prims={mouthPrims(face.mouth, pal)} id={`${uid}m`} />
+        </g>
+        <Prims prims={browPs} id={`${uid}b`} />
+      </g>
+    );
+  };
+
+  return (
+    <g transform={place}>
+      {look ? (
+        <defs>
+          <pattern id={ht} width={look.halftone.dot / scale} height={look.halftone.dot / scale} patternUnits="userSpaceOnUse" patternTransform={`rotate(${look.halftone.angle})`}>
+            <circle cx={look.halftone.dot / scale / 2} cy={look.halftone.dot / scale / 2} r={(look.halftone.dot * 0.27) / scale} fill={look.halftone.color} />
+          </pattern>
+        </defs>
+      ) : null}
+      {contact ? <ellipse cx={0} cy={0} rx={contact[0]} ry={contact[1]} fill={ink} fillOpacity={ch.shadow.contact_mult} style={{ mixBlendMode: "multiply" }} /> : null}
+      {look && env.rim ? silGroup(env.rim, look.rimShift) : null}
+      {silGroup(ink)}
+      {pieces.map((x) => {
+        if ("face" in x) return faceEl();
+        const shift = x.fill === "none" ? null : shadowShift(env.keyDeg, ch.shadow.offset_u, x.shade, flip);
+        const mid = `${uid}${x.id}`;
+        const local = shift ? toLocal(x.m, shift) : null;
+        const mis = look ? toLocal(x.m, look.misregister) : null;
         return (
-          <g key={`e${i}`} transform={`translate(${e[0]} ${e[1]})`}>
-            <rect x={-ew / 2} y={-eh / 2} width={ew} height={eh} rx={ew / 2} fill={tokens.color("eye_white")} stroke={ink} strokeWidth={inner} />
-            {eh > 4 ? <circle cx={0} cy={eh / 4} r={face.eyes === "pinpoint" ? vf.pupil_r / 2 : vf.pupil_r} fill={ink} /> : null}
+          <g key={x.id} transform={matrix(x.m)}>
+            <g transform={mis ? `translate(${r2(mis[0])} ${r2(mis[1])})` : undefined}>
+              {x.fill !== "none" ? <path d={x.d} fill={x.fill} /> : null}
+              {local ? (
+                <>
+                  <mask id={mid}>
+                    <path d={x.d} fill="white" />
+                    <path d={x.d} fill="black" transform={`translate(${r2(local[0])} ${r2(local[1])})`} />
+                  </mask>
+                  <path d={x.d} fill={ink} fillOpacity={shadowOpacity} mask={`url(#${mid})`} style={{ mixBlendMode: "multiply" }} />
+                  {look ? <path d={x.d} fill={`url(#${ht})`} mask={`url(#${mid})`} style={{ mixBlendMode: "multiply" }} /> : null}
+                </>
+              ) : null}
+            </g>
+            {x.edge > 0 ? <path d={x.d} fill="none" stroke={ink} strokeWidth={x.edge} strokeLinejoin="round" /> : null}
+            {x.extra}
           </g>
         );
       })}
-      {vf.eyes.map((e, i) => {
-        if (!e) return null;
-        const [tl, tr] = BROW_TILT[face.brows] ?? [0, 0];
-        const lift = (face.brows === "up" ? -6 : 0) + (face.brows === "one-up" && i === 1 ? -6 : 0);
-        const [bw, bh] = vf.brow_wh;
-        return (
-          <rect key={`b${i}`} x={e[0] - bw / 2} y={vf.brow_y - bh / 2 + lift} width={bw} height={bh} rx={bh / 2} fill={ink} transform={`rotate(${i === 0 ? tl : tr} ${e[0]} ${vf.brow_y})`} />
-        );
-      })}
-      {(() => {
-        const [mw, mh] = MOUTH[face.mouth] ?? MOUTH.X;
-        const k = vf.mouth_scale;
-        return <rect x={vf.mouth[0] - (mw * k) / 2} y={vf.mouth[1] - (mh * k) / 2} width={mw * k} height={mh * k} rx={(Math.min(mw, mh) * k) / 2} fill={ink} />;
-      })()}
-    </g>
-  ) : null;
-  const byId = new Map(view.parts.map((p) => [p.id, p]));
-  const hands = Object.entries(view.slots).map(([name, slot]) => {
-    const part = byId.get(slot.part);
-    if (!part) return null;
-    const r = ((part.shape.w ?? 14) / 2) * (face.hands === "fist" ? 1.6 : 1.3);
-    return (
-      <g key={name} transform={matrix(mul(mats[part.id], translate(slot.at[0], slot.at[1])))}>
-        <circle cx={0} cy={0} r={r} fill={slot.fill} stroke={ink} strokeWidth={lineW(part.line)} />
-      </g>
-    );
-  });
-  const footW = Math.max(...view.parts.filter((p) => !p.parent).map((p) => p.shape.w ?? 0), 60);
-  return (
-    <g transform={`translate(${state.x} ${state.y}) scale(${scale * (state.flip ? -1 : 1)} ${scale})`}>
-      <ellipse cx={0} cy={0} rx={footW * 0.75} ry={footW * 0.12} fill={ink} opacity={dp.character.shadow.contact_mult} />
-      {parts.map((p) => (
-        <g key={p.id} transform={matrix(mats[p.id])}>
-          <ShapeEl shape={p.shape} dir={p.dir} fill={p.fill} stroke={ink} strokeW={lineW(p.line)} />
-        </g>
-      ))}
-      {faceEl}
-      {hands}
     </g>
   );
 };

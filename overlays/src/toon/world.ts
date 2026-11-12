@@ -21,6 +21,7 @@ export type ActorEnv = {
   rim: string | null;
   silhouette: string | null;
   deadpanFrom: number | null;
+  splashInk: string;
 };
 
 export const actorEnv = (shot: Shot, actor: Actor, index: number, f: number, dp: Deadprint): ActorEnv => ({
@@ -32,4 +33,5 @@ export const actorEnv = (shot: Shot, actor: Actor, index: number, f: number, dp:
   rim: shot.key.rim ?? null,
   silhouette: isSilhouette(actor, shot) ? worldColor(dp.color.ink_soft, "fg", shot.key, dp) : null,
   deadpanFrom: shot.deadpan_from_f,
+  splashInk: splashInk(shot.key, dp),
 });

@@ -1,6 +1,7 @@
 import React from "react";
 import { Composition, type CalculateMetadataFunction } from "remotion";
 import demo from "../../../formats/cartoon/demo/timeline.json";
+import { findRig, rigSheetHeight, ToonRigSheet, type ToonRigSheetProps } from "./RigSheet";
 import { assertTimeline, type ToonTimeline } from "./timeline.ts";
 import { ToonCaption, type ToonCaptionProps } from "./ToonCaption";
 import { ToonEpisode16x9, ToonEpisode9x16, type ToonEpisodeProps } from "./ToonEpisode";
@@ -36,6 +37,11 @@ const episodeMeta =
     const t = assertTimeline(props.timeline);
     return { ...canvas(t, aspect), durationInFrames: t.duration_f };
   };
+
+const rigSheetMeta: CalculateMetadataFunction<ToonRigSheetProps> = ({ props }) => {
+  const t = assertTimeline(props.timeline);
+  return { width: 1920, height: Math.ceil(rigSheetHeight(findRig(t, props.rigId)) / 2) * 2, fps: t.fps, durationInFrames: 1 };
+};
 
 export const ToonCompositions: React.FC = () => (
   <>
@@ -88,6 +94,16 @@ export const ToonCompositions: React.FC = () => (
       durationInFrames={1}
       defaultProps={{ timeline }}
       calculateMetadata={episodeMeta("16x9")}
+    />
+    <Composition
+      id="ToonRigSheet"
+      component={ToonRigSheet}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={1}
+      defaultProps={{ timeline, rigId: "milo" } as ToonRigSheetProps}
+      calculateMetadata={rigSheetMeta}
     />
   </>
 );
