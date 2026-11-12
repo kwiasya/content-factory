@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import wave
 from pathlib import Path
@@ -100,7 +101,7 @@ def test_fitted_wav_is_48k_mono_and_exactly_dur_f_frames(tmp_path, worker_log):
     assert run(video) == 0
     for lid, dur_f in (("s01.l1", 36), ("s02.l1", 12)):
         ref = lines_of(video)[lid]["vo"]
-        assert ref.startswith("vo/") and ref.endswith(f"-{dur_f}f.wav") and ref.startswith(f"vo/{lid}-")
+        assert re.fullmatch(rf"vo/{re.escape(lid)}-[0-9a-f]{{8}}-{dur_f}f-[0-9a-f]{{6}}\.wav", ref)
         with wave.open(str(video / "toon" / ref), "rb") as w:
             got = (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes())
         assert got == (48000, 1, 3, dur_f * 1600)
@@ -136,7 +137,7 @@ def test_grow_lengthens_dur_f_only_up_to_the_next_line(tmp_path, worker_log):
     assert run(video, grow=True) == 0
     lines = lines_of(video)
     assert lines["s03.l1"]["dur_f"] == 28
-    assert lines["s03.l1"]["vo"].endswith("-28f.wav")
+    assert re.search(r"-28f-[0-9a-f]{6}\.wav$", lines["s03.l1"]["vo"])
     assert index(video)["s03.l1"]["grown_from"] == 22
     assert schema.check_path(video).problems == []
 
@@ -284,3 +285,23 @@ def test_cached_rerun_keeps_grown_from(tmp_path, worker_log):
     entry = index(video)["s03.l1"]
     assert entry["status"] == "cached" and entry["grown_from"] == 22
     assert lines_of(video)["s03.l1"]["dur_f"] == 28
+
+
+def test_refit_with_new_target_writes_a_new_file_and_keeps_the_old(tmp_path, worker_log):
+    import copy
+
+    from cf.toon import tokens
+
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)]})
+    assert run(video) == 0
+    old = index(video)["s01.l1"]
+    old_bytes = (video / "toon" / old["file"]).read_bytes()
+    assert old["file"].endswith(f"-30f-{old['fit_key'][:6]}.wav")
+    style = copy.deepcopy(tokens.load_style())
+    style["audio"]["target_lufs"] -= 3
+    assert run(video, style=style) == 0
+    new = index(video)["s01.l1"]
+    assert new["fit_key"] != old["fit_key"] and new["file"] != old["file"]
+    assert lines_of(video)["s01.l1"]["vo"] == new["file"]
+    assert (video / "toon" / old["file"]).read_bytes() == old_bytes
+    assert abs(new["lufs"] - (old["lufs"] - 3)) <= 0.5

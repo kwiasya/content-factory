@@ -46,6 +46,8 @@ DEVICE_ENV = "CF_CHATTERBOX_DEVICE"
 DEFAULT_PYTHON = tokens.REPO_ROOT / ".venv-chatterbox" / "bin" / "python"
 DEFAULT_WORKER = tokens.REPO_ROOT / "tools" / "chatterbox_say.py"
 SILENCE = 10 ** (SILENCE_DBFS / 20)
+FIT_VERSION = 1
+FIT_METHOD = "trim, soxr VHQ, pad or atempo n/S, gain to target, alimiter attack 1 release 50 latency 1"
 
 
 class VoError(Exception):
@@ -196,6 +198,19 @@ def check_level(lid: str, audio: np.ndarray, style: dict) -> tuple[float, float]
     return lufs, peak
 
 
+def fit_key(style: dict) -> str:
+    """sha256 of everything that shapes a fitted file besides its take and length: ``FIT_VERSION``, the mono and
+    bus targets, the true peak, the limiter, the fit method and the sample rate. Part of the fitted file name, so
+    a refit with other targets writes a new file and never one an older timeline uses."""
+    audio = style["audio"]
+    doc = {"version": FIT_VERSION, "target_lufs": mono_target_lufs(style), "bus_lufs": audio["target_lufs"],
+           "bus_gain_db": BUS_GAIN_DB, "true_peak_dbtp": audio["true_peak_dbtp"],
+           "limiter": {"ceiling_db": LIMITER_CEILING_DB, "passes": LEVEL_PASSES, "lra": LRA},
+           "silence_dbfs": SILENCE_DBFS, "pad_ms": PAD_MS, "method": FIT_METHOD, "rate": RATE}
+    blob = json.dumps(doc, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
 def _overflow(lid: str, n: int, slot: int, spf: int, max_tempo: float) -> str:
     return (f"{lid}: speech {n / RATE:.2f} s, slot {slot / RATE:.2f} s (tempo {max_tempo:g} reaches "
             f"{slot * max_tempo / RATE:.2f} s); lengthen dur_f to >= {math.ceil(n / spf)} or shorten the text")
@@ -338,8 +353,9 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
         entries = {}
     failed = 0
     changed = False
+    fkey = fit_key(style)
     for ln in lines:
-        entry = {"key": ln.key, "file": None, "frames": None, "tempo": None, "lufs": None, "bus_lufs": None, "true_peak_dbtp": None,
+        entry = {"key": ln.key, "fit_key": fkey, "file": None, "frames": None, "tempo": None, "lufs": None, "bus_lufs": None, "true_peak_dbtp": None,
                  "limiter_gr_db": None, "speech_s": None, "grown_from": None, "status": "failed"}
         try:
             if not ln.raw.is_file():
@@ -361,8 +377,9 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
             audio, reduction = normalise(audio, style)
             lufs, peak = check_level(ln.id, audio, style)
-            name = f"{ln.id}-{ln.key[:8]}-{dur_f}f.wav"
-            write_wav24(vo_dir / name, audio)
+            name = f"{ln.id}-{ln.key[:8]}-{dur_f}f-{fkey[:6]}.wav"
+            if not (vo_dir / name).is_file():
+                write_wav24(vo_dir / name, audio)
             ref = f"vo/{name}"
             if ln.data.get("vo") != ref or ln.data["dur_f"] != dur_f:
                 ln.data["vo"] = ref
