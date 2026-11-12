@@ -110,6 +110,18 @@ class FormatCatalogTest(FormatsTestCase):
         self.assertNotIn("formats/tech-explainer/style.json", docs)
         self.assertFalse(docs["formats/walk-reel/hook-library.md"]["editable"])
 
+    def test_a_format_house_style_is_listed_as_editable_next_to_format_md(self):
+        (self.repo / "formats/walk-reel/STYLE.md").write_text("# House style\n")
+        r = self.client.get("/api/catalog")
+        self.assertEqual(r.status_code, 200, r.text)
+        group = next(g for g in r.json()["groups"] if g["id"] == "formats")
+        docs = {d["path"]: d for d in group["docs"]}
+        style = docs["formats/walk-reel/STYLE.md"]
+        self.assertTrue(style["editable"])
+        self.assertEqual(style["kind"], "markdown")
+        self.assertEqual(style["title"], "walk-reel · STYLE.md")
+        self.assertNotIn("formats/tech-explainer/STYLE.md", docs)
+
 
 class FormatPageTest(FormatsTestCase):
     def test_format_carries_its_text_and_hook_library(self):
