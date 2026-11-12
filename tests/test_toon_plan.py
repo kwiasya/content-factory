@@ -83,12 +83,19 @@ def test_plan_header_canvas_settings_and_render(timeline, style):
     assert p["tracks"] == {"video": {"1": "PICTURE", "2": "TRANSITIONS", "3": "CARDS", "4": "CAPTIONS"},
                            "audio": {"1": "VO", "2": "SFX", "3": "MUSIC"}}
     assert p["bins"]["captions"] == "demo captions"
-    assert p["srt"] == {"file": "/videos/demo/toon/demo-16x9.srt", "cues": 3}
-    assert p["render"] == {"out": "/videos/demo/out/demo-16x9-b001.mp4", "preset": "cf-toon-1920x1080",
-                           "video_kbps": 22000}
+    assert p["srt"] == {"cues": 3}
+    assert p["render"] == {"video_kbps": 22000}
     assert p["markers"][4] == {"offset_f": 183, "color": "Red", "name": "s05", "note": "It also makes toast.",
                                "custom_data": json.dumps({"notes": "Punchline, then the deadpan hold.",
                                                           "scene": "sc02", "shot": "s05"}, sort_keys=True)}
+
+
+@pytest.mark.parametrize("aspect", ["9x16", "16x9"])
+def test_plan_has_no_srt_file_render_out_or_preset(timeline, style, aspect):
+    p = make(timeline, index(aspect), aspect, style)
+    assert set(p["srt"]) == {"cues"} and set(p["render"]) == {"video_kbps"}
+    golden = json.loads((FIX / f"demo-plan-{aspect}.json").read_text())
+    assert set(golden["srt"]) == {"cues"} and set(golden["render"]) == {"video_kbps"}
 
 
 def test_picture_source_range_skips_the_handles(timeline, style):

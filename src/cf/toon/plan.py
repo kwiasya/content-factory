@@ -10,7 +10,6 @@ import json
 import subprocess
 import wave
 from fractions import Fraction
-from pathlib import Path
 
 from cf.toon import SCHEMAS
 from cf.toon.schema import STILL_MAX_F
@@ -144,7 +143,6 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
                               volume_db=m["db"], fades={"FadeIn": m["fade_in_f"], "FadeOut": m["fade_out_f"]}))
     out.sort(key=lambda p: (p["track_type"], p["track_index"], p["record_offset"], p["id"]))
 
-    toon_dir = Path(index["timeline"]).parent
     episode = timeline["episode"]
     size = f"{canvas['width']}x{canvas['height']}"
     bitrate = style["render"]["bitrate_mbps"]
@@ -175,7 +173,6 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
         "placements": out,
         "markers": [{"offset_f": m["offset_f"], "color": m["color"], "name": m["name"], "note": m["note"],
                      "custom_data": json.dumps(m["custom"], sort_keys=True)} for m in timeline["markers"]],
-        "srt": {"file": str(toon_dir / f"{episode}-{aspect}.srt"), "cues": len(timeline["lines"])},
-        "render": {"out": str(toon_dir.parent / "out" / f"{timeline_name.replace(' ', '-')}.mp4"),
-                   "preset": f"cf-toon-{size}", "video_kbps": round(float(bitrate[size]) * 1000)},
+        "srt": {"cues": len(timeline["lines"])},
+        "render": {"video_kbps": round(float(bitrate[size]) * 1000)},
     }

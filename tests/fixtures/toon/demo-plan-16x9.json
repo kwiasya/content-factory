@@ -210,15 +210,12 @@
     "timelineResolutionWidth": "1080"
   },
   "render": {
-    "out": "/videos/demo/out/demo-16x9-b001.mp4",
-    "preset": "cf-toon-1920x1080",
     "video_kbps": 22000
   },
   "schema": "cf-toon-plan/1",
   "source_hash": "sha256:b20ce178085304db774f049ff41f342abedec2471a73dea367910eab18fb2ef5",
   "srt": {
-    "cues": 3,
-    "file": "/videos/demo/toon/demo-16x9.srt"
+    "cues": 3
   },
   "timeline": "demo 16x9 b001",
   "timeline_settings": {
