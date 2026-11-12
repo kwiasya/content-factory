@@ -147,6 +147,32 @@ class ResolveLockTest(unittest.TestCase):
                                capture_output=True, text=True)
         self.assertEqual(probe.stdout.strip(), "ok")
 
+    def test_resolve_lock_is_reentrant_in_one_process(self):
+        with resolve_driver.resolve_lock(timeout_s=1, path=self.path):
+            t0 = time.monotonic()
+            with resolve_driver.resolve_lock(timeout_s=5, path=self.path) as inner:
+                self.assertEqual(inner, self.path)
+            self.assertLess(time.monotonic() - t0, 0.5)
+            probe = subprocess.run([sys.executable, "-c",
+                                    "import fcntl, os, sys; fd = os.open(sys.argv[1], os.O_RDWR)\n"
+                                    "try:\n    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); print('free')\n"
+                                    "except BlockingIOError:\n    print('held')", str(self.path)],
+                                   capture_output=True, text=True)
+            self.assertEqual(probe.stdout.strip(), "held")
+
+    def test_resolve_lock_path_ignores_tmpdir(self):
+        with mock.patch.dict("os.environ", {"TMPDIR": str(self.path.parent)}):
+            __import__("os").environ.pop("CF_RESOLVE_LOCK", None)
+            tempfile.tempdir = None
+            try:
+                with resolve_driver.resolve_lock(timeout_s=5) as got:
+                    self.assertEqual(got, Path("/tmp/cf-resolve.lock"))
+            finally:
+                tempfile.tempdir = None
+        with mock.patch.dict("os.environ", {"CF_RESOLVE_LOCK": str(self.path)}):
+            with resolve_driver.resolve_lock(timeout_s=1) as got:
+                self.assertEqual(got, self.path)
+
 
 SETTINGS = (("ExportVideo", True), ("FormatWidth", 1080), ("FormatHeight", 1920), ("ExportSubtitle", False))
 

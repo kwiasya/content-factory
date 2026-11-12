@@ -12,7 +12,6 @@ from __future__ import annotations
 import fcntl
 import os
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Iterator, Sequence
@@ -43,10 +42,28 @@ def is_allowed_project(name: str) -> bool:
     return any(name.startswith(p) for p in ALLOWED_PREFIXES)
 
 
+LOCK_ENV = "CF_RESOLVE_LOCK"
+LOCK_DEFAULT = "/tmp/cf-resolve.lock"
+_held: dict[Path, int] = {}
+
+
 @contextmanager
 def resolve_lock(timeout_s: float = 600, path: Path | None = None) -> Iterator[Path]:
-    """Advisory lock that keeps two cf processes from driving Resolve at once (flock, released on exit)."""
-    path = Path(path) if path else Path(tempfile.gettempdir()) / "cf-resolve.lock"
+    """Advisory lock that keeps two cf processes from driving Resolve at once (flock, released on exit).
+
+    The path is ``$CF_RESOLVE_LOCK`` or ``/tmp/cf-resolve.lock`` (the same for every process, whatever TMPDIR
+    says). A nested ``resolve_lock()`` on the same path in the same process returns at once; the outermost one
+    releases.
+    """
+    path = Path(path) if path else Path(os.environ.get(LOCK_ENV) or LOCK_DEFAULT)
+    key = path.resolve()
+    if _held.get(key):
+        _held[key] += 1
+        try:
+            yield path
+        finally:
+            _held[key] -= 1
+        return
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
     try:
         deadline = time.monotonic() + timeout_s
@@ -61,9 +78,11 @@ def resolve_lock(timeout_s: float = 600, path: Path | None = None) -> Iterator[P
                 time.sleep(0.5)
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
+        _held[key] = 1
         try:
             yield path
         finally:
+            _held.pop(key, None)
             os.ftruncate(fd, 0)
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
