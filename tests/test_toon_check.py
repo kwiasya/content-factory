@@ -70,12 +70,12 @@ def test_vo_start_within_four_frames():
 
 def test_merged_line_matches_its_first_segment():
     ref = reference(vo=[
-        {"n": 7, "text": "Eli's first instinct is to drive into", "start_f": 10, "end_f": 56},
-        {"n": 8, "text": "town and find out what's happening.", "start_f": 56, "end_f": 92},
-        {"n": 9, "text": "Don't.", "start_f": 100, "end_f": 118},
+        {"n": 7, "text": "Mira's first plan is to walk down to", "start_f": 10, "end_f": 56},
+        {"n": 8, "text": "the pier and count every boat.", "start_f": 56, "end_f": 92},
+        {"n": 9, "text": "Wait.", "start_f": 100, "end_f": 118},
     ])
-    lines = [("Eli's first instinct is to drive into town and find out what's happening.", 11, 82),
-             ("Don't.", 100, 18)]
+    lines = [("Mira's first plan is to walk down to the pier and count every boat.", 11, 82),
+             ("Wait.", 100, 18)]
     rows = rows_of(check.gap(ref, timeline([300], lines)), "vo")
     assert [(r["item"], r["ours"], r["ours_f"], r["status"]) for r in rows] == [
         ("vo 7", "x.l1", 11, "pass"),
@@ -87,11 +87,11 @@ def test_merged_line_matches_its_first_segment():
 def test_line_running_into_the_next_fails():
     ref = reference(vo=[
         {"n": 1, "text": "Keep the lid on tight.", "start_f": 10, "end_f": 40},
-        {"n": 2, "text": "Don't.", "start_f": 50, "end_f": 68},
+        {"n": 2, "text": "Wait.", "start_f": 50, "end_f": 68},
     ])
-    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 40), ("Don't.", 50, 18)])), "vo")
+    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 40), ("Wait.", 50, 18)])), "vo")
     assert [r["status"] for r in rows] == ["pass", "pass"]
-    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 43), ("Don't.", 50, 18)])), "vo")
+    rows = rows_of(check.gap(ref, timeline([300], [("Keep the lid on tight.", 10, 43), ("Wait.", 50, 18)])), "vo")
     assert [r["status"] for r in rows] == ["fail", "pass"]
     assert "x.l2" in rows[0]["note"] and "3" in rows[0]["note"]
 
@@ -101,18 +101,18 @@ def test_rows_after_end_f_are_marked_extended():
         end_f=100,
         cuts_f=[60],
         vo=[
-            {"n": 1, "text": "That's exactly where everyone else is going.", "start_f": 10, "end_f": 58},
-            {"n": 2, "text": "Instead,", "start_f": 70, "end_f": 74},
-            {"n": 3, "text": "Eli has about 30 minutes to prepare", "start_f": 86, "end_f": 136},
+            {"n": 1, "text": "That is where the gulls sleep all winter.", "start_f": 10, "end_f": 58},
+            {"n": 2, "text": "Later,", "start_f": 70, "end_f": 74},
+            {"n": 3, "text": "Mira paints for half an hour", "start_f": 86, "end_f": 136},
         ],
         captions=[
-            {"text": "THAT'S EXACTLY WHERE", "start_f": 16, "end_f": 40},
-            {"text": "INSTEAD, ELI HAS", "start_f": 90, "end_f": 110},
+            {"text": "THAT IS WHERE", "start_f": 16, "end_f": 40},
+            {"text": "LATER, MIRA PAINTS", "start_f": 90, "end_f": 110},
         ],
     )
-    lines = [("That's exactly where everyone else is going.", 10, 48),
-             ("Instead, Eli has about 30 minutes to prepare.", 70, 70)]
-    caps = [("THAT'S EXACTLY", 12), ("WHERE EVERYONE", 30), ("INSTEAD", 70), ("ELI HAS", 92)]
+    lines = [("That is where the gulls sleep all winter.", 10, 48),
+             ("Later, Mira paints for half an hour.", 70, 70)]
+    caps = [("THAT IS", 12), ("WHERE THE GULLS", 30), ("LATER", 70), ("MIRA PAINTS", 92)]
     rows = check.gap(ref, timeline([60, 150], lines, caps))
     assert [(r["item"], r["status"]) for r in rows_of(rows, "vo")] == [
         ("vo 1", "pass"), ("vo 2", "pass"), ("vo 3", "extended"),
@@ -128,16 +128,16 @@ def test_rows_after_end_f_are_marked_extended():
 def test_cli_writes_gap_md_and_exits_1_on_a_failed_row(tmp_path, capsys):
     (tmp_path / "reference").mkdir()
     (tmp_path / "toon").mkdir()
-    ref = reference(cuts_f=[100], vo=[{"n": 1, "text": "Don't.", "start_f": 120, "end_f": 138}])
+    ref = reference(cuts_f=[100], vo=[{"n": 1, "text": "Wait.", "start_f": 120, "end_f": 138}])
     (tmp_path / "reference" / "reference.json").write_text(json.dumps(ref))
-    (tmp_path / "toon" / "timeline.json").write_text(json.dumps(timeline([100, 200], [("Don't.", 121, 18)])))
+    (tmp_path / "toon" / "timeline.json").write_text(json.dumps(timeline([100, 200], [("Wait.", 121, 18)])))
     assert check.main([str(tmp_path)]) == 0
     md = (tmp_path / "reference" / "gap.md").read_text()
     assert "| cut |" in md and "| vo 1 |" in md
     assert json.loads((tmp_path / "reference" / "gap.json").read_text())["failed"] == 0
     assert "vo 1" in capsys.readouterr().out
 
-    (tmp_path / "toon" / "timeline.json").write_text(json.dumps(timeline([102, 198], [("Don't.", 121, 18)])))
+    (tmp_path / "toon" / "timeline.json").write_text(json.dumps(timeline([102, 198], [("Wait.", 121, 18)])))
     assert check.main([str(tmp_path)]) == 1
     doc = json.loads((tmp_path / "reference" / "gap.json").read_text())
     assert doc["failed"] == 1
