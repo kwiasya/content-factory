@@ -1,0 +1,1795 @@
+{
+  "schema": "cf-rig/1",
+  "id": "farmer",
+  "kind": "civilian",
+  "height_H": 2.6,
+  "palette": {
+    "skin": "light",
+    "hair": "brown",
+    "costume": [
+      "olive",
+      "cord",
+      "denim",
+      "boot",
+      "rust",
+      "rust_dark",
+      "brick"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "torso",
+          "parent": null,
+          "pivot": [
+            0,
+            -125
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 96,
+            "h": 98,
+            "r": 42
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "role": "torso"
+        },
+        {
+          "id": "zip",
+          "parent": "torso",
+          "pivot": [
+            3,
+            10
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 2,
+            "h": 70
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "pocket_l",
+          "parent": "torso",
+          "pivot": [
+            -27,
+            13
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 18,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "pocket_r",
+          "parent": "torso",
+          "pivot": [
+            27,
+            13
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 18,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "shirt",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -39.7
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -10,
+                -7.3
+              ],
+              [
+                10,
+                -7.3
+              ],
+              [
+                0,
+                14.7
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.brick",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "collar_l",
+          "parent": "torso",
+          "pivot": [
+            -14.5,
+            -31.5
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -19.5,
+                -9.5
+              ],
+              [
+                4.5,
+                -15.5
+              ],
+              [
+                13.5,
+                8.5
+              ],
+              [
+                1.5,
+                16.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.cord",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "collar_r",
+          "parent": "torso",
+          "pivot": [
+            14.5,
+            -31.5
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                19.5,
+                -9.5
+              ],
+              [
+                -4.5,
+                -15.5
+              ],
+              [
+                -13.5,
+                8.5
+              ],
+              [
+                -1.5,
+                16.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.cord",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "leg_l",
+          "parent": "torso",
+          "pivot": [
+            -20,
+            35
+          ],
+          "z": -2,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer",
+          "rot": 0.8
+        },
+        {
+          "id": "boot_l",
+          "parent": "leg_l",
+          "pivot": [
+            0.1,
+            77.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "rot": -0.8,
+          "shade": 0.6
+        },
+        {
+          "id": "sole_l",
+          "parent": "boot_l",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 38,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "leg_r",
+          "parent": "torso",
+          "pivot": [
+            20,
+            35
+          ],
+          "z": -2,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer",
+          "rot": -0.8
+        },
+        {
+          "id": "boot_r",
+          "parent": "leg_r",
+          "pivot": [
+            1.9,
+            77.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "rot": 0.8,
+          "shade": 0.6
+        },
+        {
+          "id": "sole_r",
+          "parent": "boot_r",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 38,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "arm_l",
+          "parent": "torso",
+          "pivot": [
+            -40,
+            -25
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 26.8 C 14 34.5 7.7 40.8 0 40.8 C -7.7 40.8 -14 34.5 -14 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": 14,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_l",
+          "parent": "arm_l",
+          "pivot": [
+            0,
+            26.8
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 26.8 C 13 34 7.2 39.8 0 39.8 C -7.2 39.8 -13 34 -13 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "arm_r",
+          "parent": "torso",
+          "pivot": [
+            40,
+            -25
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 26.8 C 14 34.5 7.7 40.8 0 40.8 C -7.7 40.8 -14 34.5 -14 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": -14,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_r",
+          "parent": "arm_r",
+          "pivot": [
+            0,
+            26.8
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 26.8 C 13 34 7.2 39.8 0 39.8 C -7.2 39.8 -13 34 -13 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "head",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -87
+          ],
+          "z": 5,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M 0 -50 C 34 -50 55 -32 55 0 C 55 30 38 50 0 50 C -38 50 -55 30 -55 0 C -55 -32 -34 -50 0 -50 Z"
+          },
+          "fill": "skin",
+          "line": "outer",
+          "role": "head"
+        },
+        {
+          "id": "ear_l",
+          "parent": "head",
+          "pivot": [
+            -54,
+            8
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 20,
+            "h": 26
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "ear_r",
+          "parent": "head",
+          "pivot": [
+            54,
+            8
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 20,
+            "h": 26
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "hair_l",
+          "parent": "head",
+          "pivot": [
+            -48.5,
+            -14.5
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -6.5,
+                -11.5
+              ],
+              [
+                7.5,
+                -11.5
+              ],
+              [
+                5.5,
+                10.5
+              ],
+              [
+                -6.5,
+                12.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "hair",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "hair_r",
+          "parent": "head",
+          "pivot": [
+            48.5,
+            -14.5
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                6.5,
+                -11.5
+              ],
+              [
+                -7.5,
+                -11.5
+              ],
+              [
+                -5.5,
+                10.5
+              ],
+              [
+                6.5,
+                12.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "hair",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            0,
+            17
+          ],
+          "z": 7,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 19,
+            "h": 18
+          },
+          "fill": "skin.shade",
+          "line": "inner",
+          "shade": 0.45
+        },
+        {
+          "id": "cap",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 8,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -58 -15 C -60 -53 -30 -68 0 -68 C 30 -68 60 -53 58 -15 C 30 -26 -30 -26 -58 -15 Z"
+          },
+          "fill": "costume.rust",
+          "line": "outer"
+        },
+        {
+          "id": "button",
+          "parent": "cap",
+          "pivot": [
+            0,
+            -67
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 10,
+            "h": 10
+          },
+          "fill": "costume.rust_dark",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "brim",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -46 -20 C -24 -30 24 -30 46 -20 C 40 -8 -40 -8 -46 -20 Z"
+          },
+          "fill": "costume.rust_dark",
+          "line": "outer",
+          "shade": 0.5
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -18,
+            2
+          ],
+          [
+            18,
+            2
+          ]
+        ],
+        "eye_wh": [
+          19,
+          30
+        ],
+        "pupil_r": 5.5,
+        "brow_y": -24,
+        "brow_wh": [
+          22,
+          6.5
+        ],
+        "mouth": [
+          0,
+          33
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
+        "hand_l": {
+          "part": "fore_l",
+          "at": [
+            0,
+            26.8
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 11,
+          "fill": "skin"
+        },
+        "hand_r": {
+          "part": "fore_r",
+          "at": [
+            0,
+            26.8
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 11,
+          "fill": "skin"
+        }
+      },
+      "face_box": [
+        -30,
+        -32,
+        60,
+        82
+      ]
+    },
+    "three_quarter": {
+      "parts": [
+        {
+          "id": "torso",
+          "parent": null,
+          "pivot": [
+            0,
+            -125
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 96,
+            "h": 98,
+            "r": 42
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "role": "torso"
+        },
+        {
+          "id": "zip",
+          "parent": "torso",
+          "pivot": [
+            3,
+            10
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 2,
+            "h": 70
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "pocket_l",
+          "parent": "torso",
+          "pivot": [
+            -27,
+            13
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 18,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "pocket_r",
+          "parent": "torso",
+          "pivot": [
+            27,
+            13
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 18,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "shirt",
+          "parent": "torso",
+          "pivot": [
+            1,
+            -39.7
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -10,
+                -7.3
+              ],
+              [
+                10,
+                -7.3
+              ],
+              [
+                0,
+                14.7
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.brick",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "collar_l",
+          "parent": "torso",
+          "pivot": [
+            -13.8,
+            -31.5
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -20.2,
+                -9.5
+              ],
+              [
+                4.8,
+                -15.5
+              ],
+              [
+                13.8,
+                8.5
+              ],
+              [
+                1.8,
+                16.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.cord",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "collar_r",
+          "parent": "torso",
+          "pivot": [
+            15.8,
+            -31.5
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                20.2,
+                -9.5
+              ],
+              [
+                -4.8,
+                -15.5
+              ],
+              [
+                -13.8,
+                8.5
+              ],
+              [
+                -1.8,
+                16.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.cord",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "leg_l",
+          "parent": "torso",
+          "pivot": [
+            -20,
+            35
+          ],
+          "z": -2,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer",
+          "rot": 0.8
+        },
+        {
+          "id": "boot_l",
+          "parent": "leg_l",
+          "pivot": [
+            0.1,
+            77.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "rot": -0.8,
+          "shade": 0.6
+        },
+        {
+          "id": "sole_l",
+          "parent": "boot_l",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 38,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "leg_r",
+          "parent": "torso",
+          "pivot": [
+            20,
+            35
+          ],
+          "z": -2,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer",
+          "rot": -0.8
+        },
+        {
+          "id": "boot_r",
+          "parent": "leg_r",
+          "pivot": [
+            1.9,
+            77.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "rot": 0.8,
+          "shade": 0.6
+        },
+        {
+          "id": "sole_r",
+          "parent": "boot_r",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 38,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "arm_l",
+          "parent": "torso",
+          "pivot": [
+            -40,
+            -25
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 26.8 C 14 34.5 7.7 40.8 0 40.8 C -7.7 40.8 -14 34.5 -14 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": 14,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_l",
+          "parent": "arm_l",
+          "pivot": [
+            0,
+            26.8
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 26.8 C 13 34 7.2 39.8 0 39.8 C -7.2 39.8 -13 34 -13 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "arm_r",
+          "parent": "torso",
+          "pivot": [
+            40,
+            -25
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 26.8 C 14 34.5 7.7 40.8 0 40.8 C -7.7 40.8 -14 34.5 -14 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": -14,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_r",
+          "parent": "arm_r",
+          "pivot": [
+            0,
+            26.8
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 26.8 C 13 34 7.2 39.8 0 39.8 C -7.2 39.8 -13 34 -13 26.8 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "head",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -87
+          ],
+          "z": 5,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -4 -50 C 30 -51 51 -34 53 -6 C 56 24 42 50 6 50 C -30 50 -55 34 -55 4 C -55 -28 -36 -49 -4 -50 Z"
+          },
+          "fill": "skin",
+          "line": "outer",
+          "role": "head"
+        },
+        {
+          "id": "ear_l",
+          "parent": "head",
+          "pivot": [
+            -52,
+            8
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 20,
+            "h": 26
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "ear_r",
+          "parent": "head",
+          "pivot": [
+            52,
+            8
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 18,
+            "h": 24
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "hair_l",
+          "parent": "head",
+          "pivot": [
+            -48.5,
+            -14.5
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -6.5,
+                -11.5
+              ],
+              [
+                7.5,
+                -11.5
+              ],
+              [
+                5.5,
+                10.5
+              ],
+              [
+                -6.5,
+                12.5
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "hair",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            8,
+            17
+          ],
+          "z": 7,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 19,
+            "h": 18
+          },
+          "fill": "skin.shade",
+          "line": "inner",
+          "shade": 0.45
+        },
+        {
+          "id": "cap",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 8,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -57 -15 C -60 -53 -28 -69 4 -68 C 40 -67 60 -49 56 -18 C 30 -27 -26 -26 -57 -15 Z"
+          },
+          "fill": "costume.rust",
+          "line": "outer"
+        },
+        {
+          "id": "button",
+          "parent": "cap",
+          "pivot": [
+            2,
+            -67
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 10,
+            "h": 10
+          },
+          "fill": "costume.rust_dark",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "brim",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M 14 -26 C 46 -36 84 -30 94 -16 C 78 -6 42 -9 8 -14 Z"
+          },
+          "fill": "costume.rust_dark",
+          "line": "outer",
+          "shade": 0.5
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -12,
+            2
+          ],
+          [
+            24,
+            2
+          ]
+        ],
+        "eye_wh": [
+          19,
+          30
+        ],
+        "pupil_r": 5.5,
+        "brow_y": -24,
+        "brow_wh": [
+          22,
+          6.5
+        ],
+        "mouth": [
+          8,
+          33
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
+        "hand_l": {
+          "part": "fore_l",
+          "at": [
+            0,
+            26.8
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 11,
+          "fill": "skin"
+        },
+        "hand_r": {
+          "part": "fore_r",
+          "at": [
+            0,
+            26.8
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 11,
+          "fill": "skin"
+        }
+      },
+      "face_box": [
+        -26,
+        -32,
+        64,
+        82
+      ]
+    },
+    "profile": {
+      "parts": [
+        {
+          "id": "torso",
+          "parent": null,
+          "pivot": [
+            0,
+            -125
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 69.1,
+            "h": 98,
+            "r": 30.2
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "role": "torso"
+        },
+        {
+          "id": "zip",
+          "parent": "torso",
+          "pivot": [
+            15,
+            10
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 2,
+            "h": 70
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "shirt",
+          "parent": "torso",
+          "pivot": [
+            22,
+            -39.7
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -8,
+                -7.3
+              ],
+              [
+                8,
+                -5.3
+              ],
+              [
+                0,
+                12.7
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.brick",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "collar_l",
+          "parent": "torso",
+          "pivot": [
+            5.5,
+            -33
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -29.5,
+                -10
+              ],
+              [
+                8.5,
+                -16
+              ],
+              [
+                18.5,
+                10
+              ],
+              [
+                2.5,
+                16
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "costume.cord",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "leg_l",
+          "parent": "torso",
+          "pivot": [
+            0,
+            35
+          ],
+          "z": -3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "boot_l",
+          "parent": "leg_l",
+          "pivot": [
+            11,
+            77.5
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 46,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "shade": 0.6
+        },
+        {
+          "id": "sole_l",
+          "parent": "boot_l",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "leg_r",
+          "parent": "torso",
+          "pivot": [
+            0,
+            35
+          ],
+          "z": -2,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 70 C 17 79.4 9.4 87 0 87 C -9.4 87 -17 79.4 -17 70 Z"
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "boot_r",
+          "parent": "leg_r",
+          "pivot": [
+            11,
+            77.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 46,
+            "h": 25,
+            "r": 11
+          },
+          "fill": "costume.boot",
+          "line": "outer",
+          "shade": 0.6
+        },
+        {
+          "id": "sole_r",
+          "parent": "boot_r",
+          "pivot": [
+            0,
+            5.5
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "arm_l",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -25
+          ],
+          "z": -4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 27.1 C 14 34.8 7.7 41.1 0 41.1 C -7.7 41.1 -14 34.8 -14 27.1 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": 4.2,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_l",
+          "parent": "arm_l",
+          "pivot": [
+            0,
+            27.1
+          ],
+          "z": -4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 27.1 C 13 34.3 7.2 40.1 0 40.1 C -7.2 40.1 -13 34.3 -13 27.1 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "arm_r",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -25
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -14 0 C -14 -7.7 -7.7 -14 0 -14 C 7.7 -14 14 -7.7 14 0 L 14 27.3 C 14 35 7.7 41.3 0 41.3 C -7.7 41.3 -14 35 -14 27.3 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "rot": -8.4,
+          "shade": 0.7
+        },
+        {
+          "id": "fore_r",
+          "parent": "arm_r",
+          "pivot": [
+            0,
+            27.3
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -13 0 C -13 -7.2 -7.2 -13 0 -13 C 7.2 -13 13 -7.2 13 0 L 13 27.3 C 13 34.5 7.2 40.3 0 40.3 C -7.2 40.3 -13 34.5 -13 27.3 Z"
+          },
+          "fill": "costume.olive",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "head",
+          "parent": "torso",
+          "pivot": [
+            0,
+            -87
+          ],
+          "z": 5,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -10 -50 C 26 -51 46 -36 48 -10 C 50 4 58 12 56 20 C 52 40 34 50 4 50 C -30 50 -50 34 -50 4 C -50 -28 -36 -49 -10 -50 Z"
+          },
+          "fill": "skin",
+          "line": "outer",
+          "role": "head"
+        },
+        {
+          "id": "ear_l",
+          "parent": "head",
+          "pivot": [
+            -12,
+            8
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 20,
+            "h": 26
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "hair_l",
+          "parent": "head",
+          "pivot": [
+            -39,
+            -13
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -11,
+                -13
+              ],
+              [
+                11,
+                -13
+              ],
+              [
+                9,
+                11
+              ],
+              [
+                -9,
+                15
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "hair",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            56,
+            14
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 18,
+            "h": 18
+          },
+          "fill": "skin.shade",
+          "line": "outer",
+          "shade": 0.45
+        },
+        {
+          "id": "cap",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 8,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -52 -12 C -56 -52 -24 -69 6 -68 C 38 -67 54 -48 50 -18 C 26 -26 -20 -24 -52 -12 Z"
+          },
+          "fill": "costume.rust",
+          "line": "outer"
+        },
+        {
+          "id": "button",
+          "parent": "cap",
+          "pivot": [
+            4,
+            -67
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 10,
+            "h": 10
+          },
+          "fill": "costume.rust_dark",
+          "line": "inner",
+          "shade": 0
+        },
+        {
+          "id": "brim",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 9,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M 30 -26 C 60 -32 92 -26 100 -14 C 84 -6 54 -8 26 -14 Z"
+          },
+          "fill": "costume.rust_dark",
+          "line": "outer",
+          "shade": 0.5
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          null,
+          [
+            30,
+            2
+          ]
+        ],
+        "eye_wh": [
+          17,
+          30
+        ],
+        "pupil_r": 5.5,
+        "brow_y": -24,
+        "brow_wh": [
+          20,
+          6.5
+        ],
+        "mouth": [
+          34,
+          33
+        ],
+        "mouth_scale": 0.8
+      },
+      "slots": {
+        "hand_r": {
+          "part": "fore_r",
+          "at": [
+            0,
+            27.3
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 11,
+          "fill": "skin"
+        }
+      },
+      "face_box": [
+        8,
+        -32,
+        46,
+        80
+      ]
+    }
+  },
+  "contact": [
+    64,
+    9
+  ],
+  "cycles": {
+    "walk": {
+      "period_f": 16,
+      "poses": [
+        "stride_a",
+        "pass",
+        "stride_b",
+        "pass"
+      ],
+      "stride_u": 96
+    }
+  },
+  "poses": {
+    "stand": {},
+    "bust": {
+      "arm_l": {
+        "rot": -4
+      },
+      "arm_r": {
+        "rot": 4
+      }
+    },
+    "sit": {
+      "arm_l": {
+        "rot": 9.2
+      },
+      "fore_l": {
+        "rot": -106.9
+      },
+      "arm_r": {
+        "rot": -9.2
+      },
+      "fore_r": {
+        "rot": 106.9
+      },
+      "leg_l": {
+        "rot": -8
+      },
+      "leg_r": {
+        "rot": 8
+      }
+    },
+    "walk": {
+      "leg_l": {
+        "rot": 5.9
+      },
+      "leg_r": {
+        "rot": -8.9
+      },
+      "arm_l": {
+        "rot": 7.3
+      },
+      "arm_r": {
+        "rot": -3.7
+      }
+    },
+    "stride_a": {
+      "leg_l": {
+        "rot": -22
+      },
+      "leg_r": {
+        "rot": 22
+      },
+      "arm_l": {
+        "rot": 18
+      },
+      "arm_r": {
+        "rot": -18
+      },
+      "fore_l": {
+        "rot": -10
+      },
+      "fore_r": {
+        "rot": -10
+      },
+      "torso": {
+        "dy": 2
+      }
+    },
+    "pass": {
+      "leg_l": {
+        "rot": -4
+      },
+      "leg_r": {
+        "rot": 6
+      },
+      "torso": {
+        "dy": -3
+      }
+    },
+    "stride_b": {
+      "leg_l": {
+        "rot": 22
+      },
+      "leg_r": {
+        "rot": -22
+      },
+      "arm_l": {
+        "rot": -18
+      },
+      "arm_r": {
+        "rot": 18
+      },
+      "fore_l": {
+        "rot": -10
+      },
+      "fore_r": {
+        "rot": -10
+      },
+      "torso": {
+        "dy": 2
+      }
+    }
+  },
+  "defaults": {
+    "view": "three_quarter",
+    "pose": "stand",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "flat",
+    "hands": "open"
+  }
+}

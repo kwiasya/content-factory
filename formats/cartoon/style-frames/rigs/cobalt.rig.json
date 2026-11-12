@@ -1,0 +1,931 @@
+{
+  "schema": "cf-rig/1",
+  "id": "cobalt",
+  "kind": "hero",
+  "height_H": 3.4,
+  "palette": {
+    "skin": "light_warm",
+    "hair": "brown",
+    "costume": [],
+    "cast_ink": "cobalt"
+  },
+  "views": {
+    "three_quarter": {
+      "parts": [
+        {
+          "id": "chest",
+          "parent": null,
+          "pivot": [
+            0,
+            -146
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -84,
+                -98
+              ],
+              [
+                84,
+                -98
+              ],
+              [
+                88,
+                -74
+              ],
+              [
+                42,
+                0
+              ],
+              [
+                -42,
+                0
+              ],
+              [
+                -88,
+                -74
+              ]
+            ],
+            "r": 10
+          },
+          "fill": "cast",
+          "line": "outer",
+          "role": "torso"
+        },
+        {
+          "id": "cape",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -94
+          ],
+          "z": -6,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -70,
+                0
+              ],
+              [
+                70,
+                0
+              ],
+              [
+                98,
+                202
+              ],
+              [
+                52,
+                214
+              ],
+              [
+                12,
+                202
+              ],
+              [
+                -36,
+                214
+              ],
+              [
+                -94,
+                202
+              ]
+            ],
+            "r": 6
+          },
+          "fill": "cast.dark",
+          "line": "outer",
+          "shade": 1.4
+        },
+        {
+          "id": "cape_power",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -94
+          ],
+          "z": -7,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                66,
+                -2
+              ],
+              [
+                -66,
+                -2
+              ],
+              [
+                -160,
+                8
+              ],
+              [
+                -292,
+                54
+              ],
+              [
+                -262,
+                94
+              ],
+              [
+                -330,
+                136
+              ],
+              [
+                -236,
+                148
+              ],
+              [
+                -252,
+                200
+              ],
+              [
+                -120,
+                160
+              ],
+              [
+                -20,
+                130
+              ]
+            ],
+            "r": 6
+          },
+          "fill": "cast.dark",
+          "line": "outer",
+          "shade": 1.4
+        },
+        {
+          "id": "leg_l",
+          "parent": "chest",
+          "pivot": [
+            -24,
+            14
+          ],
+          "z": -4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -22 0 C -22 -12.2 -12.2 -22 0 -22 C 12.2 -22 22 -12.2 22 0 L 22 70.1 C 22 82.3 12.2 92.1 0 92.1 C -12.2 92.1 -22 82.3 -22 70.1 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": 3.3
+        },
+        {
+          "id": "leg_r",
+          "parent": "chest",
+          "pivot": [
+            24,
+            14
+          ],
+          "z": -4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -22 0 C -22 -12.2 -12.2 -22 0 -22 C 12.2 -22 22 -12.2 22 0 L 22 70.1 C 22 82.3 12.2 92.1 0 92.1 C -12.2 92.1 -22 82.3 -22 70.1 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": -3.3
+        },
+        {
+          "id": "boot_l",
+          "parent": "chest",
+          "pivot": [
+            -28,
+            84
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -27,
+                -22
+              ],
+              [
+                25,
+                -22
+              ],
+              [
+                21,
+                0
+              ],
+              [
+                21,
+                38
+              ],
+              [
+                40,
+                48
+              ],
+              [
+                40,
+                62
+              ],
+              [
+                -24,
+                62
+              ],
+              [
+                -23,
+                0
+              ]
+            ],
+            "r": 6
+          },
+          "fill": "paper",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "boot_top_l",
+          "parent": "boot_l",
+          "pivot": [
+            -1,
+            0
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 44,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "boot_r",
+          "parent": "chest",
+          "pivot": [
+            28,
+            84
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -27,
+                -22
+              ],
+              [
+                25,
+                -22
+              ],
+              [
+                21,
+                0
+              ],
+              [
+                21,
+                38
+              ],
+              [
+                40,
+                48
+              ],
+              [
+                40,
+                62
+              ],
+              [
+                -24,
+                62
+              ],
+              [
+                -23,
+                0
+              ]
+            ],
+            "r": 6
+          },
+          "fill": "paper",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "boot_top_r",
+          "parent": "boot_r",
+          "pivot": [
+            -1,
+            0
+          ],
+          "z": -3,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 44,
+            "h": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "shorts",
+          "parent": "chest",
+          "pivot": [
+            0,
+            22.9
+          ],
+          "z": -2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -41,
+                -32.9
+              ],
+              [
+                41,
+                -32.9
+              ],
+              [
+                48,
+                11.1
+              ],
+              [
+                14,
+                19.1
+              ],
+              [
+                0,
+                5.1
+              ],
+              [
+                -14,
+                19.1
+              ],
+              [
+                -48,
+                11.1
+              ]
+            ],
+            "r": 5
+          },
+          "fill": "ink_soft",
+          "line": "outer",
+          "shade": 0.7
+        },
+        {
+          "id": "neck",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -96
+          ],
+          "z": -1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 40,
+            "h": 40,
+            "r": 10
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.6
+        },
+        {
+          "id": "belt",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -5
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 86,
+            "h": 18,
+            "r": 4
+          },
+          "fill": "paper",
+          "line": "inner",
+          "shade": 0.4
+        },
+        {
+          "id": "buckle",
+          "parent": "belt",
+          "pivot": [
+            1,
+            0
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 24,
+            "h": 24,
+            "r": 4
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "gem",
+          "parent": "buckle",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 10,
+            "h": 10,
+            "r": 2
+          },
+          "fill": "cast",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "emblem",
+          "parent": "chest",
+          "pivot": [
+            6,
+            -54
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 50,
+            "h": 50
+          },
+          "fill": "paper",
+          "line": "inner",
+          "shade": 0.5
+        },
+        {
+          "id": "chevron_a",
+          "parent": "emblem",
+          "pivot": [
+            0,
+            2.3
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                0,
+                -22.3
+              ],
+              [
+                18,
+                3.7
+              ],
+              [
+                10,
+                9.7
+              ],
+              [
+                0,
+                -4.3
+              ],
+              [
+                -10,
+                9.7
+              ],
+              [
+                -18,
+                3.7
+              ]
+            ],
+            "r": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "chevron_b",
+          "parent": "emblem",
+          "pivot": [
+            0,
+            13.3
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                0,
+                -19.3
+              ],
+              [
+                16,
+                2.7
+              ],
+              [
+                8,
+                8.7
+              ],
+              [
+                0,
+                -3.3
+              ],
+              [
+                -8,
+                8.7
+              ],
+              [
+                -16,
+                2.7
+              ]
+            ],
+            "r": 2
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        },
+        {
+          "id": "arm_l",
+          "parent": "chest",
+          "pivot": [
+            -74,
+            -82
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -19 0 C -19 -10.5 -10.5 -19 0 -19 C 10.5 -19 19 -10.5 19 0 L 19 59.5 C 19 70 10.5 78.5 0 78.5 C -10.5 78.5 -19 70 -19 59.5 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": 19.7,
+          "shade": 0.8
+        },
+        {
+          "id": "fore_l",
+          "parent": "arm_l",
+          "pivot": [
+            0,
+            59.5
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 52.2 C 17 61.5 9.4 69.2 0 69.2 C -9.4 69.2 -17 61.5 -17 52.2 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": -15.3,
+          "shade": 0.8
+        },
+        {
+          "id": "cuff_l",
+          "parent": "fore_l",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                19,
+                19.8
+              ],
+              [
+                24,
+                52.2
+              ],
+              [
+                -24,
+                52.2
+              ],
+              [
+                -19,
+                19.8
+              ]
+            ],
+            "r": 4
+          },
+          "fill": "paper",
+          "line": "outer",
+          "shade": 0.6
+        },
+        {
+          "id": "arm_r",
+          "parent": "chest",
+          "pivot": [
+            74,
+            -82
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -19 0 C -19 -10.5 -10.5 -19 0 -19 C 10.5 -19 19 -10.5 19 0 L 19 59.5 C 19 70 10.5 78.5 0 78.5 C -10.5 78.5 -19 70 -19 59.5 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": -19.7,
+          "shade": 0.8
+        },
+        {
+          "id": "fore_r",
+          "parent": "arm_r",
+          "pivot": [
+            0,
+            59.5
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -17 0 C -17 -9.4 -9.4 -17 0 -17 C 9.4 -17 17 -9.4 17 0 L 17 52.2 C 17 61.5 9.4 69.2 0 69.2 C -9.4 69.2 -17 61.5 -17 52.2 Z"
+          },
+          "fill": "cast",
+          "line": "outer",
+          "rot": 15.3,
+          "shade": 0.8
+        },
+        {
+          "id": "cuff_r",
+          "parent": "fore_r",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 4,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                19,
+                19.8
+              ],
+              [
+                24,
+                52.2
+              ],
+              [
+                -24,
+                52.2
+              ],
+              [
+                -19,
+                19.8
+              ]
+            ],
+            "r": 4
+          },
+          "fill": "paper",
+          "line": "outer",
+          "shade": 0.6
+        },
+        {
+          "id": "ear",
+          "parent": "chest",
+          "pivot": [
+            -45,
+            -138
+          ],
+          "z": 5,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 20,
+            "h": 26
+          },
+          "fill": "skin",
+          "line": "outer",
+          "shade": 0.4
+        },
+        {
+          "id": "head",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -146
+          ],
+          "z": 6,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -46 -12 C -48 -44 -26 -54 2 -54 C 32 -54 50 -42 48 -12 L 47 18 L 30 48 L -12 51 L -38 32 Z"
+          },
+          "fill": "skin",
+          "line": "outer",
+          "role": "head"
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            15,
+            15.3
+          ],
+          "z": 7,
+          "dir": "center",
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -2,
+                -13.3
+              ],
+              [
+                8,
+                5.7
+              ],
+              [
+                -6,
+                7.7
+              ]
+            ],
+            "r": 0
+          },
+          "fill": "skin.shade",
+          "line": "inner",
+          "shade": 0.4
+        },
+        {
+          "id": "hair",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 8,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M -50 -2 C -56 -46 -24 -66 6 -64 C 42 -62 60 -42 53 -6 L 44 -20 L 37 -27 L 30 -12 L 17 -31 L -8 -27 L -30 -20 L -41 -8 Z"
+          },
+          "fill": "ink_soft",
+          "line": "outer",
+          "shade": 0.8
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -9,
+            0
+          ],
+          [
+            25,
+            0
+          ]
+        ],
+        "eye_wh": [
+          18,
+          26
+        ],
+        "pupil_r": 5.5,
+        "brow_y": -22,
+        "brow_wh": [
+          25,
+          8
+        ],
+        "mouth": [
+          9,
+          30
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
+        "hand_l": {
+          "part": "fore_l",
+          "at": [
+            0,
+            66.2
+          ],
+          "set": "hands",
+          "style": "block",
+          "size_u": 22,
+          "fill": "paper"
+        },
+        "hand_r": {
+          "part": "fore_r",
+          "at": [
+            0,
+            66.2
+          ],
+          "set": "hands",
+          "style": "block",
+          "size_u": 22,
+          "fill": "paper"
+        }
+      },
+      "face_box": [
+        -22,
+        -30,
+        60,
+        80
+      ]
+    }
+  },
+  "contact": [
+    86,
+    11
+  ],
+  "poses": {
+    "stand": {
+      "cape_power": {
+        "scale": 0
+      }
+    },
+    "talk": {
+      "cape_power": {
+        "scale": 0
+      },
+      "arm_l": {
+        "rot": 27.6
+      },
+      "fore_l": {
+        "rot": -94.9
+      },
+      "arm_r": {
+        "rot": -32.5
+      },
+      "fore_r": {
+        "rot": -115.2
+      }
+    },
+    "power": {
+      "arm_l": {
+        "rot": 27.6
+      },
+      "fore_l": {
+        "rot": -94.9
+      },
+      "arm_r": {
+        "rot": -128.9
+      },
+      "fore_r": {
+        "rot": 312.7
+      },
+      "leg_l": {
+        "rot": 25.2
+      },
+      "leg_r": {
+        "rot": -22.6
+      },
+      "cape": {
+        "scale": 0
+      },
+      "boot_l": {
+        "dx": -34
+      },
+      "boot_r": {
+        "dx": 30
+      }
+    },
+    "coffee": {
+      "cape_power": {
+        "scale": 0
+      },
+      "arm_l": {
+        "rot": -1.8
+      },
+      "fore_l": {
+        "rot": -0.6
+      },
+      "arm_r": {
+        "rot": -6.2
+      },
+      "fore_r": {
+        "rot": 102.9
+      }
+    }
+  },
+  "defaults": {
+    "view": "three_quarter",
+    "pose": "stand",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "flat",
+    "hands": "open"
+  }
+}

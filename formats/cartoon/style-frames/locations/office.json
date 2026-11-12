@@ -1,0 +1,369 @@
+{
+  "size": [
+    1920,
+    1080
+  ],
+  "palette": {
+    "blind": "#EDE5D6",
+    "bottle": "#B8D0D5",
+    "ceiling": "#E6DECF",
+    "city": "#9AA6A6",
+    "cooler": "#CCCFCA",
+    "cooler_side": "#BABDBB",
+    "desk": "#A99B86",
+    "desk_leg": "#918574",
+    "fg_desk": "#403949",
+    "floor": "#B3AEA0",
+    "frame": "#CDC6BA",
+    "lamp": "#F7F2E7",
+    "leaf": "#8AA17B",
+    "pot": "#BB9177",
+    "screen": "#837D87",
+    "sill": "#C2BCB2",
+    "skirting": "#C5BEB4",
+    "tap": "#A0A1A4",
+    "wall": "#DCD5C6"
+  },
+  "planes": {
+    "sky": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 1920,
+        "h": 1080,
+        "fill": "world.wall"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 1920,
+        "h": 70,
+        "fill": "world.ceiling"
+      },
+      {
+        "type": "rect",
+        "x": 560,
+        "y": 70,
+        "w": 800,
+        "h": 18,
+        "fill": "world.lamp",
+        "r": 9
+      },
+      {
+        "type": "rect",
+        "x": 1160,
+        "y": 150,
+        "w": 560,
+        "h": 500,
+        "fill": "world.frame"
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 170,
+        "w": 520,
+        "h": 460,
+        "fill": "sky"
+      }
+    ],
+    "far": [
+      {
+        "type": "rect",
+        "x": 1210,
+        "y": 420,
+        "w": 90,
+        "h": 210,
+        "fill": "world.city"
+      },
+      {
+        "type": "rect",
+        "x": 1320,
+        "y": 360,
+        "w": 70,
+        "h": 270,
+        "fill": "world.city"
+      },
+      {
+        "type": "rect",
+        "x": 1410,
+        "y": 460,
+        "w": 120,
+        "h": 170,
+        "fill": "world.city"
+      },
+      {
+        "type": "rect",
+        "x": 1560,
+        "y": 400,
+        "w": 80,
+        "h": 230,
+        "fill": "world.city"
+      }
+    ],
+    "mid": [
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 180,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 206,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 232,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 258,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 284,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 310,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 336,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 362,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 388,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 414,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 440,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1180,
+        "y": 466,
+        "w": 520,
+        "h": 13,
+        "fill": "world.blind",
+        "opacity": 0.9
+      },
+      {
+        "type": "rect",
+        "x": 1160,
+        "y": 470,
+        "w": 560,
+        "h": 10,
+        "fill": "world.sill"
+      }
+    ],
+    "stage": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 840,
+        "w": 1920,
+        "h": 240,
+        "fill": "world.floor"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 832,
+        "w": 1920,
+        "h": 14,
+        "fill": "world.skirting"
+      },
+      {
+        "type": "rect",
+        "x": 330,
+        "y": 560,
+        "w": 120,
+        "h": 290,
+        "fill": "world.cooler",
+        "r": 10
+      },
+      {
+        "type": "rect",
+        "x": 420,
+        "y": 560,
+        "w": 30,
+        "h": 290,
+        "fill": "world.cooler_side"
+      },
+      {
+        "type": "path",
+        "d": "M 344 560 C 344 470 436 470 436 560 Z",
+        "fill": "world.bottle"
+      },
+      {
+        "type": "rect",
+        "x": 352,
+        "y": 620,
+        "w": 40,
+        "h": 22,
+        "fill": "world.tap",
+        "r": 6
+      },
+      {
+        "type": "rect",
+        "x": 1480,
+        "y": 700,
+        "w": 420,
+        "h": 40,
+        "fill": "world.desk"
+      },
+      {
+        "type": "rect",
+        "x": 1510,
+        "y": 740,
+        "w": 26,
+        "h": 110,
+        "fill": "world.desk_leg"
+      },
+      {
+        "type": "rect",
+        "x": 1840,
+        "y": 740,
+        "w": 26,
+        "h": 110,
+        "fill": "world.desk_leg"
+      },
+      {
+        "type": "rect",
+        "x": 1560,
+        "y": 590,
+        "w": 150,
+        "h": 110,
+        "fill": "world.screen",
+        "r": 8
+      },
+      {
+        "type": "rect",
+        "x": 1618,
+        "y": 700,
+        "w": 34,
+        "h": 10,
+        "fill": "world.screen"
+      },
+      {
+        "type": "path",
+        "d": "M 120 840 L 140 740 L 220 740 L 240 840 Z",
+        "fill": "world.pot"
+      },
+      {
+        "type": "ellipse",
+        "x": 120,
+        "y": 610,
+        "w": 80,
+        "h": 140,
+        "fill": "world.leaf"
+      },
+      {
+        "type": "ellipse",
+        "x": 169,
+        "y": 594,
+        "w": 72,
+        "h": 152,
+        "fill": "world.leaf"
+      },
+      {
+        "type": "ellipse",
+        "x": 152,
+        "y": 560,
+        "w": 60,
+        "h": 160,
+        "fill": "world.leaf"
+      }
+    ],
+    "fg": [
+      {
+        "type": "path",
+        "d": "M 1300 1120 L 1380 990 H 1960 V 1120 Z",
+        "fill": "world.fg_desk"
+      },
+      {
+        "type": "rect",
+        "x": 1560,
+        "y": 900,
+        "w": 110,
+        "h": 110,
+        "fill": "world.fg_desk",
+        "r": 18
+      },
+      {
+        "type": "path",
+        "d": "M 1670 925 C 1716 925 1716 987 1670 987 L 1670 967 C 1692 967 1692 945 1670 945 Z",
+        "fill": "world.fg_desk"
+      },
+      {
+        "type": "path",
+        "d": "M -40 1120 V 960 C 30 930 120 930 170 960 L 190 1120 Z",
+        "fill": "world.fg_desk"
+      }
+    ]
+  }
+}

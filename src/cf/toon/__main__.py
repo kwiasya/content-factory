@@ -11,7 +11,7 @@ from cf.canvas import Canvas, render_codec
 from cf.render import preset_settings
 from cf.resolve_driver import ResolveDriver, ResolveError, resolve_lock
 from cf.toon import compile as tc
-from cf.toon import plan, schema, tokens
+from cf.toon import look, plan, schema, tokens
 from cf.toon import resolve_build as rb
 from cf.toon import verify
 
@@ -279,6 +279,9 @@ def _render(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["look"]:
+        return look.main(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m cf.toon")
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("validate", help="check an episode and its rigs")
@@ -308,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="check out/<timeline>.mp4 rendered earlier: render_check, fidelity, palette; no render")
     r.add_argument("--debug", action="store_true", help="keep the traceback of a failed check step")
     r.set_defaults(func=_render)
+    sub.add_parser("look", add_help=False, help="pixel checks of stills: rules, probe, luma, sheet, faces (look -h)")
     args = ap.parse_args(argv)
     try:
         return args.func(args)

@@ -1,0 +1,425 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "palette": {
+    "barn": "#A7584A",
+    "barn_roof": "#7D4A40",
+    "bowl": "#C78F78",
+    "bowl_top": "#E9D7B5",
+    "cabinet": "#B1B9A0",
+    "cabinet_door": "#A2A995",
+    "clock_face": "#F6F0E4",
+    "clock_rim": "#E2D6C3",
+    "counter_edge": "#97785D",
+    "counter_top": "#BE9C78",
+    "drawer": "#987B62",
+    "fg_edge": "#5A494D",
+    "fg_fruit_a": "#604A4A",
+    "fg_fruit_b": "#5C514A",
+    "fg_jug": "#43465C",
+    "fg_table": "#4D3E44",
+    "floor": "#BCA486",
+    "frame": "#D6C7AE",
+    "handle": "#D3D3BF",
+    "hill_far": "#A9B796",
+    "hill_near": "#93A47A",
+    "jar_a": "#D2A67C",
+    "jar_b": "#A7B3B0",
+    "kettle": "#799E97",
+    "kettle_lid": "#93B0A8",
+    "knob": "#BFA890",
+    "mullion": "#ECE3D1",
+    "shelf": "#93998A",
+    "sill": "#C7B9A4",
+    "wall": "#E6D9C1",
+    "wall_low": "#C7B395",
+    "wood": "#A38466",
+    "wood_dark": "#8B705C"
+  },
+  "planes": {
+    "sky": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 1080,
+        "h": 1920,
+        "fill": "world.wall"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 1180,
+        "w": 1080,
+        "h": 740,
+        "fill": "world.wall_low"
+      },
+      {
+        "type": "rect",
+        "x": 250,
+        "y": 390,
+        "w": 580,
+        "h": 700,
+        "fill": "world.frame"
+      },
+      {
+        "type": "rect",
+        "x": 276,
+        "y": 414,
+        "w": 528,
+        "h": 660,
+        "fill": "sky"
+      }
+    ],
+    "far": [
+      {
+        "type": "path",
+        "d": "M 276 860 C 380 800 470 820 560 790 C 650 760 720 790 804 770 V 1074 H 276 Z",
+        "fill": "world.hill_far"
+      },
+      {
+        "type": "path",
+        "d": "M 276 930 C 360 890 450 910 540 880 C 640 850 720 890 804 860 V 1074 H 276 Z",
+        "fill": "world.hill_near"
+      },
+      {
+        "type": "rect",
+        "x": 610,
+        "y": 830,
+        "w": 44,
+        "h": 34,
+        "fill": "world.barn"
+      },
+      {
+        "type": "path",
+        "d": "M 604 832 L 632 812 L 660 832 Z",
+        "fill": "world.barn_roof"
+      }
+    ],
+    "mid": [
+      {
+        "type": "rect",
+        "x": 530,
+        "y": 414,
+        "w": 20,
+        "h": 660,
+        "fill": "world.mullion"
+      },
+      {
+        "type": "rect",
+        "x": 276,
+        "y": 720,
+        "w": 528,
+        "h": 18,
+        "fill": "world.mullion"
+      },
+      {
+        "type": "rect",
+        "x": 236,
+        "y": 1060,
+        "w": 608,
+        "h": 26,
+        "fill": "world.sill"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 120,
+        "w": 230,
+        "h": 560,
+        "fill": "world.cabinet",
+        "r": 6
+      },
+      {
+        "type": "rect",
+        "x": 24,
+        "y": 150,
+        "w": 182,
+        "h": 500,
+        "fill": "world.cabinet_door",
+        "r": 4
+      },
+      {
+        "type": "rect",
+        "x": 850,
+        "y": 120,
+        "w": 230,
+        "h": 560,
+        "fill": "world.cabinet",
+        "r": 6
+      },
+      {
+        "type": "rect",
+        "x": 874,
+        "y": 150,
+        "w": 182,
+        "h": 500,
+        "fill": "world.cabinet_door",
+        "r": 4
+      },
+      {
+        "type": "rect",
+        "x": 186,
+        "y": 380,
+        "w": 8,
+        "h": 70,
+        "fill": "world.handle",
+        "r": 4
+      },
+      {
+        "type": "rect",
+        "x": 886,
+        "y": 380,
+        "w": 8,
+        "h": 70,
+        "fill": "world.handle",
+        "r": 4
+      },
+      {
+        "type": "rect",
+        "x": 40,
+        "y": 740,
+        "w": 160,
+        "h": 16,
+        "fill": "world.shelf"
+      },
+      {
+        "type": "rect",
+        "x": 62,
+        "y": 680,
+        "w": 40,
+        "h": 60,
+        "fill": "world.jar_a",
+        "r": 8
+      },
+      {
+        "type": "rect",
+        "x": 116,
+        "y": 696,
+        "w": 34,
+        "h": 44,
+        "fill": "world.jar_b",
+        "r": 6
+      },
+      {
+        "type": "ellipse",
+        "x": 896,
+        "y": 766,
+        "w": 128,
+        "h": 128,
+        "fill": "world.clock_rim"
+      },
+      {
+        "type": "ellipse",
+        "x": 908,
+        "y": 778,
+        "w": 104,
+        "h": 104,
+        "fill": "world.clock_face"
+      },
+      {
+        "type": "rect",
+        "x": 956,
+        "y": 790,
+        "w": 8,
+        "h": 44,
+        "fill": "ink_soft",
+        "r": 4
+      },
+      {
+        "type": "rect",
+        "x": 956,
+        "y": 826,
+        "w": 34,
+        "h": 8,
+        "fill": "ink_soft",
+        "r": 4
+      }
+    ],
+    "stage": [
+      {
+        "type": "path",
+        "d": "M -20 1060 H 1100 V 1150 H -20 Z",
+        "fill": "world.counter_top"
+      },
+      {
+        "type": "rect",
+        "x": -20,
+        "y": 1150,
+        "w": 1120,
+        "h": 44,
+        "fill": "world.counter_edge"
+      },
+      {
+        "type": "rect",
+        "x": -20,
+        "y": 1194,
+        "w": 1120,
+        "h": 250,
+        "fill": "world.wood"
+      },
+      {
+        "type": "rect",
+        "x": -20,
+        "y": 1194,
+        "w": 1120,
+        "h": 26,
+        "fill": "world.wood_dark"
+      },
+      {
+        "type": "rect",
+        "x": 150,
+        "y": 1250,
+        "w": 320,
+        "h": 150,
+        "fill": "world.drawer",
+        "r": 10
+      },
+      {
+        "type": "rect",
+        "x": 290,
+        "y": 1316,
+        "w": 40,
+        "h": 14,
+        "fill": "world.knob",
+        "r": 7
+      },
+      {
+        "type": "rect",
+        "x": 610,
+        "y": 1250,
+        "w": 320,
+        "h": 150,
+        "fill": "world.drawer",
+        "r": 10
+      },
+      {
+        "type": "rect",
+        "x": 750,
+        "y": 1316,
+        "w": 40,
+        "h": 14,
+        "fill": "world.knob",
+        "r": 7
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 1444,
+        "w": 1080,
+        "h": 476,
+        "fill": "world.floor"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 1444,
+        "w": 1080,
+        "h": 40,
+        "fill": "ink_soft",
+        "opacity": 0.16
+      },
+      {
+        "type": "ellipse",
+        "x": 158,
+        "y": 1094,
+        "w": 144,
+        "h": 20,
+        "fill": "ink_soft",
+        "opacity": 0.2
+      },
+      {
+        "type": "rect",
+        "x": 180,
+        "y": 1010,
+        "w": 96,
+        "h": 94,
+        "fill": "world.kettle",
+        "r": 14
+      },
+      {
+        "type": "path",
+        "d": "M 268 1030 C 300 1030 312 1086 268 1086 L 268 1070 C 290 1070 290 1046 268 1046 Z",
+        "fill": "world.kettle"
+      },
+      {
+        "type": "rect",
+        "x": 180,
+        "y": 1010,
+        "w": 96,
+        "h": 16,
+        "fill": "world.kettle_lid",
+        "r": 8
+      },
+      {
+        "type": "ellipse",
+        "x": 750,
+        "y": 1094,
+        "w": 220,
+        "h": 24,
+        "fill": "ink_soft",
+        "opacity": 0.2
+      },
+      {
+        "type": "path",
+        "d": "M 752 1040 H 968 C 960 1090 920 1106 860 1106 C 800 1106 760 1090 752 1040 Z",
+        "fill": "world.bowl"
+      },
+      {
+        "type": "ellipse",
+        "x": 752,
+        "y": 1026,
+        "w": 216,
+        "h": 28,
+        "fill": "world.bowl_top"
+      }
+    ],
+    "fg": [
+      {
+        "type": "path",
+        "d": "M -60 1690 H 1140 V 2000 H -60 Z",
+        "fill": "world.fg_table"
+      },
+      {
+        "type": "rect",
+        "x": -60,
+        "y": 1660,
+        "w": 1200,
+        "h": 50,
+        "fill": "world.fg_edge"
+      },
+      {
+        "type": "path",
+        "d": "M 700 1660 C 700 1520 760 1470 850 1470 C 940 1470 1000 1520 1000 1660 Z",
+        "fill": "world.fg_jug"
+      },
+      {
+        "type": "rect",
+        "x": 830,
+        "y": 1430,
+        "w": 40,
+        "h": 50,
+        "fill": "world.fg_jug",
+        "r": 14
+      },
+      {
+        "type": "ellipse",
+        "x": 50,
+        "y": 1540,
+        "w": 140,
+        "h": 140,
+        "fill": "world.fg_fruit_a"
+      },
+      {
+        "type": "ellipse",
+        "x": 174,
+        "y": 1574,
+        "w": 112,
+        "h": 112,
+        "fill": "world.fg_fruit_b"
+      }
+    ]
+  }
+}

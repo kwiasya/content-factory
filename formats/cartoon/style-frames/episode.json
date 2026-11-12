@@ -1,0 +1,600 @@
+{
+  "schema": "cf-episode/1",
+  "id": "style-frames",
+  "title": "Deadprint style frames",
+  "format": "cartoon",
+  "private": false,
+  "fps": 30,
+  "aspects": [
+    "9x16",
+    "16x9"
+  ],
+  "cast": {
+    "farmer": {
+      "rig": "rigs/farmer.rig.json",
+      "name": "Farmer",
+      "voice": null
+    },
+    "cobalt": {
+      "rig": "rigs/cobalt.rig.json",
+      "name": "Cobalt",
+      "voice": null
+    },
+    "mug": {
+      "rig": "rigs/mug.rig.json",
+      "name": "Mug",
+      "voice": null
+    },
+    "phone": {
+      "rig": "rigs/phone.rig.json",
+      "name": "Phone",
+      "voice": null
+    }
+  },
+  "locations": {
+    "kitchen": "locations/kitchen.json",
+    "farm-golden": "locations/farm-golden.json",
+    "rooftop": "locations/rooftop.json",
+    "office": "locations/office.json"
+  },
+  "scenes": [
+    {
+      "id": "kitchen-morning",
+      "location": "kitchen",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf1",
+          "dur_f": 90,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1,
+              "move": null
+            },
+            "16x9": {
+              "x": 540,
+              "y": 250,
+              "zoom": 1.7778,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "farmer",
+              "plane": "mid",
+              "x": 540,
+              "y": 1388,
+              "scale": 3,
+              "view": "three_quarter",
+              "pose": "sit",
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat",
+                "gaze": "down",
+                "hands": "grip"
+              },
+              "keys": []
+            },
+            {
+              "cast": "phone",
+              "plane": "mid",
+              "x": 540,
+              "y": 1100,
+              "scale": 3,
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "rule",
+              "header": "KITCHEN NOTICE",
+              "body": "Toast is now mandatory.",
+              "ink": "danger",
+              "icon": "alert",
+              "chip": "07:15",
+              "foot": "MENU 2",
+              "at_f": 4,
+              "dur_f": 80,
+              "out": "cut",
+              "anchor": "screen"
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "SF1: day_calm interior, a seated farmer reading, a rule card in the card band, no caption."
+        }
+      ]
+    },
+    {
+      "id": "farm-golden-hour",
+      "location": "farm-golden",
+      "key": "golden",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf2",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1,
+              "move": null
+            },
+            "16x9": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1.7778,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "farmer",
+              "plane": "stage",
+              "x": 556,
+              "y": 944,
+              "scale": 0.66,
+              "view": "three_quarter",
+              "pose": "walk",
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "THE COWS ARE WATCHING",
+              "key": "COWS",
+              "ink": "danger",
+              "at_f": 4,
+              "dur_f": 50,
+              "aspects": [
+                "9x16"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "SF2: golden farm, a small farmer on the road, a two-line caption with a danger slab, blurred dark grass in front."
+        }
+      ]
+    },
+    {
+      "id": "rooftop-talk",
+      "location": "rooftop",
+      "key": "golden",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf5",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 960,
+              "y": 540,
+              "zoom": 1.7778,
+              "move": null
+            },
+            "16x9": {
+              "x": 960,
+              "y": 540,
+              "zoom": 1,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "cobalt",
+              "plane": "stage",
+              "x": 680,
+              "y": 964,
+              "scale": 1.72,
+              "view": "three_quarter",
+              "pose": "talk",
+              "face": {
+                "eyes": "open",
+                "brows": "up",
+                "mouth": "D",
+                "hands": "open"
+              },
+              "keys": []
+            },
+            {
+              "cast": "farmer",
+              "plane": "stage",
+              "x": 1250,
+              "y": 964,
+              "scale": 1.72,
+              "view": "three_quarter",
+              "pose": "stand",
+              "flip": true,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "NEW BADGE",
+              "key": "BADGE",
+              "ink": "key",
+              "at_f": 6,
+              "dur_f": 46,
+              "aspects": [
+                "16x9"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "SF5: golden two-shot on a roof, the hero talking, the farmer deadpan, a key slab caption in the lower third."
+        }
+      ]
+    },
+    {
+      "id": "power-up",
+      "location": null,
+      "key": "power",
+      "register": "splash",
+      "tint_ink": "cobalt",
+      "shots": [
+        {
+          "id": "sf6",
+          "dur_f": 54,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 1240,
+              "y": 640,
+              "zoom": 0.8,
+              "move": null
+            },
+            "16x9": {
+              "x": 960,
+              "y": 420,
+              "zoom": 1,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "cobalt",
+              "plane": "stage",
+              "x": 1280,
+              "y": 1110,
+              "scale": 2.35,
+              "view": "three_quarter",
+              "pose": "power",
+              "face": {
+                "eyes": "wide",
+                "brows": "angry",
+                "mouth": "D",
+                "hands": "fist"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "title",
+              "header": "FULL CHARGE",
+              "ink": "key",
+              "at_f": 3,
+              "dur_f": 46,
+              "out": "cut"
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "SF6: Splash power burst in cobalt, the hero mid-shout with the key rim, a slam title."
+        }
+      ]
+    },
+    {
+      "id": "office-after",
+      "location": "office",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf7",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 960,
+              "y": 540,
+              "zoom": 1.7778,
+              "move": null
+            },
+            "16x9": {
+              "x": 960,
+              "y": 540,
+              "zoom": 1,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "cobalt",
+              "plane": "stage",
+              "x": 820,
+              "y": 1000,
+              "scale": 2.0,
+              "view": "three_quarter",
+              "pose": "coffee",
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat"
+              },
+              "keys": []
+            },
+            {
+              "cast": "mug",
+              "plane": "stage",
+              "x": 880,
+              "y": 680,
+              "scale": 2.0,
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "COFFEE FIRST.",
+              "key": "COFFEE",
+              "ink": "joke",
+              "at_f": 6,
+              "dur_f": 40,
+              "aspects": [
+                "16x9"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "SF7: the hard cut out of Splash into a flat office, the hero with a coffee, a joke slab."
+        }
+      ]
+    },
+    {
+      "id": "farm-night",
+      "location": "farm-golden",
+      "key": "night",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf-night",
+          "dur_f": 45,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1,
+              "move": null
+            },
+            "16x9": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1.7778,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "farmer",
+              "plane": "stage",
+              "x": 540,
+              "y": 1240,
+              "scale": 1.4,
+              "view": "front",
+              "pose": "stand",
+              "face": {
+                "eyes": "open",
+                "brows": "up",
+                "mouth": "flat",
+                "gaze": "left"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Night key on the farm plate: the dark map case, eye whites stay untinted."
+        }
+      ]
+    },
+    {
+      "id": "farm-threat",
+      "location": "farm-golden",
+      "key": "threat",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf-threat",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1,
+              "move": null
+            },
+            "16x9": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1.7778,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "farmer",
+              "plane": "stage",
+              "x": 540,
+              "y": 1540,
+              "scale": 1.4,
+              "view": "front",
+              "pose": "stand",
+              "face": {
+                "eyes": "wide",
+                "brows": "sad",
+                "mouth": "flat"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "SOMETHING MOVED",
+              "key": "MOVED",
+              "ink": "danger",
+              "at_f": 6,
+              "dur_f": 40,
+              "aspects": [
+                "9x16"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Threat key on the farm plate, a danger slab."
+        }
+      ]
+    },
+    {
+      "id": "farm-walk",
+      "location": "farm-golden",
+      "key": "golden",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "sf-walk",
+          "dur_f": 150,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1,
+              "move": null
+            },
+            "16x9": {
+              "x": 540,
+              "y": 960,
+              "zoom": 1.7778,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "farmer",
+              "plane": "stage",
+              "x": 180,
+              "y": 1250,
+              "scale": 1.2,
+              "view": "profile",
+              "pose": "stand",
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat"
+              },
+              "keys": [
+                {
+                  "at_f": 0,
+                  "x": 180
+                },
+                {
+                  "at_f": 96,
+                  "x": 871
+                },
+                {
+                  "at_f": 100,
+                  "view": "front",
+                  "face": {
+                    "gaze": "center"
+                  }
+                }
+              ],
+              "cycles": [
+                {
+                  "name": "walk",
+                  "at_f": 0,
+                  "dur_f": 96
+                }
+              ]
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "SAME FIELD TOMORROW",
+              "key": "FIELD",
+              "ink": "key",
+              "at_f": 104,
+              "dur_f": 26,
+              "aspects": [
+                "9x16"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": "punchline",
+          "notes": "Motion test: a walk cycle on 2s with x keys at stride speed, then a turn to camera, blinks and breath, a punchline hold."
+        }
+      ]
+    }
+  ],
+  "music": [],
+  "record": null,
+  "slice": null
+}

@@ -1,0 +1,68 @@
+{
+  "schema": "cf-rig/1",
+  "id": "phone",
+  "kind": "prop",
+  "palette": {
+    "skin": "light",
+    "hair": null,
+    "costume": [
+      "plum_grey"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "phone",
+          "parent": null,
+          "pivot": [
+            0,
+            -32
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 42,
+            "h": 64,
+            "r": 8
+          },
+          "fill": "costume.plum_grey",
+          "line": "prop",
+          "shade": 0.5
+        },
+        {
+          "id": "lens",
+          "parent": "phone",
+          "pivot": [
+            -11,
+            -22
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "ellipse",
+            "w": 6.4,
+            "h": 6.4
+          },
+          "fill": "ink",
+          "line": "none",
+          "shade": 0
+        }
+      ],
+      "slots": {}
+    }
+  },
+  "poses": {
+    "rest": {}
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "rest",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "X",
+    "hands": "open"
+  }
+}

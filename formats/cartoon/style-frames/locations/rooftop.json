@@ -1,0 +1,490 @@
+{
+  "size": [
+    1920,
+    1080
+  ],
+  "palette": {
+    "ac": "#ABA193",
+    "ac_fan": "#918881",
+    "ac_side": "#9A9087",
+    "fg_block": "#483C40",
+    "ledge": "#AD947E",
+    "ledge_top": "#BEA58E",
+    "roof": "#C0A991",
+    "skyline_far": "#8E776F",
+    "skyline_mid": "#7C6460",
+    "sun": "#FBEFD6",
+    "tile_line": "#AF9881",
+    "tower": "#6E5244",
+    "tower_band": "#897163"
+  },
+  "planes": {
+    "sky": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 1920,
+        "h": 760,
+        "fill": "sky"
+      },
+      {
+        "type": "ellipse",
+        "x": 1350,
+        "y": 390,
+        "w": 260,
+        "h": 260,
+        "fill": "world.sun",
+        "opacity": 0.85
+      }
+    ],
+    "far": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 496.6,
+        "w": 115.9,
+        "h": 283.4,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 113.9,
+        "y": 566.3,
+        "w": 74.7,
+        "h": 213.7,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 186.6,
+        "y": 508.6,
+        "w": 110.8,
+        "h": 271.4,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 295.4,
+        "y": 426.6,
+        "w": 70.6,
+        "h": 353.4,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 364,
+        "y": 529.6,
+        "w": 126.8,
+        "h": 250.4,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 488.9,
+        "y": 448.1,
+        "w": 93.3,
+        "h": 331.9,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 580.2,
+        "y": 603.2,
+        "w": 134.3,
+        "h": 176.8,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 712.5,
+        "y": 568.3,
+        "w": 116.8,
+        "h": 211.7,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 827.3,
+        "y": 585.2,
+        "w": 135.9,
+        "h": 194.8,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 961.2,
+        "y": 512.8,
+        "w": 123.6,
+        "h": 267.2,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1082.9,
+        "y": 609,
+        "w": 81.4,
+        "h": 171,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1162.3,
+        "y": 406.6,
+        "w": 165.3,
+        "h": 373.4,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1325.6,
+        "y": 522.3,
+        "w": 75.3,
+        "h": 257.7,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1398.9,
+        "y": 578.4,
+        "w": 167.1,
+        "h": 201.6,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1564,
+        "y": 498.9,
+        "w": 108.1,
+        "h": 281.1,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1670.1,
+        "y": 558.2,
+        "w": 135.9,
+        "h": 221.8,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1804,
+        "y": 403.2,
+        "w": 80.7,
+        "h": 376.8,
+        "fill": "world.skyline_far"
+      },
+      {
+        "type": "rect",
+        "x": 1882.7,
+        "y": 568.8,
+        "w": 111,
+        "h": 211.2,
+        "fill": "world.skyline_far"
+      }
+    ],
+    "mid": [
+      {
+        "type": "rect",
+        "x": -40,
+        "y": 640.5,
+        "w": 163.5,
+        "h": 179.5,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 137.5,
+        "y": 636.7,
+        "w": 199.7,
+        "h": 183.3,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 351.2,
+        "y": 533.3,
+        "w": 88.7,
+        "h": 286.7,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 453.9,
+        "y": 615.3,
+        "w": 217.5,
+        "h": 204.7,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 685.4,
+        "y": 627.7,
+        "w": 172.5,
+        "h": 192.3,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 741.3,
+        "y": 587.7,
+        "w": 10,
+        "h": 44,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 871.9,
+        "y": 675.5,
+        "w": 180.5,
+        "h": 144.5,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1066.3,
+        "y": 683.8,
+        "w": 148.1,
+        "h": 136.2,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1228.4,
+        "y": 577.4,
+        "w": 142,
+        "h": 242.6,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1275.2,
+        "y": 537.4,
+        "w": 10,
+        "h": 44,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1384.3,
+        "y": 641.5,
+        "w": 228.8,
+        "h": 178.5,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1627.2,
+        "y": 621,
+        "w": 155.3,
+        "h": 199,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1678,
+        "y": 581,
+        "w": 10,
+        "h": 44,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 1796.5,
+        "y": 620.9,
+        "w": 148.1,
+        "h": 199.1,
+        "fill": "world.skyline_mid"
+      },
+      {
+        "type": "rect",
+        "x": 226,
+        "y": 540,
+        "w": 12,
+        "h": 230,
+        "fill": "world.tower"
+      },
+      {
+        "type": "rect",
+        "x": 342,
+        "y": 540,
+        "w": 12,
+        "h": 230,
+        "fill": "world.tower"
+      },
+      {
+        "type": "path",
+        "d": "M 232 640 L 348 700 L 348 712 L 232 652 Z",
+        "fill": "world.tower"
+      },
+      {
+        "type": "rect",
+        "x": 214,
+        "y": 420,
+        "w": 152,
+        "h": 130,
+        "fill": "world.tower",
+        "r": 10
+      },
+      {
+        "type": "path",
+        "d": "M 206 424 L 290 360 L 374 424 Z",
+        "fill": "world.tower"
+      },
+      {
+        "type": "rect",
+        "x": 214,
+        "y": 452,
+        "w": 152,
+        "h": 8,
+        "fill": "world.tower_band"
+      }
+    ],
+    "stage": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 760,
+        "w": 1920,
+        "h": 60,
+        "fill": "world.ledge"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 752,
+        "w": 1920,
+        "h": 12,
+        "fill": "world.ledge_top"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 820,
+        "w": 1920,
+        "h": 260,
+        "fill": "world.roof"
+      },
+      {
+        "type": "path",
+        "d": "M -398.1 1082.3 L -78.1 822.3 L -81.9 817.7 L -401.9 1077.7 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M -238 1082.2 L 42 822.2 L 38 817.8 L -242 1077.8 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M -77.8 1082 L 162.2 822 L 157.8 818 L -82.2 1078 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 82.4 1081.8 L 282.4 821.8 L 277.6 818.2 L 77.6 1078.2 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 242.6 1081.6 L 402.6 821.6 L 397.4 818.4 L 237.4 1078.4 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 402.7 1081.3 L 522.7 821.3 L 517.3 818.7 L 397.3 1078.7 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 562.9 1080.9 L 642.9 820.9 L 637.1 819.1 L 557.1 1079.1 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 723 1080.5 L 763 820.5 L 757 819.5 L 717 1079.5 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 883 1080 L 883 820 L 877 820 L 877 1080 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 1043 1079.5 L 1003 819.5 L 997 820.5 L 1037 1080.5 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 1202.9 1079.1 L 1122.9 819.1 L 1117.1 820.9 L 1197.1 1080.9 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 1362.7 1078.7 L 1242.7 818.7 L 1237.3 821.3 L 1357.3 1081.3 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 1522.6 1078.4 L 1362.6 818.4 L 1357.4 821.6 L 1517.4 1081.6 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "path",
+        "d": "M 1682.4 1078.2 L 1482.4 818.2 L 1477.6 821.8 L 1677.6 1081.8 Z",
+        "fill": "world.tile_line"
+      },
+      {
+        "type": "rect",
+        "x": 1520,
+        "y": 690,
+        "w": 230,
+        "h": 150,
+        "fill": "world.ac",
+        "r": 10
+      },
+      {
+        "type": "rect",
+        "x": 1690,
+        "y": 690,
+        "w": 60,
+        "h": 150,
+        "fill": "world.ac_side"
+      },
+      {
+        "type": "ellipse",
+        "x": 1554,
+        "y": 719,
+        "w": 92,
+        "h": 92,
+        "fill": "world.ac_fan"
+      }
+    ],
+    "fg": [
+      {
+        "type": "path",
+        "d": "M 1640 1100 C 1660 980 1720 930 1800 930 H 1960 V 1100 Z",
+        "fill": "world.fg_block"
+      },
+      {
+        "type": "rect",
+        "x": 1700,
+        "y": 860,
+        "w": 60,
+        "h": 240,
+        "fill": "world.fg_block",
+        "r": 20
+      },
+      {
+        "type": "rect",
+        "x": -40,
+        "y": 1040,
+        "w": 700,
+        "h": 80,
+        "fill": "world.fg_block"
+      }
+    ]
+  }
+}

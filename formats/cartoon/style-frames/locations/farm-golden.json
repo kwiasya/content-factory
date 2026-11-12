@@ -1,0 +1,525 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "palette": {
+    "barn": "#996152",
+    "barn_door": "#844C42",
+    "barn_roof": "#5E4038",
+    "barn_side": "#8A5145",
+    "door": "#B5AA9F",
+    "fence": "#6B5340",
+    "fg_grass": "#504439",
+    "field": "#C2A472",
+    "hill_far": "#A88466",
+    "hill_near": "#93865A",
+    "house": "#E9DCC5",
+    "house_side": "#D0C4B3",
+    "road": "#E2C493",
+    "roof": "#7C5A4C",
+    "row": "#A68754",
+    "rut": "#C6A274",
+    "silo": "#9DA4A3",
+    "silo_band": "#8A8F92",
+    "silo_side": "#8D9395",
+    "silo_top": "#B3B6B2",
+    "sun": "#FBEFD6",
+    "tree": "#6E774A",
+    "window": "#7E8F94"
+  },
+  "planes": {
+    "sky": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 1080,
+        "h": 900,
+        "fill": "sky"
+      },
+      {
+        "type": "ellipse",
+        "x": 670,
+        "y": 450,
+        "w": 220,
+        "h": 220,
+        "fill": "world.sun",
+        "opacity": 0.85
+      }
+    ],
+    "far": [
+      {
+        "type": "path",
+        "d": "M 0 690 C 150 640 300 660 420 630 C 560 595 700 650 820 620 C 920 600 1000 630 1080 610 V 900 H 0 Z",
+        "fill": "world.hill_far"
+      },
+      {
+        "type": "path",
+        "d": "M 0 760 C 180 720 330 750 480 725 C 640 700 800 745 1080 715 V 900 H 0 Z",
+        "fill": "world.hill_near"
+      }
+    ],
+    "mid": [
+      {
+        "type": "ellipse",
+        "x": 34,
+        "y": 753.2,
+        "w": 92,
+        "h": 73.6,
+        "fill": "world.tree"
+      },
+      {
+        "type": "ellipse",
+        "x": 92,
+        "y": 733.6,
+        "w": 116,
+        "h": 92.8,
+        "fill": "world.tree"
+      },
+      {
+        "type": "ellipse",
+        "x": 190,
+        "y": 760,
+        "w": 80,
+        "h": 64,
+        "fill": "world.tree"
+      },
+      {
+        "type": "ellipse",
+        "x": 858,
+        "y": 738.4,
+        "w": 104,
+        "h": 83.2,
+        "fill": "world.tree"
+      },
+      {
+        "type": "ellipse",
+        "x": 916,
+        "y": 720.8,
+        "w": 128,
+        "h": 102.4,
+        "fill": "world.tree"
+      },
+      {
+        "type": "ellipse",
+        "x": 1006,
+        "y": 750.8,
+        "w": 88,
+        "h": 70.4,
+        "fill": "world.tree"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 820,
+        "w": 1080,
+        "h": 1100,
+        "fill": "world.field"
+      },
+      {
+        "type": "path",
+        "d": "M 268 830 L -980 1920 L -910 1920 L 280 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 302 830 L -790 1920 L -720 1920 L 314 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 336 830 L -600 1920 L -530 1920 L 348 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 370 830 L -410 1920 L -340 1920 L 382 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 404 830 L -220 1920 L -150 1920 L 416 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 438 830 L -30 1920 L 40 1920 L 450 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 472 830 L 160 1920 L 230 1920 L 484 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 506 830 L 350 1920 L 420 1920 L 518 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 540 830 L 540 1920 L 610 1920 L 552 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 574 830 L 730 1920 L 800 1920 L 586 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 608 830 L 920 1920 L 990 1920 L 620 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 642 830 L 1110 1920 L 1180 1920 L 654 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 676 830 L 1300 1920 L 1370 1920 L 688 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 710 830 L 1490 1920 L 1560 1920 L 722 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 744 830 L 1680 1920 L 1750 1920 L 756 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 778 830 L 1870 1920 L 1940 1920 L 790 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "path",
+        "d": "M 812 830 L 2060 1920 L 2130 1920 L 824 830 Z",
+        "fill": "world.row",
+        "opacity": 0.55
+      },
+      {
+        "type": "rect",
+        "x": 150,
+        "y": 700,
+        "w": 200,
+        "h": 130,
+        "fill": "world.house"
+      },
+      {
+        "type": "rect",
+        "x": 290,
+        "y": 700,
+        "w": 60,
+        "h": 130,
+        "fill": "world.house_side"
+      },
+      {
+        "type": "path",
+        "d": "M 134 706 L 250 630 L 366 706 Z",
+        "fill": "world.roof"
+      },
+      {
+        "type": "rect",
+        "x": 186,
+        "y": 740,
+        "w": 34,
+        "h": 40,
+        "fill": "world.window"
+      },
+      {
+        "type": "rect",
+        "x": 246,
+        "y": 740,
+        "w": 34,
+        "h": 40,
+        "fill": "world.window"
+      },
+      {
+        "type": "rect",
+        "x": 306,
+        "y": 760,
+        "w": 28,
+        "h": 70,
+        "fill": "world.door"
+      },
+      {
+        "type": "rect",
+        "x": 310,
+        "y": 610,
+        "w": 20,
+        "h": 44,
+        "fill": "world.roof"
+      },
+      {
+        "type": "path",
+        "d": "M 520 830 V 690 L 580 630 H 740 L 800 690 V 830 Z",
+        "fill": "world.barn"
+      },
+      {
+        "type": "path",
+        "d": "M 740 630 L 800 690 V 830 H 740 Z",
+        "fill": "world.barn_side"
+      },
+      {
+        "type": "path",
+        "d": "M 508 694 L 580 620 H 740 L 812 694 L 800 700 L 740 640 H 580 L 520 700 Z",
+        "fill": "world.barn_roof"
+      },
+      {
+        "type": "rect",
+        "x": 604,
+        "y": 720,
+        "w": 96,
+        "h": 110,
+        "fill": "world.barn_door"
+      },
+      {
+        "type": "path",
+        "d": "M 600.2 723.3 L 696.2 833.3 L 703.8 826.7 L 607.8 716.7 Z",
+        "fill": "paper"
+      },
+      {
+        "type": "path",
+        "d": "M 696.2 716.7 L 600.2 826.7 L 607.8 833.3 L 703.8 723.3 Z",
+        "fill": "paper"
+      },
+      {
+        "type": "rect",
+        "x": 636,
+        "y": 660,
+        "w": 34,
+        "h": 30,
+        "fill": "paper"
+      },
+      {
+        "type": "rect",
+        "x": 830,
+        "y": 600,
+        "w": 84,
+        "h": 230,
+        "fill": "world.silo"
+      },
+      {
+        "type": "rect",
+        "x": 884,
+        "y": 600,
+        "w": 30,
+        "h": 230,
+        "fill": "world.silo_side"
+      },
+      {
+        "type": "path",
+        "d": "M 830 600 C 830 543 914 543 914 600 Z",
+        "fill": "world.silo_top"
+      },
+      {
+        "type": "rect",
+        "x": 830,
+        "y": 660,
+        "w": 84,
+        "h": 6,
+        "fill": "world.silo_band"
+      },
+      {
+        "type": "rect",
+        "x": 830,
+        "y": 730,
+        "w": 84,
+        "h": 6,
+        "fill": "world.silo_band"
+      },
+      {
+        "type": "path",
+        "d": "M 560 830 C 520 900 420 980 360 1100 C 300 1240 260 1500 200 1920 H 880 C 780 1500 700 1240 640 1100 C 600 1000 600 900 600 830 Z",
+        "fill": "world.road"
+      },
+      {
+        "type": "path",
+        "d": "M 575 830 C 560 900 500 980 470 1100 C 440 1240 430 1500 420 1920 H 560 C 580 1500 570 1240 575 1100 C 580 1000 585 900 585 830 Z",
+        "fill": "world.rut",
+        "opacity": 0.6
+      },
+      {
+        "type": "rect",
+        "x": 330,
+        "y": 880,
+        "w": 6,
+        "h": 30,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 278,
+        "y": 917,
+        "w": 7.6,
+        "h": 39,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 226,
+        "y": 954,
+        "w": 9.2,
+        "h": 48,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 174,
+        "y": 991,
+        "w": 10.8,
+        "h": 57,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 122,
+        "y": 1028,
+        "w": 12.4,
+        "h": 66,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 70,
+        "y": 1065,
+        "w": 14,
+        "h": 75,
+        "fill": "world.fence"
+      },
+      {
+        "type": "rect",
+        "x": 18,
+        "y": 1102,
+        "w": 15.6,
+        "h": 84,
+        "fill": "world.fence"
+      },
+      {
+        "type": "path",
+        "d": "M 328.2 888.3 L 16.2 1218.3 L 19.8 1221.7 L 331.8 891.7 Z",
+        "fill": "world.fence"
+      },
+      {
+        "type": "path",
+        "d": "M 328.1 902.3 L 16.1 1248.3 L 19.9 1251.7 L 331.9 905.7 Z",
+        "fill": "world.fence"
+      }
+    ],
+    "fg": [
+      {
+        "type": "path",
+        "d": "M -46 1940 L -80 1748 L 6 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 4 1940 L 78 1556 L 56 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 64 1940 L 6 1716 L 116 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 114 1940 L 212 1428 L 166 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 174 1940 L 164 1652 L 226 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 234 1940 L 368 1492 L 286 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 304 1940 L 270 1748 L 356 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 774 1940 L 692 1684 L 826 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 824 1940 L 814 1396 L 876 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 894 1940 L 980 1588 L 946 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 954 1940 L 908 1332 L 1006 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 1014 1940 L 1076 1556 L 1066 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "path",
+        "d": "M 1064 1940 L 1042 1684 L 1116 1940 Z",
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 1830,
+        "w": 1080,
+        "h": 110,
+        "fill": "world.fg_grass"
+      },
+      {
+        "type": "rect",
+        "x": 900,
+        "y": 1330,
+        "w": 80,
+        "h": 600,
+        "fill": "world.fg_grass",
+        "r": 8
+      },
+      {
+        "type": "rect",
+        "x": 760,
+        "y": 1450,
+        "w": 340,
+        "h": 34,
+        "fill": "world.fg_grass",
+        "r": 6
+      }
+    ]
+  }
+}

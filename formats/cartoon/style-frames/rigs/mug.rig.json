@@ -1,0 +1,88 @@
+{
+  "schema": "cf-rig/1",
+  "id": "mug",
+  "kind": "prop",
+  "palette": {
+    "skin": "light",
+    "hair": null,
+    "costume": [
+      "cord"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "cup",
+          "parent": null,
+          "pivot": [
+            0,
+            -36
+          ],
+          "z": 0,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 52,
+            "h": 72,
+            "r": 8
+          },
+          "fill": "paper",
+          "line": "prop",
+          "shade": 0.6
+        },
+        {
+          "id": "coffee",
+          "parent": "cup",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 1,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 50,
+            "h": 28,
+            "r": 2
+          },
+          "fill": "costume.cord",
+          "line": "prop",
+          "shade": 0
+        },
+        {
+          "id": "lid",
+          "parent": "cup",
+          "pivot": [
+            0,
+            -40.5
+          ],
+          "z": 2,
+          "dir": "center",
+          "shape": {
+            "type": "rect",
+            "w": 62,
+            "h": 15,
+            "r": 6
+          },
+          "fill": "ink_soft",
+          "line": "prop",
+          "shade": 0.4
+        }
+      ],
+      "slots": {}
+    }
+  },
+  "poses": {
+    "rest": {}
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "rest",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "X",
+    "hands": "open"
+  }
+}
