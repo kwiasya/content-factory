@@ -1,7 +1,8 @@
 """A recording fake of the Resolve object graph that ``cf.resolve_driver.ResolveDriver`` drives.
 
 Behaviour follows ``docs/resolve-rules.md``: a png still lays ``still_frames`` whatever ``endFrame`` says, a
-subtitle clip lays its cues at the timeline start + round(t x fps) and only when the timeline is empty, frame
+subtitle clip lays its cues at the timeline start + round(t x fps) and only when the timeline is empty,
+``GetSourceEndFrame`` reads the exclusive end but at most the clip's last frame (live, 21.2), frame
 arguments on a subtitle clip raise, timeline markers take an offset from the start, a project's
 ``timelineFrameRate`` reads back as a float and is locked once the project has a timeline. Every call lands
 in one shared ``calls`` log as ``(object label, method, args)``.
@@ -488,7 +489,8 @@ class FakeTimelineItem(Fake):
         return self.src_start
 
     def GetSourceEndFrame(self):
-        return self.src_end
+        frames = int(self.clip.frames) if str(self.clip.frames).isdigit() else None
+        return min(self.src_end, frames - 1) if frames else self.src_end
 
     def GetLeftOffset(self, *_):
         return self.src_start

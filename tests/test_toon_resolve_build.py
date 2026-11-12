@@ -156,6 +156,14 @@ def test_item_one_frame_late_is_a_named_mismatch(dirs):
     assert any(m.startswith("s03.picture: no item on video 1 starts at 123") for m in report["mismatches"])
 
 
+def test_clip_used_to_its_last_frame_reads_back_without_a_mismatch(dirs):
+    clip = str(dirs.toon / "clips" / "t-s03-9x16-f2cd2468.mov")
+    world, (report,) = build(dirs, clip_frames={clip: 6})
+    (item,) = world.projects["cf-toon-demo"].timelines[0].GetItemListInTrack("video", 2)
+    assert (item.GetSourceStartFrame(), item.GetSourceEndFrame(), item.GetDuration()) == (0, 5, 6)
+    assert report["mismatches"] == []
+
+
 def test_second_build_creates_b002_and_leaves_b001_untouched(dirs):
     world, _ = build(dirs)
     project = world.projects["cf-toon-demo"]

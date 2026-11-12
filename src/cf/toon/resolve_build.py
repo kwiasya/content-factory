@@ -235,9 +235,10 @@ def _check_item(d, by_start: dict, p: dict, start: int) -> list[str]:
     if p["duration"] is not None and int(d.call(it.GetEnd)) != frame + p["duration"]:
         bad.append(f"{p['id']}: ends at {int(d.call(it.GetEnd)) - start}, plan {p['record_offset'] + p['duration']}")
     if p["track_type"] == "video" and not p["still"]:
-        src = (d.call(it.GetSourceStartFrame), d.call(it.GetSourceEndFrame))
+        left = d.call(it.GetLeftOffset)
+        src = (left, float(left) + int(d.call(it.GetDuration)))
         if not (same_value(p["src_start"], src[0]) and same_value(p["src_end"], src[1])):
-            bad.append(f"{p['id']}: source {src[0]}..{src[1]}, plan {p['src_start']}..{p['src_end']}")
+            bad.append(f"{p['id']}: source {src[0]}..{src[1]:g}, plan {p['src_start']}..{p['src_end']}")
     path = (d.call(d.call(it.GetMediaPoolItem).GetClipProperty) or {}).get("File Path")
     if path != p["file"]:
         bad.append(f"{p['id']}: file {path!r}, plan {p['file']!r}")
