@@ -34,7 +34,9 @@ SILENCE_DBFS = -50
 PAD_MS = 40
 PEAK_ONLY_S = 0.4
 LRA = 11
-LOUDNORM_RATE = 192000
+LIMITER_CEILING_DB = -1.5
+LIMITER_PASSES = 2
+LUFS_TOLERANCE = 0.5
 RATE = schema.VO_RATE
 VOICE_DEFAULTS = {"engine": "chatterbox", "prompt": None, "exaggeration": 0.5, "cfg_weight": 0.5,
                   "temperature": 0.8, "seed": 0}
@@ -131,25 +133,47 @@ def true_peak(y: np.ndarray) -> float:
     return float(np.abs(resample(y, RATE, 4 * RATE)).max())
 
 
-def normalise(y: np.ndarray, style: dict) -> tuple[np.ndarray, float | None]:
-    """Two-pass ffmpeg loudnorm (linear when the true peak allows) to the style loudness, back to 48 kHz with soxr.
-
-    Lines under 0.4 s get only the true-peak gain.
-    """
-    target, tp = style["audio"]["target_lufs"], style["audio"]["true_peak_dbtp"]
-    if len(y) / RATE < PEAK_ONLY_S:
-        peak = true_peak(y)
-        return (y * (10 ** (tp / 20) / peak) if peak > 0 else y), None
-    _, err = _ffmpeg(y, RATE, f"loudnorm=I={target}:TP={tp}:LRA={LRA}:print_format=json")
+def measure(y: np.ndarray, style: dict) -> tuple[float | None, float | None]:
+    """Integrated loudness (LUFS) and true peak (dBTP) as ffmpeg loudnorm measures them."""
+    audio = style["audio"]
+    _, err = _ffmpeg(y, RATE, f"loudnorm=I={audio['target_lufs']}:TP={audio['true_peak_dbtp']}:LRA={LRA}"
+                              ":print_format=json")
     m = parse_loudnorm(err)
-    if not _finite(m, "input_i", "input_tp", "input_lra", "input_thresh", "target_offset"):
-        raise VoError(f"loudness not measurable (input_i {m.get('input_i')})")
-    second = (f"loudnorm=I={target}:TP={tp}:LRA={LRA}:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
-              f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}"
-              f":linear=true:print_format=json,aformat=sample_rates={LOUDNORM_RATE}")
-    z, err = _ffmpeg(y, RATE, second)
-    out = parse_loudnorm(err)
-    return resample(z, LOUDNORM_RATE, RATE), (round(out["output_i"], 2) if _finite(out, "output_i") else None)
+    return (m["input_i"] if _finite(m, "input_i") else None), (m["input_tp"] if _finite(m, "input_tp") else None)
+
+
+def normalise(y: np.ndarray, style: dict, *, peak_only: bool) -> tuple[np.ndarray, float]:
+    """Gain the fitted slot to the style loudness, then ``alimiter`` at LIMITER_CEILING_DB; returns the audio and
+    the limiter's gain reduction in dB. ``peak_only`` (speech under 0.4 s) is a true-peak gain to the ceiling.
+    """
+    target = style["audio"]["target_lufs"]
+    if peak_only:
+        peak = true_peak(y)
+        return (y * (10 ** (LIMITER_CEILING_DB / 20) / peak) if peak > 0 else y), 0.0
+    limiter = (f"alimiter=limit={10 ** (LIMITER_CEILING_DB / 20):.6f}:attack=1:release=50:level=disabled"
+               ":latency=1")
+    lufs, _ = measure(y, style)
+    if lufs is None:
+        raise VoError("loudness not measurable")
+    gained = y
+    for _ in range(LIMITER_PASSES):
+        gained = gained * 10 ** ((target - lufs) / 20)
+        limited, _ = _ffmpeg(gained, RATE, limiter)
+        lufs, _ = measure(limited, style)
+        if lufs is None:
+            raise VoError("loudness not measurable after the limiter")
+    reduction = 20 * math.log10(np.abs(gained).max() / np.abs(limited).max())
+    return limited, round(max(reduction, 0.0), 2)
+
+
+def check_level(lid: str, audio: np.ndarray, style: dict, *, peak_only: bool) -> tuple[float | None, float]:
+    target, tp = style["audio"]["target_lufs"], style["audio"]["true_peak_dbtp"]
+    lufs, peak = measure(audio, style)
+    if peak is None or peak > tp:
+        raise VoError(f"{lid}: true peak {peak} dBTP above {tp}")
+    if not peak_only and (lufs is None or abs(lufs - target) > LUFS_TOLERANCE):
+        raise VoError(f"{lid}: {lufs} LUFS, want {target} +-{LUFS_TOLERANCE}")
+    return lufs, peak
 
 
 def _overflow(lid: str, n: int, slot: int, spf: int, max_tempo: float) -> str:
@@ -295,13 +319,14 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     failed = 0
     changed = False
     for ln in lines:
-        entry = {"key": ln.key, "file": None, "frames": None, "tempo": None, "lufs": None, "grown_from": None,
-                 "status": "failed"}
+        entry = {"key": ln.key, "file": None, "frames": None, "tempo": None, "lufs": None, "true_peak_dbtp": None,
+                 "limiter_gr_db": None, "grown_from": None, "status": "failed"}
         try:
             if not ln.raw.is_file():
                 raise VoError(f"{ln.id}: no take ({worker_error or 'the worker made none'})")
             x, rate = read_raw(ln.raw)
-            y, lufs = normalise(resample(trim(x, rate), rate, RATE), style)
+            y = resample(trim(x, rate), rate, RATE)
+            short = len(y) / RATE < PEAK_ONLY_S
             dur_f = ln.data["dur_f"]
             try:
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
@@ -314,6 +339,8 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 entry["grown_from"] = dur_f
                 dur_f = need
                 audio, tempo = fit(ln.id, y, dur_f * spf, 1.0, spf)
+            audio, reduction = normalise(audio, style, peak_only=short)
+            lufs, peak = check_level(ln.id, audio, style, peak_only=short)
             name = f"{ln.id}-{ln.key[:8]}-{dur_f}f.wav"
             write_wav24(vo_dir / name, audio)
             ref = f"vo/{name}"
@@ -321,7 +348,8 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 ln.data["vo"] = ref
                 ln.data["dur_f"] = dur_f
                 changed = True
-            entry.update(file=ref, frames=len(audio), tempo=tempo, lufs=lufs,
+            entry.update(file=ref, frames=len(audio), tempo=tempo, lufs=lufs, true_peak_dbtp=peak,
+                         limiter_gr_db=reduction,
                          status="new" if ln.key in made else "cached")
         except (VoError, OSError, wave.Error, EOFError, ValueError) as e:
             failed += 1
@@ -331,7 +359,9 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
         lufs = "-" if entry["lufs"] is None else f"{entry['lufs']:.1f}"
         tempo = "-" if entry["tempo"] is None else f"{entry['tempo']:.3f}"
         frames = "-" if entry["frames"] is None else f"{entry['frames'] // spf}f"
-        out(f"{ln.id:10} {entry['status']:7} {frames:>5} tempo {tempo:>5} lufs {lufs:>5} {entry['file'] or ''}")
+        peak = "-" if entry["true_peak_dbtp"] is None else f"{entry['true_peak_dbtp']:.1f}"
+        out(f"{ln.id:10} {entry['status']:7} {frames:>5} tempo {tempo:>5} lufs {lufs:>5} tp {peak:>5} "
+            f"{entry['file'] or ''}")
     if changed:
         _write_json(ep_path, ep)
     _write_json(index_path, {"schema": SCHEMA, "episode": ep.get("id"), "engine": ENGINE, "lines": entries})

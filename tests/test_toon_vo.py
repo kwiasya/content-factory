@@ -106,7 +106,7 @@ def test_fitted_wav_is_48k_mono_and_exactly_dur_f_frames(tmp_path, worker_log):
         assert got == (48000, 1, 3, dur_f * 1600)
     idx = index(video)
     assert abs(idx["s01.l1"]["lufs"] - -14) <= 1
-    assert idx["s02.l1"]["lufs"] is None
+    assert idx["s02.l1"]["limiter_gr_db"] == 0 and idx["s02.l1"]["true_peak_dbtp"] <= -1.0
     assert schema.check_path(video).problems == []
 
 
@@ -210,3 +210,26 @@ def test_grow_keeps_the_punchline_deadpan_hold(tmp_path, worker_log):
     assert lines_of(tight)["s05.l1"]["dur_f"] == 22
     assert index(tight)["s05.l1"]["status"] == "failed"
     assert any("s05.l1:" in x and "dur_f to >= 28" in x for x in out)
+
+
+def ebur128(path: Path) -> tuple[float, float]:
+    import re
+    import subprocess
+
+    err = subprocess.run(["ffmpeg", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"],
+                         capture_output=True, text=True, check=True).stderr
+    summary = err[err.rindex("Summary:"):]
+    return (float(re.search(r"I:\s+(-?[\d.]+) LUFS", summary).group(1)),
+            float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary).group(1)))
+
+
+def test_fitted_line_is_minus_14_lufs_and_peaks_at_most_minus_1(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s02": [line("PEAKY narration, take one.", 4, 60)]})
+    assert run(video) == 0
+    entry = index(video)["s02.l1"]
+    lufs, peak = ebur128(video / "toon" / entry["file"])
+    assert abs(lufs - -14) <= 0.5
+    assert peak <= -1.0
+    assert abs(entry["lufs"] - lufs) <= 0.2
+    assert entry["true_peak_dbtp"] <= -1.0
+    assert entry["limiter_gr_db"] > 3
