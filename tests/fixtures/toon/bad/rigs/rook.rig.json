@@ -20,6 +20,8 @@
             -120
           ],
           "z": 0,
+          "dir": "up",
+          "role": "torso",
           "shape": {
             "type": "wedge",
             "w": 150,
@@ -37,6 +39,7 @@
             -92
           ],
           "z": 1,
+          "dir": "down",
           "shape": {
             "type": "wedge",
             "w": 40,
@@ -54,6 +57,7 @@
             0
           ],
           "z": -1,
+          "dir": "down",
           "shape": {
             "type": "capsule",
             "w": 18,
@@ -70,6 +74,7 @@
             0
           ],
           "z": -1,
+          "dir": "down",
           "shape": {
             "type": "capsule",
             "w": 18,
@@ -86,6 +91,7 @@
             100
           ],
           "z": 0,
+          "dir": "down",
           "shape": {
             "type": "rect",
             "w": 30,
@@ -102,6 +108,7 @@
             100
           ],
           "z": 0,
+          "dir": "down",
           "shape": {
             "type": "rect",
             "w": 30,
@@ -118,6 +125,7 @@
             -126
           ],
           "z": 1,
+          "dir": "down",
           "shape": {
             "type": "capsule",
             "w": 18,
@@ -134,6 +142,7 @@
             -126
           ],
           "z": 1,
+          "dir": "down",
           "shape": {
             "type": "capsule",
             "w": 18,
@@ -150,6 +159,7 @@
             80
           ],
           "z": 1,
+          "dir": "down",
           "shape": {
             "type": "rect",
             "w": 30,
@@ -166,6 +176,7 @@
             80
           ],
           "z": 1,
+          "dir": "down",
           "shape": {
             "type": "rect",
             "w": 30,
@@ -182,6 +193,8 @@
             -136
           ],
           "z": 2,
+          "dir": "up",
+          "role": "head",
           "shape": {
             "type": "bean",
             "w": 100,
@@ -198,6 +211,7 @@
             0
           ],
           "z": 3,
+          "dir": "down",
           "shape": {
             "type": "wedge",
             "w": 80,
@@ -215,6 +229,7 @@
             -66
           ],
           "z": 4,
+          "dir": "down",
           "shape": {
             "type": "path",
             "d": "M -50 0 L -40 -22 L 44 -18 L 50 0 Z"
@@ -223,38 +238,45 @@
           "line": "inner"
         }
       ],
-      "slots": {
-        "eyes": {
-          "part": "head",
-          "at": [
-            0,
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -18,
             -46
           ],
-          "set": "eyes"
-        },
-        "brows": {
-          "part": "head",
-          "at": [
-            0,
-            -60
-          ],
-          "set": "brows"
-        },
-        "mouth": {
-          "part": "head",
-          "at": [
-            0,
-            -18
-          ],
-          "set": "mouths"
-        },
+          [
+            18,
+            -46
+          ]
+        ],
+        "eye_wh": [
+          14,
+          26
+        ],
+        "pupil_r": 4,
+        "brow_y": -60,
+        "brow_wh": [
+          26,
+          6
+        ],
+        "mouth": [
+          0,
+          -18
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
         "hand_l": {
           "part": "gauntlet_l",
           "at": [
             0,
             28
           ],
-          "set": "hands"
+          "set": "hands",
+          "style": "block",
+          "size_u": 24,
+          "fill": "paper"
         },
         "hand_r": {
           "part": "gauntlet_r",
@@ -262,17 +284,24 @@
             0,
             28
           ],
-          "set": "hands"
+          "set": "hands",
+          "style": "block",
+          "size_u": 24,
+          "fill": "paper"
         }
       },
       "face_box": [
         -50,
-        -340,
+        -84,
         100,
         84
       ]
     }
   },
+  "contact": [
+    112.5,
+    18
+  ],
   "poses": {
     "idle": {
       "arm_l": {

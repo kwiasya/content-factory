@@ -336,3 +336,206 @@ def test_vo_wav_must_be_48k(tmp_path):
     path.write_text(json.dumps(doc))
     write_wav(tmp_path / "vo" / "s01.l1.wav", 36 * 800, rate=24000, width=2)
     assert has(schema.check_path(path).problems, "s01.l1", "24000", "48000")
+
+
+def test_rig_part_direction_role_and_shape_errors(style):
+    found = rig_problems("rig_part_and_shape_errors", style)
+    assert has(found, "leg_l", "dir")
+    assert has(found, "arm_l", "dir", "sideways")
+    assert has(found, "body", "shade 3")
+    assert has(found, "2 head parts")
+    assert has(found, "2 torso parts")
+    assert has(found, "arm_r", "poly", "3 points")
+    assert has(found, "hair", "path", "'m'")
+    assert has(found, "nose", "rect r")
+
+
+def test_rig_face_slot_contact_and_cycle_errors(style):
+    found = rig_problems("rig_face_slot_cycle_errors", style)
+    assert has(found, "face", "part nose", "head")
+    assert has(found, "face", "eye", "null", "profile")
+    assert has(found, "mouth_scale 1.2", "46")
+    assert has(found, "slot eyes", "hands only")
+    assert has(found, "slot hand_l", "style", "claw")
+    assert has(found, "slot hand_l", "size_u")
+    assert has(found, "slot hand_l", "glitter")
+    assert has(found, "slot hand_r", "cast.dark")
+    assert has(found, "contact")
+    assert has(found, "cycle walk", "period_f 6", "4")
+    assert has(found, "cycle run", "moonwalk")
+
+
+def test_rig_unit_mapping_errors(style):
+    found = rig_problems("rig_unit_mapping_errors", style)
+    assert has(found, "head", "130 u tall")
+    assert has(found, "head top", "298", "260")
+    assert has(found, "lowest outer part", "-20")
+    assert has(found, "face_box", "outside")
+
+
+def test_animal_rig_needs_a_height_and_a_prop_has_neither_height_nor_face(style):
+    assert has(rig_problems("rig_animal_without_height", style), "animal", "height_H")
+    found = rig_problems("rig_prop_with_a_face_and_height", style)
+    assert has(found, "prop", "height_H")
+    assert has(found, "prop", "face")
+    assert has(found, "cup", "line outer", "prop")
+    assert not has(found, "head part")
+
+
+def test_a_lead_may_wear_cast_dark(style):
+    rig = json.loads((DEMO / "rigs" / "vex.rig.json").read_text())
+    rig["views"]["front"]["parts"][0]["fill"] = "cast.dark"
+    assert schema.validate_rig(rig, style).problems == []
+
+
+FULL = REPO / "tests" / "fixtures" / "toon" / "full"
+
+
+def warnings(name: str) -> list[str]:
+    return schema.check_path(BAD / f"{name}.json").warnings
+
+
+def test_full_fixture_validates_clean():
+    f = schema.check_path(FULL)
+    assert f.problems == []
+    assert not has(f.warnings, "foot slide")
+
+
+def test_actor_flip_cycle_and_gaze_errors():
+    found = problems("actor_flip_cycle_and_gaze_errors")
+    assert has(found, "s01.actors[0]", "flip")
+    assert has(found, "s01.actors[0].keys[0]", "move_f")
+    assert has(found, "s01.actors[0].keys[0]", "snap")
+    assert has(found, "s01.actors[0]", "gaze", "sideways")
+    assert has(found, "s01.actors[0].cycles[1]", "overlaps")
+    assert has(found, "s01.actors[0].cycles[2]", "hop")
+    assert has(found, "s01.actors[0].cycles[3]", "outside the shot")
+
+
+def test_speaking_head_below_the_minimum():
+    found = problems("speaking_head_below_the_minimum")
+    assert has(found, "s01", "milo", "16x9", "speaking head", "0.28")
+    assert has(found, "s03", "vex", "9x16", "speaking head", "0.20")
+    assert not has(found, "s03", "milo", "speaking head")
+
+
+def test_punchline_tail_has_no_actor_key_or_cycle():
+    found = problems("punchline_tail_with_an_actor_key_or_cycle")
+    assert has(found, "s05.actors[0].keys[0]", "deadpan", "36")
+    assert has(found, "s05.actors[1].keys[0]", "deadpan")
+    assert has(found, "s05.actors[0].cycles[0]", "deadpan")
+
+
+def test_cycle_foot_slide_is_a_warning():
+    assert has(warnings("cycle_with_foot_slide"), "s01.actors[0].cycles[0]", "foot slide", "11.25")
+    assert not has(problems("cycle_with_foot_slide"), "foot slide")
+
+
+def test_title_card_header_over_two_words_is_a_problem():
+    found = problems("title_card_header_over_two_words")
+    assert has(found, "s02.k1", "4 words", "2")
+    assert has(found, "s04.k1", "all caps")
+    assert has(found, "s05.k1", "TOASTERIZED", "9")
+
+
+def test_rule_chip_over_14_chars_is_a_problem():
+    found = problems("rule_chip_over_14_chars")
+    assert has(found, "s02.k1", "chip", "18 chars", "14")
+    assert has(found, "s02.k1", "foot", "22 chars")
+    assert has(found, "s02.k1", "icon", "star")
+    assert has(found, "s04.k1", "label", "chip")
+    assert has(found, "s04.k1", "label", "foot")
+    assert has(found, "s04.k1", "icon", "rule card")
+
+
+def test_count_number_with_letters_is_a_problem():
+    found = problems("count_number_with_letters")
+    assert has(found, "s02.k1", "number", "12 slices")
+    assert has(found, "s04.k1", "5 words", "3")
+    assert has(found, "s04.k1", "all caps")
+
+
+def test_caption_with_nbsp_and_decomposed_e_is_normalised_with_a_warning():
+    f = schema.check_path(BAD / "caption_with_nbsp_and_decomposed_e.json")
+    assert f.problems == []
+    assert has(f.warnings, "s01.c1", "text", "normalised")
+    assert has(f.warnings, "s01.c1", "key", "normalised")
+    assert has(f.warnings, "s01.l1", "text", "normalised")
+
+
+def test_zero_width_space_is_removed_and_a_bell_character_is_a_problem():
+    f = schema.check_path(BAD / "zero_width_space_and_a_bell_character.json")
+    assert has(f.warnings, "s01.c1", "text", "normalised")
+    assert not has(f.problems, "s01.c1")
+    assert has(f.problems, "s02.k1", "body", "U+0007")
+
+
+@pytest.mark.parametrize(("raw", "clean"), [
+    ("A B", "A B"), ("A\tB\nC", "A B C"), ("  A   B  ", "A B"), ("É", "É"),
+    ("A B C　D", "A B C D"), ("TO​AST﻿", "TOAST"), ("A⁠B‍C", "ABC"),
+])
+def test_normalize_text_maps_spaces_strips_zero_widths_and_composes(raw, clean):
+    assert schema.normalize_text(raw) == clean
+
+
+def test_splash_scene_with_a_location_is_a_problem():
+    assert has(problems("splash_scene_with_a_location"), "sc02", "splash", "location null")
+    assert not has(problems("splash_scene_with_a_location"), "sc02", "unknown location")
+
+
+def test_power_tint_outside_tint_range_is_a_problem():
+    found = problems("power_tint_outside_tint_range")
+    assert has(found, "sc02", "tint 0.9", "[0.3, 0.6]")
+    assert has(found, "sc02", "rim_ink", "cobalt")
+    assert has(found, "sc01", "key_deg", "power")
+    assert has(found, "sc01", "tint", "power")
+    assert has(found, "sc01", "rim_ink", "splash scene")
+    assert has(found, "sc02", "key_deg", "number")
+
+
+def test_shot_after_splash_must_cut_to_flat():
+    found = problems("shot_after_splash_not_a_cut_to_flat")
+    assert has(found, "s05", "after the Splash scene sc02", "cut", "ink_wipe")
+    assert has(found, "s05", "after the Splash scene sc02", "flat")
+
+
+def test_episode_ending_in_splash_is_a_problem():
+    assert has(problems("episode_ending_in_splash"), "ends in the Splash scene sc02")
+
+
+def test_spot_flash_without_ink_is_a_problem():
+    found = problems("spot_flash_without_ink")
+    assert has(found, "s04", "spot_flash needs an ink")
+    assert has(found, "s03", "only spot_flash carries an ink")
+    assert has(found, "s05", "cast:milo", "cast ink")
+
+
+def test_flash_and_rim_inks_count_as_spot_inks():
+    found = problems("flash_and_rim_inks_count_as_spot_inks")
+    assert has(found, "s03", "3 semantic inks")
+    assert has(found, "s03", "4 spot inks")
+    assert not has(found, "s05", "spot inks")
+
+
+def test_world_palette_colour_over_chroma_after_haze_is_a_problem():
+    found = problems("world_palette_colour_over_chroma_after_haze")
+    assert has(found, "location kitchen", "world.rug", "stage", "day_calm", "world_chroma_max")
+    assert not has(found, "world.wall")
+    assert not has(found, "world.sky_tile")
+
+
+def test_pure_white_world_colour_is_a_problem():
+    found = problems("world_palette_colour_over_chroma_after_haze")
+    assert has(found, "location kitchen", "palette.snow", "#FFFFFF")
+    assert has(found, "location kitchen", "palette.soot", "#000000")
+
+
+def test_location_file_and_item_errors():
+    found = problems("location_file_and_item_errors")
+    assert has(found, "location yard", "missing-yard.json", "not found")
+    assert has(found, "location kitchen.far[0]", "roof")
+    assert has(found, "location kitchen.far[0]", "opacity")
+    assert has(found, "location kitchen.far[0]", "blur")
+    assert has(found, "location kitchen.stage[0]", "r -4")
+    assert has(found, "location kitchen", "palette.tan", "#RRGGBB")
+    assert has(found, "location kitchen", "unknown key lights")

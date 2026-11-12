@@ -6,15 +6,17 @@ with ``episode.json``), its rigs and the style, and returns ``Findings``: proble
 
 from __future__ import annotations
 
+import copy
 import json
 import re
+import unicodedata
 import wave
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from cf.toon import SCHEMAS, tokens
+from cf.toon import SCHEMAS, rigcheck, tokens
 
 ASPECTS = {"9x16": "portrait", "16x9": "landscape"}
 SLUG = re.compile(r"^[a-z0-9-]+$")
@@ -32,20 +34,34 @@ MOVE_TIMING = {"whip": "whip", "snap_zoom": "snap_zoom", "shake": "shake"}
 PLANES = ("sky", "far", "mid", "stage", "fg")
 ACTOR_PLANES = ("stage", "mid", "fg")
 LOCATION_SHAPES = ("rect", "ellipse", "path")
+LOCATION_KEYS = {"size", "palette", "planes"}
 SCENE_KEY_FILLS = ("sky", "haze")
+POWER_ONLY = ("tint", "key_deg")
+PURE = ("#000000", "#FFFFFF")
+HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+COUNT_NUMBER = re.compile(r"^[0-9][0-9,.:]*$")
+ZERO_WIDTH = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff"}
+CARD_TEXT = ("header", "body", "chip", "foot")
+CHIP_KINDS = ("rule", "title")
+FOOT_KINDS = ("rule",)
 CARD_KINDS = ("title", "label", "count", "rule")
 CARD_OUT = ("cut", "peel")
 CARD_ANCHORS = ("world", "screen")
 BEATS = (None, "punchline")
-FACE_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths"}
+FACE_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "gaze": "gaze"}
 
-RIG_KEYS = {"schema", "id", "kind", "height_H", "palette", "views", "poses", "defaults"}
-RIG_KINDS = ("civilian", "hero", "threat")
-RIG_SHAPES = ("capsule", "bean", "rect", "ellipse", "wedge", "path")
+RIG_KEYS = {"schema", "id", "kind", "height_H", "palette", "views", "poses", "defaults", "contact", "cycles"}
+RIG_KINDS = ("civilian", "hero", "threat", "animal", "prop")
+RIG_SHAPES = ("capsule", "bean", "rect", "ellipse", "wedge", "path", "poly")
 RIG_LINES = ("outer", "inner", "prop", "none")
-RIG_FILLS = ("skin", "skin.shade", "hair", "cast", "paper", "paper_shade", "ink", "ink_soft", "eye_white")
-LEAD_FILLS = ("cast", "paper", "ink", "ink_soft", "skin", "skin.shade", "hair", "eye_white")
-SLOT_SETS = ("eyes", "brows", "mouths", "hands")
+PROP_LINES = ("prop", "none")
+RIG_FILLS = ("skin", "skin.shade", "hair", "cast", "cast.dark", "paper", "paper_shade", "ink", "ink_soft", "eye_white")
+LEAD_FILLS = ("cast", "cast.dark", "paper", "ink", "ink_soft", "skin", "skin.shade", "hair", "eye_white")
+PART_DIRS = ("up", "down", "center")
+PART_ROLES = ("head", "torso")
+SHADE_RANGE = (0, 2)
+FACE_KEYS = {"part": None, "eyes": 2, "eye_wh": 2, "pupil_r": None, "brow_y": None, "brow_wh": 2, "mouth": 2,
+             "mouth_scale": None}
 POSE_KEYS = ("rot", "scale", "dx", "dy")
 DEFAULT_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "hands": "hands"}
 STILL_MAX_F = 150
@@ -162,8 +178,14 @@ def validate_rig(d: dict, style: dict) -> Findings:
     heights = char["heights_H"]
     if kind not in RIG_KINDS:
         v.append(f"kind {kind!r} not in {'|'.join(RIG_KINDS)}")
+    elif kind == "prop":
+        if "height_H" in d:
+            v.append("a prop rig has no height_H")
     elif not _num(d.get("height_H")):
-        v.append("height_H missing")
+        v.append(f"{kind} rig: height_H missing")
+    elif kind == "animal":
+        if d["height_H"] <= 0:
+            v.append(f"animal rig: height_H {d['height_H']} must be > 0")
     elif kind == "threat":
         if d["height_H"] < heights["threat_min"]:
             v.append(f"height_H {d['height_H']} below heights_H.threat_min {heights['threat_min']}")
@@ -197,7 +219,10 @@ def validate_rig(d: dict, style: dict) -> Findings:
     for vname, view in views.items():
         if vname not in char["views"]:
             v.append(f"view {vname} not in {char['views']}")
-        v += _check_view(vname, view, style, palette, all_parts)
+        v += _check_view(vname, view, style, palette, all_parts, kind)
+    if not v and kind in RIG_KINDS:
+        v += rigcheck.check_units(d)
+    v += _check_rig_extras(d, style, poses_of(d))
 
     poses = d.get("poses") if isinstance(d.get("poses"), dict) else {}
     for pname, pose in poses.items():
@@ -222,7 +247,104 @@ def validate_rig(d: dict, style: dict) -> Findings:
     return Findings(v, w)
 
 
-def _check_view(vname: str, view: Any, style: dict, palette: dict, all_parts: set[str]) -> list[str]:
+def poses_of(d: dict) -> dict:
+    return d.get("poses") if isinstance(d.get("poses"), dict) else {}
+
+
+def _check_rig_extras(d: dict, style: dict, poses: dict) -> list[str]:
+    v: list[str] = []
+    contact = d.get("contact")
+    if contact is not None and not (isinstance(contact, list) and len(contact) == 2
+                                    and all(_num(x) and x > 0 for x in contact)):
+        v.append(f"contact {contact!r} must be [rx, ry] u, both > 0")
+    cycles = d.get("cycles")
+    if cycles is None:
+        return v
+    if not isinstance(cycles, dict):
+        return v + ["cycles: want {name: {period_f, poses, stride_u}}"]
+    step = style["deadprint"]["steps"]["character"]
+    for name, cyc in cycles.items():
+        where = f"cycle {name}"
+        if not isinstance(cyc, dict) or not isinstance(cyc.get("poses"), list) or not cyc["poses"]:
+            v.append(f"{where}: needs a non-empty poses list")
+            continue
+        for pose in cyc["poses"]:
+            if pose not in poses:
+                v.append(f"{where}: pose {pose!r} not in the rig's poses")
+        period = cyc.get("period_f")
+        unit = step * len(cyc["poses"])
+        if not (_int(period) and period > 0 and period % unit == 0):
+            v.append(f"{where}: period_f {period!r} must be a multiple of steps.character x poses ({unit})")
+        if not _num(cyc.get("stride_u")) or cyc["stride_u"] < 0:
+            v.append(f"{where}: stride_u must be a number >= 0")
+    return v
+
+
+def _check_shape(where: str, shape: dict) -> list[str]:
+    kind = shape.get("type")
+    if kind not in RIG_SHAPES:
+        return [f"{where}: shape type {kind!r} not in {'|'.join(RIG_SHAPES)}"]
+    if kind == "poly":
+        pts = shape.get("pts")
+        if not (isinstance(pts, list) and len(pts) >= 3
+                and all(isinstance(p, list) and len(p) == 2 and all(map(_num, p)) for p in pts)):
+            return [f"{where}: poly needs pts, at least 3 points [x, y]"]
+        if not (_num(shape.get("r", 0)) and shape.get("r", 0) >= 0):
+            return [f"{where}: poly r must be >= 0"]
+        return []
+    if kind == "path":
+        try:
+            rigcheck.path_points(shape.get("d") if isinstance(shape.get("d"), str) else "")
+        except rigcheck.RigShapeError as e:
+            return [f"{where}: path {e}"]
+        return []
+    if kind == "rect" and "r" in shape and not (_num(shape["r"]) and shape["r"] >= 0):
+        return [f"{where}: rect r {shape['r']!r} must be >= 0"]
+    return []
+
+
+def _check_face_slot(vname: str, view: dict, parts: dict, kind: Any, style: dict) -> list[str]:
+    face = view.get("face")
+    if kind == "prop":
+        return [f"view {vname}: a prop rig has no face"] if face is not None else []
+    if not isinstance(face, dict):
+        return [f"view {vname}: face missing"]
+    v: list[str] = []
+    where = f"view {vname} face"
+    for key in sorted(set(face) - set(FACE_KEYS)):
+        v.append(f"{where}: unknown key {key}")
+    part = parts.get(face.get("part"))
+    if not isinstance(part, dict) or part.get("role") != "head":
+        v.append(f"{where}: part {face.get('part')} is not the view's head part (role head)")
+    for key, n in FACE_KEYS.items():
+        val = face.get(key)
+        if key in ("part", "eyes"):
+            continue
+        if n is None and not _num(val):
+            v.append(f"{where}: {key} must be a number")
+        elif n is not None and not (isinstance(val, list) and len(val) == n and all(map(_num, val))):
+            v.append(f"{where}: {key} must be {'[w, h]' if key.endswith('_wh') else '[x, y]'}")
+    eyes = face.get("eyes")
+    if not (isinstance(eyes, list) and len(eyes) == 2):
+        v.append(f"{where}: eyes must be two [x, y] points")
+    else:
+        for eye in eyes:
+            if eye is None:
+                if vname != "profile":
+                    v.append(f"{where}: an eye may be null only in the profile view")
+            elif not (isinstance(eye, list) and len(eye) == 2 and all(map(_num, eye))):
+                v.append(f"{where}: eye {eye!r} must be [x, y] or null")
+        if eyes == [None, None]:
+            v.append(f"{where}: at least one eye")
+    max_w = style["deadprint"]["character"]["mouth_max_w_u"]
+    scale = face.get("mouth_scale")
+    if _num(scale) and not 0 < scale * max_w <= max_w:
+        v.append(f"{where}: mouth_scale {scale} draws the widest mouth at {scale * max_w:g} u "
+                 f"(mouth_max_w_u {max_w})")
+    return v
+
+
+def _check_view(vname: str, view: Any, style: dict, palette: dict, all_parts: set[str], kind: Any) -> list[str]:
     v: list[str] = []
     if not isinstance(view, dict) or not isinstance(view.get("parts"), list):
         return [f"view {vname}: parts missing"]
@@ -234,10 +356,19 @@ def _check_view(vname: str, view: Any, style: dict, palette: dict, all_parts: se
             v.append(f"view {vname}: duplicate part id {pid}")
         parents[pid] = part.get("parent")
         shape = part.get("shape") if isinstance(part.get("shape"), dict) else {}
-        if shape.get("type") not in RIG_SHAPES:
-            v.append(f"{where}: shape type {shape.get('type')!r} not in {'|'.join(RIG_SHAPES)}")
+        v += _check_shape(where, shape)
         if part.get("line") not in RIG_LINES:
             v.append(f"{where}: line {part.get('line')!r} not in {'|'.join(RIG_LINES)}")
+        elif kind == "prop" and part["line"] not in PROP_LINES:
+            v.append(f"{where}: line {part['line']} on a prop rig (only {'|'.join(PROP_LINES)})")
+        if part.get("dir") not in PART_DIRS:
+            v.append(f"{where}: dir {part.get('dir')!r} not in {'|'.join(PART_DIRS)}")
+        if "rot" in part and not _num(part["rot"]):
+            v.append(f"{where}: rot must be a number (degrees)")
+        if "shade" in part and not (_num(part["shade"]) and SHADE_RANGE[0] <= part["shade"] <= SHADE_RANGE[1]):
+            v.append(f"{where}: shade {part['shade']!r} outside {list(SHADE_RANGE)}")
+        if "role" in part and part["role"] not in PART_ROLES:
+            v.append(f"{where}: role {part['role']!r} not in {'|'.join(PART_ROLES)}")
         if not (isinstance(part.get("pivot"), list) and len(part["pivot"]) == 2 and all(map(_num, part["pivot"]))):
             v.append(f"{where}: pivot must be [x, y]")
         fill = part.get("fill")
@@ -252,6 +383,14 @@ def _check_view(vname: str, view: Any, style: dict, palette: dict, all_parts: se
         except tokens.TokenError as e:
             v.append(f"{where}: fill {fill}: {e}")
     all_parts.update(p for p in parents if isinstance(p, str))
+    roles = [p.get("role") for p in view["parts"]]
+    heads, torsos = roles.count("head"), roles.count("torso")
+    if kind != "prop" and heads != 1:
+        v.append(f"view {vname}: {heads} head parts (role head), want one")
+    if torsos > 1:
+        v.append(f"view {vname}: {torsos} torso parts (role torso), want at most one")
+    by_id = {p.get("id"): p for p in view["parts"]}
+    v += _check_face_slot(vname, view, by_id, kind, style)
     roots = [p for p, parent in parents.items() if parent is None]
     if len(roots) != 1:
         v.append(f"view {vname}: {len(roots)} root parts, want one")
@@ -271,14 +410,30 @@ def _check_view(vname: str, view: Any, style: dict, palette: dict, all_parts: se
                 break
             seen.append(cur)
             cur = parents[cur]
+    char = style["deadprint"]["character"]
     for sname, slot in (view.get("slots") or {}).items():
+        where = f"view {vname} slot {sname}"
         if slot.get("part") not in parents:
-            v.append(f"view {vname} slot {sname}: part {slot.get('part')!r} not found")
-        if slot.get("set") not in SLOT_SETS:
-            v.append(f"view {vname} slot {sname}: unknown set {slot.get('set')!r}")
+            v.append(f"{where}: part {slot.get('part')!r} not found")
+        if slot.get("set") != "hands":
+            v.append(f"{where}: set {slot.get('set')!r}; slots are hands only (eyes, brows and mouth are the face)")
+            continue
+        if slot.get("style") not in char["hand_styles"]:
+            v.append(f"{where}: style {slot.get('style')!r} not in {'|'.join(char['hand_styles'])}")
+        if not (_num(slot.get("size_u")) and slot["size_u"] > 0):
+            v.append(f"{where}: size_u must be > 0")
+        if not (isinstance(slot.get("at"), list) and len(slot["at"]) == 2 and all(map(_num, slot["at"]))):
+            v.append(f"{where}: at must be [x, y]")
+        fill = slot.get("fill")
+        try:
+            if not isinstance(fill, str) or (fill not in RIG_FILLS and not fill.startswith("costume.")):
+                raise tokens.TokenError(f"{fill!r} is not a rig fill token")
+            tokens.color(style, fill, rig_palette=palette)
+        except tokens.TokenError as e:
+            v.append(f"{where}: fill {fill}: {e}")
     box = view.get("face_box")
-    if not (isinstance(box, list) and len(box) == 4 and all(map(_num, box))):
-        v.append(f"view {vname}: face_box must be [u, v, w, h]")
+    if kind != "prop" and not (isinstance(box, list) and len(box) == 4 and all(map(_num, box))):
+        v.append(f"view {vname}: face_box must be [u, v, w, h] in the head part's frame")
     return v
 
 
@@ -374,11 +529,117 @@ def _strings(x: Any, path: str):
             yield from _strings(val, f"{path}[{i}]")
 
 
+def normalize_text(text: str) -> str:
+    out = []
+    for ch in text:
+        if ch in ZERO_WIDTH:
+            continue
+        out.append(" " if ch.isspace() or unicodedata.category(ch) == "Zs" else ch)
+    return re.sub(" +", " ", unicodedata.normalize("NFC", "".join(out))).strip()
+
+
+def _text_fields(ep: dict):
+    for _, shot in iter_shots(ep):
+        if not isinstance(shot, dict):
+            continue
+        sid = shot.get("id")
+        for n, c in enumerate(shot.get("captions") or [], 1):
+            for f in ("text", "key"):
+                yield f"{sid}.c{n}", c, f
+        for n, k in enumerate(shot.get("cards") or [], 1):
+            for f in CARD_TEXT:
+                yield f"{sid}.k{n}", k, f
+        for n, ln in enumerate(shot.get("lines") or [], 1):
+            yield f"{sid}.l{n}", ln, "text"
+
+
+def normalize_episode(ep: dict) -> tuple[dict, list[str]]:
+    out = copy.deepcopy(ep)
+    changed: list[str] = []
+    try:
+        fields = list(_text_fields(out))
+    except (AttributeError, TypeError):
+        return out, changed
+    for where, item, f in fields:
+        if isinstance(item, dict) and isinstance(item.get(f), str):
+            clean = normalize_text(item[f])
+            if clean != item[f]:
+                changed.append(f"{where}.{f}")
+                item[f] = clean
+    return out, changed
+
+
+def _control_chars(ep: dict) -> list[str]:
+    v: list[str] = []
+    try:
+        fields = list(_text_fields(ep))
+    except (AttributeError, TypeError):
+        return v
+    for where, item, f in fields:
+        text = item.get(f) if isinstance(item, dict) else None
+        if isinstance(text, str):
+            bad = sorted({f"U+{ord(ch):04X}" for ch in text if unicodedata.category(ch) in ("Cc", "Cf")})
+            if bad:
+                v.append(f"{where}: {f} has control or format characters {', '.join(bad)}")
+    return v
+
+
+def load_locations(ep: dict, base: Path | None) -> tuple[dict, list[str]]:
+    raw = ep.get("locations") if isinstance(ep.get("locations"), dict) else {}
+    out: dict[str, Any] = {}
+    v: list[str] = []
+    for lid, loc in raw.items():
+        if not isinstance(loc, str):
+            out[lid] = loc
+            continue
+        if base is None:
+            v.append(f"location {lid}: file {loc} needs the episode folder")
+            continue
+        try:
+            data = read_json(base / loc)
+        except EpisodeError as e:
+            v.append(f"location {lid}: file {loc} not found or unreadable ({e})")
+            continue
+        if not isinstance(data, dict):
+            v.append(f"location {lid}: file {loc} is not a JSON object")
+            continue
+        out[lid] = data
+    return out, v
+
+
+def deadpan_from_f(shot: dict) -> int | None:
+    if shot.get("beat") != "punchline":
+        return None
+    ends = [x["at_f"] + x["dur_f"] for kind in ("lines", "captions", "cards") for x in shot.get(kind) or []]
+    return max(ends, default=0)
+
+
+def splash_rim(scene: dict, style: dict) -> str | None:
+    if scene.get("register") != "splash":
+        return None
+    return scene.get("rim_ink", style["deadprint"]["splash"]["rim_ink"])
+
+
+def flash_ink(t: dict, cast: dict, rigs: dict, style: dict) -> tuple[str, str] | None:
+    """The spot_flash ink as ("print", semantic name) or ("cast", cast ink name); None when it names neither."""
+    ink = t.get("ink")
+    if not isinstance(ink, str):
+        return None
+    if ink.startswith("cast:"):
+        cid = ink.split(":", 1)[1]
+        name = ((rigs.get(cid) or {}).get("palette") or {}).get("cast_ink") if cid in cast else None
+        return ("cast", name) if name else None
+    return ("print", ink) if ink in style["deadprint"]["color"]["semantic"] else None
+
+
 def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path | None = None) -> Findings:
     v: list[str] = []
     w: list[str] = []
     dp = style["deadprint"]
     canvas_fps = style["canvas"]["fps"]
+    d, changed = normalize_episode(d)
+    w += [f"{field}: text normalised (Unicode NFC, one plain space, no zero-width characters)" for field in changed]
+    v += _control_chars(d)
 
     if d.get("schema") != SCHEMAS["episode"]:
         v.append(f"schema {d.get('schema')!r}, want {SCHEMAS['episode']}")
@@ -414,7 +675,8 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
         if len(members) > 1:
             v.append(f"cast ink {ink} shared by {', '.join(members)}")
 
-    locations = d.get("locations") if isinstance(d.get("locations"), dict) else {}
+    locations, loc_problems = load_locations(d, base)
+    v += loc_problems
     scenes = d.get("scenes")
     if not isinstance(scenes, list) or not scenes:
         v.append("scenes: want a non-empty list")
@@ -435,8 +697,22 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
         if sc in scene_ids:
             v.append(f"duplicate scene id {sc}")
         scene_ids.add(sc)
-        if scene.get("location") not in locations:
-            v.append(f"{sc}: unknown location {scene.get('location')!r}")
+        if scene.get("register") == "splash":
+            if scene.get("location") is not None:
+                v.append(f"{sc}: a splash scene draws a burst, not a plate: want location null, "
+                         f"got {scene.get('location')!r}")
+            rim = scene.get("rim_ink")
+            if rim is not None and rim not in dp["color"]["semantic"]:
+                v.append(f"{sc}: rim_ink {rim!r} is not a semantic ink ({', '.join(dp['color']['semantic'])})")
+        else:
+            if scene.get("location") not in locations:
+                v.append(f"{sc}: unknown location {scene.get('location')!r}")
+            if "rim_ink" in scene:
+                v.append(f"{sc}: rim_ink is only for a splash scene")
+        if scene.get("key") != "power":
+            for f in POWER_ONLY:
+                if f in scene:
+                    v.append(f"{sc}: {f} is only for the power key")
         if scene.get("register") not in REGISTERS:
             v.append(f"{sc}: register {scene.get('register')!r} not in {'|'.join(REGISTERS)}")
         key = scene.get("key")
@@ -448,7 +724,13 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             tint = scene.get("tint_ink")
             if tint not in cast or not ((rigs.get(tint) or {}).get("palette") or {}).get("cast_ink"):
                 v.append(f"{sc}: scene key power needs tint_ink naming a cast member with a cast ink")
+            lo, hi = keys["power"]["tint_range"]
+            if "tint" in scene and not (_num(scene["tint"]) and lo <= scene["tint"] <= hi):
+                v.append(f"{sc}: tint {scene['tint']!r} outside scene_keys.power.tint_range [{lo}, {hi}]")
+            if "key_deg" in scene and not _num(scene["key_deg"]):
+                v.append(f"{sc}: key_deg must be a number (compass bearing, 0 = from the top)")
     v += _check_locations(locations, scenes, style)
+    v += _check_splash_exits(scenes)
 
     shot_ids: list[str] = []
     for _, shot in iter_shots(d):
@@ -494,19 +776,24 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
     card_spans: list[tuple[int, int, str]] = []
     flash_at: tuple[str, int] | None = None
     prev: tuple[str, int] | None = None
-    for index, (_, shot) in enumerate(iter_shots(d)):
+    for index, (scene, shot) in enumerate(iter_shots(d)):
         sid = shot["id"]
         start = starts.get(sid, 0)
         live = not isinstance(sl, list) or not sl or sid in sl
         try:
-            v += _check_transition(shot, index, start, style, fps, flash_at, prev, live)
+            v += _check_transition(shot, index, start, style, fps, flash_at, prev, live, cast, rigs)
             prev = (sid, start + shot["dur_f"]) if live else None
             t = shot.get("transition_in") or {}
             if t.get("kind") == "spot_flash":
                 flash_at = (sid, start)
+            extra = [flash_ink(t, cast, rigs, style)] if t.get("kind") == "spot_flash" else []
+            rim = splash_rim(scene, style)
+            if rim in dp["color"]["semantic"]:
+                extra.append(("print", rim))
             v += _check_camera(shot, aspects, style)
-            v += _check_actors(shot, cast, rigs, style)
-            v += _check_spot_inks(shot, rigs, style)
+            v += _check_actors(shot, cast, rigs, style, w)
+            v += _check_speaking_heads(shot, aspects, style)
+            v += _check_spot_inks(shot, rigs, style, [x for x in extra if x])
             v += _check_lines(shot, cast, base, fps, w)
             v += _check_sfx(shot, base)
             v += _check_captions_and_cards(shot, d, style, start, duration, caption_spans, card_spans)
@@ -543,14 +830,64 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
     return Findings(v, w)
 
 
+def world_color(style: dict, hex_: str, plane: str, scene_key: str) -> str:
+    dp = style["deadprint"]
+    key = dp["scene_keys"][scene_key]
+    out = tokens.mix(hex_, key["haze"], dp["planes"][plane]["haze"]) if "haze" in key else hex_
+    tint = key.get("tint")
+    return tokens.mix(out, tint[0], tint[1]) if tint else out
+
+
+def _check_world_palette(lid: str, loc: dict, scene_keys: list, style: dict) -> list[str]:
+    v: list[str] = []
+    color_ = style["deadprint"]["color"]
+    palette = loc.get("palette")
+    if palette is None:
+        return v
+    if not isinstance(palette, dict):
+        return [f"location {lid}: palette must be {{name: \"#RRGGBB\"}}"]
+    for name, hex_ in palette.items():
+        if not isinstance(hex_, str) or not HEX.match(hex_):
+            v.append(f"location {lid}: palette.{name} {hex_!r} is not #RRGGBB")
+        elif hex_.upper() in PURE:
+            v.append(f"location {lid}: palette.{name} is {hex_.upper()}; pure black and white never appear")
+    planes = loc.get("planes") if isinstance(loc.get("planes"), dict) else {}
+    for plane, shapes in planes.items():
+        if plane not in PLANES:
+            continue
+        limit_name = "sky_chroma_max" if plane == "sky" else "world_chroma_max"
+        for i, shape in enumerate(shapes or []):
+            fill = shape.get("fill") if isinstance(shape, dict) else None
+            name = fill.split(".", 1)[1] if isinstance(fill, str) and fill.startswith("world.") else None
+            hex_ = palette.get(name) if name else None
+            if not isinstance(hex_, str) or not HEX.match(hex_):
+                continue
+            for key in dict.fromkeys(scene_keys):
+                if key not in style["deadprint"]["scene_keys"]:
+                    continue
+                out = world_color(style, hex_, plane, key)
+                chroma = tokens.oklch(out)[1]
+                if chroma > color_[limit_name]:
+                    v.append(f"location {lid}.{plane}[{i}]: {fill} {hex_} is {out} on the {plane} plane under {key}, "
+                             f"OKLCH chroma {chroma:.3f} over {limit_name} {color_[limit_name]}")
+    return v
+
+
 def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
     v: list[str] = []
     for lid, loc in locations.items():
-        size = loc.get("size") if isinstance(loc, dict) else None
+        if not isinstance(loc, dict):
+            v.append(f"location {lid}: want an object or a path to a location file")
+            continue
+        for key in sorted(set(loc) - LOCATION_KEYS):
+            v.append(f"location {lid}: unknown key {key}")
+        size = loc.get("size")
         if not (isinstance(size, list) and len(size) == 2 and all(_num(x) and x > 0 for x in size)):
             v.append(f"location {lid}: size must be [w, h]")
-        planes = loc.get("planes") if isinstance(loc, dict) and isinstance(loc.get("planes"), dict) else {}
+        planes = loc.get("planes") if isinstance(loc.get("planes"), dict) else {}
         scene_keys = [s.get("key") for s in scenes if isinstance(s, dict) and s.get("location") == lid]
+        palette = loc.get("palette") if isinstance(loc.get("palette"), dict) else {}
+        v += _check_world_palette(lid, loc, scene_keys, style)
         for plane, shapes in planes.items():
             if plane not in PLANES:
                 v.append(f"location {lid}: unknown plane {plane}")
@@ -558,25 +895,51 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
                 where = f"location {lid}.{plane}[{i}]"
                 if shape.get("type") not in LOCATION_SHAPES:
                     v.append(f"{where}: shape type {shape.get('type')!r} not in {'|'.join(LOCATION_SHAPES)}")
+                if "r" in shape and not (_num(shape["r"]) and shape["r"] >= 0):
+                    v.append(f"{where}: r {shape['r']!r} must be >= 0")
+                if "opacity" in shape and not (_num(shape["opacity"]) and 0 <= shape["opacity"] <= 1):
+                    v.append(f"{where}: opacity {shape['opacity']!r} outside [0, 1]")
+                if "blur" in shape and not (_num(shape["blur"]) and shape["blur"] >= 0):
+                    v.append(f"{where}: blur {shape['blur']!r} must be >= 0 px")
                 fill = shape.get("fill")
                 if fill == "sky":
                     continue
                 try:
-                    if fill == "haze":
+                    if isinstance(fill, str) and fill.startswith("world."):
+                        tokens.color(style, fill, location_palette=palette)
+                    elif fill == "haze":
                         for key in scene_keys:
                             tokens.color(style, fill, scene_key=key)
                     elif fill in tokens.NEUTRALS and fill != "ink" or str(fill).startswith("civilian."):
                         tokens.color(style, fill)
                     else:
                         raise tokens.TokenError(f"{fill!r} is not a world fill (sky, haze, paper, "
-                                                "paper_shade, ink_soft, civilian.<name>)")
+                                                "paper_shade, ink_soft, civilian.<name>, world.<palette name>)")
                 except tokens.TokenError as e:
                     v.append(f"{where}: {e}")
     return v
 
 
+def _check_splash_exits(scenes: list) -> list[str]:
+    v: list[str] = []
+    for scene, nxt in pairwise(scenes):
+        if scene.get("register") != "splash":
+            continue
+        first = nxt["shots"][0]
+        kind = (first.get("transition_in") or {"kind": "cut"}).get("kind")
+        if kind != "cut":
+            v.append(f"{first['id']}: the Shot after the Splash scene {scene.get('id')} must enter with cut, got {kind}")
+        if nxt.get("register") != "flat":
+            v.append(f"{first['id']}: the Shot after the Splash scene {scene.get('id')} must be in a flat scene "
+                     f"({nxt.get('id')} is {nxt.get('register')})")
+    if scenes and scenes[-1].get("register") == "splash":
+        v.append(f"the episode ends in the Splash scene {scenes[-1].get('id')}; Splash ends on a cut back to Flat")
+    return v
+
+
 def _check_transition(shot: dict, index: int, start: int, style: dict, fps: int,
-                      flash_at: tuple[str, int] | None, prev: tuple[str, int] | None, live: bool) -> list[str]:
+                      flash_at: tuple[str, int] | None, prev: tuple[str, int] | None, live: bool,
+                      cast: dict, rigs: dict) -> list[str]:
     v: list[str] = []
     sid = shot["id"]
     t = shot.get("transition_in") or {"kind": "cut"}
@@ -595,6 +958,14 @@ def _check_transition(shot: dict, index: int, start: int, style: dict, fps: int,
         v.append(f"{sid}: transition dur_f must be an int > 0")
     if "chip" in t and kind != "panel_slide":
         v.append(f"{sid}: only panel_slide carries a chip")
+    if kind == "spot_flash":
+        if t.get("ink") is None:
+            v.append(f"{sid}: spot_flash needs an ink (a semantic ink or cast:<id>)")
+        elif flash_ink(t, cast, rigs, style) is None:
+            v.append(f"{sid}: spot_flash ink {t['ink']!r} is neither a semantic ink nor cast:<id> of a cast member "
+                     "with a cast ink")
+    elif "ink" in t:
+        v.append(f"{sid}: only spot_flash carries an ink")
     if kind == "spot_flash" and flash_at is not None:
         gap = tokens.timing(style, "flash_min_gap_s") * fps
         if start - flash_at[1] < gap:
@@ -653,7 +1024,73 @@ def _check_face(face: Any, where: str, style: dict) -> list[str]:
     return v
 
 
-def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict) -> list[str]:
+def _x_at(actor: dict, f: int) -> float:
+    x = actor["x"]
+    for key in actor.get("keys") or []:
+        if key.get("at_f", 0) <= f and _num(key.get("x")):
+            x = key["x"]
+    return x
+
+
+def _check_cycles(where: str, actor: dict, rig: dict, shot: dict, style: dict, warnings: list[str]) -> list[str]:
+    v: list[str] = []
+    cycles = actor.get("cycles")
+    if cycles is None:
+        return v
+    if not isinstance(cycles, list):
+        return [f"{where}: cycles must be a list of {{name, at_f, dur_f}}"]
+    rig_cycles = rig.get("cycles") if isinstance(rig.get("cycles"), dict) else {}
+    end = -1
+    for c, cyc in enumerate(cycles):
+        cw = f"{where}.cycles[{c}]"
+        name = cyc.get("name") if isinstance(cyc, dict) else None
+        at, dur = (cyc.get("at_f"), cyc.get("dur_f")) if isinstance(cyc, dict) else (None, None)
+        if name not in rig_cycles:
+            v.append(f"{cw}: cycle {name!r} not in rig {actor.get('cast')} cycles")
+        if not (_int(at) and _int(dur) and at >= 0 and dur > 0):
+            v.append(f"{cw}: needs int at_f >= 0 and dur_f > 0")
+            continue
+        if at + dur > shot["dur_f"]:
+            v.append(f"{cw}: runs to {at + dur}, outside the shot ({shot['dur_f']})")
+        if at < end:
+            v.append(f"{cw}: starts at {at} and overlaps the cycle before it (ends {end}); cycles are sorted and apart")
+        end = max(end, at + dur)
+        if name in rig_cycles and _num(actor.get("x")):
+            spec = rig_cycles[name]
+            if not (_int(spec.get("period_f")) and spec["period_f"] > 0 and _num(spec.get("stride_u"))):
+                continue
+            want = spec["stride_u"] * actor.get("scale", 1.0) / spec["period_f"]
+            got = abs(_x_at(actor, at + dur - 1) - _x_at(actor, at - 1)) / dur
+            if (want == 0 and got > 0) or (want > 0 and abs(got - want) > 0.2 * want):
+                warnings.append(f"{cw}: foot slide: x moves {got:.2f} px/frame, cycle {name} walks {want:.2f} "
+                                "(stride_u x scale / period_f, +-20%)")
+    return v
+
+
+def _check_speaking_heads(shot: dict, aspects: list[str], style: dict) -> list[str]:
+    v: list[str] = []
+    sid = shot["id"]
+    mins = style["deadprint"]["character"]["speaking_head_min"]
+    speakers = {ln.get("cast") for ln in shot.get("lines") or []
+                if _int(ln.get("at_f")) and 0 <= ln["at_f"] < shot["dur_f"]}
+    for i, actor in enumerate(shot.get("actors") or []):
+        if actor.get("cast") not in speakers or actor.get("plane", "stage") == "fg":
+            continue
+        for a in aspects:
+            preset = ASPECTS[a]
+            canvas = style["canvases"][preset]
+            ref_h = canvas["height"] * canvas["reference_width"] / canvas["width"]
+            cam = (shot.get("camera") or {}).get(a) or {}
+            if not _num(cam.get("zoom")) or not _num(actor.get("scale", 1.0)):
+                continue
+            ratio = 100 * actor.get("scale", 1.0) * cam["zoom"] / ref_h
+            if ratio < mins[preset]:
+                v.append(f"{sid}.actors[{i}]: {actor['cast']} speaks in {a} but the speaking head is {ratio:.3f} "
+                         f"of the frame height (speaking_head_min {mins[preset]:.2f}); reframe")
+    return v
+
+
+def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict, warnings: list[str]) -> list[str]:
     v: list[str] = []
     sid = shot["id"]
     for i, actor in enumerate(shot.get("actors") or []):
@@ -676,6 +1113,12 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict) -> list[str]:
             continue
         states = [("", actor)] + [(f".keys[{k}]", key) for k, key in enumerate(actor.get("keys") or [])]
         for suffix, state in states:
+            if "flip" in state and not isinstance(state["flip"], bool):
+                v.append(f"{where}{suffix}: flip must be true or false")
+            if suffix and "snap" in state and not isinstance(state["snap"], bool):
+                v.append(f"{where}{suffix}: snap must be true or false")
+            if suffix and "move_f" in state and not (_int(state["move_f"]) and state["move_f"] >= 0):
+                v.append(f"{where}{suffix}: move_f {state['move_f']!r} must be an int >= 0")
             if "view" in state and state["view"] not in (rig.get("views") or {}):
                 v.append(f"{where}{suffix}: view {state['view']!r} not in rig {cid} views")
             if "pose" in state and state["pose"] not in (rig.get("poses") or {}):
@@ -690,15 +1133,18 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict) -> list[str]:
                 v.append(f"{where}.keys[{k}]: keys must be sorted by at_f")
             else:
                 last = at
+        v += _check_cycles(where, actor, rig, shot, style, warnings)
     return v
 
 
-def _check_spot_inks(shot: dict, rigs: dict, style: dict) -> list[str]:
+def _check_spot_inks(shot: dict, rigs: dict, style: dict, extra: list[tuple[str, str]]) -> list[str]:
     limits = style["deadprint"]["color"]["spot_inks"]
     sid = shot["id"]
     cast_inks = {((rigs.get(a.get("cast")) or {}).get("palette") or {}).get("cast_ink")
                  for a in shot.get("actors") or []} - {None}
+    cast_inks |= {name for layer, name in extra if layer == "cast"}
     print_inks = {x.get("ink") for x in (shot.get("captions") or []) + (shot.get("cards") or [])}
+    print_inks |= {name for layer, name in extra if layer == "print"}
     print_inks &= set(style["deadprint"]["color"]["semantic"])
     v: list[str] = []
     if len(cast_inks) > limits["cast_max_per_shot"]:
@@ -858,6 +1304,9 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
             v.append(f"{kid}: anchor {k.get('anchor')!r} not in {'|'.join(CARD_ANCHORS)}")
         if not isinstance(k.get("header"), str) or not k["header"].strip():
             v.append(f"{kid}: header missing")
+        else:
+            v += _check_card_header(kid, k, ep, style)
+        v += _check_card_extras(kid, k, style)
         body = k.get("body")
         if body is not None and (not isinstance(body, str)
                                  or (any(ch.isalpha() for ch in body) and body == body.upper())):
@@ -885,6 +1334,60 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
     return v
 
 
+def _check_card_header(kid: str, k: dict, ep: dict, style: dict) -> list[str]:
+    v: list[str] = []
+    dp = style["deadprint"]
+    header = k["header"]
+    words = header.split()
+    if header != header.upper():
+        v.append(f"{kid}: header {header!r} must be all caps (card header strips and slam titles)")
+    if k.get("kind") == "title":
+        slam = dp["type"]["slam"]
+        if not 1 <= len(words) <= slam["max_words"]:
+            v.append(f"{kid}: title header has {len(words)} words (1 to {slam['max_words']})")
+        for a in episode_aspects(ep):
+            limit = slam["max_chars_line"][ASPECTS[a]]
+            lines = caption_lines(header, limit)
+            for line in lines:
+                if len(line) > limit:
+                    v.append(f"{kid}: title line {line!r} is {len(line)} chars in {a} "
+                             f"(type.slam.max_chars_line {limit})")
+            if len(lines) > slam["max_lines"]:
+                v.append(f"{kid}: title header takes {len(lines)} lines in {a} (max {slam['max_lines']})")
+    elif k.get("kind") == "label":
+        limit = dp["mg"]["card"]["label_max_words"]
+        if not 1 <= len(words) <= limit:
+            v.append(f"{kid}: label header has {len(words)} words (1 to {limit})")
+    return v
+
+
+def _check_card_extras(kid: str, k: dict, style: dict) -> list[str]:
+    v: list[str] = []
+    card_tok = style["deadprint"]["mg"]["card"]
+    kind = k.get("kind")
+    icon = k.get("icon")
+    if icon is not None and icon not in card_tok["icons"]:
+        v.append(f"{kid}: icon {icon!r} not in null|{'|'.join(card_tok['icons'])}")
+    if icon is not None and kind != "rule":
+        v.append(f"{kid}: only a rule card carries an icon")
+    for f, kinds in (("chip", CHIP_KINDS), ("foot", FOOT_KINDS)):
+        val = k.get(f)
+        if val is None:
+            continue
+        if kind not in kinds:
+            v.append(f"{kid}: a {kind} card carries no {f} (only {', '.join(kinds)})")
+        if not isinstance(val, str) or not val:
+            v.append(f"{kid}: {f} must be a non-empty string or null")
+        elif len(val) > card_tok["chip_max_chars"]:
+            v.append(f"{kid}: {f} {val!r} is {len(val)} chars (max {card_tok['chip_max_chars']})")
+    number = k.get("number")
+    if kind == "count":
+        ok = (_int(number) or (isinstance(number, str) and COUNT_NUMBER.match(number)))
+        if not ok:
+            v.append(f"{kid}: count number {number!r} must be an int or a string of digits and , . :")
+    return v
+
+
 def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
     sid = shot["id"]
     beat = shot.get("beat")
@@ -902,4 +1405,17 @@ def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
         move = ((shot.get("camera") or {}).get(a) or {}).get("move")
         if isinstance(move, dict) and move.get("kind") in MOVE_FIELDS and move_end(style, move) > tail:
             v.append(f"{sid}: camera {a} {move['kind']} moves inside the deadpan hold")
+    timing = style["deadprint"]["timing_f"]
+    hold = f"inside the deadpan hold [{tail}, {shot['dur_f']})"
+    for i, actor in enumerate(shot.get("actors") or []):
+        for k, key in enumerate(actor.get("keys") or []):
+            if not _int(key.get("at_f")):
+                continue
+            moves = 0 if key.get("snap") is True else (
+                timing["anticipation"] + key.get("move_f", timing["pose_move"]) + timing["overshoot"])
+            if key["at_f"] >= tail or key["at_f"] + moves > tail:
+                v.append(f"{sid}.actors[{i}].keys[{k}]: moves from {key['at_f']} to {key['at_f'] + moves}, {hold}")
+        for c, cyc in enumerate(actor.get("cycles") or []):
+            if _int(cyc.get("at_f")) and _int(cyc.get("dur_f")) and cyc["at_f"] + cyc["dur_f"] > tail:
+                v.append(f"{sid}.actors[{i}].cycles[{c}]: cycle runs to {cyc['at_f'] + cyc['dur_f']}, {hold}")
     return v

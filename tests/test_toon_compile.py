@@ -88,7 +88,7 @@ def test_transition_is_centred_on_the_cut_and_needs_handles(tmp_path):
     path = two_shot_episode(tmp_path)
     doc = tc.compile_episode(path)
     assert doc["transitions"] == [{"id": "t-s03", "kind": "ink_wipe", "from": "s01", "to": "s03", "cut_f": 105,
-                                   "record_f": 102, "dur_f": 6, "from_f": [102, 105], "to_f": [105, 108]}]
+                                   "record_f": 102, "dur_f": 6, "from_f": [102, 105], "to_f": [105, 108], "ink": None}]
     with pytest.raises(tc.CompileError, match="handles"):
         tc.compile_episode(path, handles_f=2)
 
@@ -191,3 +191,116 @@ def test_narrator_without_rig_compiles_and_is_not_in_rigs(tmp_path):
     assert sorted(out["rigs"]) == ["milo", "vex"]
     assert out["lines"][1] == {"id": "s02.l1", "shot": "s02", "cast": "narrator", "text": "It was not fixed.",
                                "record_f": 55, "dur_f": 40, "vo": None}
+
+
+FIX = REPO / "tests" / "fixtures" / "toon"
+FULL = FIX / "full"
+HASH_FIELDS = REPO / "overlays" / "src" / "toon" / "hash-fields.json"
+
+
+@pytest.fixture(scope="module")
+def full():
+    return tc.compile_episode(FULL)
+
+
+def shot(doc: dict, sid: str) -> dict:
+    return next(s for s in doc["shots"] if s["id"] == sid)
+
+
+def test_power_key_compiles_with_tint_key_deg_and_rim(full, tmp_path):
+    assert shot(full, "s04")["key"] == {"name": "power", "tint_ink": "#2F5BFF", "tint": ["#2F5BFF", 0.5],
+                                        "halftone": True, "key_deg": 300, "rim": "#FFD60A"}
+    assert "rim" not in shot(full, "s01")["key"]
+    doc = json.loads((FULL / "episode.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str(FULL / entry["rig"])
+    doc["locations"]["kitchen"] = str(FULL / doc["locations"]["kitchen"])
+    for key in ("tint", "key_deg", "rim_ink"):
+        doc["scenes"][1].pop(key)
+    key = shot(tc.compile_episode(write_episode(tmp_path, doc)), "s04")["key"]
+    assert key == {"name": "power", "tint_ink": "#2F5BFF", "tint": ["#2F5BFF", 0.55], "halftone": True,
+                   "key_deg": 315, "rim": "#FFD60A"}
+
+
+def test_splash_shot_has_no_location_and_a_flat_shot_names_its_location(full):
+    assert shot(full, "s04")["location"] is None
+    assert shot(full, "s01")["location"] == "kitchen"
+
+
+def test_location_file_reference_loads_and_compiles_inline(full):
+    kitchen = full["locations"]["kitchen"]
+    assert sorted(kitchen) == ["planes", "size"]
+    assert kitchen["planes"]["far"][0]["fill"] == "#CFC6B2"
+    assert kitchen["planes"]["far"][1] == {"type": "rect", "x": 300, "y": 760, "w": 500, "h": 320, "r": 24,
+                                           "fill": "#D3D8D0", "opacity": 0.8}
+    assert kitchen["planes"]["mid"][0]["fill"] == "haze" and kitchen["planes"]["mid"][0]["blur"] == 30
+    assert "world." not in tc.dumps(full)
+
+
+def test_compiled_caption_text_is_nfc_single_spaced_and_key_span_matches():
+    doc = tc.compile_episode(FIX / "bad" / "caption_with_nbsp_and_decomposed_e.json")
+    cap = doc["captions"][0]
+    assert cap["text"] == "I FIXED THE TOASTÉR"
+    assert cap["key"] == "TOASTÉR"
+    assert cap["key_span"] == [12, 19] and cap["text"][12:19] == cap["key"]
+    assert cap["lines"] == ["I FIXED THE", "TOASTÉR"]
+    assert doc["lines"][0]["text"] == "I fixed the toaster."
+
+
+def test_actors_carry_flip_cycles_keys_and_a_full_face(full):
+    walker = shot(full, "s01")["actors"][0]
+    assert walker["flip"] is True
+    assert walker["cycles"] == [{"name": "walk", "at_f": 8, "dur_f": 32}]
+    assert walker["face"] == {"eyes": "half", "brows": "neutral", "mouth": "X", "gaze": "right"}
+    assert walker["keys"][2] == {"at_f": 40, "snap": True, "flip": False, "face": {"gaze": "center", "mouth": "flat"}}
+    mug = shot(full, "s01")["actors"][1]
+    assert mug["flip"] is False and mug["cycles"] == [] and mug["face"]["gaze"] == "center"
+
+
+def test_punchline_shots_carry_deadpan_from_f():
+    doc = tc.compile_episode(DEMO)
+    assert [s["deadpan_from_f"] for s in doc["shots"]] == [None, None, None, None, 36]
+
+
+def test_transitions_carry_the_flash_ink(full):
+    by_id = {t["id"]: t for t in full["transitions"]}
+    assert by_id["t-s04"]["ink"] == "#2F5BFF"
+    assert by_id["t-s06"]["ink"] is None
+
+
+def test_rigs_resolve_cast_dark_face_skin_and_hand_fills(full):
+    caped = full["rigs"]["caped"]["views"]["front"]
+    cape = next(p for p in caped["parts"] if p["id"] == "cape")
+    assert cape["fill"] == "#2741B0"
+    assert caped["face"]["skin"] == "#EAB894" and caped["face"]["skin_shade"] == "#DE9F7C"
+    assert caped["slots"]["hand_l"]["fill"] == "#F4ECDD"
+    walker = full["rigs"]["walker"]
+    assert walker["views"]["front"]["slots"]["hand_r"]["fill"] == "#EDC1A0"
+    assert walker["cycles"]["walk"]["period_f"] == 16
+    assert "face" not in full["rigs"]["mug"]["views"]["front"]
+
+
+def test_cards_carry_icon_chip_and_foot(full):
+    rule = shot(full, "s02")["cards"][0]
+    assert (rule["icon"], rule["chip"], rule["foot"]) == ("alert", "07:42", "CH 1 NOW")
+    title = shot(full, "s04")["cards"][0]
+    assert (title["kind"], title["icon"], title["chip"], title["foot"]) == ("title", None, "EP 1", None)
+    assert shot(full, "s05")["cards"][0]["number"] == "9,999"
+
+
+def test_every_compiled_key_is_classified_for_hashing(full):
+    fields = json.loads(HASH_FIELDS.read_text())
+    seen: dict[str, set[str]] = {"Shot": set(), "Actor": set(), "Card": set(), "Caption": set(), "Transition": set()}
+    for doc in (full, tc.compile_episode(DEMO)):
+        for s in doc["shots"]:
+            seen["Shot"] |= set(s)
+            for a in s["actors"]:
+                seen["Actor"] |= set(a)
+            for k in s["cards"]:
+                seen["Card"] |= set(k)
+        for c in doc["captions"]:
+            seen["Caption"] |= set(c)
+        for t in doc["transitions"]:
+            seen["Transition"] |= set(t)
+    missing = {kind: sorted(keys - set(fields.get(kind) or {})) for kind, keys in seen.items()}
+    assert missing == {kind: [] for kind in seen}

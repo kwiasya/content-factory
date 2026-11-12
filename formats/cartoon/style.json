@@ -152,6 +152,8 @@
       "semantic_guard_exempt": [["orange", "danger"]],
       "semantic_guard_exempt_note": "orange (cast) and danger (print) are 19.6 deg apart: allowed because danger lives only in the print layer and orange only on its cast member",
       "face_bg_min_dL": 0.25,
+      "cast_dark_mix": 0.38,
+      "cast_dark_note": "rig fill cast.dark = mix(cast ink, ink, cast_dark_mix) in sRGB, the approved cape (A1)",
       "character_palette": {
         "skin": [
           {"name": "light", "base": "#EDC1A0", "shade": "#E5A98A"},
@@ -189,7 +191,7 @@
       "golden": {"sky": ["#F2B880", "#F6E3BE"], "haze": "#F0D9B8", "tint": ["#FF8A3D", 0.12], "key_deg": 290},
       "threat": {"sky": ["#8E9AA6", "#C9CEC9"], "haze": "#B8C0C2", "tint": ["#5B5A8C", 0.25], "key_deg": 0},
       "night": {"sky": ["#232B4A", "#3A3554"], "haze": "#39406A", "tint": ["#232B4A", 0.45], "key_deg": 45},
-      "power": {"tint_ink": "<cast_ink>", "tint_range": [0.30, 0.60], "halftone": true}
+      "power": {"tint_ink": "<cast_ink>", "tint_range": [0.30, 0.60], "default_tint": 0.55, "key_deg": 315, "halftone": true}
     },
     "character": {
       "unit": "H=100u",
@@ -207,10 +209,13 @@
       "sets": {
         "brows": ["neutral", "up", "angry", "sad", "one-up"],
         "eyes": ["open", "half", "closed", "wide", "happy-squint", "pinpoint"],
-        "hands": ["open", "fist", "point", "grip", "thumb"]
+        "hands": ["open", "fist", "point", "grip", "thumb"],
+        "gaze": ["center", "left", "right", "up", "down"]
       },
       "views": ["front", "three_quarter", "profile"],
-      "shadow": {"part_mult": 0.22, "contact_mult": 0.25},
+      "shadow": {"part_mult": 0.22, "contact_mult": 0.25, "offset_u": 16},
+      "face_margin_u": 4,
+      "hand_styles": ["round", "block"],
       "speaking_head_min": {"portrait": 0.20, "landscape": 0.28}
     },
     "planes": {
@@ -221,8 +226,12 @@
       "fg": {"parallax": 1.6, "haze": 0.0, "blur": 14, "darken": 0.25},
       "overscan": 0.2
     },
-    "splash": {"halftone_dot": 7, "halftone_angle": 30, "rim_u": 3, "misregister_px": 4},
-    "fx": {"grain": 0.06, "vignette": 0.12},
+    "splash": {"halftone_dot": 7, "halftone_angle": 30, "rim_u": 3, "misregister_px": 4, "rim_ink": "key"},
+    "fx": {"grain": 0.06, "vignette": 0.12, "grain_freq": 0.9, "grain_octaves": 2, "vignette_inner": 0.55},
+    "wipe": {"waves": 5, "amp_w": 0.04, "ink": "ink"},
+    "whip": {"travel_w": 1.0, "streaks": 14, "streak_ink": "ink_soft", "streak_opacity": 0.35},
+    "panel": {"ease": "in-out", "note": "the gutter is layout.landscape.panel_gutter; the halftone dither reuses splash.halftone_dot and splash.halftone_angle"},
+    "burst": {"rays": 22, "rings": [[0.30, 0.48, 3], [0.48, 0.70, 5.4], [0.70, 2.2, 8]], "speed_lines": 40, "speed_opacity": 0.55, "sparkles": 3, "note": "rings: [inner, outer, dot radius px], radii as fractions of the canvas width"},
     "text": {
       "exclamation_marks": false,
       "hype_words": false,
@@ -257,13 +266,15 @@
         "stroke_px": 14,
         "shadow": [10, 10, 0],
         "fit_width": {"portrait": 820, "landscape": 1728},
+        "tilt_deg": -6,
         "fit_note": "auto-fit: the size drops from size to *_min until every line, stroke and shadow included, fits fit_width (portrait: layout.portrait.caption_ink_x; landscape: the safe width); a line that does not fit at *_min is not a slam word"
       },
-      "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 46, "landscape": 40}},
-      "card_header": {"family": "Sofia Sans Extra Condensed", "weight": 900, "case": "upper"},
+      "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 50, "portrait_min": 40, "landscape": 40, "landscape_min": 32}},
+      "card_header": {"family": "Sofia Sans Extra Condensed", "weight": 900, "case": "upper", "size": {"portrait": 50, "portrait_min": 38, "landscape": 40, "landscape_min": 30}, "fill": "paper", "stroke_color": "ink", "stroke_px": 7},
       "number": {"family": "JetBrains Mono", "weight": 800}
     },
     "layout": {
+      "caption_face_clear_px": 24,
       "portrait": {
         "card_band": [288, 560],
         "focus_y": 760,
@@ -279,7 +290,7 @@
       "landscape": {
         "caption_band": [720, 926],
         "caption_max_w": 1100,
-        "caption_face_clear_px": 24,
+        "card_band": [96, 452],
         "chip_x": 120,
         "chip_bottom_y": 920,
         "panel_gutter": 16,
@@ -292,7 +303,15 @@
       "shadow": [8, 8, 0],
       "tilt_max_deg": 2,
       "header_h": 44,
-      "ring_stroke": 4
+      "ring_stroke": 4,
+      "card": {
+        "portrait": {"w": 720, "x": ["center"], "pad": 42, "header_h": 78, "body_max_lines": 3, "chip_size": 30, "foot_size": 22, "tilt_deg": -1.5},
+        "landscape": {"w": 760, "x": ["left", "right", "center"], "x_right": 1040, "pad": 32, "header_h": 60, "body_max_lines": 2, "chip_size": 26, "foot_size": 20, "tilt_deg": -1.5},
+        "chip_max_chars": 14,
+        "label_max_words": 3,
+        "icons": ["alert"],
+        "note": "The card box sits in layout.<preset>.card_band. x lists the positions tried in order; left is layout.landscape.chip_x, right the box's left edge at x_right, center centred. Header and body sizes shrink from type.card_header.size and type.card.size to their *_min. header_h is the strip height; mg.header_h is the old engine's strip until the card kinds are redrawn."
+      }
     },
     "timing_f": {
       "stamp_in": 5,
@@ -313,6 +332,10 @@
       "flash_min_gap_s": 20,
       "anticipation": 3,
       "overshoot": 2,
+      "pose_move": 4,
+      "anticipation_amt": 0.10,
+      "overshoot_amt": 0.08,
+      "breath_period": 90,
       "pose_hold_min": 6,
       "deadpan_hold_min": 18,
       "smear": [1, 2],

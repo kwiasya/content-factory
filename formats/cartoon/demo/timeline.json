@@ -248,6 +248,10 @@
   "music": [],
   "rigs": {
     "milo": {
+      "contact": [
+        82.5,
+        13.2
+      ],
       "defaults": {
         "brows": "neutral",
         "eyes": "half",
@@ -300,14 +304,45 @@
       "schema": "cf-rig/1",
       "views": {
         "front": {
+          "face": {
+            "brow_wh": [
+              26,
+              6
+            ],
+            "brow_y": -66,
+            "eye_wh": [
+              14,
+              26
+            ],
+            "eyes": [
+              [
+                -18,
+                -50
+              ],
+              [
+                18,
+                -50
+              ]
+            ],
+            "mouth": [
+              0,
+              -20
+            ],
+            "mouth_scale": 1,
+            "part": "head",
+            "pupil_r": 4,
+            "skin": "#EDC1A0",
+            "skin_shade": "#E5A98A"
+          },
           "face_box": [
             -50,
-            -260,
+            -92,
             100,
             92
           ],
           "parts": [
             {
+              "dir": "up",
               "fill": "#8E9C6C",
               "id": "body",
               "line": "outer",
@@ -316,6 +351,7 @@
                 0,
                 -60
               ],
+              "role": "torso",
               "shape": {
                 "h": 108,
                 "type": "capsule",
@@ -324,6 +360,7 @@
               "z": 0
             },
             {
+              "dir": "down",
               "fill": "#5B7398",
               "id": "leg_l",
               "line": "outer",
@@ -340,6 +377,7 @@
               "z": -1
             },
             {
+              "dir": "down",
               "fill": "#5B7398",
               "id": "leg_r",
               "line": "outer",
@@ -356,6 +394,7 @@
               "z": -1
             },
             {
+              "dir": "down",
               "fill": "#EDC1A0",
               "id": "arm_l",
               "line": "outer",
@@ -372,6 +411,7 @@
               "z": 1
             },
             {
+              "dir": "down",
               "fill": "#EDC1A0",
               "id": "arm_r",
               "line": "outer",
@@ -388,6 +428,7 @@
               "z": 1
             },
             {
+              "dir": "up",
               "fill": "#EDC1A0",
               "id": "head",
               "line": "outer",
@@ -396,6 +437,7 @@
                 0,
                 -108
               ],
+              "role": "head",
               "shape": {
                 "h": 92,
                 "type": "bean",
@@ -404,6 +446,7 @@
               "z": 2
             },
             {
+              "dir": "down",
               "fill": "#E5A98A",
               "id": "nose",
               "line": "none",
@@ -420,6 +463,7 @@
               "z": 3
             },
             {
+              "dir": "down",
               "fill": "#6B4A35",
               "id": "hair",
               "line": "inner",
@@ -436,51 +480,37 @@
             }
           ],
           "slots": {
-            "brows": {
-              "at": [
-                0,
-                -66
-              ],
-              "part": "head",
-              "set": "brows"
-            },
-            "eyes": {
-              "at": [
-                0,
-                -50
-              ],
-              "part": "head",
-              "set": "eyes"
-            },
             "hand_l": {
               "at": [
                 0,
                 84
               ],
+              "fill": "#EDC1A0",
               "part": "arm_l",
-              "set": "hands"
+              "set": "hands",
+              "size_u": 9,
+              "style": "round"
             },
             "hand_r": {
               "at": [
                 0,
                 84
               ],
+              "fill": "#EDC1A0",
               "part": "arm_r",
-              "set": "hands"
-            },
-            "mouth": {
-              "at": [
-                0,
-                -20
-              ],
-              "part": "head",
-              "set": "mouths"
+              "set": "hands",
+              "size_u": 9,
+              "style": "round"
             }
           }
         }
       }
     },
     "vex": {
+      "contact": [
+        112.5,
+        18
+      ],
       "defaults": {
         "brows": "neutral",
         "eyes": "half",
@@ -527,14 +557,45 @@
       "schema": "cf-rig/1",
       "views": {
         "front": {
+          "face": {
+            "brow_wh": [
+              26,
+              6
+            ],
+            "brow_y": -60,
+            "eye_wh": [
+              14,
+              26
+            ],
+            "eyes": [
+              [
+                -18,
+                -46
+              ],
+              [
+                18,
+                -46
+              ]
+            ],
+            "mouth": [
+              0,
+              -18
+            ],
+            "mouth_scale": 1,
+            "part": "head",
+            "pupil_r": 4,
+            "skin": "#EAB894",
+            "skin_shade": "#DE9F7C"
+          },
           "face_box": [
             -50,
-            -340,
+            -84,
             100,
             84
           ],
           "parts": [
             {
+              "dir": "up",
               "fill": "#2F5BFF",
               "id": "chest",
               "line": "outer",
@@ -543,6 +604,7 @@
                 0,
                 -120
               ],
+              "role": "torso",
               "shape": {
                 "h": 136,
                 "type": "wedge",
@@ -552,6 +614,7 @@
               "z": 0
             },
             {
+              "dir": "down",
               "fill": "#F4ECDD",
               "id": "emblem",
               "line": "inner",
@@ -569,6 +632,7 @@
               "z": 1
             },
             {
+              "dir": "down",
               "fill": "#2F5BFF",
               "id": "leg_l",
               "line": "outer",
@@ -585,6 +649,7 @@
               "z": -1
             },
             {
+              "dir": "down",
               "fill": "#2F5BFF",
               "id": "leg_r",
               "line": "outer",
@@ -601,6 +666,7 @@
               "z": -1
             },
             {
+              "dir": "down",
               "fill": "#3A3554",
               "id": "boot_l",
               "line": "outer",
@@ -617,6 +683,7 @@
               "z": 0
             },
             {
+              "dir": "down",
               "fill": "#3A3554",
               "id": "boot_r",
               "line": "outer",
@@ -633,6 +700,7 @@
               "z": 0
             },
             {
+              "dir": "down",
               "fill": "#2F5BFF",
               "id": "arm_l",
               "line": "outer",
@@ -649,6 +717,7 @@
               "z": 1
             },
             {
+              "dir": "down",
               "fill": "#2F5BFF",
               "id": "arm_r",
               "line": "outer",
@@ -665,6 +734,7 @@
               "z": 1
             },
             {
+              "dir": "down",
               "fill": "#F4ECDD",
               "id": "gauntlet_l",
               "line": "outer",
@@ -681,6 +751,7 @@
               "z": 1
             },
             {
+              "dir": "down",
               "fill": "#F4ECDD",
               "id": "gauntlet_r",
               "line": "outer",
@@ -697,6 +768,7 @@
               "z": 1
             },
             {
+              "dir": "up",
               "fill": "#EAB894",
               "id": "head",
               "line": "outer",
@@ -705,6 +777,7 @@
                 0,
                 -136
               ],
+              "role": "head",
               "shape": {
                 "h": 84,
                 "type": "bean",
@@ -713,6 +786,7 @@
               "z": 2
             },
             {
+              "dir": "down",
               "fill": "#EAB894",
               "id": "jaw",
               "line": "inner",
@@ -730,6 +804,7 @@
               "z": 3
             },
             {
+              "dir": "down",
               "fill": "#93503A",
               "id": "hair",
               "line": "inner",
@@ -746,45 +821,27 @@
             }
           ],
           "slots": {
-            "brows": {
-              "at": [
-                0,
-                -60
-              ],
-              "part": "head",
-              "set": "brows"
-            },
-            "eyes": {
-              "at": [
-                0,
-                -46
-              ],
-              "part": "head",
-              "set": "eyes"
-            },
             "hand_l": {
               "at": [
                 0,
                 28
               ],
+              "fill": "#F4ECDD",
               "part": "gauntlet_l",
-              "set": "hands"
+              "set": "hands",
+              "size_u": 24,
+              "style": "block"
             },
             "hand_r": {
               "at": [
                 0,
                 28
               ],
+              "fill": "#F4ECDD",
               "part": "gauntlet_r",
-              "set": "hands"
-            },
-            "mouth": {
-              "at": [
-                0,
-                -18
-              ],
-              "part": "head",
-              "set": "mouths"
+              "set": "hands",
+              "size_u": 24,
+              "style": "block"
             }
           }
         }
@@ -799,11 +856,14 @@
         {
           "cast": "milo",
           "cast_ink": null,
+          "cycles": [],
           "face": {
             "brows": "neutral",
             "eyes": "half",
+            "gaze": "center",
             "mouth": "X"
           },
+          "flip": false,
           "keys": [],
           "plane": "stage",
           "pose": "idle",
@@ -820,7 +880,7 @@
           "move": null,
           "x": 1300,
           "y": 1450,
-          "zoom": 0.9
+          "zoom": 1.02
         },
         "9x16": {
           "move": {
@@ -835,6 +895,7 @@
         }
       },
       "cards": [],
+      "deadpan_from_f": null,
       "dur_f": 45,
       "has_cards": false,
       "id": "s01",
@@ -885,8 +946,11 @@
           "anchor": "screen",
           "at_f": 3,
           "body": "Now with a portal.",
+          "chip": null,
           "dur_f": 72,
+          "foot": null,
           "header": "TOASTER V2",
+          "icon": null,
           "id": "s02.k1",
           "ink": "#19C9A3",
           "kind": "title",
@@ -897,6 +961,7 @@
           "y": null
         }
       ],
+      "deadpan_from_f": null,
       "dur_f": 78,
       "has_cards": true,
       "id": "s02",
@@ -930,11 +995,14 @@
         {
           "cast": "vex",
           "cast_ink": "#2F5BFF",
+          "cycles": [],
           "face": {
             "brows": "neutral",
             "eyes": "half",
+            "gaze": "center",
             "mouth": "flat"
           },
+          "flip": false,
           "keys": [
             {
               "at_f": 14,
@@ -952,11 +1020,14 @@
         {
           "cast": "milo",
           "cast_ink": null,
+          "cycles": [],
           "face": {
             "brows": "neutral",
             "eyes": "half",
+            "gaze": "center",
             "mouth": "X"
           },
+          "flip": false,
           "keys": [],
           "plane": "stage",
           "pose": "idle",
@@ -972,8 +1043,8 @@
         "16x9": {
           "move": null,
           "x": 1350,
-          "y": 1400,
-          "zoom": 0.8
+          "y": 1390,
+          "zoom": 1.02
         },
         "9x16": {
           "move": null,
@@ -983,6 +1054,7 @@
         }
       },
       "cards": [],
+      "deadpan_from_f": null,
       "dur_f": 36,
       "has_cards": false,
       "id": "s03",
@@ -1016,11 +1088,14 @@
         {
           "cast": "milo",
           "cast_ink": null,
+          "cycles": [],
           "face": {
             "brows": "up",
             "eyes": "wide",
+            "gaze": "center",
             "mouth": "flat"
           },
+          "flip": false,
           "keys": [],
           "plane": "stage",
           "pose": "idle",
@@ -1053,6 +1128,7 @@
         }
       },
       "cards": [],
+      "deadpan_from_f": null,
       "dur_f": 24,
       "has_cards": false,
       "id": "s04",
@@ -1086,11 +1162,14 @@
         {
           "cast": "milo",
           "cast_ink": null,
+          "cycles": [],
           "face": {
             "brows": "neutral",
             "eyes": "half",
+            "gaze": "center",
             "mouth": "X"
           },
+          "flip": false,
           "keys": [],
           "plane": "stage",
           "pose": "shrug",
@@ -1103,11 +1182,14 @@
         {
           "cast": "vex",
           "cast_ink": "#2F5BFF",
+          "cycles": [],
           "face": {
             "brows": "one-up",
             "eyes": "half",
+            "gaze": "center",
             "mouth": "flat"
           },
+          "flip": false,
           "keys": [],
           "plane": "stage",
           "pose": "idle",
@@ -1123,8 +1205,8 @@
         "16x9": {
           "move": null,
           "x": 1350,
-          "y": 1400,
-          "zoom": 0.8
+          "y": 1390,
+          "zoom": 1.02
         },
         "9x16": {
           "move": null,
@@ -1134,6 +1216,7 @@
         }
       },
       "cards": [],
+      "deadpan_from_f": 36,
       "dur_f": 60,
       "has_cards": false,
       "id": "s05",
@@ -1163,10 +1246,10 @@
       "scene": "sc02"
     }
   ],
-  "source_hash": "sha256:fb61d083f50e2cde0948993af33c1330784bc4270c8117f5aa6a67437a825248",
+  "source_hash": "sha256:6850110701f3703d9388cd47a2fa9d5b6d33640817619cf78cda5d540ba22f72",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "af6de38b3081d373318cd283f3b85f8846bc0b8fb614ded778010213f6c7e162",
+    "sha256": "4c668910c910ceac280e7252baca6a82ccc976b7e821b60684ef02a0c2c9fed7",
     "version": "deadprint-0.1"
   },
   "title": "The toaster portal",
@@ -1180,6 +1263,7 @@
         123
       ],
       "id": "t-s03",
+      "ink": null,
       "kind": "ink_wipe",
       "record_f": 120,
       "to": "s03",

@@ -1,0 +1,433 @@
+{
+  "schema": "cf-episode/1",
+  "id": "fixture",
+  "title": "A fixture",
+  "format": "cartoon",
+  "private": true,
+  "fps": 30,
+  "aspects": [
+    "9x16",
+    "16x9"
+  ],
+  "cast": {
+    "milo": {
+      "rig": "../../../../formats/cartoon/demo/rigs/milo.rig.json",
+      "name": "Milo",
+      "voice": null
+    },
+    "vex": {
+      "rig": "../../../../formats/cartoon/demo/rigs/vex.rig.json",
+      "name": "Vex",
+      "voice": null
+    }
+  },
+  "locations": {
+    "kitchen": {
+      "size": [
+        3200,
+        2400
+      ],
+      "planes": {
+        "sky": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 3200,
+            "h": 900,
+            "fill": "sky"
+          }
+        ],
+        "far": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 700,
+            "w": 3200,
+            "h": 800,
+            "fill": "paper_shade"
+          }
+        ],
+        "mid": [
+          {
+            "type": "rect",
+            "x": 400,
+            "y": 950,
+            "w": 600,
+            "h": 60,
+            "fill": "civilian.cord"
+          }
+        ],
+        "stage": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 1500,
+            "w": 3200,
+            "h": 900,
+            "fill": "paper_shade"
+          },
+          {
+            "type": "rect",
+            "x": 1300,
+            "y": 1300,
+            "w": 900,
+            "h": 600,
+            "fill": "civilian.cord"
+          },
+          {
+            "type": "rect",
+            "x": 1600,
+            "y": 1180,
+            "w": 220,
+            "h": 120,
+            "fill": "civilian.plum_grey"
+          }
+        ],
+        "fg": [
+          {
+            "type": "ellipse",
+            "x": 2500,
+            "y": 2100,
+            "w": 600,
+            "h": 340,
+            "fill": "civilian.plum_grey"
+          }
+        ]
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "sc01",
+      "location": "kitchen",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s01",
+          "dur_f": 45,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": {
+                "kind": "push",
+                "at_f": 0,
+                "dur_f": 45,
+                "to_zoom": 1.5
+              }
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1450,
+              "zoom": 0.9,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [
+            {
+              "cast": "milo",
+              "text": "I fixed the toaster.",
+              "at_f": 4,
+              "dur_f": 36,
+              "vo": null
+            }
+          ],
+          "captions": [
+            {
+              "text": "I FIXED THE TOASTER",
+              "key": "TOASTER",
+              "ink": "key",
+              "at_f": 4,
+              "dur_f": 36,
+              "aspects": [
+                "9x16"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Milo, deadpan, kitchen."
+        },
+        {
+          "id": "s02",
+          "dur_f": 78,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 1710,
+              "y": 1240,
+              "zoom": 2.0,
+              "move": null
+            },
+            "16x9": {
+              "x": 1650,
+              "y": 1250,
+              "zoom": 1.4,
+              "move": null
+            }
+          },
+          "actors": [],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "title",
+              "header": "TOASTER V2",
+              "body": "Now with a portal.",
+              "ink": "gain",
+              "at_f": 3,
+              "dur_f": 72,
+              "out": "peel",
+              "anchor": "screen"
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "The toaster on the counter, title card."
+        }
+      ]
+    },
+    {
+      "id": "sc02",
+      "location": "kitchen",
+      "key": "night",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s03",
+          "dur_f": 36,
+          "transition_in": {
+            "kind": "ink_wipe"
+          },
+          "camera": {
+            "9x16": {
+              "x": 1800,
+              "y": 1140,
+              "zoom": 1.2,
+              "move": null
+            },
+            "16x9": {
+              "x": 1350,
+              "y": 1390,
+              "zoom": 1.02,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "vex",
+              "plane": "stage",
+              "x": 1800,
+              "y": 1900,
+              "view": "front",
+              "pose": "step",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "flat"
+              },
+              "keys": [
+                {
+                  "at_f": 14,
+                  "pose": "idle"
+                }
+              ]
+            },
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [
+            {
+              "cast": "vex",
+              "text": "Wrong kitchen.",
+              "at_f": 8,
+              "dur_f": 22,
+              "vo": null
+            }
+          ],
+          "captions": [
+            {
+              "text": "WRONG KITCHEN",
+              "key": "KITCHEN",
+              "ink": "danger",
+              "at_f": 8,
+              "dur_f": 24
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Vex steps out of the toaster, night tint, two-shot in 16x9."
+        },
+        {
+          "id": "s04",
+          "dur_f": 24,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": {
+                "kind": "snap_zoom",
+                "at_f": 6
+              }
+            },
+            "16x9": {
+              "x": 900,
+              "y": 1300,
+              "zoom": 1.2,
+              "move": {
+                "kind": "snap_zoom",
+                "at_f": 6
+              }
+            }
+          },
+          "actors": [
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "wide",
+                "brows": "up",
+                "mouth": "flat"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Snap zoom on Milo."
+        },
+        {
+          "id": "s05",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1350,
+              "y": 1390,
+              "zoom": 1.02,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "shrug",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            },
+            {
+              "cast": "vex",
+              "plane": "stage",
+              "x": 1800,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "one-up",
+                "mouth": "flat"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [
+            {
+              "cast": "milo",
+              "text": "It also makes toast.",
+              "at_f": 4,
+              "dur_f": 32,
+              "vo": null
+            }
+          ],
+          "captions": [
+            {
+              "text": "IT ALSO MAKES TOAST",
+              "key": "TOAST",
+              "ink": "joke",
+              "at_f": 4,
+              "dur_f": 32
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": "punchline",
+          "notes": "Punchline, then the deadpan hold."
+        }
+      ]
+    }
+  ],
+  "music": [],
+  "record": null,
+  "slice": null
+}

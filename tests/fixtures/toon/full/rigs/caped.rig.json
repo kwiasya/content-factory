@@ -1,0 +1,374 @@
+{
+  "schema": "cf-rig/1",
+  "id": "caped",
+  "kind": "hero",
+  "height_H": 3.4,
+  "palette": {
+    "skin": "light_warm",
+    "hair": "auburn",
+    "costume": [],
+    "cast_ink": "cobalt"
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "chest",
+          "parent": null,
+          "pivot": [
+            0,
+            -120
+          ],
+          "z": 0,
+          "dir": "up",
+          "role": "torso",
+          "shape": {
+            "type": "wedge",
+            "w": 150,
+            "w2": 70,
+            "h": 136
+          },
+          "fill": "cast",
+          "line": "outer"
+        },
+        {
+          "id": "emblem",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -92
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "wedge",
+            "w": 40,
+            "w2": 0,
+            "h": 30
+          },
+          "fill": "paper",
+          "line": "inner"
+        },
+        {
+          "id": "leg_l",
+          "parent": "chest",
+          "pivot": [
+            -22,
+            0
+          ],
+          "z": -1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 18,
+            "h": 100
+          },
+          "fill": "cast",
+          "line": "outer"
+        },
+        {
+          "id": "leg_r",
+          "parent": "chest",
+          "pivot": [
+            22,
+            0
+          ],
+          "z": -1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 18,
+            "h": 100
+          },
+          "fill": "cast",
+          "line": "outer"
+        },
+        {
+          "id": "boot_l",
+          "parent": "leg_l",
+          "pivot": [
+            0,
+            100
+          ],
+          "z": 0,
+          "dir": "down",
+          "shape": {
+            "type": "rect",
+            "w": 30,
+            "h": 20
+          },
+          "fill": "ink_soft",
+          "line": "outer"
+        },
+        {
+          "id": "boot_r",
+          "parent": "leg_r",
+          "pivot": [
+            0,
+            100
+          ],
+          "z": 0,
+          "dir": "down",
+          "shape": {
+            "type": "rect",
+            "w": 30,
+            "h": 20
+          },
+          "fill": "ink_soft",
+          "line": "outer"
+        },
+        {
+          "id": "arm_l",
+          "parent": "chest",
+          "pivot": [
+            -72,
+            -126
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 18,
+            "h": 104
+          },
+          "fill": "cast",
+          "line": "outer"
+        },
+        {
+          "id": "arm_r",
+          "parent": "chest",
+          "pivot": [
+            72,
+            -126
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 18,
+            "h": 104
+          },
+          "fill": "cast",
+          "line": "outer"
+        },
+        {
+          "id": "gauntlet_l",
+          "parent": "arm_l",
+          "pivot": [
+            0,
+            80
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "rect",
+            "w": 30,
+            "h": 28
+          },
+          "fill": "paper",
+          "line": "outer"
+        },
+        {
+          "id": "gauntlet_r",
+          "parent": "arm_r",
+          "pivot": [
+            0,
+            80
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "rect",
+            "w": 30,
+            "h": 28
+          },
+          "fill": "paper",
+          "line": "outer"
+        },
+        {
+          "id": "head",
+          "parent": "chest",
+          "pivot": [
+            0,
+            -136
+          ],
+          "z": 2,
+          "dir": "up",
+          "role": "head",
+          "shape": {
+            "type": "bean",
+            "w": 100,
+            "h": 84
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "jaw",
+          "parent": "head",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "wedge",
+            "w": 80,
+            "w2": 44,
+            "h": 22
+          },
+          "fill": "skin",
+          "line": "inner"
+        },
+        {
+          "id": "hair",
+          "parent": "head",
+          "pivot": [
+            0,
+            -66
+          ],
+          "z": 4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -50 0 L -40 -22 L 44 -18 L 50 0 Z"
+          },
+          "fill": "hair",
+          "line": "inner"
+        },
+        {
+          "id": "cape",
+          "parent": "chest",
+          "pivot": [
+            0,
+            0
+          ],
+          "z": -2,
+          "dir": "up",
+          "shade": 1.4,
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -70,
+                -130
+              ],
+              [
+                70,
+                -130
+              ],
+              [
+                90,
+                -10
+              ],
+              [
+                -90,
+                -10
+              ]
+            ],
+            "r": 6
+          },
+          "fill": "cast.dark",
+          "line": "outer"
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -18,
+            -46
+          ],
+          [
+            18,
+            -46
+          ]
+        ],
+        "eye_wh": [
+          14,
+          26
+        ],
+        "pupil_r": 4,
+        "brow_y": -60,
+        "brow_wh": [
+          26,
+          6
+        ],
+        "mouth": [
+          0,
+          -18
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
+        "hand_l": {
+          "part": "gauntlet_l",
+          "at": [
+            0,
+            28
+          ],
+          "set": "hands",
+          "style": "block",
+          "size_u": 24,
+          "fill": "paper"
+        },
+        "hand_r": {
+          "part": "gauntlet_r",
+          "at": [
+            0,
+            28
+          ],
+          "set": "hands",
+          "style": "block",
+          "size_u": 24,
+          "fill": "paper"
+        }
+      },
+      "face_box": [
+        -50,
+        -84,
+        100,
+        84
+      ]
+    }
+  },
+  "contact": [
+    112.5,
+    18
+  ],
+  "poses": {
+    "idle": {
+      "arm_l": {
+        "rot": 4
+      },
+      "arm_r": {
+        "rot": -4
+      }
+    },
+    "step": {
+      "leg_l": {
+        "rot": -14
+      },
+      "leg_r": {
+        "rot": 10
+      },
+      "chest": {
+        "dx": 6
+      }
+    },
+    "point": {
+      "arm_r": {
+        "rot": -80
+      }
+    }
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "idle",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "flat",
+    "hands": "fist"
+  }
+}

@@ -1,0 +1,348 @@
+{
+  "schema": "cf-rig/1",
+  "id": "walker",
+  "kind": "civilian",
+  "height_H": 2.6,
+  "palette": {
+    "skin": "light",
+    "hair": "brown",
+    "costume": [
+      "olive",
+      "denim"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "body",
+          "parent": null,
+          "pivot": [
+            0,
+            -60
+          ],
+          "z": 0,
+          "dir": "up",
+          "role": "torso",
+          "shape": {
+            "type": "capsule",
+            "w": 110,
+            "h": 108
+          },
+          "fill": "costume.olive",
+          "line": "outer"
+        },
+        {
+          "id": "leg_l",
+          "parent": "body",
+          "pivot": [
+            -24,
+            0
+          ],
+          "z": -1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 60
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "leg_r",
+          "parent": "body",
+          "pivot": [
+            24,
+            0
+          ],
+          "z": -1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 60
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "arm_l",
+          "parent": "body",
+          "pivot": [
+            -50,
+            -96
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 84
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "arm_r",
+          "parent": "body",
+          "pivot": [
+            50,
+            -96
+          ],
+          "z": 1,
+          "dir": "down",
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 84
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "head",
+          "parent": "body",
+          "pivot": [
+            0,
+            -108
+          ],
+          "z": 2,
+          "dir": "up",
+          "role": "head",
+          "shape": {
+            "type": "bean",
+            "w": 100,
+            "h": 92
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            0,
+            -36
+          ],
+          "z": 3,
+          "dir": "down",
+          "shape": {
+            "type": "ellipse",
+            "w": 14,
+            "h": 10
+          },
+          "fill": "skin.shade",
+          "line": "none"
+        },
+        {
+          "id": "hair",
+          "parent": "head",
+          "pivot": [
+            0,
+            -70
+          ],
+          "z": 4,
+          "dir": "down",
+          "shape": {
+            "type": "path",
+            "d": "M -50 0 Q 0 -34 50 0 L 46 -14 Q 0 -40 -46 -14 Z"
+          },
+          "fill": "hair",
+          "line": "inner"
+        },
+        {
+          "id": "collar",
+          "parent": "body",
+          "pivot": [
+            0,
+            -100
+          ],
+          "z": 1,
+          "dir": "center",
+          "shade": 0.5,
+          "shape": {
+            "type": "poly",
+            "pts": [
+              [
+                -30,
+                -6
+              ],
+              [
+                30,
+                -6
+              ],
+              [
+                0,
+                12
+              ]
+            ],
+            "r": 3
+          },
+          "fill": "costume.olive",
+          "line": "inner"
+        },
+        {
+          "id": "patch",
+          "parent": "body",
+          "pivot": [
+            -20,
+            -40
+          ],
+          "z": 1,
+          "dir": "center",
+          "rot": 8,
+          "shade": 0,
+          "shape": {
+            "type": "rect",
+            "w": 20,
+            "h": 14,
+            "r": 3
+          },
+          "fill": "paper_shade",
+          "line": "inner"
+        }
+      ],
+      "face": {
+        "part": "head",
+        "eyes": [
+          [
+            -18,
+            -50
+          ],
+          [
+            18,
+            -50
+          ]
+        ],
+        "eye_wh": [
+          14,
+          26
+        ],
+        "pupil_r": 4,
+        "brow_y": -66,
+        "brow_wh": [
+          26,
+          6
+        ],
+        "mouth": [
+          0,
+          -20
+        ],
+        "mouth_scale": 1
+      },
+      "slots": {
+        "hand_l": {
+          "part": "arm_l",
+          "at": [
+            0,
+            84
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 9,
+          "fill": "skin"
+        },
+        "hand_r": {
+          "part": "arm_r",
+          "at": [
+            0,
+            84
+          ],
+          "set": "hands",
+          "style": "round",
+          "size_u": 9,
+          "fill": "skin"
+        }
+      },
+      "face_box": [
+        -50,
+        -92,
+        100,
+        92
+      ]
+    }
+  },
+  "contact": [
+    82.5,
+    13.2
+  ],
+  "poses": {
+    "idle": {
+      "arm_l": {
+        "rot": 6
+      },
+      "arm_r": {
+        "rot": -6
+      }
+    },
+    "shrug": {
+      "arm_l": {
+        "rot": -40
+      },
+      "arm_r": {
+        "rot": 40
+      },
+      "head": {
+        "dy": 4
+      }
+    },
+    "lean": {
+      "body": {
+        "rot": -4
+      },
+      "head": {
+        "rot": 3
+      }
+    },
+    "stride_a": {
+      "leg_l": {
+        "rot": -14
+      },
+      "leg_r": {
+        "rot": 12
+      },
+      "arm_l": {
+        "rot": 10
+      },
+      "arm_r": {
+        "rot": -10
+      }
+    },
+    "stride_b": {
+      "leg_l": {
+        "rot": 12
+      },
+      "leg_r": {
+        "rot": -14
+      },
+      "arm_l": {
+        "rot": -10
+      },
+      "arm_r": {
+        "rot": 10
+      }
+    }
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "idle",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "X",
+    "hands": "open"
+  },
+  "cycles": {
+    "walk": {
+      "period_f": 16,
+      "poses": [
+        "stride_a",
+        "idle",
+        "stride_b",
+        "idle"
+      ],
+      "stride_u": 60
+    }
+  }
+}

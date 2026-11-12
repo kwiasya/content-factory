@@ -1,0 +1,390 @@
+{
+  "schema": "cf-episode/1",
+  "id": "full",
+  "title": "Every optional field",
+  "format": "cartoon",
+  "private": true,
+  "fps": 30,
+  "aspects": [
+    "9x16",
+    "16x9"
+  ],
+  "cast": {
+    "walker": {
+      "rig": "rigs/walker.rig.json",
+      "name": "Walker",
+      "voice": null
+    },
+    "caped": {
+      "rig": "rigs/caped.rig.json",
+      "name": "Caped",
+      "voice": null
+    },
+    "mug": {
+      "rig": "rigs/mug.rig.json",
+      "name": "Mug",
+      "voice": null
+    }
+  },
+  "locations": {
+    "kitchen": "locations/kitchen.json"
+  },
+  "scenes": [
+    {
+      "id": "sc01",
+      "location": "kitchen",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s01",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "walker",
+              "plane": "stage",
+              "x": 700,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "flip": true,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X",
+                "gaze": "right"
+              },
+              "keys": [
+                {
+                  "at_f": 8,
+                  "x": 880,
+                  "move_f": 0
+                },
+                {
+                  "at_f": 24,
+                  "x": 1060,
+                  "pose": "lean",
+                  "move_f": 6
+                },
+                {
+                  "at_f": 40,
+                  "snap": true,
+                  "flip": false,
+                  "face": {
+                    "gaze": "center",
+                    "mouth": "flat"
+                  }
+                }
+              ],
+              "cycles": [
+                {
+                  "name": "walk",
+                  "at_f": 8,
+                  "dur_f": 32
+                }
+              ]
+            },
+            {
+              "cast": "mug",
+              "plane": "stage",
+              "x": 1700,
+              "y": 1300,
+              "scale": 2.0
+            }
+          ],
+          "lines": [
+            {
+              "cast": "walker",
+              "text": "The mug is back.",
+              "at_f": 4,
+              "dur_f": 30,
+              "vo": null
+            }
+          ],
+          "captions": [
+            {
+              "text": "THE MUG IS BACK",
+              "key": "MUG",
+              "ink": "key",
+              "at_f": 4,
+              "dur_f": 32,
+              "aspects": [
+                "9x16"
+              ]
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot s01."
+        },
+        {
+          "id": "s02",
+          "dur_f": 90,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "rule",
+              "header": "HOUSE RULE",
+              "body": "No mugs on the counter.",
+              "ink": "danger",
+              "icon": "alert",
+              "chip": "07:42",
+              "foot": "CH 1 NOW",
+              "at_f": 3,
+              "dur_f": 80,
+              "out": "peel",
+              "anchor": "screen"
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot s02."
+        },
+        {
+          "id": "s03",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "label",
+              "header": "THE MUG",
+              "ink": "gain",
+              "at_f": 2,
+              "dur_f": 48,
+              "anchor": "world",
+              "x": 1700,
+              "y": 1250
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot s03."
+        }
+      ]
+    },
+    {
+      "id": "sc02",
+      "location": null,
+      "key": "power",
+      "register": "splash",
+      "tint_ink": "caped",
+      "tint": 0.5,
+      "key_deg": 300,
+      "rim_ink": "key",
+      "shots": [
+        {
+          "id": "s04",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "spot_flash",
+            "ink": "cast:caped"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "caped",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "point",
+              "scale": 3.0,
+              "face": {
+                "eyes": "wide",
+                "brows": "angry",
+                "mouth": "grit"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "title",
+              "header": "MAX POWER",
+              "chip": "EP 1",
+              "ink": "key",
+              "at_f": 2,
+              "dur_f": 50,
+              "out": "cut"
+            }
+          ],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot s04."
+        }
+      ]
+    },
+    {
+      "id": "sc03",
+      "location": "kitchen",
+      "key": "golden",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s05",
+          "dur_f": 72,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "walker",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "scale": 3.0
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [
+            {
+              "kind": "count",
+              "header": "MUGS",
+              "number": "9,999",
+              "ink": "gain",
+              "at_f": 2,
+              "dur_f": 40
+            }
+          ],
+          "sfx": [],
+          "beat": "punchline",
+          "notes": "Fixture shot s05."
+        },
+        {
+          "id": "s06",
+          "dur_f": 40,
+          "transition_in": {
+            "kind": "ink_wipe"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.05,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "walker",
+              "plane": "fg",
+              "x": 1200,
+              "y": 2300,
+              "scale": 3.0
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "STILL BACK",
+              "key": "BACK",
+              "ink": "joke",
+              "at_f": 4,
+              "dur_f": 24
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot s06."
+        }
+      ]
+    }
+  ],
+  "music": [],
+  "record": null,
+  "slice": null
+}

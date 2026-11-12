@@ -231,7 +231,7 @@
     "video_kbps": 22000
   },
   "schema": "cf-toon-plan/1",
-  "source_hash": "sha256:fb61d083f50e2cde0948993af33c1330784bc4270c8117f5aa6a67437a825248",
+  "source_hash": "sha256:6850110701f3703d9388cd47a2fa9d5b6d33640817619cf78cda5d540ba22f72",
   "srt": {
     "cues": 3,
     "file": "/videos/demo/toon/demo-9x16.srt"

@@ -1,0 +1,65 @@
+{
+  "schema": "cf-rig/1",
+  "id": "mug",
+  "kind": "prop",
+  "palette": {
+    "skin": "light",
+    "hair": null,
+    "costume": [
+      "rust"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "cup",
+          "parent": null,
+          "pivot": [
+            0,
+            0
+          ],
+          "z": 0,
+          "dir": "up",
+          "shape": {
+            "type": "rect",
+            "w": 40,
+            "h": 46,
+            "r": 6
+          },
+          "fill": "costume.rust",
+          "line": "prop"
+        },
+        {
+          "id": "handle",
+          "parent": "cup",
+          "pivot": [
+            20,
+            -24
+          ],
+          "z": -1,
+          "dir": "center",
+          "shape": {
+            "type": "path",
+            "d": "M 0 -10 C 14 -10 14 10 0 10"
+          },
+          "fill": "costume.rust",
+          "line": "prop"
+        }
+      ],
+      "slots": {}
+    }
+  },
+  "poses": {
+    "rest": {}
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "rest",
+    "eyes": "half",
+    "brows": "neutral",
+    "mouth": "X",
+    "hands": "open"
+  }
+}

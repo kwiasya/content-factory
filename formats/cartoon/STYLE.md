@@ -7,13 +7,14 @@ Values live in the Format's style tokens: the `deadprint` section of `formats/ca
 2. Saturation belongs to characters and the print layer. World colours (every plane fill after haze and tint) stay at or under `color.world_chroma_max`; the sky plane may reach `color.sky_chroma_max`.
 3. One text source on screen at a time: a caption or a card, never both. A name chip is neither and may sit with either.
 4. Deadpan is the default face: half-lid eyes, flat mouth. Emotion is a departure and returns to it.
-5. Two registers. Flat is the default. Splash is for power moments, mock-epic setups and title cards, and ends on a cut back to Flat.
+5. Two registers. Flat is the default. Splash is for power moments, mock-epic setups and title cards, and ends on a cut back to Flat: the Shot after a Splash scene enters on a hard cut into a Flat scene, and an episode never ends in Splash.
 
 ## Characters
 Unit: head height H = 100 u. All sizes are in u (`character`) so line weight scales with the character.
 - Civilian: 2.6 H tall. Rounded-bean head 100×92 u, pill torso, short legs, limbs 14 u capsules. All corners rounded.
 - Hero: 3.4 H tall. Head 100×84 u with a jaw wedge, chest wedge (shoulders 150 u, waist 70 u), limbs 18 u ending in gauntlet and boot blocks 30 u wide. Two or three straight edges per shape, one curve. One geometric emblem. Costume in the hero's own cast ink plus Paper and Ink.
 - Threat (villain, monster, zombie): at least `heights_H.threat_min`, triangles, asymmetry. Eyes take a spot colour, never Paper.
+- Animals are characters of any height with a head of H = 100 u; props are lined objects a character touches, with no face and only the 3 u prop line.
 - Views: front, 3/4, profile; mirror for the other side. Hero back view only when a shot needs it.
 - Eyes: vertical pills in eye white (`character_palette.eye_white`) with an ink line and an ink pupil dot. Scene lighting never tints the eyes.
 - Brows: ink bars that may float above the head or hat outline.
@@ -23,9 +24,13 @@ Unit: head height H = 100 u. All sizes are in u (`character`) so line weight sca
 
 ## Line, fill, shading
 - Outer contour 4 u, inner lines 2 u, touched props 3 u (`line_u`). Line colour is Ink, never #000.
+- The silhouette: the outer parts together are stroked in Ink at twice the outer width behind the fills, and each part then draws its own 2 u edge, so the contour reads 4 u and the joints inside stay thin.
+- The key light comes from the scene's `key_deg`, a compass bearing (0 = from the top, clockwise); each part's hard shadow lies on the side away from it, shifted `shadow.offset_u` × the part's shade, and a flipped character keeps the world's light.
 - Fills are flat. Characters carry no gradients.
 - Flat register: one hard shadow shape per part (Ink, multiply `shadow.part_mult`) and an elliptical contact shadow (`shadow.contact_mult`).
 - Splash register adds a halftone fill clipped to the shadow shapes, a rim line in the scene's spot ink on the key side, a halftone burst or speed lines in place of the plate, and misregistration (`splash`).
+- The scene tint mixes into part fills, hands and eyelids, never into the eye whites, pupils, brows, mouth, lines or shadows; in Splash characters take no tint at all.
+- A character on the foreground plane is one lineless silhouette in that plane's world colour, so it may blur with the plane.
 
 ## Palette
 - Neutrals: Paper, Paper shade, Ink, Ink soft. Pure white and pure black never appear.
@@ -40,7 +45,7 @@ Unit: head height H = 100 u. All sizes are in u (`character`) so line weight sca
 One key direction per scene. Light shafts, glow and tint only when a window, a lamp or a power motivates them. Night tint never exceeds the night preset's tint (`scene_keys.night.tint`, 45%). Silhouettes only as a named beat.
 
 ## Backgrounds
-Hand-built SVG from a location kit. Five planes: sky, far, mid, stage, foreground (`planes`). Each plane mixes toward the haze colour and blurs by its token, and moves by its parallax factor. Backgrounds carry no lines and no texture except paper grain. Build each location `planes.overscan` wider and taller than both cameras need.
+Hand-built SVG from a location kit. Five planes: sky, far, mid, stage, foreground (`planes`). Each plane mixes toward the haze colour and blurs by its token, and moves by its parallax factor. Backgrounds carry no lines and no texture except paper grain, which holds still for the length of a Shot. Build each location `planes.overscan` wider and taller than both cameras need.
 A generated plate is always processed before use: quantized to the scene palette, flattened, vectorized and split into the same five planes.
 
 ## Typography
@@ -66,6 +71,9 @@ A generated plate is always processed before use: quantized to the scene palette
 
 ## Motion graphics
 Every card is Paper with a 5 px Ink stroke, a hard (8, 8) Ink shadow and a header strip in one semantic ink (`mg`). Things are stamped, wiped or typed in; they leave on a cut or a 4-frame peel. The print layer never fades. Tilt at most ±2°.
+- Four card kinds: a title is slam words with an optional sub-line and no Paper box; a rule card has a header strip, an optional alert icon and mono chip, a body and an optional mono foot; a label is a header pill on its own, anchored on a point in the world; a count card ticks a mono number up.
+- Slam words may tilt up to `type.slam.tilt_deg` (6°); cards stay inside ±2° (`mg.card.<preset>.tilt_deg`).
+- Card header text is Paper with a 7 px Ink stroke (`type.card_header`); the stroke carries the contrast on every ink, so the Ink-on-slab rule stays the caption key slab's.
 
 ## Animation
 - Characters on 2s, stepped. Camera and print layer on 1s. Background idles on 3s (`steps`).
@@ -77,7 +85,7 @@ Every card is Paper with a 5 px Ink stroke, a hard (8, 8) Ink shadow and a heade
 - Every shot changes information. Shot length (`pacing.shot_s`) is a result, not a quota.
 
 ## Transitions
-Hard cut by default. Ink wipe (`timing_f.ink_wipe`) on a scene change. Panel slide with a time chip for a time or place jump. Shape match cut. Spot-colour flash of `timing_f.flash` frames, at most once per `flash_min_gap_s`. Dissolves only as a halftone dither for flashbacks.
+Hard cut by default. Ink wipe (`timing_f.ink_wipe`) on a scene change. Panel slide with a time chip for a time or place jump. Shape match cut. Spot-colour flash of `timing_f.flash` frames, at most once per `flash_min_gap_s`, in a named semantic or cast ink that counts as a spot ink of the Shot it cuts into. Dissolves only as a halftone dither for flashbacks.
 Every transition other than the hard cut is rendered by the Toon engine as its own transition clip, built from the layers of both Shots, and the assembler lays it on a transitions track above a hard cut. Resolve's own transitions are not part of the house style.
 
 ## 9:16 and 16:9

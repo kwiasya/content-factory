@@ -66,3 +66,32 @@ def test_unknown_token_and_unparsable_formula_raise_token_error(style):
     broken["deadprint"]["timing_f"]["card_hold"] = "24 * words + 8"
     with pytest.raises(tokens.TokenError):
         tokens.card_hold(broken, 3)
+
+
+def test_oklch_of_pure_red_matches_the_reference_values():
+    lightness, chroma, hue = tokens.oklch("#FF0000")
+    assert lightness == pytest.approx(0.62796, abs=1e-4)
+    assert chroma == pytest.approx(0.25768, abs=1e-4)
+    assert hue == pytest.approx(29.234, abs=1e-2)
+    assert tokens.oklch("#FFFFFF")[1] == pytest.approx(0, abs=1e-4)
+
+
+def test_cast_dark_is_the_cast_ink_mixed_toward_ink(style):
+    lead = {"skin": "light_warm", "hair": "brown", "costume": [], "cast_ink": "cobalt"}
+    assert tokens.color(style, "cast.dark", rig_palette=lead) == "#2741B0"
+    with pytest.raises(tokens.TokenError):
+        tokens.color(style, "cast.dark", rig_palette={"skin": "light", "cast_ink": None})
+
+
+def test_world_names_resolve_through_the_location_palette(style):
+    palette = {"wall": "#C8BFA8"}
+    assert tokens.color(style, "world.wall", location_palette=palette) == "#C8BFA8"
+    with pytest.raises(tokens.TokenError, match="roof"):
+        tokens.color(style, "world.roof", location_palette=palette)
+    with pytest.raises(tokens.TokenError):
+        tokens.color(style, "world.wall")
+
+
+def test_mix_rounds_each_channel_like_the_approved_page():
+    assert tokens.mix("#2F5BFF", "#1B1730", 0.38) == "#2741B0"
+    assert tokens.mix("#F4ECDD", "#2F5BFF", 0) == "#F4ECDD"

@@ -42,32 +42,56 @@ def _style_ref(path: Path) -> str:
 
 def _rig(rig: dict, style: dict) -> dict:
     out = copy.deepcopy(rig)
+    palette = rig["palette"]
     for view in out["views"].values():
         for part in view["parts"]:
-            part["fill"] = tokens.color(style, part["fill"], rig_palette=rig["palette"])
+            part["fill"] = tokens.color(style, part["fill"], rig_palette=palette)
+        if "face" in view:
+            view["face"]["skin"] = tokens.color(style, "skin", rig_palette=palette)
+            view["face"]["skin_shade"] = tokens.color(style, "skin.shade", rig_palette=palette)
+        for slot in view.get("slots", {}).values():
+            slot["fill"] = tokens.color(style, slot["fill"], rig_palette=palette)
     return out
 
 
 def _location(loc: dict, style: dict) -> dict:
-    out = copy.deepcopy(loc)
+    out = {"size": copy.deepcopy(loc["size"]), "planes": copy.deepcopy(loc["planes"])}
+    palette = loc.get("palette") or {}
     for shapes in out["planes"].values():
         for shape in shapes:
             if shape["fill"] not in schema.SCENE_KEY_FILLS:
-                shape["fill"] = tokens.color(style, shape["fill"])
+                shape["fill"] = tokens.color(style, shape["fill"], location_palette=palette)
     return out
 
 
 def _key(scene: dict, style: dict, rigs: dict) -> dict:
-    out = dict(copy.deepcopy(style["deadprint"]["scene_keys"][scene["key"]]), name=scene["key"])
+    keys = style["deadprint"]["scene_keys"]
     if scene["key"] == "power":
-        out["tint_ink"] = tokens.cast_ink(style, rigs[scene["tint_ink"]]["palette"]["cast_ink"])
+        power = keys["power"]
+        ink = tokens.cast_ink(style, rigs[scene["tint_ink"]]["palette"]["cast_ink"])
+        out = {"name": "power", "tint_ink": ink, "tint": [ink, scene.get("tint", power["default_tint"])],
+               "halftone": power["halftone"], "key_deg": scene.get("key_deg", power["key_deg"])}
+    else:
+        out = dict(copy.deepcopy(keys[scene["key"]]), name=scene["key"])
+    rim = schema.splash_rim(scene, style)
+    if rim is not None:
+        out["rim"] = tokens.semantic(style, rim)
     return out
+
+
+def _flash_ink(t: dict, ep: dict, rigs: dict, style: dict) -> str | None:
+    found = schema.flash_ink(t, ep["cast"], rigs, style) if t["kind"] == "spot_flash" else None
+    if found is None:
+        return None
+    layer, name = found
+    return tokens.semantic(style, name) if layer == "print" else tokens.cast_ink(style, name)
 
 
 def _actor(actor: dict, rigs: dict, style: dict) -> dict:
     rig = rigs[actor["cast"]]
     defaults = rig["defaults"]
     face = {k: defaults[k] for k in ("eyes", "brows", "mouth")}
+    face["gaze"] = defaults.get("gaze", style["deadprint"]["character"]["sets"]["gaze"][0])
     face.update(actor.get("face") or {})
     ink = rig["palette"].get("cast_ink")
     return {
@@ -82,6 +106,8 @@ def _actor(actor: dict, rigs: dict, style: dict) -> dict:
         "face": face,
         "keys": copy.deepcopy(actor.get("keys") or []),
         "cast_ink": tokens.cast_ink(style, ink) if ink else None,
+        "flip": actor.get("flip", False),
+        "cycles": copy.deepcopy(actor.get("cycles") or []),
     }
 
 
@@ -100,6 +126,9 @@ def _card(sid: str, n: int, card: dict, style: dict) -> dict:
         "x": card.get("x"),
         "y": card.get("y"),
         "words": schema.card_words(card),
+        "icon": card.get("icon"),
+        "chip": card.get("chip"),
+        "foot": card.get("foot"),
     }
 
 
@@ -110,7 +139,9 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
     findings = schema.check_path(loaded.path, style)
     if findings.problems:
         raise CompileError(findings.problems)
-    ep, rigs, base = loaded.episode, loaded.rigs, loaded.path.parent
+    rigs, base = loaded.rigs, loaded.path.parent
+    ep = schema.normalize_episode(loaded.episode)[0]
+    locations = schema.load_locations(ep, base)[0]
     fps = ep["fps"]
     aspects = schema.episode_aspects(ep)
     starts = schema.record_frames(ep)
@@ -140,6 +171,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
             "cards": cards,
             "has_cards": bool(cards),
             "beat": shot.get("beat"),
+            "deadpan_from_f": schema.deadpan_from_f(shot),
             "notes": shot.get("notes", ""),
         })
         texts = [ln["text"] for ln in shot.get("lines") or []]
@@ -152,7 +184,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
         })
         t = shot.get("transition_in") or {"kind": "cut"}
         if t["kind"] != "cut" and prev is not None and prev["in_slice"] and live:
-            transitions.append(_transition(t, prev, shots[-1], style, handles_f))
+            transitions.append(_transition(t, prev, shots[-1], style, handles_f, _flash_ink(t, ep, rigs, style)))
         prev = shots[-1]
         if not live:
             continue
@@ -215,7 +247,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
             "preset": schema.ASPECTS[a],
         } for a in aspects},
         "rigs": used_rigs,
-        "locations": {lid: _location(loc, style) for lid, loc in ep["locations"].items()},
+        "locations": {lid: _location(loc, style) for lid, loc in locations.items()},
         "shots": shots,
         "transitions": transitions,
         "captions": captions,
@@ -228,7 +260,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
     return doc
 
 
-def _transition(t: dict, prev: dict, shot: dict, style: dict, handles_f: int) -> dict:
+def _transition(t: dict, prev: dict, shot: dict, style: dict, handles_f: int, ink: str | None) -> dict:
     tid = f"t-{shot['id']}"
     dur = schema.transition_dur(style, t)
     cut = shot["record_f"]
@@ -237,7 +269,7 @@ def _transition(t: dict, prev: dict, shot: dict, style: dict, handles_f: int) ->
         raise CompileError([f"{tid}: {t['kind']} of {dur} frames needs handles_f >= {need}, have {handles_f}"])
     record = cut - dur // 2
     out = {"id": tid, "kind": t["kind"], "from": prev["id"], "to": shot["id"], "cut_f": cut,
-           "record_f": record, "dur_f": dur, "from_f": [record, cut], "to_f": [cut, record + dur]}
+           "record_f": record, "dur_f": dur, "from_f": [record, cut], "to_f": [cut, record + dur], "ink": ink}
     if t["kind"] == "panel_slide" and "chip" in t:
         out["chip"] = t["chip"]
     return out

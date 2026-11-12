@@ -33,7 +33,7 @@
         "transition_in": {"kind": "cut"},
         "camera": {
           "9x16": {"x": 900, "y": 1400, "zoom": 1.4, "move": {"kind": "push", "at_f": 0, "dur_f": 45, "to_zoom": 1.5}},
-          "16x9": {"x": 1300, "y": 1450, "zoom": 0.9, "move": null}
+          "16x9": {"x": 1300, "y": 1450, "zoom": 1.02, "move": null}
         },
         "actors": [
           {"cast": "milo", "plane": "stage", "x": 900, "y": 1900, "view": "front", "pose": "idle", "scale": 3.0,
@@ -67,7 +67,7 @@
         "transition_in": {"kind": "ink_wipe"},
         "camera": {
           "9x16": {"x": 1800, "y": 1140, "zoom": 1.5, "move": null},
-          "16x9": {"x": 1350, "y": 1400, "zoom": 0.8, "move": null}
+          "16x9": {"x": 1350, "y": 1390, "zoom": 1.02, "move": null}
         },
         "actors": [
           {"cast": "vex", "plane": "stage", "x": 1800, "y": 1900, "view": "front", "pose": "step", "scale": 3.0,
@@ -101,7 +101,7 @@
         "transition_in": {"kind": "cut"},
         "camera": {
           "9x16": {"x": 900, "y": 1400, "zoom": 1.4, "move": null},
-          "16x9": {"x": 1350, "y": 1400, "zoom": 0.8, "move": null}
+          "16x9": {"x": 1350, "y": 1390, "zoom": 1.02, "move": null}
         },
         "actors": [
           {"cast": "milo", "plane": "stage", "x": 900, "y": 1900, "view": "front", "pose": "shrug", "scale": 3.0,

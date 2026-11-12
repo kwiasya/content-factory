@@ -1,0 +1,85 @@
+{
+  "size": [
+    3200,
+    2400
+  ],
+  "palette": {
+    "wall": "#CFC6B2",
+    "floor": "#B9AE98",
+    "counter": "#8C7B66",
+    "window": "#D3D8D0"
+  },
+  "planes": {
+    "sky": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "w": 3200,
+        "h": 900,
+        "fill": "sky"
+      }
+    ],
+    "far": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 700,
+        "w": 3200,
+        "h": 800,
+        "fill": "world.wall"
+      },
+      {
+        "type": "rect",
+        "x": 300,
+        "y": 760,
+        "w": 500,
+        "h": 320,
+        "r": 24,
+        "fill": "world.window",
+        "opacity": 0.8
+      }
+    ],
+    "mid": [
+      {
+        "type": "ellipse",
+        "x": 1500,
+        "y": 1150,
+        "w": 900,
+        "h": 500,
+        "fill": "haze",
+        "blur": 30,
+        "opacity": 0.6
+      }
+    ],
+    "stage": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 1500,
+        "w": 3200,
+        "h": 900,
+        "fill": "world.floor"
+      },
+      {
+        "type": "rect",
+        "x": 1300,
+        "y": 1300,
+        "w": 900,
+        "h": 600,
+        "r": 12,
+        "fill": "world.counter"
+      }
+    ],
+    "fg": [
+      {
+        "type": "ellipse",
+        "x": 2500,
+        "y": 2100,
+        "w": 600,
+        "h": 340,
+        "fill": "civilian.plum_grey"
+      }
+    ]
+  }
+}

@@ -5,9 +5,9 @@
 ## Conventions
 
 - Time is integer frames at the episode `fps` (the style's `canvas.fps`, 30). No seconds anywhere, so nothing is rounded. `record_f` counts from the episode start (frame 0); `at_f` counts from the start of the owning Shot. Spans are `[start, end)`.
-- Pixels are reference px of the aspect (`canvases.<preset>.reference_width`: 1080 for portrait, 1920 for landscape). Location coordinates are reference px of the stage plane at zoom 1. Rig sizes are in u (head height H = 100 u); y grows down; a Rig's root pivot is its feet contact point.
+- Pixels are reference px of the aspect (`canvases.<preset>.reference_width`: 1080 for portrait, 1920 for landscape). Location coordinates are reference px of the stage plane at zoom 1. Rig sizes are in u (head height H = 100 u); y grows down; the Rig frame's origin is the feet contact point.
 - Aspects: `9x16` (preset `portrait`) and `16x9` (preset `landscape`).
-- Colours are token names in `episode.json` and Rigs. `compile` resolves them to hex in `timeline.json`, except the scene-key fills `sky` and `haze` (below).
+- Colours are token names in `episode.json`, Rigs and location files. `compile` resolves them to hex in `timeline.json`, except the scene-key fills `sky` and `haze` (below).
 - Ids: episode, scene and Shot ids are slugs (`[a-z0-9-]+`). Derived ids: captions `<shot>.c<n>`, cards `<shot>.k<n>`, lines `<shot>.l<n>`, SFX `<shot>.sfx<n>`, music `m<n>`, transitions `t-<to shot>` (numbered from 1 in each Shot's list).
 
 ## Video folder layout
@@ -55,56 +55,75 @@ python -m cf.toon render   <video dir> --timeline NAME [--fix-loudness]
   "schema": "cf-rig/1", "id": "milo", "kind": "civilian", "height_H": 2.6,
   "palette": {"skin": "light", "hair": "brown", "costume": ["olive", "denim"], "cast_ink": null},
   "views": {"front": {
-    "parts": [{"id": "body", "parent": null, "pivot": [0, -60], "z": 0,
+    "parts": [{"id": "body", "parent": null, "pivot": [0, -60], "z": 0, "dir": "up", "role": "torso",
                "shape": {"type": "capsule", "w": 110, "h": 108}, "fill": "costume.olive", "line": "outer"}],
-    "slots": {"eyes": {"part": "head", "at": [0, -50], "set": "eyes"}},
-    "face_box": [-50, -260, 100, 92]}},
+    "face": {"part": "head", "eyes": [[-18, -50], [18, -50]], "eye_wh": [14, 26], "pupil_r": 4,
+             "brow_y": -66, "brow_wh": [26, 6], "mouth": [0, -20], "mouth_scale": 1},
+    "slots": {"hand_l": {"part": "arm_l", "at": [0, 84], "set": "hands", "style": "round", "size_u": 9, "fill": "skin"}},
+    "face_box": [-50, -92, 100, 92]}},
+  "contact": [82.5, 13.2],
+  "cycles": {"walk": {"period_f": 16, "poses": ["stride_a", "idle", "stride_b", "idle"], "stride_u": 60}},
   "poses": {"idle": {"arm_l": {"rot": 6}}},
   "defaults": {"view": "front", "pose": "idle", "eyes": "half", "brows": "neutral", "mouth": "X", "hands": "open"}
 }
 ```
 
-- `kind`: `civilian | hero | threat`; `height_H` equals `character.heights_H[kind]` (threat: at least `threat_min`).
+- `kind`: `civilian | hero | threat | animal | prop`. `height_H` equals `character.heights_H[kind]` (threat: at least `threat_min`; animal: any value > 0). A `prop` has no `height_H` and no `face`, and its parts' lines are `prop` or `none` only.
 - `palette`: `skin` from `character_palette.skin` names, `hair` from `character_palette.hair`, `costume` from `civilian_costume`, `cast_ink` from `color.cast_ink_names` or null. Tones marked `proposed` are warnings.
-- Shapes: `capsule`, `bean`, `rect`, `ellipse` (`w`, `h`), `wedge` (`w` top, `w2` bottom, `h`), `path` (`d` in u). Shapes may carry extra keys; unknown top-level Rig keys are problems.
-- `fill`: `skin`, `skin.shade`, `hair`, `costume.<name>` (listed in the palette), `cast` (needs `cast_ink`), `paper`, `paper_shade`, `ink`, `ink_soft`, `eye_white`. A lead (a Rig with `cast_ink`) wears only `cast`, `paper`, `ink`, `ink_soft`, skin, hair and `eye_white`.
-- `line`: `outer | inner | prop | none` (`character.line_u`).
-- Parts: unique ids per view, one root, every parent exists, no cycles. Slot sets: `eyes`, `brows`, `hands` (`character.sets`) and `mouths` (`mouths.lip_sync` + `mouths.acting`); the engine draws the set entries, the schema checks names only.
+- Parts: `id`, `parent`, `pivot` `[x, y]` in the parent's frame (the root's in the Rig frame), `z`, `dir`, `shape`, `fill`, `line`, and optional `rot`, `shade`, `role`. Unique ids per view, one root, every parent exists, no cycles.
+  - `dir` (required): `up | down | center`. The shape box spans y `[−h, 0]`, `[0, h]` or `[−h/2, h/2]` from the pivot, centred in x. `path` and `poly` ignore it.
+  - `rot`: rest rotation in degrees; a pose's `rot` adds to it.
+  - `shade` (0–2, default 1): how far the part's hard shadow is shifted (`character.shadow.offset_u × shade`); 0 is no shadow.
+  - `role`: `head | torso`. Every view of a Rig other than a `prop` has exactly one `head`; at most one `torso` (the breathing target).
+- Shapes: `capsule`, `bean`, `ellipse` (`w`, `h`), `rect` (`w`, `h`, optional corner `r`), `wedge` (`w` top, `w2` bottom, `h`), `poly` (`pts`, at least 3 `[x, y]`, corner radius `r` ≥ 0), `path` (`d` in u with absolute `M L H V C Q Z` only, so its box is the hull of its points and control points). Unknown top-level Rig keys are problems.
+- `fill`: `skin`, `skin.shade`, `hair`, `costume.<name>` (listed in the palette), `cast` and `cast.dark` (both need `cast_ink`; `cast.dark` is mix(cast ink, Ink, `color.cast_dark_mix`)), `paper`, `paper_shade`, `ink`, `ink_soft`, `eye_white`. A lead (a Rig with `cast_ink`) wears only `cast`, `cast.dark`, `paper`, `ink`, `ink_soft`, skin, hair and `eye_white`.
+- `line`: `outer` (2 u edge, in the silhouette the engine strokes at twice `line_u.outer`), `inner` (2 u edge, not in the silhouette), `prop` (3 u, never in the silhouette), `none`.
+- `face` (every view unless `prop`), in the head part's frame: `part` (the `role: head` part), `eyes` (two `[x, y]` pill centres; one may be null in the `profile` view only), `eye_wh`, `pupil_r`, `brow_y`, `brow_wh`, `mouth` `[x, y]`, `mouth_scale` (0 < `mouth_scale` ≤ 1, so the widest mouth stays within `mouth_max_w_u`). The engine draws the eyes, brows and mouths of `character.sets` and `character.mouths`.
+- `slots`: hands only, `{part, at, set: "hands", style: "round" | "block" (character.hand_styles), size_u > 0, fill}` with `fill` a rig fill token.
+- `face_box` `[u, v, w, h]` in the head part's frame, so it follows poses: text never overlaps it.
+- `contact` `[rx, ry]` u (optional, the engine's default `[60, 9]`): the contact shadow ellipse.
+- `cycles` `{name: {period_f, poses, stride_u}}`: poses in the Rig's `poses`, `period_f` a multiple of `steps.character × len(poses)`, `stride_u` ≥ 0 (u travelled per period).
 - `poses`: per part only `rot`, `scale`, `dx`, `dy`, on parts that exist. `defaults` values are in their sets.
-- `face_box` `[u, v, w, h]` relative to the root pivot: text never overlaps it.
+- Unit mapping (`cf.toon.rigcheck`, forward kinematics in rest pose per view, Rigs other than `prop`): 1 u is 1 location px at actor `scale` 1 and H = 100 u. The head, from the head part's top to the lowest point of the head part and its children (a jaw counts, hair or a hat above does not), is 100 u ± 8%; the head part's top sits `height_H × 100` u ± 3% above y 0; the lowest point of the `outer` parts is within 6 u of y 0 (the feet); `face_box` lies inside the head part's box ± 10 u. These checks run once the rest of the Rig is clean.
 
 ## `cf-episode/1`
 
-Top level: `schema`, `id`, `title`, `format` (`cartoon`), `private`, `fps`, `aspects`, `cast` (`{id: {rig, name, voice}}`), `locations`, `scenes`, `music`, `record` (null or `{shot id: record_f}`), `slice` (null or a list of Shot ids). The demo `formats/cartoon/demo/episode.json` shows every field.
+Top level: `schema`, `id`, `title`, `format` (`cartoon`), `private`, `fps`, `aspects`, `cast` (`{id: {rig, name, voice}}`), `locations`, `scenes`, `music`, `record` (null or `{shot id: record_f}`), `slice` (null or a list of Shot ids). The demo `formats/cartoon/demo/episode.json` shows the common fields; `tests/fixtures/toon/full/` uses every optional one.
 
-- Location: `size` `[w, h]`, `planes` `sky | far | mid | stage | fg`, each a list of `rect | ellipse | path` shapes. World fills: `sky`, `haze`, `paper`, `paper_shade`, `ink_soft`, `civilian.<name>`.
-- Scene: `id`, `location`, `key` (a `scene_keys` name), `register` (`flat | splash`), `shots`. `key: "power"` needs `register: "splash"` and `tint_ink`, the id of a cast member with a cast ink.
+- Location: an object, or a path (relative to `episode.json`) to a JSON file holding the same object. Keys: `size` `[w, h]`, optional `palette` `{name: "#RRGGBB"}`, `planes` `sky | far | mid | stage | fg`, each a list of `rect | ellipse | path` items. Items may carry `r` (corner radius ≥ 0), `opacity` (0–1) and `blur` (px ≥ 0). World fills: `sky`, `haze`, `paper`, `paper_shade`, `ink_soft`, `civilian.<name>`, `world.<palette name>`.
+- World colour check: each palette colour an item uses, mixed toward the scene key's haze by its plane's `haze` and then toward the key's tint, has OKLCH chroma ≤ `color.world_chroma_max` (sky plane: `sky_chroma_max`) under every scene key that uses the location. `#000000` and `#FFFFFF` are never palette colours.
+- Scene: `id`, `location`, `key` (a `scene_keys` name), `register` (`flat | splash`), `shots`.
+  - A `splash` scene draws a burst instead of a plate: `location` null. Its optional `rim_ink` is a semantic ink (default `splash.rim_ink`); the rim counts as a print spot ink in every Shot of the scene.
+  - `key: "power"` needs `register: "splash"` and `tint_ink`, the id of a cast member with a cast ink; optional `tint` inside `scene_keys.power.tint_range` (default `default_tint`) and `key_deg` (default `scene_keys.power.key_deg`). `tint` and `key_deg` belong to the power key only.
+  - The joke rule: the first Shot after a Splash scene enters with `cut` and sits in a `flat` scene; an episode never ends in Splash.
 - Shot: `id`, `dur_f`, `transition_in`, `camera`, `actors`, `lines`, `captions`, `cards`, `sfx`, `beat` (null or `punchline`), `notes`.
-- `transition_in.kind`: `cut | ink_wipe | panel_slide | halftone_dither | spot_flash`; `dur_f` defaults to `timing_f.ink_wipe` and `timing_f.flash`, and is required for `panel_slide` and `halftone_dither`; `chip` only on `panel_slide`. The first Shot cuts in.
+- `transition_in.kind`: `cut | ink_wipe | panel_slide | halftone_dither | spot_flash`; `dur_f` defaults to `timing_f.ink_wipe` and `timing_f.flash`, and is required for `panel_slide` and `halftone_dither`; `chip` only on `panel_slide`; `ink` only and always on `spot_flash`: a semantic ink or `cast:<id>` of a cast member with a cast ink, counted as a spot ink of the Shot it cuts into. The first Shot cuts in.
 - `camera.<aspect>`: `x`, `y` (the stage point at the frame centre), `zoom`, `move`: null or one of `push` (`at_f`, `dur_f`, `to_zoom`; `to_zoom / zoom − 1` within `timing_f.push_pct` %), `pan` (`at_f`, `dur_f`, `to_x`, `to_y`), `whip`, `snap_zoom`, `shake` (`at_f`; length from `timing_f`). One move per Shot per aspect, inside the Shot.
-- `actors[]`: `cast`, `plane` (`stage`, or `mid`/`fg`), `x`, `y` (feet), `view`, `pose`, `scale`, `face` (`eyes`, `brows`, `mouth`), `keys` (`[{at_f, pose?, x?, y?, view?, face?}]`, sorted, inside the Shot).
+- `actors[]`: `cast`, `plane` (`stage`, or `mid`/`fg`; an `fg` actor is drawn as a lineless silhouette), `x`, `y` (feet), `view`, `pose`, `scale`, `flip` (bool, default false), `face` (`eyes`, `brows`, `mouth`, `gaze` from `character.sets.gaze`), `keys` (`[{at_f, pose?, x?, y?, view?, face?, flip?, move_f?, snap?}]`, sorted, inside the Shot; `move_f` int ≥ 0, default `timing_f.pose_move`; `snap` switches on the frame), `cycles` (`[{name, at_f, dur_f}]`, names in the Rig's `cycles`, sorted, not overlapping, inside the Shot).
 - `lines[]`: `cast`, `text` (verbatim into the `.srt`), `at_f`, `dur_f`, `vo` (path relative to `episode.json`, or null: a warning, nothing on A1).
 - `captions[]`: one chunk each: `text` (all caps), `key` (one of its words, on a slab; a word is a run of non-space characters with the non-alphanumeric characters at both ends removed, so `TOAST.` and `«ТОСТ»` match `TOAST` and `ТОСТ`, and `TOASTER` does not match `TOAST`), `ink` (a semantic ink), `at_f`, `dur_f`, `aspects` (default: all). A caption may run past its Shot, not past the episode end.
-- `cards[]`: `kind` (`title | label | count | rule`), `header`, `body` (sentence case), `number`, `ink` (semantic; cobalt and violet are `fill_only`), `at_f`, `dur_f`, `out` (`cut | peel`), `anchor` (`world | screen`), `x`, `y`. A card ends inside its Shot.
+- `cards[]`: `kind` (`title | label | count | rule`), `header` (all caps), `body` (sentence case), `number`, `icon` (null or a `mg.card.icons` name; rule cards only), `chip` (rule and title cards), `foot` (rule cards), `ink` (semantic; cobalt and violet are `fill_only`), `at_f`, `dur_f`, `out` (`cut | peel`), `anchor` (`world | screen`), `x`, `y`. A card ends inside its Shot. A title header has 1 to `type.slam.max_words` words, at most `type.slam.max_chars_line[preset]` characters a line after the greedy break and `type.slam.max_lines` lines in every aspect; a label header 1 to `mg.card.label_max_words` words; `chip` and `foot` at most `mg.card.chip_max_chars` characters; a count `number` is an int or a string of digits and `,` `.` `:`.
 - `sfx[]`: `file`, `at_f`, `db`. `music[]`: `file`, `record_f`, `dur_f`, `db`, `fade_in_f`, `fade_out_f`.
+- Text normalisation (`schema.normalize_text`, used by `validate` and `compile`): caption `text` and `key`, card `header`, `body`, `chip` and `foot`, and line `text` become Unicode NFC; every Unicode space (tab, newline, NBSP, U+2000–U+200A, U+202F, U+205F, U+3000) becomes one plain space, runs collapse and the ends are stripped; U+200B–U+200D, U+2060 and U+FEFF are removed. `validate` checks the normalised text and warns for each field it changed; any other control or format character (Cc, Cf) is a problem. `compile` writes the normalised text.
 
 Problems (`python -m cf.toon validate`; each has a fixture in `tests/fixtures/toon/bad/`):
 
 1. schema, slug id, `format`, `fps` equal to the style's, known aspects;
-2. unique scene and Shot ids, known scene key and register, the `power` conditions;
+2. unique scene and Shot ids, known scene key and register, the `power` conditions (`tint_ink`, `tint` range, power-only `tint` and `key_deg`), a Splash scene's null location and semantic `rim_ink`, the joke rule;
 3. `dur_f > 0`; `record` frames never overlap the previous Shot; `slice` ids exist;
 4. a camera for every aspect, at most one move, move parameters inside the timing tokens;
-5. actors: known cast, view, pose and face values;
-6. cast inks: distinct per cast member; per Shot at most `spot_inks.cast_max_per_shot` cast inks, `print_max_per_shot` semantic inks across captions and cards, `total_max_per_shot` in all;
+5. actors: known cast, view, pose, face and gaze values; boolean `flip` and `snap`; `move_f` ≥ 0; cycles known, sorted, apart and inside the Shot; an actor whose cast has a line starting in the Shot (not on `fg`) has `100 × scale × zoom / reference height ≥ character.speaking_head_min[preset]` in every aspect;
+6. cast inks: distinct per cast member; per Shot at most `spot_inks.cast_max_per_shot` cast inks, `print_max_per_shot` semantic inks across captions, cards, the Splash rim and a flash ink, `total_max_per_shot` in all;
 7. captions: 1 to `type.caption.max_words` words, at most `max_chars_line` per line after the greedy break, at most `max_lines`; all caps; key is a word (`schema.key_span`, the same rule compile uses); semantic ink; `timing_f.caption_hold <= dur_f <= 150` (`schema.STILL_MAX_F`, the limit `plan` also enforces); no two captions overlap in one aspect;
-8. cards: known kind, `out`, anchor; body not all caps; semantic, not fill-only, ink; `dur_f >= timing_f.card_hold` over header and body words; ends inside its Shot; no two cards of one Shot overlap;
+8. cards: known kind, `out`, anchor; header all caps and the header rules above; body not all caps; `icon`, `chip`, `foot` and `number` rules; semantic, not fill-only, ink; `dur_f >= timing_f.card_hold` over header and body words; ends inside its Shot; no two cards of one Shot overlap;
 9. one text source at a time: no caption overlaps a card in the same aspect;
-10. no `!` in any string; hype words (`tokens.HYPE_WORDS`, empty) are warnings;
-11. known transitions, first Shot cut, `spot_flash` at most once per `flash_min_gap_s`; a transition between two in-slice Shots needs them adjacent in record time (no `record` gap);
-12. named `vo`, `sfx` and `music` files exist;
-13. a `punchline` Shot lasts at least `timing_f.deadpan_hold_min` frames after its last line, caption or card, with no camera move in that tail.
+10. no `!` in any string; hype words (`tokens.HYPE_WORDS`, empty) are warnings; control or format characters left after normalisation;
+11. known transitions, first Shot cut, `spot_flash` with an ink and at most once per `flash_min_gap_s`; a transition between two in-slice Shots needs them adjacent in record time (no `record` gap);
+12. named `vo`, `sfx`, `music` and location files exist;
+13. a `punchline` Shot lasts at least `timing_f.deadpan_hold_min` frames after its last line, caption or card (`deadpan_from_f`), with no camera move, actor key or cycle in that tail; a key moves for `anticipation + move_f + overshoot` frames (0 when `snap`);
+14. locations: item shapes, `r`, `opacity`, `blur`, world fills, palette hex values and the world colour check.
 
-Warnings: Shot length outside `pacing.shot_s.<preset>` (descriptive, not a rule), null `vo`, proposed palette tones. Not checked here: the card header's fit in its strip and the caption's pixel fit (the engine fits pixels and fails with the id), face boxes against text and the speaking-head size (a later style check).
+Warnings: Shot length outside `pacing.shot_s.<preset>` (descriptive, not a rule), null `vo`, proposed palette tones, normalised text, and cycle foot slide (the actor's x travel during a cycle, from its keys, differs from `stride_u × scale / period_f` per frame by more than 20%). Not checked here: the card header's fit in its strip and the caption's pixel fit (the engine fits pixels and fails with the id), and face boxes against text (the engine places text against them).
 
 ## `cf-toon-timeline/1`
 
@@ -114,13 +133,17 @@ The only seam between Python and the engine; self-contained (Rigs and locations 
 - `style`: `version` (`deadprint.version`), `path` (repo-relative when inside the repo), `sha256` of the style file. The engine reads typography, layout and timing tokens from that file.
 - `source_hash`: `sha256:` over the canonical document without `source_hash`. It covers the style through `style.sha256`.
 - `aspects.<aspect>`: `width`, `height`, `reference_width`, `preset`.
-- `rigs.<rig id>`: the Rig with every part `fill` in hex.
-- `locations.<id>`: shapes with hex fills; `sky` and `haze` stay as those tokens because one location serves several scene keys: the engine paints them from the Shot's `key.sky` (two stops, top to bottom) and `key.haze`.
-- `shots[]` in record order: `id`, `scene`, `index`, `in_slice`, `record_f`, `dur_f`, `render_f` (`[-handles_f, dur_f + handles_f]`: composition frame 0 is Shot frame `-handles_f`), `location`, `key` (the `scene_keys` entry plus `name`; `power` adds `tint_ink` in hex), `register`, `camera` (per aspect, as in the episode), `actors` (`cast`, `rig`, `plane`, `x`, `y`, `view`, `pose`, `scale`, `face` with Rig defaults filled in, `keys`, `cast_ink` hex or null), `cards` (`id`, `kind`, `header`, `body`, `number`, `ink` hex, `at_f`, `dur_f`, `out`, `anchor`, `x`, `y`, `words`), `has_cards`, `beat`, `notes`.
-- `transitions[]`: `id`, `kind`, `from`, `to`, `cut_f`, `record_f = cut_f − floor(dur_f / 2)`, `dur_f`, `from_f` `[record_f, cut_f]`, `to_f` `[cut_f, record_f + dur_f]`, `chip` (panel slide only). Compile fails when `handles_f < ceil(dur_f / 2)`; Shots that are not adjacent in record time already fail validation.
-- `captions[]`: `id`, `shot`, `text`, `lines`, `words`, `key`, `key_span`, `ink` hex, `record_f`, `dur_f`, `aspects`. `key_span` is `[start, end]`, code-point offsets into `text` (end exclusive) covering the key word without the punctuation around it: `text[start:end] == key`. The engine slices the slab by these offsets only.
+- `rigs.<rig id>`: the Rig with every part `fill` and every hand slot `fill` in hex; each `face` gains `skin` and `skin_shade` (hex, for the eyelids and the nose).
+- `locations.<id>`: `size` and `planes` (location files inlined, `palette` dropped), item fills in hex (`world.<name>` resolved through the palette); `sky` and `haze` stay as those tokens because one location serves several scene keys: the engine paints them from the Shot's `key.sky` (two stops, top to bottom) and `key.haze`.
+- `shots[]` in record order: `id`, `scene`, `index`, `in_slice`, `record_f`, `dur_f`, `render_f` (`[-handles_f, dur_f + handles_f]`: composition frame 0 is Shot frame `-handles_f`), `location` (null in Splash), `key`, `register`, `camera` (per aspect, as in the episode), `actors`, `cards`, `has_cards`, `beat`, `deadpan_from_f` (the frame the punchline tail starts, null when the Shot is not a punchline), `notes`.
+  - `key`: the `scene_keys` entry plus `name`. Power is `{name: "power", tint_ink, tint: [tint_ink, tint], halftone, key_deg}` (hex). Every Splash Shot's key adds `rim` (hex of the scene's `rim_ink`).
+  - `actors[]`: `cast`, `rig`, `plane`, `x`, `y`, `view`, `pose`, `scale`, `flip`, `face` (Rig defaults filled in, `gaze` defaulting to the first `character.sets.gaze`), `keys` (as in the episode), `cycles`, `cast_ink` hex or null.
+  - `cards[]`: `id`, `kind`, `header`, `body`, `number`, `icon`, `chip`, `foot`, `ink` hex, `at_f`, `dur_f`, `out`, `anchor`, `x`, `y`, `words`.
+- `transitions[]`: `id`, `kind`, `from`, `to`, `cut_f`, `record_f = cut_f − floor(dur_f / 2)`, `dur_f`, `from_f` `[record_f, cut_f]`, `to_f` `[cut_f, record_f + dur_f]`, `ink` (hex on `spot_flash`, else null), `chip` (panel slide only). Compile fails when `handles_f < ceil(dur_f / 2)`; Shots that are not adjacent in record time already fail validation.
+- `captions[]`: `id`, `shot`, `text`, `lines`, `words`, `key`, `key_span`, `ink` hex, `record_f`, `dur_f`, `aspects`. Text is normalised. `key_span` is `[start, end]`, code-point offsets into `text` (end exclusive) covering the key word without the punctuation around it: `text[start:end] == key`. The engine slices the slab by these offsets only.
 - `lines[]`: `id`, `shot`, `cast`, `text`, `record_f`, `dur_f`, `vo` (absolute path or null). `sfx[]`: `id`, `shot`, `file`, `record_f`, `db`. `music[]`: `id`, `file`, `record_f`, `dur_f`, `db`, `fade_in_f`, `fade_out_f`. Media paths are absolute.
 - `markers[]`: one per Shot: `offset_f`, `color` (`Red` for a punchline, else `Green`), `name`, `note` (the Shot's lines, else its notes), `custom` (`shot`, `scene`, `notes`).
+- Every key of a Shot, Actor, Card, Caption and Transition is classified for the render-job hashes in `overlays/src/toon/hash-fields.json` (`tests/test_toon_compile.py::test_every_compiled_key_is_classified_for_hashing` and its TS half).
 
 With `slice`, every Shot stays with its record time; Shots outside it have `in_slice: false`, and their captions, lines and SFX are dropped, as is any transition that touches them.
 

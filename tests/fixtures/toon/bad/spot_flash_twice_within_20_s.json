@@ -77,7 +77,7 @@
             "16x9": {
               "x": 1300,
               "y": 1400,
-              "zoom": 0.9,
+              "zoom": 1.02,
               "move": null
             }
           },
@@ -109,7 +109,8 @@
           "id": "s02",
           "dur_f": 60,
           "transition_in": {
-            "kind": "spot_flash"
+            "kind": "spot_flash",
+            "ink": "key"
           },
           "camera": {
             "9x16": {
@@ -121,7 +122,7 @@
             "16x9": {
               "x": 1300,
               "y": 1400,
-              "zoom": 0.9,
+              "zoom": 1.02,
               "move": null
             }
           },
@@ -153,7 +154,8 @@
           "id": "s03",
           "dur_f": 60,
           "transition_in": {
-            "kind": "spot_flash"
+            "kind": "spot_flash",
+            "ink": "key"
           },
           "camera": {
             "9x16": {
@@ -165,7 +167,7 @@
             "16x9": {
               "x": 1300,
               "y": 1400,
-              "zoom": 0.9,
+              "zoom": 1.02,
               "move": null
             }
           },
