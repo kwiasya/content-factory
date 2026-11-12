@@ -1,4 +1,5 @@
 import json
+import wave
 from pathlib import Path
 
 import pytest
@@ -126,7 +127,11 @@ def test_markers_one_per_shot_red_for_punchline():
 def test_media_paths_are_absolute(tmp_path):
     doc = demo_doc()
     (tmp_path / "vo").mkdir()
-    (tmp_path / "vo" / "s01.wav").write_bytes(b"")
+    with wave.open(str(tmp_path / "vo" / "s01.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(3)
+        w.setframerate(48000)
+        w.writeframes(b"\0" * 3 * 36 * 1600)
     (tmp_path / "hit.wav").write_bytes(b"")
     (tmp_path / "bed.wav").write_bytes(b"")
     shot = doc["scenes"][0]["shots"][0]
@@ -175,3 +180,14 @@ def test_transition_across_a_record_gap_fails_compile_with_the_validate_message(
     doc["record"] = {"s03": 130}
     with pytest.raises(tc.CompileError, match="t-s03: s02 ends at 123, not at the cut 130"):
         tc.compile_episode(write_episode(tmp_path, doc))
+
+
+def test_narrator_without_rig_compiles_and_is_not_in_rigs(tmp_path):
+    doc = demo_doc()
+    doc["cast"]["narrator"] = {"rig": None, "name": "Narrator", "voice": None}
+    doc["scenes"][0]["shots"][1]["lines"] = [{"cast": "narrator", "text": "It was not fixed.", "at_f": 10,
+                                              "dur_f": 40, "vo": None}]
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert sorted(out["rigs"]) == ["milo", "vex"]
+    assert out["lines"][1] == {"id": "s02.l1", "shot": "s02", "cast": "narrator", "text": "It was not fixed.",
+                               "record_f": 55, "dur_f": 40, "vo": None}

@@ -195,7 +195,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
     } for n, m in enumerate(ep.get("music") or [], 1)]
 
     canvases = style["canvases"]
-    used_rigs = {rigs[cid]["id"]: _rig(rigs[cid], style) for cid in ep["cast"]}
+    used_rigs = {rigs[cid]["id"]: _rig(rigs[cid], style) for cid in ep["cast"] if cid in rigs}
     doc = {
         "schema": SCHEMAS["timeline"],
         "episode": ep["id"],

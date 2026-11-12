@@ -261,3 +261,78 @@ def test_record_gap_into_a_shot_outside_the_slice_is_not_a_transition_problem(tm
     path = tmp_path / "episode.json"
     path.write_text(json.dumps(doc))
     assert schema.check_path(path).problems == []
+
+
+def bad_copy(tmp_path: Path, name: str) -> tuple[dict, Path]:
+    doc = json.loads((BAD / f"{name}.json").read_text())
+    for entry in doc["cast"].values():
+        if entry.get("rig"):
+            entry["rig"] = str((BAD / entry["rig"]).resolve())
+    return doc, tmp_path / "episode.json"
+
+
+def write_wav(path: Path, frames: int, rate: int = 48000, width: int = 3) -> None:
+    import wave
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(b"\0" * width * frames)
+
+
+def test_voice_only_cast_validates_and_cannot_act(tmp_path):
+    assert has(problems("voice_only_cast_acting"), "s02.actors[1]", "narrator", "no rig")
+    doc, path = bad_copy(tmp_path, "voice_only_cast_acting")
+    doc["scenes"][0]["shots"][1]["actors"].pop()
+    path.write_text(json.dumps(doc))
+    assert schema.check_path(path).problems == []
+
+
+def test_voice_only_cast_cannot_tint_a_power_scene(tmp_path):
+    doc, path = bad_copy(tmp_path, "voice_only_cast_acting")
+    doc["scenes"][0]["shots"][1]["actors"].pop()
+    doc["scenes"][0].update(key="power", register="splash", tint_ink="narrator")
+    path.write_text(json.dumps(doc))
+    assert has(schema.check_path(path).problems, "sc01", "tint_ink")
+
+
+def test_voice_object_unknown_key_is_a_problem():
+    found = problems("voice_with_unknown_key")
+    assert has(found, "cast.narrator", "voice", "pitch")
+    assert has(found, "cast.milo", "engine", "elevenlabs")
+    assert has(found, "cast.milo", "exaggeration")
+    assert has(found, "cast.milo", "cfg_weight")
+    assert has(found, "cast.milo", "temperature")
+    assert has(found, "cast.milo", "seed")
+    assert not has(found, "cast.narrator", "exaggeration")
+
+
+def test_voice_prompt_must_exist(tmp_path):
+    doc, path = bad_copy(tmp_path, "voice_with_unknown_key")
+    doc["cast"]["narrator"]["voice"].pop("pitch")
+    doc["cast"]["milo"]["voice"] = None
+    doc["cast"]["narrator"]["voice"]["prompt"] = "voices/narrator.wav"
+    path.write_text(json.dumps(doc))
+    assert has(schema.check_path(path).problems, "cast.narrator", "voices/narrator.wav", "not found")
+    write_wav(tmp_path / "voices" / "narrator.wav", 4800, rate=24000, width=2)
+    assert schema.check_path(path).problems == []
+
+
+def test_vo_wav_length_must_equal_dur_f(tmp_path):
+    doc, path = bad_copy(tmp_path, "vo_length_not_dur_f")
+    path.write_text(json.dumps(doc))
+    write_wav(tmp_path / "vo" / "s01.l1.wav", 36 * 1600)
+    assert schema.check_path(path).problems == []
+    write_wav(tmp_path / "vo" / "s01.l1.wav", 35 * 1600)
+    assert has(schema.check_path(path).problems, "s01.l1", "56000", "dur_f 36", "57600")
+    (tmp_path / "vo" / "s01.l1.wav").write_bytes(b"not a wav")
+    assert has(schema.check_path(path).problems, "s01.l1", "not a PCM WAV")
+
+
+def test_vo_wav_must_be_48k(tmp_path):
+    doc, path = bad_copy(tmp_path, "vo_rate_not_48k")
+    path.write_text(json.dumps(doc))
+    write_wav(tmp_path / "vo" / "s01.l1.wav", 36 * 800, rate=24000, width=2)
+    assert has(schema.check_path(path).problems, "s01.l1", "24000", "48000")

@@ -1,0 +1,198 @@
+import json
+import sys
+import wave
+from pathlib import Path
+
+import pytest
+
+from cf.toon import schema, vo
+
+REPO = Path(__file__).resolve().parents[1]
+DEMO = REPO / "formats" / "cartoon" / "demo"
+FAKE = REPO / "tests" / "fixtures" / "toon" / "fake_chatterbox.py"
+
+
+def make_video(tmp_path: Path, lines: dict[str, list[dict]] | None = None) -> Path:
+    doc = json.loads((DEMO / "episode.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str(DEMO / entry["rig"])
+    doc["cast"]["narrator"] = {"rig": None, "name": "Narrator", "voice": None}
+    for _, shot in schema.iter_shots(doc):
+        if lines is not None:
+            shot["lines"] = lines.get(shot["id"], [])
+    toon = tmp_path / "video" / "toon"
+    toon.mkdir(parents=True)
+    (toon / "episode.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return tmp_path / "video"
+
+
+def line(text: str, at_f: int, dur_f: int, cast: str = "narrator") -> dict:
+    return {"cast": cast, "text": text, "at_f": at_f, "dur_f": dur_f, "vo": None}
+
+
+@pytest.fixture
+def worker_log(tmp_path, monkeypatch) -> Path:
+    log = tmp_path / "worker.log"
+    monkeypatch.setenv("FAKE_CHATTERBOX_LOG", str(log))
+    return log
+
+
+def jobs(log: Path) -> list[dict]:
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+def run(video: Path, out: list[str] | None = None, **kw) -> int:
+    sink = out if out is not None else []
+    return vo.run(video, python=sys.executable, worker=FAKE, out=sink.append, **kw)
+
+
+def index(video: Path) -> dict:
+    return json.loads((video / "toon" / "vo" / "vo-index.json").read_text())["lines"]
+
+
+def episode(video: Path) -> dict:
+    return json.loads((video / "toon" / "episode.json").read_text())
+
+
+def lines_of(video: Path) -> dict[str, dict]:
+    ep = episode(video)
+    return {f"{shot['id']}.l{n}": ln for _, shot in schema.iter_shots(ep) for n, ln in enumerate(shot["lines"], 1)}
+
+
+def test_key_changes_with_text_voice_and_prompt_not_with_line_id(tmp_path, worker_log):
+    (tmp_path / "a.wav").write_bytes(b"one")
+    (tmp_path / "b.wav").write_bytes(b"two")
+    key = vo.line_key("Hi there.", None, tmp_path)
+    assert key == vo.line_key("Hi there.", {"seed": 0}, tmp_path)
+    assert key != vo.line_key("Hi there!", None, tmp_path)
+    assert key != vo.line_key("Hi there.", {"seed": 1}, tmp_path)
+    assert key != vo.line_key("Hi there.", {"exaggeration": 0.7}, tmp_path)
+    with_a = vo.line_key("Hi there.", {"prompt": "a.wav"}, tmp_path)
+    assert with_a not in (key, vo.line_key("Hi there.", {"prompt": "b.wav"}, tmp_path))
+    (tmp_path / "a.wav").write_bytes(b"three")
+    assert with_a != vo.line_key("Hi there.", {"prompt": "a.wav"}, tmp_path)
+
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s02": [line("Hi there.", 10, 30)]})
+    assert run(video) == 0
+    assert len(jobs(worker_log)) == 1
+    idx = index(video)
+    assert idx["s01.l1"]["key"] == idx["s02.l1"]["key"]
+
+
+def test_second_run_is_all_cached_and_starts_no_worker(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s05": [line("It also works.", 4, 32)]})
+    out: list[str] = []
+    assert run(video, out) == 0
+    assert len(jobs(worker_log)) == 2
+    assert {v["status"] for v in index(video).values()} == {"new"}
+    first = (video / "toon" / "vo" / "vo-index.json").read_text()
+    worker_log.unlink()
+    out.clear()
+    assert run(video, out) == 0
+    assert jobs(worker_log) == []
+    assert {v["status"] for v in index(video).values()} == {"cached"}
+    assert not any("load_s" in x for x in out)
+    assert json.loads(first)["lines"]["s01.l1"]["file"] == index(video)["s01.l1"]["file"]
+
+
+def test_fitted_wav_is_48k_mono_and_exactly_dur_f_frames(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("I fixed the toaster.", 4, 36, "milo")], "s02": [line("Hi.", 10, 12)]})
+    assert run(video) == 0
+    for lid, dur_f in (("s01.l1", 36), ("s02.l1", 12)):
+        ref = lines_of(video)[lid]["vo"]
+        assert ref.startswith("vo/") and ref.endswith(f"-{dur_f}f.wav") and ref.startswith(f"vo/{lid}-")
+        with wave.open(str(video / "toon" / ref), "rb") as w:
+            got = (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes())
+        assert got == (48000, 1, 3, dur_f * 1600)
+    idx = index(video)
+    assert abs(idx["s01.l1"]["lufs"] - -14) <= 1
+    assert idx["s02.l1"]["lufs"] is None
+    assert schema.check_path(video).problems == []
+
+
+def test_short_line_is_padded_long_line_is_tempo_fitted(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("I fixed the toaster.", 4, 36, "milo")], "s02": [line("Hi there.", 10, 30)]})
+    assert run(video) == 0
+    idx = index(video)
+    assert idx["s02.l1"]["tempo"] == 1.0
+    assert 1.02 < idx["s01.l1"]["tempo"] < 1.05
+    assert idx["s01.l1"]["frames"] == 36 * 1600
+
+
+def test_overflow_beyond_max_tempo_fails_with_the_needed_frames(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s03": [line("Wrong kitchen.", 8, 22, "vex")]})
+    out: list[str] = []
+    assert run(video, out) == 1
+    msg = next(x for x in out if "s03.l1:" in x)
+    assert "slot 0.73 s" in msg and "tempo 1.12" in msg and "dur_f to >= 27" in msg
+    idx = index(video)
+    assert idx["s03.l1"]["status"] == "failed" and idx["s01.l1"]["status"] == "new"
+    lines = lines_of(video)
+    assert lines["s03.l1"]["vo"] is None and lines["s01.l1"]["vo"] is not None
+
+
+def test_grow_lengthens_dur_f_only_up_to_the_next_line(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex")], "s05": [line("Hi there.", 4, 30)]})
+    assert run(video, grow=True) == 0
+    lines = lines_of(video)
+    assert lines["s03.l1"]["dur_f"] == 27
+    assert lines["s03.l1"]["vo"].endswith("-27f.wav")
+    assert index(video)["s03.l1"]["grown_from"] == 22
+    assert schema.check_path(video).problems == []
+
+    blocked = make_video(tmp_path / "b", {"s03": [line("Wrong kitchen.", 8, 22, "vex"), line("Hi.", 30, 6, "milo")]})
+    assert run(blocked, grow=True) == 1
+    assert lines_of(blocked)["s03.l1"]["dur_f"] == 22
+    assert index(blocked)["s03.l1"]["status"] == "failed"
+
+
+def test_episode_write_back_keeps_other_fields_and_order(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)]})
+    before = episode(video)
+    assert run(video) == 0
+    text = (video / "toon" / "episode.json").read_text(encoding="utf-8")
+    after = json.loads(text)
+    assert text.endswith("}\n") and text.startswith('{\n  "schema"')
+    assert list(after) == list(before)
+    assert after["scenes"][0]["shots"][0]["lines"][0]["vo"].startswith("vo/s01.l1-")
+    after["scenes"][0]["shots"][0]["lines"][0]["vo"] = None
+    assert after == before
+    assert list(after["scenes"][0]["shots"][0]["lines"][0]) == ["cast", "text", "at_f", "dur_f", "vo"]
+
+
+def test_dry_run_lists_new_lines_and_writes_nothing(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)]})
+    before = (video / "toon" / "episode.json").read_text()
+    out: list[str] = []
+    assert run(video, out, dry_run=True) == 0
+    assert any("s01.l1" in x and "new" in x for x in out)
+    assert jobs(worker_log) == []
+    assert (video / "toon" / "episode.json").read_text() == before
+    assert not (video / "toon" / "vo").exists()
+
+
+def test_worker_failure_marks_its_lines_failed(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s02": [line("FAIL now.", 10, 30)]})
+    out: list[str] = []
+    assert run(video, out) == 1
+    idx = index(video)
+    assert idx["s01.l1"]["status"] == "new" and idx["s02.l1"]["status"] == "failed"
+    assert any("fake failure" in x for x in out)
+
+
+def test_missing_interpreter_is_one_line_naming_cf_chatterbox_python(tmp_path, worker_log, monkeypatch, capsys):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)]})
+    monkeypatch.setenv("CF_CHATTERBOX_PYTHON", str(tmp_path / "nope" / "python"))
+    assert vo.main([str(video)]) == 2
+    printed = capsys.readouterr().out.strip().splitlines()
+    assert len(printed) == 1 and "CF_CHATTERBOX_PYTHON" in printed[0] and "nope" in printed[0]
+
+
+def test_worker_env_is_offline(tmp_path, worker_log, monkeypatch):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)]})
+    assert run(video) == 0
+    (job,) = jobs(worker_log)
+    assert job["HF_HUB_OFFLINE"] == "1"
+    assert job["model"] == "chatterbox" and job["device"] == "auto"
+    assert set(job["job"]) == {"text", "out", "seed", "exaggeration", "cfg_weight", "temperature", "prompt"}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import wave
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
@@ -48,6 +49,10 @@ SLOT_SETS = ("eyes", "brows", "mouths", "hands")
 POSE_KEYS = ("rot", "scale", "dx", "dy")
 DEFAULT_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "hands": "hands"}
 STILL_MAX_F = 150
+VO_RATE = 48000
+VOICE_ENGINES = ("chatterbox",)
+VOICE_RANGES = {"exaggeration": (0, 2), "cfg_weight": (0, 1), "temperature": (0.05, 2)}
+VOICE_KEYS = {"engine", "prompt", "seed", *VOICE_RANGES}
 
 
 class EpisodeError(ValueError):
@@ -106,6 +111,8 @@ def load(path: Path | str) -> Loaded:
     if isinstance(cast, dict):
         for cid, entry in cast.items():
             rig_ref = entry.get("rig") if isinstance(entry, dict) else None
+            if voice_only(entry):
+                continue
             if not isinstance(rig_ref, str):
                 problems.append(f"cast.{cid}: rig path missing")
                 continue
@@ -119,6 +126,10 @@ def load(path: Path | str) -> Loaded:
             else:
                 problems.append(f"cast.{cid}: rig is not a JSON object")
     return Loaded(path, ep, rigs, problems)
+
+
+def voice_only(entry: Any) -> bool:
+    return isinstance(entry, dict) and "rig" in entry and entry["rig"] is None
 
 
 def check_path(path: Path | str, style: dict | None = None) -> Findings:
@@ -392,6 +403,8 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
     cast = d.get("cast") if isinstance(d.get("cast"), dict) else {}
     if not isinstance(d.get("cast"), dict):
         v.append("cast missing")
+    for cid, entry in cast.items():
+        v += _check_voice(cid, entry.get("voice") if isinstance(entry, dict) else None, base)
     by_ink: dict[str, list[str]] = {}
     for cid in cast:
         ink = ((rigs.get(cid) or {}).get("palette") or {}).get("cast_ink")
@@ -494,7 +507,7 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             v += _check_camera(shot, aspects, style)
             v += _check_actors(shot, cast, rigs, style)
             v += _check_spot_inks(shot, rigs, style)
-            v += _check_lines(shot, cast, base, w)
+            v += _check_lines(shot, cast, base, fps, w)
             v += _check_sfx(shot, base)
             v += _check_captions_and_cards(shot, d, style, start, duration, caption_spans, card_spans)
             v += _check_beat(shot, aspects, style)
@@ -649,6 +662,9 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict) -> list[str]:
         if cid not in cast:
             v.append(f"{where}: unknown cast {cid!r}")
             continue
+        if voice_only(cast[cid]):
+            v.append(f"{where}: cast {cid} has no rig (voice only) and cannot act")
+            continue
         if actor.get("plane", "stage") not in ACTOR_PLANES:
             v.append(f"{where}: plane {actor.get('plane')!r} not in {'|'.join(ACTOR_PLANES)}")
         if not all(_num(actor.get(k)) for k in ("x", "y")):
@@ -703,7 +719,42 @@ def _check_file(ref: Any, where: str, base: Path | None) -> list[str]:
     return []
 
 
-def _check_lines(shot: dict, cast: dict, base: Path | None, warnings: list[str]) -> list[str]:
+def _check_voice(cid: str, voice: Any, base: Path | None) -> list[str]:
+    where = f"cast.{cid}.voice"
+    if voice is None:
+        return []
+    if not isinstance(voice, dict):
+        return [f"{where}: want null or an object"]
+    v = [f"{where}: unknown key {key}" for key in sorted(set(voice) - VOICE_KEYS)]
+    if voice.get("engine", "chatterbox") not in VOICE_ENGINES:
+        v.append(f"{where}: engine {voice['engine']!r} not in {'|'.join(VOICE_ENGINES)}")
+    for key, (lo, hi) in VOICE_RANGES.items():
+        if key in voice and not (_num(voice[key]) and lo <= voice[key] <= hi):
+            v.append(f"{where}: {key} {voice[key]!r} outside [{lo}, {hi}]")
+    if "seed" in voice and not _int(voice["seed"]):
+        v.append(f"{where}: seed {voice['seed']!r} is not an int")
+    if voice.get("prompt") is not None:
+        v += _check_file(voice["prompt"], f"{where}.prompt", base)
+    return v
+
+
+def _check_vo(ref: str, where: str, dur_f: Any, fps: int, base: Path | None) -> list[str]:
+    if base is None or not _int(dur_f):
+        return []
+    try:
+        with wave.open(str(base / ref), "rb") as wav:
+            rate, frames = wav.getframerate(), wav.getnframes()
+    except (wave.Error, EOFError, OSError) as e:
+        return [f"{where}: {ref} is not a PCM WAV ({e or type(e).__name__})"]
+    if rate != VO_RATE:
+        return [f"{where}: {ref} is {rate} Hz, want {VO_RATE}"]
+    want = dur_f * VO_RATE / fps
+    if frames != want:
+        return [f"{where}: {ref} has {frames} samples, dur_f {dur_f} needs {want:g} at {VO_RATE} Hz"]
+    return []
+
+
+def _check_lines(shot: dict, cast: dict, base: Path | None, fps: int, warnings: list[str]) -> list[str]:
     v: list[str] = []
     sid = shot["id"]
     for n, line in enumerate(shot.get("lines") or [], 1):
@@ -717,7 +768,8 @@ def _check_lines(shot: dict, cast: dict, base: Path | None, warnings: list[str])
         if line.get("vo") is None:
             warnings.append(f"{where}: no vo (nothing placed on the VO track)")
         else:
-            v += _check_file(line["vo"], f"{where} vo", base)
+            found = _check_file(line["vo"], f"{where} vo", base)
+            v += found or _check_vo(line["vo"], f"{where} vo", line.get("dur_f"), fps, base)
     return v
 
 
