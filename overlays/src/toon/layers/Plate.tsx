@@ -13,12 +13,12 @@ export type PlateProps = {
   actors: Partial<Record<PlaneName, React.ReactNode>>;
 };
 
-const Item: React.FC<{ item: PlaneItem; fill: string; gradient: string | null }> = ({ item, fill, gradient }) => {
-  const paint = gradient ? `url(#${gradient})` : fill;
+const Item: React.FC<{ item: PlaneItem; fill: string; gradient: string | null; blur: string | null }> = ({ item, fill, gradient, blur }) => {
+  const paint = { fill: gradient ? `url(#${gradient})` : fill, opacity: item.opacity, filter: blur ? `url(#${blur})` : undefined };
   if (item.type === "ellipse")
-    return <ellipse cx={(item.x ?? 0) + (item.w ?? 0) / 2} cy={(item.y ?? 0) + (item.h ?? 0) / 2} rx={(item.w ?? 0) / 2} ry={(item.h ?? 0) / 2} fill={paint} />;
-  if (item.type === "path") return <path d={item.d} fill={paint} />;
-  return <rect x={item.x ?? 0} y={item.y ?? 0} width={item.w ?? 0} height={item.h ?? 0} fill={paint} />;
+    return <ellipse cx={(item.x ?? 0) + (item.w ?? 0) / 2} cy={(item.y ?? 0) + (item.h ?? 0) / 2} rx={(item.w ?? 0) / 2} ry={(item.h ?? 0) / 2} {...paint} />;
+  if (item.type === "path") return <path d={item.d} {...paint} />;
+  return <rect x={item.x ?? 0} y={item.y ?? 0} width={item.w ?? 0} height={item.h ?? 0} rx={item.r} {...paint} />;
 };
 
 export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size, actors }) => {
@@ -52,6 +52,13 @@ export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size,
                   </linearGradient>
                 ) : null,
               )}
+              {items.map((item, i) =>
+                item.blur ? (
+                  <filter key={`b${i}`} id={`blur-${id}-${plane}-${i}`} x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation={item.blur} />
+                  </filter>
+                ) : null,
+              )}
             </defs>
             <g transform={`translate(${tr.tx + m} ${tr.ty + m}) scale(${tr.scale})`}>
               {items.map((item, i) => (
@@ -60,6 +67,7 @@ export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size,
                   item={item}
                   fill={world(item.fill === "haze" ? keyed(sceneKey.haze, "haze") : item.fill, plane)}
                   gradient={item.fill === "sky" ? `sky-${id}-${plane}-${i}` : null}
+                  blur={item.blur ? `blur-${id}-${plane}-${i}` : null}
                 />
               ))}
               {actors[plane]}

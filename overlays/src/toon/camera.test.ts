@@ -6,7 +6,7 @@ import { contractTimeline } from "./fixtures/contract.ts";
 import type { AspectCamera } from "./timeline.ts";
 
 const timing = { whip: 4, snap_zoom: 2, snap_zoom_scale: 1.35, shake: 6, shake_px: 14 };
-const ctx = (width: number) => ({ timing, seed: "s01", width });
+const ctx = (width: number) => ({ timing, seed: "s01", width, travelW: 1 });
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
 const push: AspectCamera = { x: 900, y: 1350, zoom: 1, move: { kind: "push", at_f: 0, dur_f: 40, to_zoom: 1.06 } };
@@ -48,12 +48,23 @@ test("shake stays within shake_px, is seeded and ends after 6 frames", () => {
   }
   assert.ok(moved);
   assert.deepEqual(cameraAt(shake, 9, ctx(1080)), { x: 500, y: 500, zoom: 1 });
-  assert.notDeepEqual(cameraAt(shake, 4, ctx(1080)), cameraAt(shake, 4, { timing, seed: "s02", width: 1080 }));
+  assert.notDeepEqual(cameraAt(shake, 4, ctx(1080)), cameraAt(shake, 4, { ...ctx(1080), seed: "s02" }));
 });
 
-test("whip moves the camera one frame width in whip frames", () => {
+test("whip travel is whip.travel_w x width / zoom, reached in whip frames", () => {
   const whip: AspectCamera = { x: 0, y: 0, zoom: 2, move: { kind: "whip", at_f: 0 } };
   close(cameraAt(whip, 4, ctx(1080)).x, 540);
+  close(cameraAt(whip, 4, { ...ctx(1080), travelW: 0.5 }).x, 270);
+  close(cameraAt(whip, 9, { ...ctx(1920), travelW: 1.5 }).x, 1440);
+});
+
+test("shotCameraAt takes the whip travel from the style's whip.travel_w", () => {
+  const dp = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
+  const t = contractTimeline();
+  const s = t.shots[0];
+  s.camera["16x9"] = { x: 0, y: 0, zoom: 1, move: { kind: "whip", at_f: 0 } };
+  const info = t.aspects["16x9"]!;
+  close(shotCameraAt(s, "16x9", info, s.dur_f, { ...dp, whip: { ...dp.whip, travel_w: 0.25 } }).x, 480);
 });
 
 const stage = { parallax: 1, haze: 0, blur: 0 };
@@ -96,7 +107,7 @@ test("shotCameraAt is cameraAt with the shot's seed, the reference width and the
   const cam: AspectCamera = { x: 1600, y: 1400, zoom: 1.4, move: { kind: "shake", at_f: 10 } };
   s.camera["16x9"] = cam;
   const info = t.aspects["16x9"]!;
-  const ctx16 = { timing: dp.timing_f, seed: "s01", width: 1920 };
+  const ctx16 = { timing: dp.timing_f, seed: "s01", width: 1920, travelW: dp.whip.travel_w };
   assert.deepEqual(shotCameraAt(s, "16x9", info, 12, dp), cameraAt(cam, 12, ctx16));
   assert.deepEqual(shotCameraAt(s, "16x9", info, -5, dp), cameraAt(cam, 0, ctx16));
   assert.deepEqual(shotCameraAt(s, "16x9", info, 99, dp), cameraAt(cam, s.dur_f, ctx16));

@@ -1,17 +1,22 @@
 import React from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
-import { shotCameraAt, type CameraState } from "./camera.ts";
+import { planeTransform, shotCameraAt, type CameraState } from "./camera.ts";
 import { CARDS } from "./cards/index.ts";
 import { faceBoxes } from "./faceBoxes.ts";
+import { burstCenter, whipStreaks } from "./fxMath.ts";
 import { Actor } from "./layers/Actor";
 import { Fx } from "./layers/Fx";
 import { Plate } from "./layers/Plate";
+import { SplashBurst } from "./layers/SplashBurst";
+import { WhipStreaks } from "./layers/WhipStreaks";
 import { actorAt } from "./steps.ts";
 import { tokens } from "./theme.ts";
 import type { Aspect, AspectInfo, Location, PlaneName, Shot, ToonTimeline } from "./timeline.ts";
 import { actorEnv } from "./world.ts";
 
-export type ToonShotProps = { timeline: ToonTimeline; shotId: string; aspect: Aspect; pass: "picture" | "cards" };
+export type ShotDebug = { actors?: boolean };
+
+export type ToonShotProps = { timeline: ToonTimeline; shotId: string; aspect: Aspect; pass: "picture" | "cards"; debug?: ShotDebug };
 
 export const aspectInfo = (t: ToonTimeline, aspect: Aspect): AspectInfo => {
   const info = t.aspects[aspect];
@@ -48,24 +53,40 @@ export const shotLocation = (t: ToonTimeline, shot: Shot): Location => (shot.loc
 
 const seedOf = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
 
-export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect: Aspect; f: number }> = ({ timeline, shot, aspect, f }) => {
+export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect: Aspect; f: number; debug?: ShotDebug }> = ({ timeline, shot, aspect, f, debug }) => {
+  const dp = tokens.dp;
   const info = aspectInfo(timeline, aspect);
+  const size = refSize(info);
   const cam = shotCamera(timeline, shot, aspect, f);
-  const location = shotLocation(timeline, shot);
   const splash = shot.register === "splash";
   const actors: Partial<Record<PlaneName, React.ReactNode[]>> = {};
-  shot.actors.forEach((a, i) => {
-    const rig = timeline.rigs[a.rig];
-    const state = actorAt(a, rig, f, shot.dur_f, tokens.dp.steps.character, tokens.dp.timing_f);
-    const plane = splash ? "stage" : a.plane;
-    const env = actorEnv(shot, a, i, f, tokens.dp);
-    (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
-  });
+  if (debug?.actors !== false)
+    shot.actors.forEach((a, i) => {
+      const rig = timeline.rigs[a.rig];
+      const state = actorAt(a, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);
+      const plane = splash ? "stage" : a.plane;
+      const env = actorEnv(shot, a, i, f, dp);
+      (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
+    });
+  const whip = shot.camera[aspect]?.move?.kind === "whip";
+  const streaks = whip ? whipStreaks(shotCamera(timeline, shot, aspect, f - 1), cam, size, dp.whip, `${shot.id}|${f}`) : [];
+  const id = `${shot.id}-${aspect}`;
+  const stage = planeTransform(cam, dp.planes.stage, size, [0, 0]);
   return (
     <AbsoluteFill style={{ backgroundColor: tokens.color("paper") }}>
       <RefCanvas info={info}>
-        <Plate id={`${shot.id}-${aspect}`} location={location} sceneKey={shot.key} cam={cam} size={refSize(info)} actors={actors} />
-        <Fx id={`${shot.id}-${aspect}`} seed={seedOf(shot.id)} />
+        {splash ? (
+          <>
+            <SplashBurst id={id} sceneKey={shot.key} center={burstCenter(shot, timeline.rigs, cam, size, f, dp)} size={size} />
+            <svg width={size.width} height={size.height} style={{ position: "absolute", left: 0, top: 0 }}>
+              <g transform={`translate(${stage.tx} ${stage.ty}) scale(${stage.scale})`}>{actors.stage}</g>
+            </svg>
+          </>
+        ) : (
+          <Plate id={id} location={shotLocation(timeline, shot)} sceneKey={shot.key} cam={cam} size={size} actors={actors} />
+        )}
+        <WhipStreaks streaks={streaks} size={size} />
+        <Fx id={id} seed={seedOf(shot.id)} />
       </RefCanvas>
     </AbsoluteFill>
   );
@@ -88,7 +109,7 @@ export const ShotCards: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect: A
   );
 };
 
-export const ToonShot: React.FC<ToonShotProps> = ({ timeline, shotId, aspect, pass }) => {
+export const ToonShot: React.FC<ToonShotProps> = ({ timeline, shotId, aspect, pass, debug }) => {
   const frame = useCurrentFrame();
   const shot = findShot(timeline, shotId);
   const f = frame - timeline.handles_f;
@@ -97,6 +118,6 @@ export const ToonShot: React.FC<ToonShotProps> = ({ timeline, shotId, aspect, pa
       <ShotCards timeline={timeline} shot={shot} aspect={aspect} f={f} />
     </AbsoluteFill>
   ) : (
-    <ShotPicture timeline={timeline} shot={shot} aspect={aspect} f={f} />
+    <ShotPicture timeline={timeline} shot={shot} aspect={aspect} f={f} debug={debug} />
   );
 };

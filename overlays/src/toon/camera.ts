@@ -4,7 +4,8 @@ import type { PlaneTokens } from "./tokens.ts";
 
 export type CameraState = { x: number; y: number; zoom: number };
 export type CameraTiming = { whip: number; snap_zoom: number; snap_zoom_scale: number; shake: number; shake_px: number };
-export type CameraContext = { timing: CameraTiming; seed: string; width: number };
+export type CameraContext = { timing: CameraTiming; seed: string; width: number; travelW: number };
+export type CameraTokens = { timing_f: CameraTiming; whip: { travel_w: number } };
 export type PlaneTransform = { tx: number; ty: number; scale: number };
 
 const hashSeed = (s: string): number => {
@@ -13,7 +14,7 @@ const hashSeed = (s: string): number => {
   return h >>> 0;
 };
 
-const rand = (seed: string, f: number, axis: number): number => {
+export const rand = (seed: string, f: number, axis: number): number => {
   let x = hashSeed(`${seed}|${f}|${axis}`);
   x = Math.imul(x ^ (x >>> 15), x | 1);
   x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
@@ -38,7 +39,7 @@ export const cameraAt = (cam: AspectCamera, f: number, ctx: CameraContext): Came
     }
     case "whip": {
       const p = inOut(progress(f, m.at_f, t.whip));
-      return { ...base, x: cam.x + (ctx.width / cam.zoom) * p };
+      return { ...base, x: cam.x + ((ctx.travelW * ctx.width) / cam.zoom) * p };
     }
     case "snap_zoom": {
       const p = inOut(progress(f, m.at_f, t.snap_zoom));
@@ -52,13 +53,14 @@ export const cameraAt = (cam: AspectCamera, f: number, ctx: CameraContext): Came
   }
 };
 
-export const cameraContext = (shot: Pick<Shot, "id">, info: Pick<AspectInfo, "reference_width">, dp: { timing_f: CameraTiming }): CameraContext => ({
+export const cameraContext = (shot: Pick<Shot, "id">, info: Pick<AspectInfo, "reference_width">, dp: CameraTokens): CameraContext => ({
   timing: dp.timing_f,
   seed: shot.id,
   width: info.reference_width,
+  travelW: dp.whip.travel_w,
 });
 
-export const shotCameraAt = (shot: Shot, aspect: Aspect, info: AspectInfo, f: number, dp: { timing_f: CameraTiming }): CameraState => {
+export const shotCameraAt = (shot: Shot, aspect: Aspect, info: AspectInfo, f: number, dp: CameraTokens): CameraState => {
   const cam = shot.camera[aspect];
   if (!cam) throw new Error(`shot ${shot.id} has no camera for ${aspect}`);
   return cameraAt(cam, Math.min(Math.max(f, 0), shot.dur_f), cameraContext(shot, info, dp));

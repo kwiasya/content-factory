@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { transitionSpan } from "./transitionsMath.ts";
+import { blendSpan, transitionSpan } from "./transitionsMath.ts";
 
 const t = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
 
@@ -27,4 +27,14 @@ test("the source frames mirror the timeline's from_f and to_f", () => {
   const s03 = t.shots[2];
   assert.equal(span[0].f + s02.record_f, tr.from_f[0]);
   assert.equal(span[span.length - 1].f + s03.record_f + 1, tr.to_f[1]);
+});
+
+test("the panel slide and the dither split from and to frames as the ink wipe does, and draw both pictures throughout", () => {
+  const tr = t.transitions[0];
+  const span = transitionSpan(tr, t.shots);
+  const blend = blendSpan(tr, t.shots);
+  assert.deepEqual(blend.map((b) => b.side), span.map((s) => s.side));
+  assert.deepEqual(blend.map((b) => (b.side === "from" ? [b.from.shot, b.from.f] : [b.to.shot, b.to.f])), span.map((s) => [s.shot, s.f]));
+  assert.deepEqual(blend.map((b) => [b.from.f, b.to.f]), [[75, -3], [76, -2], [77, -1], [78, 0], [79, 1], [80, 2]]);
+  assert.deepEqual(blend.map((b) => Math.round(b.p * 7)), [1, 2, 3, 4, 5, 6]);
 });
