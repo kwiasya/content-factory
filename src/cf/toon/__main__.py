@@ -150,17 +150,16 @@ def _render(args) -> int:
         return 1
     c = doc["canvas"]
     canvas = Canvas(c["width"], c["height"], c["fps"])
-    check_path = dirs.out / f"render-check-{stem}.json"
     check = render_check.run(out, expect_duration=report["frames"] / c["fps"],
                              expected=render_check.expected_for(canvas),
                              silent=not any(p["media_type"] == 2 for p in doc["placements"]),
-                             fix=args.fix_loudness, report=check_path)
+                             fix=args.fix_loudness)
     preview = next(e["file"] for e in index["entries"] if e["id"] == f"preview.{doc['aspect']}")
     fid = verify.fidelity(verify.ssim_frames(Path(preview), out), verify.inside_shot_frames(timeline, doc["aspect"]))
     palette_ok = all(p["ok"] for p in report["palette"]["frames"])
     ok = check == 0 and fid["ok"] and palette_ok
     doc_out = {"timeline": doc["timeline"], "out": str(out), "preview": preview, **report,
-               "render_check": {"pass": check == 0, "report": str(check_path)}, "fidelity": fid, "ok": ok}
+               "render_check": {"pass": check == 0}, "fidelity": fid, "ok": ok}
     path = dirs.out / f"render-{stem}.json"
     tc.write(doc_out, path)
     print(f"{out}: render_check {'PASS' if check == 0 else 'FAIL'}, fidelity mean {fid['mean']} p05 {fid['p05']} "
