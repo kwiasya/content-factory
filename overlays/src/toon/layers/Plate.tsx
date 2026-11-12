@@ -1,8 +1,8 @@
 import React from "react";
 import { planeTransform, type CameraState } from "../camera.ts";
-import { mixHex } from "../tokens.ts";
 import { PLANES, type Location, type PlaneItem, type PlaneName, type SceneKey } from "../timeline.ts";
 import { tokens } from "../theme.ts";
+import { worldColor } from "../world.ts";
 
 export type PlateProps = {
   id: string;
@@ -24,11 +24,10 @@ const Item: React.FC<{ item: PlaneItem; fill: string; gradient: string | null }>
 export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size, actors }) => {
   const dp = tokens.dp;
   const center: [number, number] = [location.size[0] / 2, location.size[1] / 2];
-  const [tint, tintA] = sceneKey.tint;
-  const world = (hex: string, plane: PlaneName) => {
-    const pt = dp.planes[plane];
-    const hazed = mixHex(mixHex(hex, sceneKey.haze, pt.haze), tint, tintA);
-    return pt.darken ? mixHex(hazed, tokens.color("ink"), pt.darken) : hazed;
+  const world = (hex: string, plane: PlaneName) => worldColor(hex, plane, sceneKey, dp);
+  const keyed = (v: string | undefined, what: string): string => {
+    if (v === undefined) throw new Error(`scene key ${sceneKey.name} has no ${what} for plate ${id}`);
+    return v;
   };
   return (
     <>
@@ -48,8 +47,8 @@ export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size,
               {items.map((item, i) =>
                 item.fill === "sky" ? (
                   <linearGradient key={i} id={`sky-${id}-${plane}-${i}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor={world(sceneKey.sky[0], plane)} />
-                    <stop offset="1" stopColor={world(sceneKey.sky[1], plane)} />
+                    <stop offset="0" stopColor={world(keyed(sceneKey.sky?.[0], "sky"), plane)} />
+                    <stop offset="1" stopColor={world(keyed(sceneKey.sky?.[1], "sky"), plane)} />
                   </linearGradient>
                 ) : null,
               )}
@@ -59,7 +58,7 @@ export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size,
                 <Item
                   key={i}
                   item={item}
-                  fill={world(item.fill === "haze" ? sceneKey.haze : item.fill, plane)}
+                  fill={world(item.fill === "haze" ? keyed(sceneKey.haze, "haze") : item.fill, plane)}
                   gradient={item.fill === "sky" ? `sky-${id}-${plane}-${i}` : null}
                 />
               ))}

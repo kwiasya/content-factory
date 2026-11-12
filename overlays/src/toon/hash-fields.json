@@ -1,0 +1,206 @@
+{
+  "Shot": {
+    "id": [
+      "picture"
+    ],
+    "scene": "unhashed:groups Shots; its key, register and location are compiled into each Shot",
+    "index": "unhashed:order label only",
+    "in_slice": "unhashed:decides whether the Shot's jobs exist",
+    "record_f": [
+      "transition",
+      "faces"
+    ],
+    "dur_f": [
+      "picture",
+      "cards"
+    ],
+    "render_f": "unhashed:handles_f is in the base",
+    "location": [
+      "picture",
+      "cards",
+      "faces"
+    ],
+    "key": [
+      "picture"
+    ],
+    "register": [
+      "picture",
+      "faces"
+    ],
+    "camera": [
+      "picture",
+      "cards",
+      "faces"
+    ],
+    "actors": [
+      "picture",
+      "faces"
+    ],
+    "cards": [
+      "cards"
+    ],
+    "has_cards": "unhashed:decides whether the cards job exists",
+    "beat": "unhashed:its effect is deadpan_from_f",
+    "deadpan_from_f": [
+      "picture"
+    ],
+    "notes": "unhashed:author notes, never drawn"
+  },
+  "Actor": {
+    "cast": [
+      "picture"
+    ],
+    "rig": [
+      "picture",
+      "faces"
+    ],
+    "plane": [
+      "picture",
+      "faces"
+    ],
+    "x": [
+      "picture",
+      "faces"
+    ],
+    "y": [
+      "picture",
+      "faces"
+    ],
+    "view": [
+      "picture",
+      "faces"
+    ],
+    "pose": [
+      "picture",
+      "faces"
+    ],
+    "scale": [
+      "picture",
+      "faces"
+    ],
+    "face": [
+      "picture"
+    ],
+    "keys": [
+      "picture",
+      "faces"
+    ],
+    "cast_ink": [
+      "picture"
+    ],
+    "flip": [
+      "picture",
+      "faces"
+    ],
+    "cycles": [
+      "picture",
+      "faces"
+    ]
+  },
+  "Card": {
+    "id": [
+      "cards"
+    ],
+    "kind": [
+      "cards"
+    ],
+    "header": [
+      "cards"
+    ],
+    "body": [
+      "cards"
+    ],
+    "number": [
+      "cards"
+    ],
+    "ink": [
+      "cards"
+    ],
+    "at_f": [
+      "cards",
+      "faces"
+    ],
+    "dur_f": [
+      "cards",
+      "faces"
+    ],
+    "out": [
+      "cards"
+    ],
+    "anchor": [
+      "cards"
+    ],
+    "x": [
+      "cards"
+    ],
+    "y": [
+      "cards"
+    ],
+    "words": [
+      "cards"
+    ],
+    "icon": [
+      "cards"
+    ],
+    "chip": [
+      "cards"
+    ],
+    "foot": [
+      "cards"
+    ]
+  },
+  "Caption": {
+    "id": "unhashed:names the job",
+    "shot": "unhashed:decides job existence and --only; the faces come from the record span",
+    "text": [
+      "caption"
+    ],
+    "lines": [
+      "caption"
+    ],
+    "words": "unhashed:sets the hold, which is dur_f",
+    "key": "unhashed:the drawn key word is key_span",
+    "key_span": [
+      "caption"
+    ],
+    "ink": [
+      "caption"
+    ],
+    "record_f": [
+      "faces"
+    ],
+    "dur_f": [
+      "faces"
+    ],
+    "aspects": "unhashed:decides which aspects get a job"
+  },
+  "Transition": {
+    "id": "unhashed:names the job",
+    "kind": [
+      "transition"
+    ],
+    "chip": [
+      "transition"
+    ],
+    "ink": [
+      "transition"
+    ],
+    "from": [
+      "transition"
+    ],
+    "to": [
+      "transition"
+    ],
+    "cut_f": [
+      "transition"
+    ],
+    "record_f": [
+      "transition"
+    ],
+    "dur_f": [
+      "transition"
+    ],
+    "from_f": "unhashed:derived from record_f and cut_f, which are hashed through the span",
+    "to_f": "unhashed:derived from cut_f, record_f and dur_f, which are hashed through the span"
+  }
+}

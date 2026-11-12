@@ -86,8 +86,9 @@ const engineHash = (() => {
   return `sha256:${h.digest("hex")}`;
 })();
 
-const jobs = renderJobs(timeline, aspects, { outDir, preview: args.preview, only: args.only ?? undefined, engineHash });
-const current = new Map(renderJobs(timeline, Object.keys(timeline.aspects), { outDir, preview: true, engineHash }).map((j) => [j.id, j.hash]));
+const dp = JSON.parse(fs.readFileSync(stylePath, "utf8")).deadprint;
+const jobs = renderJobs(timeline, aspects, { outDir, preview: args.preview, only: args.only ?? undefined, engineHash, dp });
+const current = new Map(renderJobs(timeline, Object.keys(timeline.aspects), { outDir, preview: true, engineHash, dp }).map((j) => [j.id, j.hash]));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const acquireLock = async () => {

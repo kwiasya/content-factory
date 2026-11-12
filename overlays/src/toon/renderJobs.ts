@@ -1,6 +1,19 @@
+import { faceBoxes, type Box4 } from "./faceBoxes.ts";
 import { fileName, jobHash } from "./hash.ts";
-import type { Aspect, Caption, EntryKind, Shot, ToonTimeline, Transition } from "./timeline.ts";
+import hashFields from "./hash-fields.json" with { type: "json" };
+import type { Deadprint } from "./tokens.ts";
+import type { Actor, Aspect, Card, Caption, EntryKind, Shot, ToonTimeline, Transition } from "./timeline.ts";
 import { transitionSpan } from "./transitionsMath.ts";
+
+type Classified<T> = Record<keyof T, string | string[]>;
+
+export const HASH_FIELDS = hashFields satisfies {
+  Shot: Classified<Shot>;
+  Actor: Classified<Actor>;
+  Card: Classified<Card>;
+  Caption: Classified<Caption>;
+  Transition: Classified<Transition>;
+};
 
 export type Codec = "prores_4444" | "png" | "h264";
 
@@ -22,7 +35,7 @@ export type Job = {
   hash: string;
 };
 
-export type JobOptions = { outDir: string; preview: boolean; engineHash: string; only?: string[] };
+export type JobOptions = { outDir: string; preview: boolean; engineHash: string; dp: Deadprint; only?: string[] };
 
 const EXT: Record<Codec, string> = { prores_4444: "mov", png: "png", h264: "mp4" };
 
@@ -31,37 +44,52 @@ const pictureSlice = (t: ToonTimeline, s: Shot, aspect: Aspect) => ({
   dur_f: s.dur_f,
   key: s.key,
   register: s.register,
+  deadpan_from_f: s.deadpan_from_f,
   camera: s.camera[aspect],
   actors: s.actors,
   rigs: Object.fromEntries([...new Set(s.actors.map((a) => a.rig))].sort().map((r) => [r, t.rigs[r]])),
-  location: t.locations[s.location],
+  location: s.location === null ? null : t.locations[s.location],
 });
 
-const cardsSlice = (t: ToonTimeline, s: Shot, aspect: Aspect) => {
+const faces = (t: ToonTimeline, aspect: Aspect, record_f: number, dur_f: number, dp: Deadprint): Box4[] =>
+  faceBoxes(t, aspect, record_f, dur_f, dp)
+    .map((f) => f.box)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+
+const cardsSlice = (t: ToonTimeline, s: Shot, aspect: Aspect, dp: Deadprint) => {
   const world = s.cards.some((c) => c.anchor === "world");
   return {
     dur_f: s.dur_f,
-    cards: s.cards,
+    cards: s.cards.map((c: Card) => ({ ...c, faces: faces(t, aspect, s.record_f + c.at_f, c.dur_f, dp) })),
     camera: world ? s.camera[aspect] : null,
-    location: world ? t.locations[s.location].size : null,
+    location: world && s.location !== null ? t.locations[s.location].size : null,
   };
 };
 
-const captionSlice = (c: Caption) => ({ text: c.text, lines: c.lines, key_span: c.key_span, ink: c.ink });
+const captionSlice = (t: ToonTimeline, c: Caption, aspect: Aspect, dp: Deadprint) => ({
+  text: c.text,
+  lines: c.lines,
+  key_span: c.key_span,
+  ink: c.ink,
+  faces: faces(t, aspect, c.record_f, c.dur_f, dp),
+});
 
 const transitionSlice = (t: ToonTimeline, tr: Transition, from: Shot, to: Shot, aspect: Aspect) => ({
   kind: tr.kind,
   chip: tr.chip ?? null,
+  ink: tr.ink,
   span: transitionSpan(tr, t.shots),
   from: pictureSlice(t, from, aspect),
   to: pictureSlice(t, to, aspect),
 });
 
-const previewSlice = (t: ToonTimeline, aspect: Aspect) => ({
+const previewSlice = (t: ToonTimeline, aspect: Aspect, dp: Deadprint) => ({
   duration_f: t.duration_f,
-  shots: t.shots.map((s) => ({ picture: pictureSlice(t, s, aspect), cards: cardsSlice(t, s, aspect), in_slice: s.in_slice, record_f: s.record_f })),
+  shots: t.shots.map((s) => ({ picture: pictureSlice(t, s, aspect), cards: cardsSlice(t, s, aspect, dp), in_slice: s.in_slice, record_f: s.record_f })),
   transitions: t.transitions,
-  captions: t.captions.filter((c) => c.aspects.includes(aspect)).map((c) => ({ ...captionSlice(c), shot: c.shot, record_f: c.record_f, dur_f: c.dur_f })),
+  captions: t.captions
+    .filter((c) => c.aspects.includes(aspect))
+    .map((c) => ({ ...captionSlice(t, c, aspect, dp), shot: c.shot, record_f: c.record_f, dur_f: c.dur_f })),
 });
 
 export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions): Job[] => {
@@ -104,7 +132,7 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
     for (const s of shots.filter((x) => wanted(x.id)))
       add(`${s.id}.picture.${aspect}`, "picture", "ToonShot", { shotId: s.id, pass: "picture" }, span(s), "prores_4444", pictureSlice(t, s, aspect), { shot: s.id });
     for (const s of shots.filter((x) => x.has_cards && wanted(x.id)))
-      add(`${s.id}.cards.${aspect}`, "cards", "ToonShot", { shotId: s.id, pass: "cards" }, span(s), "prores_4444", cardsSlice(t, s, aspect), { shot: s.id });
+      add(`${s.id}.cards.${aspect}`, "cards", "ToonShot", { shotId: s.id, pass: "cards" }, span(s), "prores_4444", cardsSlice(t, s, aspect, opts.dp), { shot: s.id });
     for (const tr of t.transitions) {
       const from = byId.get(tr.from);
       const to = byId.get(tr.to);
@@ -114,10 +142,10 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
     }
     for (const c of t.captions) {
       if (!c.aspects.includes(aspect) || !byId.has(c.shot) || !wanted(c.shot)) continue;
-      add(`${c.id}.${aspect}`, "caption", "ToonCaption", { captionId: c.id }, 1, "png", captionSlice(c), { caption: c.id });
+      add(`${c.id}.${aspect}`, "caption", "ToonCaption", { captionId: c.id }, 1, "png", captionSlice(t, c, aspect, opts.dp), { caption: c.id });
     }
     if (opts.preview)
-      add(`preview.${aspect}`, "preview", `Toon-${aspect}`, {}, t.duration_f, "h264", previewSlice(t, aspect), {});
+      add(`preview.${aspect}`, "preview", `Toon-${aspect}`, {}, t.duration_f, "h264", previewSlice(t, aspect, opts.dp), {});
   }
   return jobs;
 };

@@ -12,7 +12,24 @@ export type CaptionType = {
   slab: { pad: [number, number]; radius: number; tilt_deg: number; scale: number; text: string };
 };
 
-export type FaceType = { family: string; weight: number; size?: { portrait: number; landscape: number } };
+export type SizeRange = { portrait: number; landscape: number; portrait_min?: number; landscape_min?: number };
+
+export type FaceType = { family: string; weight: number; size?: SizeRange };
+
+export type HeaderType = FaceType & { fill?: string; stroke_color?: string; stroke_px?: number };
+
+export type SlamType = {
+  family: string;
+  weight: number;
+  max_words: number;
+  max_lines: number;
+  max_chars_line: { portrait: number; landscape: number };
+  size: Required<SizeRange>;
+  stroke_px: number;
+  shadow: [number, number, number];
+  fit_width: { portrait: number; landscape: number };
+  tilt_deg: number;
+};
 
 export type PlaneTokens = { parallax: number; haze: number; blur: number; darken?: number };
 
@@ -27,6 +44,16 @@ export type Timing = {
   shake: number;
   shake_px: number;
   flash: number;
+  counter_tick: number;
+  anticipation: number;
+  overshoot: number;
+  pose_move: number;
+  anticipation_amt: number;
+  overshoot_amt: number;
+  blink: number;
+  blink_gap: [number, number];
+  breath_pct: number;
+  breath_period: number;
   [k: string]: unknown;
 };
 
@@ -37,6 +64,23 @@ export type Layout = {
   caption_ink_x?: [number, number];
   rail_ink_x_max?: number;
   rail_from_y?: number;
+  focus_y?: number;
+  focus_tol?: number;
+  chip_x?: number;
+  chip_bottom_y?: number;
+  panel_gutter?: number;
+};
+
+export type CardLayout = {
+  w: number;
+  x: ("left" | "right" | "center")[];
+  x_right?: number;
+  pad: number;
+  header_h: number;
+  body_max_lines: number;
+  chip_size: number;
+  foot_size: number;
+  tilt_deg: number;
 };
 
 export type SafeZone = { top: number; bottom: number; left: number; right: number };
@@ -49,14 +93,38 @@ export type Deadprint = {
     ink: string;
     ink_soft: string;
     semantic: Record<string, string>;
+    cast_inks: string[];
+    cast_ink_names: string[];
+    cast_dark_mix: number;
     character_palette: { eye_white: string; tongue: string };
   };
-  character: { line_u: Record<string, number>; shadow: { part_mult: number; contact_mult: number } };
+  character: {
+    line_u: Record<string, number>;
+    shadow: { part_mult: number; contact_mult: number; offset_u: number };
+    face_margin_u: number;
+    mouth_max_w_u: number;
+    mouths: { lip_sync: string[]; acting: string[] };
+    sets: { brows: string[]; eyes: string[]; hands: string[]; gaze: string[] };
+    hand_styles: string[];
+  };
   planes: Record<"sky" | "far" | "mid" | "stage" | "fg", PlaneTokens>;
-  fx: { grain: number; vignette: number };
-  type: { caption: CaptionType; card: Required<FaceType>; card_header: FaceType; number: FaceType };
-  layout: { portrait: Layout; landscape: Layout };
-  mg: { radius: { card: number; chip: number }; stroke: number; shadow: [number, number]; tilt_max_deg: number; header_h: number };
+  splash: { halftone_dot: number; halftone_angle: number; rim_u: number; misregister_px: number; rim_ink: string };
+  fx: { grain: number; vignette: number; grain_freq: number; grain_octaves: number; vignette_inner: number };
+  wipe: { waves: number; amp_w: number; ink: string };
+  whip: { travel_w: number; streaks: number; streak_ink: string; streak_opacity: number };
+  panel: { ease: string };
+  burst: { rays: number; rings: [number, number, number][]; speed_lines: number; speed_opacity: number; sparkles: number };
+  type: { caption: CaptionType; slam: SlamType; card: Required<FaceType>; card_header: HeaderType; number: FaceType };
+  layout: { portrait: Layout; landscape: Layout; caption_face_clear_px: number };
+  mg: {
+    radius: { card: number; chip: number; pill: number };
+    stroke: number;
+    shadow: [number, number];
+    tilt_max_deg: number;
+    header_h: number;
+    ring_stroke: number;
+    card: { portrait: CardLayout; landscape: CardLayout; chip_max_chars: number; label_max_words: number };
+  };
   timing_f: Timing;
   steps: { character: number; bg_idle: number; camera: number; print: number };
 };

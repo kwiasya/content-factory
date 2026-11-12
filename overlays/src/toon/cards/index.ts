@@ -1,5 +1,6 @@
 import type React from "react";
 import type { CameraState } from "../camera.ts";
+import type { FaceBox } from "../faceBoxes.ts";
 import type { Aspect, Card, Location } from "../timeline.ts";
 import { CountCard } from "./Count";
 import { LabelCard } from "./Label";
@@ -13,6 +14,7 @@ export type CardProps = {
   size: { width: number; height: number };
   cam: CameraState;
   location: Location;
+  faces: FaceBox[];
 };
 
 export const CARDS: Record<Card["kind"], React.FC<CardProps>> = {

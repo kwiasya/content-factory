@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import { contractTimeline } from "./fixtures/contract.ts";
 import { assertRenderIndex, assertTimeline } from "./timeline.ts";
 
-const load = () => JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
+const load = () => JSON.parse(JSON.stringify(contractTimeline()));
 
-test("assertTimeline accepts the compiled demo in formats/cartoon/demo", () => {
-  const t = assertTimeline(load());
-  assert.equal(t.shots.length, 5);
+test("assertTimeline accepts the contract fixture", () => {
+  assert.equal(assertTimeline(load()).shots.length, 4);
 });
 
 test("assertTimeline rejects a wrong schema string naming the field", () => {
@@ -32,6 +31,111 @@ test("assertTimeline rejects a shot whose camera lacks an aspect", () => {
   const t = load();
   delete t.shots[0].camera["16x9"];
   assert.throws(() => assertTimeline(t), /shots\[0\]\.camera\.16x9/);
+});
+
+test("a null location passes only in Splash", () => {
+  const t = load();
+  t.shots[0].location = null;
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.location: null only in the splash register/);
+});
+
+test("a power key without sky or haze passes in Splash and fails in Flat", () => {
+  const t = load();
+  t.shots[2].location = "kitchen";
+  assertTimeline(t);
+  t.shots[2].register = "flat";
+  assert.throws(() => assertTimeline(t), /shots\[2\]\.key\.sky/);
+});
+
+test("a Splash key needs its rim ink", () => {
+  const t = load();
+  delete t.shots[2].key.rim;
+  assert.throws(() => assertTimeline(t), /shots\[2\]\.key\.rim/);
+});
+
+test("deadpan_from_f is an integer or null", () => {
+  const t = load();
+  t.shots[3].deadpan_from_f = "6";
+  assert.throws(() => assertTimeline(t), /shots\[3\]\.deadpan_from_f/);
+  delete t.shots[3].deadpan_from_f;
+  assert.throws(() => assertTimeline(t), /shots\[3\]\.deadpan_from_f/);
+});
+
+test("actors need flip and cycles, and a cycle must name one of its rig's cycles", () => {
+  const t = load();
+  delete t.shots[0].actors[1].flip;
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.actors\[1\]\.flip/);
+  const u = load();
+  u.shots[0].actors[0].cycles[0].name = "run";
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.actors\[0\]\.cycles\[0\]\.name: unknown cycle run/);
+});
+
+test("actor keys may carry flip, move_f and snap of the right types", () => {
+  const t = load();
+  t.shots[0].actors[0].keys[1].move_f = -1;
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.actors\[0\]\.keys\[1\]\.move_f/);
+  const u = load();
+  u.shots[0].actors[0].keys[2].snap = "yes";
+  assert.throws(() => assertTimeline(u), /keys\[2\]\.snap/);
+});
+
+test("cards carry icon, chip and foot, each null or of its type", () => {
+  const t = load();
+  t.shots[0].cards[0].icon = "bell";
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.cards\[0\]\.icon/);
+  const u = load();
+  delete u.shots[0].cards[1].foot;
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.cards\[1\]\.foot/);
+});
+
+test("a transition's ink is a colour or null", () => {
+  const t = load();
+  delete t.transitions[0].ink;
+  assert.throws(() => assertTimeline(t), /transitions\[0\]\.ink/);
+});
+
+test("rig parts need an explicit direction and a known shape", () => {
+  const t = load();
+  delete t.rigs.civ.views.front.parts[1].dir;
+  assert.throws(() => assertTimeline(t), /rigs\.civ\.views\.front\.parts\[1\]\.dir/);
+  const u = load();
+  u.rigs.civ.views.front.parts[4].shape.pts = [[0, 0]];
+  assert.throws(() => assertTimeline(u), /parts\[4\]\.shape\.pts/);
+});
+
+test("a rig's face names a part and carries its skin; only props go without one", () => {
+  const t = load();
+  t.rigs.civ.views.front.face.part = "torso";
+  assert.throws(() => assertTimeline(t), /rigs\.civ\.views\.front\.face\.part: unknown part torso/);
+  const u = load();
+  delete u.rigs.hero.views.profile.face.skin_shade;
+  assert.throws(() => assertTimeline(u), /rigs\.hero\.views\.profile\.face\.skin_shade/);
+  const v = load();
+  delete v.rigs.civ.views.front.face;
+  assert.throws(() => assertTimeline(v), /rigs\.civ\.views\.front\.face/);
+  v.rigs.civ.kind = "prop";
+  delete v.rigs.civ.views.front.face_box;
+  delete v.rigs.civ.views.profile.face;
+  delete v.rigs.civ.views.profile.face_box;
+  assertTimeline(v);
+});
+
+test("hand slots carry style, size and fill", () => {
+  const t = load();
+  t.rigs.civ.views.front.slots.hand_l.style = "claw";
+  assert.throws(() => assertTimeline(t), /slots\.hand_l\.style/);
+});
+
+test("rig cycles name known poses", () => {
+  const t = load();
+  t.rigs.civ.cycles.walk.poses = ["walk_a", "skip"];
+  assert.throws(() => assertTimeline(t), /rigs\.civ\.cycles\.walk\.poses\[1\]: unknown pose skip/);
+});
+
+test("location items' radius, opacity and blur are numbers", () => {
+  const t = load();
+  t.locations.kitchen.planes.far[0].opacity = "0.8";
+  assert.throws(() => assertTimeline(t), /locations\.kitchen\.planes\.far\[0\]\.opacity/);
 });
 
 test("assertRenderIndex accepts a minimal index and rejects a bad entry kind", () => {
