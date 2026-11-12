@@ -1,4 +1,4 @@
-S12_toon_color_alpha: FAIL
+S12_toon_color_alpha: PASS
 {
   "media": {
     "chart_mov": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/chart-1080x1920.mov",
@@ -229,7 +229,13 @@ S12_toon_color_alpha: FAIL
     "palette_h264": 3,
     "opaque": 2,
     "soft_max": 4,
-    "soft_mean": 1.5
+    "soft_mean": 1.5,
+    "mov_luma": {
+      "opaque_max": 6,
+      "opaque_mean": 0.05,
+      "soft_max": 4,
+      "soft_mean": 1.5
+    }
   },
   "setups": {
     "yrgb": {
@@ -340,7 +346,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Project",
           "Alpha mode": "None",
@@ -412,7 +418,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Project",
           "Alpha mode": "None",
@@ -977,10 +983,10 @@ S12_toon_color_alpha: FAIL
         "soft": {
           "n": 154567,
           "max": 140,
-          "mean": 0.649,
-          "p99": 5.0,
-          "luma_max": 2.42,
-          "luma_mean": 0.119
+          "mean": 0.627,
+          "p99": 4.0,
+          "luma_max": 1.07,
+          "luma_mean": 0.117
         },
         "clear": {
           "n": 38303,
@@ -993,11 +999,11 @@ S12_toon_color_alpha: FAIL
         "per_region": {
           "ramp_paper_over_ink": {
             "max": 8,
-            "soft_mean": 0.492
+            "soft_mean": 0.476
           },
           "ramp_key_over_cobalt": {
             "max": 140,
-            "soft_mean": 1.087
+            "soft_mean": 1.043
           },
           "card": {
             "max": 140,
@@ -1005,7 +1011,7 @@ S12_toon_color_alpha: FAIL
           },
           "caption": {
             "max": 26,
-            "soft_mean": 2.436
+            "soft_mean": 2.433
           }
         }
       },
@@ -1020,11 +1026,11 @@ S12_toon_color_alpha: FAIL
         },
         "soft": {
           "n": 154567,
-          "max": 11,
-          "mean": 0.231,
+          "max": 1,
+          "mean": 0.211,
           "p99": 1.0,
-          "luma_max": 2.42,
-          "luma_mean": 0.072
+          "luma_max": 1.0,
+          "luma_mean": 0.069
         },
         "clear": {
           "n": 38303,
@@ -1036,20 +1042,20 @@ S12_toon_color_alpha: FAIL
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 8,
-            "soft_mean": 0.223
+            "max": 1,
+            "soft_mean": 0.208
           },
           "ramp_key_over_cobalt": {
-            "max": 11,
-            "soft_mean": 0.269
+            "max": 1,
+            "soft_mean": 0.225
           },
           "card": {
             "max": 1,
             "soft_mean": 0.112
           },
           "caption": {
-            "max": 10,
-            "soft_mean": 0.266
+            "max": 1,
+            "soft_mean": 0.257
           }
         }
       },
@@ -1057,7 +1063,7 @@ S12_toon_color_alpha: FAIL
         "opaque": {
           "n": 391385,
           "max": 83,
-          "mean": 2.676,
+          "mean": 2.677,
           "p99": 21.0,
           "luma_max": 39.92,
           "luma_mean": 1.128
@@ -1065,35 +1071,35 @@ S12_toon_color_alpha: FAIL
         "soft": {
           "n": 154567,
           "max": 144,
-          "mean": 2.026,
+          "mean": 2.042,
           "p99": 23.0,
-          "luma_max": 27.79,
-          "luma_mean": 0.563
+          "luma_max": 27.93,
+          "luma_mean": 0.556
         },
         "clear": {
           "n": 38303,
           "max": 89,
-          "mean": 3.649,
+          "mean": 3.637,
           "p99": 44.0,
-          "luma_max": 19.77,
-          "luma_mean": 0.383
+          "luma_max": 20.06,
+          "luma_mean": 0.387
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 7,
-            "soft_mean": 1.285
+            "max": 11,
+            "soft_mean": 1.288
           },
           "ramp_key_over_cobalt": {
             "max": 144,
-            "soft_mean": 3.071
+            "soft_mean": 3.134
           },
           "card": {
             "max": 144,
-            "soft_mean": 15.321
+            "soft_mean": 15.501
           },
           "caption": {
             "max": 96,
-            "soft_mean": 16.612
+            "soft_mean": 16.673
           }
         }
       },
@@ -1333,6 +1339,37 @@ S12_toon_color_alpha: FAIL
           ]
         }
       },
+      "chart_422": {
+        "palette": 0.0,
+        "vs_chart_max": 91,
+        "vs_chart_mean": 0.21
+      },
+      "alpha_png_over_422": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 0.231,
+          "p99": 1.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.072
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        }
+      },
       "remotion_item": [
         108000,
         108060
@@ -1455,13 +1492,24 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
-        "png": false,
+        "mov_luma": true,
+        "png": true,
         "tags": true
       },
-      "passes": false,
+      "passes": true,
       "passes_mov_only": false,
-      "soft_max": 140,
+      "soft_max": [
+        1,
+        1.07
+      ],
+      "known_limits": {
+        "prores4444_alpha_chroma": {
+          "opaque_rgb_max": 99,
+          "opaque_rgb_mean": 0.338,
+          "soft_rgb_max": 140,
+          "soft_rgb_mean": 0.627
+        }
+      },
       "chosen_candidate": {
         "id": "yrgb",
         "project_settings": {
@@ -1608,7 +1656,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Project",
           "Alpha mode": "None",
@@ -1710,7 +1758,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Rec.709 Gamma 2.4",
           "Alpha mode": "None",
@@ -2275,10 +2323,10 @@ S12_toon_color_alpha: FAIL
         "soft": {
           "n": 154567,
           "max": 140,
-          "mean": 0.649,
-          "p99": 5.0,
-          "luma_max": 2.42,
-          "luma_mean": 0.119
+          "mean": 0.627,
+          "p99": 4.0,
+          "luma_max": 1.07,
+          "luma_mean": 0.117
         },
         "clear": {
           "n": 38303,
@@ -2291,11 +2339,11 @@ S12_toon_color_alpha: FAIL
         "per_region": {
           "ramp_paper_over_ink": {
             "max": 8,
-            "soft_mean": 0.492
+            "soft_mean": 0.476
           },
           "ramp_key_over_cobalt": {
             "max": 140,
-            "soft_mean": 1.087
+            "soft_mean": 1.043
           },
           "card": {
             "max": 140,
@@ -2303,7 +2351,7 @@ S12_toon_color_alpha: FAIL
           },
           "caption": {
             "max": 26,
-            "soft_mean": 2.436
+            "soft_mean": 2.433
           }
         }
       },
@@ -2318,11 +2366,11 @@ S12_toon_color_alpha: FAIL
         },
         "soft": {
           "n": 154567,
-          "max": 11,
-          "mean": 0.231,
+          "max": 1,
+          "mean": 0.211,
           "p99": 1.0,
-          "luma_max": 2.42,
-          "luma_mean": 0.072
+          "luma_max": 1.0,
+          "luma_mean": 0.069
         },
         "clear": {
           "n": 38303,
@@ -2334,20 +2382,20 @@ S12_toon_color_alpha: FAIL
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 8,
-            "soft_mean": 0.223
+            "max": 1,
+            "soft_mean": 0.208
           },
           "ramp_key_over_cobalt": {
-            "max": 11,
-            "soft_mean": 0.269
+            "max": 1,
+            "soft_mean": 0.225
           },
           "card": {
             "max": 1,
             "soft_mean": 0.112
           },
           "caption": {
-            "max": 10,
-            "soft_mean": 0.266
+            "max": 1,
+            "soft_mean": 0.257
           }
         }
       },
@@ -2355,7 +2403,7 @@ S12_toon_color_alpha: FAIL
         "opaque": {
           "n": 391385,
           "max": 83,
-          "mean": 2.676,
+          "mean": 2.677,
           "p99": 21.0,
           "luma_max": 39.92,
           "luma_mean": 1.128
@@ -2363,35 +2411,35 @@ S12_toon_color_alpha: FAIL
         "soft": {
           "n": 154567,
           "max": 144,
-          "mean": 2.026,
+          "mean": 2.042,
           "p99": 23.0,
-          "luma_max": 27.79,
-          "luma_mean": 0.563
+          "luma_max": 27.93,
+          "luma_mean": 0.556
         },
         "clear": {
           "n": 38303,
           "max": 89,
-          "mean": 3.649,
+          "mean": 3.637,
           "p99": 44.0,
-          "luma_max": 19.77,
-          "luma_mean": 0.383
+          "luma_max": 20.06,
+          "luma_mean": 0.387
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 7,
-            "soft_mean": 1.285
+            "max": 11,
+            "soft_mean": 1.288
           },
           "ramp_key_over_cobalt": {
             "max": 144,
-            "soft_mean": 3.071
+            "soft_mean": 3.134
           },
           "card": {
             "max": 144,
-            "soft_mean": 15.321
+            "soft_mean": 15.501
           },
           "caption": {
             "max": 96,
-            "soft_mean": 16.612
+            "soft_mean": 16.673
           }
         }
       },
@@ -2631,6 +2679,37 @@ S12_toon_color_alpha: FAIL
           ]
         }
       },
+      "chart_422": {
+        "palette": 0.0,
+        "vs_chart_max": 91,
+        "vs_chart_mean": 0.21
+      },
+      "alpha_png_over_422": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 0.231,
+          "p99": 1.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.072
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        }
+      },
       "remotion_item": [
         108000,
         108060
@@ -2753,13 +2832,24 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
-        "png": false,
+        "mov_luma": true,
+        "png": true,
         "tags": true
       },
-      "passes": false,
+      "passes": true,
       "passes_mov_only": false,
-      "soft_max": 140,
+      "soft_max": [
+        1,
+        1.07
+      ],
+      "known_limits": {
+        "prores4444_alpha_chroma": {
+          "opaque_rgb_max": 99,
+          "opaque_rgb_mean": 0.338,
+          "soft_rgb_max": 140,
+          "soft_rgb_mean": 0.627
+        }
+      },
       "chosen_candidate": {
         "id": "rcm709",
         "project_settings": {
@@ -2916,7 +3006,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Project",
           "Alpha mode": "None",
@@ -3018,7 +3108,7 @@ S12_toon_color_alpha: FAIL
         "chart_4444": {
           "Type": "Video",
           "FPS": 30.0,
-          "Frames": "10",
+          "Frames": "60",
           "Resolution": "1080x1920",
           "Input Color Space": "Rec.709 Gamma 2.4",
           "Alpha mode": "None",
@@ -3583,10 +3673,10 @@ S12_toon_color_alpha: FAIL
         "soft": {
           "n": 154567,
           "max": 140,
-          "mean": 1.306,
+          "mean": 1.287,
           "p99": 5.0,
           "luma_max": 3.5,
-          "luma_mean": 0.572
+          "luma_mean": 0.568
         },
         "clear": {
           "n": 38303,
@@ -3599,11 +3689,11 @@ S12_toon_color_alpha: FAIL
         "per_region": {
           "ramp_paper_over_ink": {
             "max": 8,
-            "soft_mean": 1.176
+            "soft_mean": 1.161
           },
           "ramp_key_over_cobalt": {
             "max": 140,
-            "soft_mean": 1.594
+            "soft_mean": 1.55
           },
           "card": {
             "max": 140,
@@ -3611,7 +3701,7 @@ S12_toon_color_alpha: FAIL
           },
           "caption": {
             "max": 26,
-            "soft_mean": 3.189
+            "soft_mean": 3.191
           }
         }
       },
@@ -3626,11 +3716,11 @@ S12_toon_color_alpha: FAIL
         },
         "soft": {
           "n": 154567,
-          "max": 11,
-          "mean": 1.027,
+          "max": 6,
+          "mean": 1.007,
           "p99": 3.0,
           "luma_max": 3.14,
-          "luma_mean": 0.543
+          "luma_mean": 0.538
         },
         "clear": {
           "n": 38303,
@@ -3642,20 +3732,20 @@ S12_toon_color_alpha: FAIL
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 8,
-            "soft_mean": 1.051
+            "max": 3,
+            "soft_mean": 1.036
           },
           "ramp_key_over_cobalt": {
-            "max": 11,
-            "soft_mean": 0.864
+            "max": 3,
+            "soft_mean": 0.817
           },
           "card": {
             "max": 4,
             "soft_mean": 1.689
           },
           "caption": {
-            "max": 7,
-            "soft_mean": 1.411
+            "max": 6,
+            "soft_mean": 1.412
           }
         }
       },
@@ -3663,43 +3753,43 @@ S12_toon_color_alpha: FAIL
         "opaque": {
           "n": 391385,
           "max": 84,
-          "mean": 2.671,
+          "mean": 2.675,
           "p99": 20.0,
           "luma_max": 39.92,
-          "luma_mean": 1.128
+          "luma_mean": 1.129
         },
         "soft": {
           "n": 154567,
           "max": 145,
-          "mean": 2.442,
+          "mean": 2.449,
           "p99": 23.0,
-          "luma_max": 29.21,
-          "luma_mean": 0.939
+          "luma_max": 29.01,
+          "luma_mean": 0.928
         },
         "clear": {
           "n": 38303,
-          "max": 91,
-          "mean": 3.661,
-          "p99": 40.0,
-          "luma_max": 20.57,
-          "luma_mean": 0.357
+          "max": 90,
+          "mean": 3.657,
+          "p99": 39.0,
+          "luma_max": 20.85,
+          "luma_mean": 0.36
         },
         "per_region": {
           "ramp_paper_over_ink": {
-            "max": 7,
-            "soft_mean": 1.764
+            "max": 8,
+            "soft_mean": 1.752
           },
           "ramp_key_over_cobalt": {
             "max": 145,
-            "soft_mean": 3.206
+            "soft_mean": 3.285
           },
           "card": {
             "max": 145,
-            "soft_mean": 16.255
+            "soft_mean": 16.291
           },
           "caption": {
-            "max": 98,
-            "soft_mean": 16.973
+            "max": 100,
+            "soft_mean": 16.994
           }
         }
       },
@@ -3939,6 +4029,37 @@ S12_toon_color_alpha: FAIL
           ]
         }
       },
+      "chart_422": {
+        "palette": 0.0,
+        "vs_chart_max": 91,
+        "vs_chart_mean": 0.21
+      },
+      "alpha_png_over_422": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 1.027,
+          "p99": 3.0,
+          "luma_max": 3.14,
+          "luma_mean": 0.543
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        }
+      },
       "remotion_item": [
         108000,
         108060
@@ -3947,7 +4068,7 @@ S12_toon_color_alpha: FAIL
         "opaque": {
           "n": 10258,
           "max": 1,
-          "mean": 0.464,
+          "mean": 0.465,
           "p99": 1.0,
           "luma_max": 1.0,
           "luma_mean": 0.441
@@ -4061,13 +4182,24 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
+        "mov_luma": true,
         "png": false,
         "tags": true
       },
       "passes": false,
-      "passes_mov_only": false,
-      "soft_max": 140,
+      "passes_mov_only": true,
+      "soft_max": [
+        6,
+        3.5
+      ],
+      "known_limits": {
+        "prores4444_alpha_chroma": {
+          "opaque_rgb_max": 99,
+          "opaque_rgb_mean": 0.338,
+          "soft_rgb_max": 140,
+          "soft_rgb_mean": 1.287
+        }
+      },
       "chosen_candidate": {
         "id": "rcmdwg",
         "project_settings": {
@@ -4093,12 +4225,15 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
-        "png": false,
+        "mov_luma": true,
+        "png": true,
         "tags": true
       },
-      "soft_max": 140,
-      "passes": false,
+      "soft_max": [
+        1,
+        1.07
+      ],
+      "passes": true,
       "passes_mov_only": false,
       "palette_png": 0.0,
       "palette_h264": 2.0
@@ -4107,12 +4242,15 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
-        "png": false,
+        "mov_luma": true,
+        "png": true,
         "tags": true
       },
-      "soft_max": 140,
-      "passes": false,
+      "soft_max": [
+        1,
+        1.07
+      ],
+      "passes": true,
       "passes_mov_only": false,
       "palette_png": 0.0,
       "palette_h264": 2.0
@@ -4121,16 +4259,32 @@ S12_toon_color_alpha: FAIL
       "checks": {
         "palette_png": true,
         "palette_h264": true,
-        "mov": false,
+        "mov_luma": true,
         "png": false,
         "tags": true
       },
-      "soft_max": 140,
+      "soft_max": [
+        6,
+        3.5
+      ],
       "passes": false,
-      "passes_mov_only": false,
+      "passes_mov_only": true,
       "palette_png": 0.0,
       "palette_h264": 2.0
     }
   },
-  "best_failing": "yrgb"
+  "chosen": {
+    "id": "yrgb",
+    "project_settings": {
+      "timelineResolutionWidth": "1080",
+      "timelineResolutionHeight": "1920",
+      "timelineFrameRate": 30.0,
+      "colorScienceMode": "davinciYRGB",
+      "separateColorSpaceAndGamma": "0",
+      "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+      "colorSpaceOutput": "Rec.709 Gamma 2.4"
+    },
+    "clip_input_color_space": null
+  },
+  "caption_fallback": "none"
 }

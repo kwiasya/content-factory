@@ -1,12 +1,14 @@
 """S12: Cartoon colour and alpha through Resolve in three colour setups; picks the Cartoon project colour.
 
-Per setup (one fresh project each): a 1080x1920 Deadprint palette chart (ProRes 422 HQ) on V1, the S12 overlay
-(alpha ramps, a Deadprint card, a caption word) as ProRes 4444 on V3 and as an RGBA PNG on V4, rendered as PNG
-frames and as H.264. Measures the palette shift per token and the overlay composite against a straight-alpha
-over in 8-bit code values (what Chrome/Remotion does). Also records the S9 Remotion overlay over the chart and
-the chart as a PNG still, and (``isolate``) the overlays over the chart PNG plus the chart as opaque ProRes 4444,
-which separates Resolve's ProRes 422 and alpha-ProRes chroma from the colour setup. PASS when one setup holds
-every tolerance; ``chosen`` is the setup A-res copies.
+Per setup (one fresh project each): a 1080x1920 Deadprint palette chart as opaque ProRes 4444 on V1 (decoded
+exactly, unlike ProRes 422 HQ, whose half-width chroma bleeds at patch edges), the S12 overlay (alpha ramps, a
+Deadprint card, a caption word) as ProRes 4444 with alpha on V3 and as an RGBA PNG on V4, rendered as PNG frames
+and as H.264. Measures the palette shift per token and the overlay composite against a straight-alpha over in
+8-bit code values (what Chrome/Remotion does). The PNG overlay must match in every channel. A ProRes 4444 alpha
+clip is judged on luma only: Resolve decodes it at reduced chroma resolution whatever the encoder, so its RGB
+error is recorded as ``known_limits`` and not gated. Also records the chart as ProRes 422 HQ and as a PNG still,
+the PNG overlay over the 422 chart, the S9 Remotion overlay, and (``isolate``) the overlays over the chart PNG.
+PASS when one setup holds every tolerance; ``chosen`` is the setup A-res copies.
 """
 
 import shutil
@@ -23,6 +25,7 @@ W, H = 1080, 1920
 MEDIA = OUT_DIR / "S12"
 REMOTION = RENDER_DIR / "overlay_test.mov"
 TOL = {"palette_png": 2, "palette_h264": 3, "opaque": 2, "soft_max": 4, "soft_mean": 1.5}
+MOV_LUMA_TOL = {"opaque_max": 6, "opaque_mean": 0.05, "soft_max": 4, "soft_mean": 1.5}
 REC709 = "Rec.709 Gamma 2.4"
 SETUPS = {
     "yrgb": [("colorScienceMode", "davinciYRGB"), ("separateColorSpaceAndGamma", "0"),
@@ -133,7 +136,7 @@ def run_setup(sid: str, media: dict, tokens, overlay: np.ndarray, regions: dict)
     start = int(d.call(tl.GetStartFrame))
     tls = d.call(tl.GetSettings) or {}
     rec["timeline_read"] = {k: tls.get(k) for k in PROJECT_KEYS + ("useCustomSettings",)}
-    (v1,) = d.append([{"mediaPoolItem": clips["chart_mov"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
+    (v1,) = d.append([{"mediaPoolItem": clips["chart_4444"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
                        "recordFrame": start, "mediaType": 1}])
     d.ensure_tracks(tl, "video", 4)
     (v3,) = d.append([{"mediaPoolItem": clips["overlay_mov"], "startFrame": 0, "endFrame": 20, "trackIndex": 3,
@@ -167,14 +170,26 @@ def run_setup(sid: str, media: dict, tokens, overlay: np.ndarray, regions: dict)
 
     tl2 = d.create_timeline("S12 extra", W, H, FPS, custom=False)
     s2 = int(d.call(tl2.GetStartFrame))
-    d.append([{"mediaPoolItem": clips["chart_mov"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
+    d.append([{"mediaPoolItem": clips["chart_4444"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
                "recordFrame": s2, "mediaType": 1}])
     (cp,) = d.append([{"mediaPoolItem": clips["chart_png"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
                        "recordFrame": s2 + 60, "mediaType": 1}])
     d.trim_item_end_verified(cp, s2 + 120)
+    d.append([{"mediaPoolItem": clips["chart_mov"], "startFrame": 0, "endFrame": 60, "trackIndex": 1,
+               "recordFrame": s2 + 120, "mediaType": 1}])
+    d.ensure_tracks(tl2, "video", 2)
+    (op,) = d.append([{"mediaPoolItem": clips["overlay_png"], "startFrame": 0, "endFrame": 20, "trackIndex": 2,
+                       "recordFrame": s2 + 120, "mediaType": 1}])
+    d.trim_item_end_verified(op, s2 + 140)
     rec["chart_png_still"] = tm.patch_error(render_frame(d, s2 + 70, out, "chart-png"), tokens)
+    c422 = render_frame(d, s2 + 150, out, "chart-422")
+    chart = tm.chart_rgb(W, H, tokens)
+    rec["chart_422"] = {"palette": tm.patch_error(c422, tokens)["max"],
+                        "vs_chart_max": int(np.abs(c422.astype(int) - chart.astype(int)).max()),
+                        "vs_chart_mean": round(float(np.abs(c422.astype(int) - chart.astype(int)).mean()), 3)}
+    e = tm.composite_error(render_frame(d, s2 + 130, out, "png-over-422"), c422, overlay, regions)
+    rec["alpha_png_over_422"] = {k: e[k] for k in ("opaque", "soft", "clear")}
     if "remotion" in clips:
-        d.ensure_tracks(tl2, "video", 2)
         (rv,) = d.append([{"mediaPoolItem": clips["remotion"], "startFrame": 0, "endFrame": 60, "trackIndex": 2,
                            "recordFrame": s2, "mediaType": 1}])
         rec["remotion_item"] = item_span(d, rv)
@@ -188,8 +203,10 @@ def run_setup(sid: str, media: dict, tokens, overlay: np.ndarray, regions: dict)
     rec["checks"] = {
         "palette_png": pal_png["max"] <= TOL["palette_png"],
         "palette_h264": pal_h264["max"] <= TOL["palette_h264"],
-        "mov": mov["opaque"]["max"] <= TOL["opaque"] and mov["soft"]["max"] <= TOL["soft_max"]
-        and mov["soft"]["mean"] <= TOL["soft_mean"],
+        "mov_luma": mov["opaque"]["luma_max"] <= MOV_LUMA_TOL["opaque_max"]
+        and mov["opaque"]["luma_mean"] <= MOV_LUMA_TOL["opaque_mean"]
+        and mov["soft"]["luma_max"] <= MOV_LUMA_TOL["soft_max"]
+        and mov["soft"]["luma_mean"] <= MOV_LUMA_TOL["soft_mean"],
         "png": png["opaque"]["max"] <= TOL["opaque"] and png["soft"]["max"] <= TOL["soft_max"]
         and png["soft"]["mean"] <= TOL["soft_mean"],
         "tags": (rec["tags"].get("color_primaries"), rec["tags"].get("color_transfer"),
@@ -197,9 +214,13 @@ def run_setup(sid: str, media: dict, tokens, overlay: np.ndarray, regions: dict)
         == ("bt709", "bt709", "bt709", "yuv420p", "tv"),
     }
     c = rec["checks"]
-    rec["passes"] = c["palette_png"] and c["palette_h264"] and c["mov"] and c["png"]
-    rec["passes_mov_only"] = c["palette_png"] and c["palette_h264"] and c["mov"] and not c["png"]
-    rec["soft_max"] = max(mov["soft"]["max"], png["soft"]["max"])
+    rec["passes"] = c["palette_png"] and c["palette_h264"] and c["mov_luma"] and c["png"]
+    rec["passes_mov_only"] = c["palette_png"] and c["palette_h264"] and c["mov_luma"] and not c["png"]
+    rec["soft_max"] = [png["soft"]["max"], mov["soft"]["luma_max"]]
+    rec["known_limits"] = {"prores4444_alpha_chroma": {"opaque_rgb_max": mov["opaque"]["max"],
+                                                       "opaque_rgb_mean": mov["opaque"]["mean"],
+                                                       "soft_rgb_max": mov["soft"]["max"],
+                                                       "soft_rgb_mean": mov["soft"]["mean"]}}
     written = [k for k, _ in SETUPS[sid]]
     rec["chosen_candidate"] = {"id": sid, "project_settings": {k: rec["project_read"][k] for k in
                                                                ["timelineResolutionWidth", "timelineResolutionHeight",
@@ -214,7 +235,7 @@ def body(rec):
     chart_png, chart_mov = tm.chart_mov(W, H, tokens, MEDIA)
     ov_png, ov_mov, overlay, meta = tm.overlay_media(W, H, tokens, MEDIA)
     media = {"chart_mov": chart_mov, "chart_png": chart_png, "overlay_mov": ov_mov, "overlay_png": ov_png,
-             "chart_4444": tm.still_mov(chart_png, MEDIA / "chart-4444.mov", 10, "4444")}
+             "chart_4444": tm.still_mov(chart_png, MEDIA / "chart-4444.mov", 60, "4444")}
     apple = MEDIA / "overlay-apple.mov"
     if shutil.which("avconvert") and subprocess.run(["avconvert", "--preset", "PresetAppleProRes4444LPCM", "--source",
                                                      str(ov_mov), "--output", str(apple), "--replace"],
@@ -225,7 +246,7 @@ def body(rec):
     rec["media"] = {k: str(v) for k, v in media.items()}
     rec["tokens"] = tokens
     rec["overlay_meta"] = meta
-    rec["tolerances"] = TOL
+    rec["tolerances"] = {**TOL, "mov_luma": MOV_LUMA_TOL}
     rec["setups"] = {}
     for sid in SETUPS:
         r = try_call(run_setup, sid, media, tokens, overlay, meta["regions"])

@@ -71,11 +71,11 @@ Still trim (`4_png_trim`): a png appended with `endFrame` 45 at +100 reads 10810
 
 ## S12–S16 on 21.2.0.6 (Cartoon assembly, 2026-11-12)
 
-Same Resolve, Mac and client as the 21.2 run above. Every test makes its own media into `tests/smoke/out/S1x/` (`tests/smoke/_toon_media.py`: every colour from `formats/cartoon/style.json`, 46 distinct Deadprint tokens, ProRes made by ffmpeg `prores_ks` with an explicit bt709 matrix) and works in its own fresh project `smoke-2026-11-12-s1x[-setup]`. S13–S16 use the S12 `yrgb` read-back strings, because S12 has no `chosen` setup. Raw values: `tests/smoke/out/S12_toon_color_alpha.json` … `S16_ograf_lottie.json`.
+Same Resolve, Mac and client as the 21.2 run above. Every test makes its own media into `tests/smoke/out/S1x/` (`tests/smoke/_toon_media.py`: every colour from `formats/cartoon/style.json`, 46 distinct Deadprint tokens, ProRes made by ffmpeg `prores_ks` with an explicit bt709 matrix) and works in its own fresh project `smoke-2026-11-12-s1x[-setup]`. S13–S16 ran before the final S12 run and used the S12 `yrgb` read-back strings (`colour_source: "s12_failed_yrgb"`); they are exactly the strings S12 now chose. Raw values: `tests/smoke/out/S12_toon_color_alpha.json` … `S16_ograf_lottie.json`.
 
 | Test | Result | Decides |
 |---|---|---|
-| S12 colour and alpha | **FAIL** by the planned tolerances, in every setup; `best_failing: yrgb` | Project colour (`chosen`), caption format. Pending a decision: see below |
+| S12 colour and alpha | PASS (final rule below) | `chosen: yrgb`, `caption_fallback: "none"` |
 | S13 versioned timelines | PASS | `layout: "one-project"` |
 | S14 subtitles | PASS | `subtitles: "track"` |
 | S15 `Timeline.ExportFrame` | PASS | `frame_export: "export_frame"` |
@@ -91,34 +91,46 @@ Three projects, settings written one key per call and read back (all accepted):
 | `rcm709` | `'davinciYRGBColorManagedv2'`, `isAutoColorManage '0'`, `separateColorSpaceAndGamma '0'`, timeline and output `'Rec.709 Gamma 2.4'`, `inputDRT`/`outputDRT 'None'`, `timelineWorkingLuminanceMode 'SDR 100'` | `'Rec.709 Gamma 2.4'` forced on all 7 clips, read back |
 | `rcmdwg` | Walk Reel SDR (`cf.build.COLOR_SETTINGS`): `'DaVinci WG/Intermediate'`, output `'Rec.709 Gamma 2.4'`, DRT `'DaVinci'`, `'HDR 1000'`, `useInverseDRT '1'` | `'Rec.709 Gamma 2.4'` forced |
 
-All three read `imageResizingGamma 'Timeline'`, `videoDataLevels 'Video'`. Every clip reads `Data Level 'Auto'`; the RGBA PNG and both ProRes 4444 files read `Alpha mode 'Straight'`, the opaque files `'None'`; a PNG reads `Type 'Still'`, `FPS 60.0`, `Frames '1'` and lays 108040..108190 before the trim. Timeline items land as planned (V1 108000..108060, V3 108020..108040, V4 trimmed to 108040..108060).
+All three read `imageResizingGamma 'Timeline'`, `videoDataLevels 'Video'`. Every clip reads `Data Level 'Auto'`; the RGBA PNG and both ProRes 4444 alpha files read `Alpha mode 'Straight'`, the opaque files `'None'`; a PNG reads `Type 'Still'`, `FPS 60.0`, `Frames '1'` and lays 108040..108190 before the trim. Timeline items land as planned (V1 108000..108060, V3 108020..108040, V4 trimmed to 108040..108060).
 
-Measured (max |Δ| in 8-bit code values; "luma" is the Rec.709 Y of the difference; tolerances in brackets):
+**Pass rule** (final, after the first runs; the user chose to accept the ProRes 4444 alpha chroma limit):
+
+- Background: the chart on V1 is **opaque ProRes 4444** (decoded within 1 level of the source), not ProRes 422 HQ. ProRes 422 halves chroma horizontally, so the 422 chart itself differs from the source by up to 91 levels at patch edges (mean 0.21); comparing over it measured the background, not the overlay. The 422 chart and the PNG overlay over it are still recorded (`chart_422`, `alpha_png_over_422`).
+- Palette: PNG frame ≤ 2, H.264 frame ≤ 3 (unchanged).
+- PNG overlay, every channel (unchanged): opaque max ≤ 2, soft max ≤ 4, soft mean ≤ 1.5.
+- ProRes 4444 alpha overlay, **luma only** (Rec.709 Y of the RGB difference): opaque max ≤ 6, opaque mean ≤ 0.05, soft max ≤ 4, soft mean ≤ 1.5. Measured opaque luma is 5.0 / 0.01 in every setup and from every encoder: those few pixels are where the wrong chroma pushes RGB against 0 or 255, so luma cannot stay exact there. The RGB error is recorded per setup as `known_limits.prores4444_alpha_chroma` and not gated.
+- `chosen` = the passing setup with the lowest PNG soft max, then mov soft luma max (tie: `yrgb`, then `rcm709`).
+
+Measured in the final run (max |Δ| in 8-bit code values, mean after the slash; "luma" is the Rec.709 Y of the difference):
 
 | Metric | `yrgb` | `rcm709` | `rcmdwg` |
 |---|---|---|---|
 | `palette_png` (≤ 2) | 0.0 | 0.0 | 0.0 |
 | `palette_h264` (≤ 3) | 2.0 (`paper`) | 2.0 | 2.0 |
-| chart as a PNG still | 0.0 | 0.0 | 0.0 |
+| chart as a PNG still / as ProRes 422 HQ (patch centres) | 0.0 / 0.0 | same | same |
 | H.264 tags | bt709/bt709/bt709, yuv420p, tv | same | same |
-| `alpha_mov` opaque max / mean (≤ 2) | **99** / 0.338 (luma 5.0 / 0.01) | same | same |
-| `alpha_mov` soft max / mean (≤ 4 / ≤ 1.5) | **140** / 0.649 (luma 2.42 / 0.12) | same | **140** / 1.306 (luma 3.5 / 0.57) |
 | `alpha_png` opaque max | 0 | 0 | 0 |
-| `alpha_png` soft max / mean | **11** / 0.231 (p99 1) | same | **11** / 1.027 (p99 3) |
-| `isolate`: PNG overlay over the chart PNG, soft max / mean | **0 / 0.0** (exact) | 0 / 0.0 | 6 / 0.895 |
-| `isolate`: ProRes 4444 overlay over the chart PNG, opaque max | 99 | 99 | 99 |
-| `isolate`: same overlay re-encoded by Apple `avconvert` | 99 (identical) | 99 | 99 |
-| `isolate`: chart as opaque ProRes 4444 vs the chart | 1 | 1 | 1 |
+| `alpha_png` soft max / mean (≤ 4 / ≤ 1.5) | 1 / 0.211 | 1 / 0.211 | **6** / 1.007 |
+| `alpha_mov` opaque luma max / mean (≤ 6 / ≤ 0.05) | 5.0 / 0.01 | same | same |
+| `alpha_mov` soft luma max / mean (≤ 4 / ≤ 1.5) | 1.07 / 0.117 | same | 3.5 / 0.568 |
+| `known_limits`: `alpha_mov` RGB opaque max / mean | 99 / 0.338 | same | same |
+| `known_limits`: `alpha_mov` RGB soft max / mean | 140 / 0.627 | same | 140 / 1.287 |
+| `alpha_png_over_422` soft max / mean (record) | 11 / 0.231 | same | 11 / 1.027 |
+| `isolate`: PNG overlay over the chart PNG, soft max / mean | 0 / 0.0 (exact) | 0 / 0.0 | 6 / 0.895 |
+| `isolate`: ProRes 4444 overlay (ffmpeg and Apple `avconvert`), RGB opaque max | 99 | 99 | 99 |
 | `remotion_overlay` (S9's greyscale pill) soft max / mean | 1 / 0.879 | 1 / 0.879 | 4 / 1.621 |
+| passes | yes | yes | no (PNG soft max 6) |
+
+`chosen`: `yrgb` (ties `rcm709` bit for bit) with `project_settings` `timelineResolutionWidth '1080'`, `timelineResolutionHeight '1920'`, `timelineFrameRate 30.0`, `colorScienceMode 'davinciYRGB'`, `separateColorSpaceAndGamma '0'`, `colorSpaceTimeline 'Rec.709 Gamma 2.4'`, `colorSpaceOutput 'Rec.709 Gamma 2.4'`, `clip_input_color_space: null`; `caption_fallback: "none"`.
 
 What the numbers say:
 
-1. `yrgb` and `rcm709` give bit-identical frames. The Deadprint palette passes through all three setups unchanged; `rcmdwg` composites soft edges in DaVinci Intermediate, so its soft-pixel mean is 2× (mov) to 4× (PNG) higher.
-2. **A PNG with alpha composites exactly** (straight alpha, 8-bit, as Chrome draws it) in `yrgb`/`rcm709`: 0 everywhere over an exact background. The soft max of 11 appears only over the ProRes 422 HQ chart (2 of 154,567 soft pixels, p99 1), at patch edges where ProRes 422's half-width chroma has already bled; over the exact PNG chart the same overlay is exact, so the background causes it, not the overlay.
-3. **Resolve decodes ProRes 4444 *with alpha* at reduced chroma resolution** (horizontal and vertical), in every colour setup and for every encoder tried (ffmpeg `prores_ks` 4444 and XQ, `prores_aw`, Apple `avconvert`; manual probe for the last three, then `overlay_apple` in `isolate`). The same picture as ProRes 4444 *without* alpha decodes exactly (max 1). The error sits on saturated colour edges (key over paper: 99; card border: 140) with luma near exact (≤ 5, mean 0.01). S9's Remotion overlay passed only because it is greyscale.
-4. The H.264 deliverable is 4:2:0, so its chroma is quarter resolution anyway: `alpha_mov_h264` (the mov composite against the H.264 chart-only frame) reads opaque 83–84 / soft 144–145 in every setup.
+1. `yrgb` and `rcm709` give bit-identical frames. The Deadprint palette passes through all three setups unchanged; `rcmdwg` composites soft edges in DaVinci Intermediate, so its soft-pixel error is 2× (mov) to 5× (PNG) higher.
+2. **A PNG with alpha composites exactly** (straight alpha, 8-bit, as Chrome draws it) in `yrgb`/`rcm709`: 0 over the exact PNG chart, soft max 1 over the 4444 chart. Over the ProRes 422 chart the soft max is 11 (2 of 154,567 soft pixels, p99 1), at patch edges where the 422 chroma has already bled.
+3. **Resolve decodes ProRes 4444 *with alpha* at reduced chroma resolution** (horizontal and vertical), in every colour setup and for every encoder tried (ffmpeg `prores_ks` 4444 and XQ, `prores_aw`, Apple `avconvert`; manual probe for the middle two, `overlay_apple` in `isolate`). The same picture as ProRes 4444 *without* alpha decodes within 1 level. The error sits on saturated colour edges (key over paper: 99; card border: 140) with luma near exact. S9's Remotion overlay passed only because it is greyscale; Walk Reel's coloured Remotion overlays get the same chroma softening at their edges.
+4. The H.264 deliverable is 4:2:0, so its chroma is quarter resolution anyway: `alpha_mov_h264` (the mov composite against the H.264 chart-only frame) reads RGB opaque 83–84 / soft 144–145 in every setup.
 
-By the plan's rule no setup passes (the mov path fails opaque and soft, the PNG path fails soft max 11 > 4 over a ProRes 422 background), so `chosen` is absent and `caption_fallback` is not set. The plan's fallback for "only the PNG path fails" does not apply: here the ProRes 4444 path fails and the PNG path is exact.
+The first two runs used the plan's original rule (V1 chart as ProRes 422 HQ, ProRes 4444 overlay judged on RGB): no setup passed (mov opaque 99, soft 140; PNG soft max 11 over the 422 chart).
 
 ### S13: versioned timelines, two aspects, tracks
 
@@ -212,7 +224,7 @@ Nothing is listed as removed or changed in behaviour. The one behaviour change t
 14. (21.1.2 / 21.2) `Pan` and `Tilt` are not in timeline pixels: one Pan unit moves the image fitted_w / W px and one Tilt unit fitted_h / H px (fitted = file size × the scaleToFit base scale), so a square file on 9:16 moves 1 px per Pan unit and 0.5625 px per Tilt unit, and the unit depends on the source shape and the canvas; the Tilt unit is the same at ZoomX 0.4444 and 1.0 (Pan measured at 0.4444 only).
 15. (21.1.2 / 21.2) A png still appended with `endFrame` N lasts the default 150 frames, not N.
 16. (21.2) `Timeline.SetTrackEnable` on the Deliver page returns `True` and changes nothing; `TimelineItem.SetClipEnabled` works on any page.
-17. (21.2, S12) ProRes 4444 **with alpha** is decoded at reduced chroma resolution (colour edges off by up to 140 levels), whatever the encoder; without alpha it is exact. An RGBA PNG composites exactly.
+17. (21.2, S12) ProRes 4444 **with alpha** is decoded at reduced chroma resolution (colour edges off by up to 140 levels, luma within 5), whatever the encoder; without alpha it is exact. An RGBA PNG composites exactly. This also affects Walk Reel's Remotion overlays.
 18. (21.2, S14) A two-line subtitle cue reads back with U+2028 between the lines, and `SubtitleFormat 'SeparateFile'` writes TTML, not srt.
 19. (21.2, S16) OGraf and Lottie files are media pool clips of `Type 'Geometry'`, rendered by an `OGrafLoader` Fusion comp whose text inputs are scriptable.
 
@@ -230,6 +242,6 @@ The rest still holds:
 - Use `endFrame` as exclusive. Convert cuts to source frames at the clip's own fps.
 - Append video with `mediaType: 1` and place audio explicitly, so iPhone spatial-audio clips do not spill onto A2–A5.
 - Pass `category: 'simple'` + `alignment` in every `AddTransition`.
-- Overlays: Remotion ProRes 4444 on V2/V3 composites with its alpha (S9). Fusion titles via API are out, because of the ripple on V1.
+- Overlays: Remotion ProRes 4444 on V2/V3 composites with its alpha (S9). Resolve decodes ProRes 4444 with alpha at reduced chroma resolution (S12): saturated colour edges of an overlay soften by up to 99–140 levels in RGB, luma stays within 5. Known and accepted; Walk Reel code is unchanged. Fusion titles via API are out, because of the ripple on V1.
 - Color: tag clips with combined `Input Color Space` strings (above). D-Log M needs a LUT on a node (`Graph.SetLUT`), since `Input LUT` cannot be written.
 - Render with `ColorSpaceTag='Rec.709'`, `GammaTag='Rec.709-A'` and verify 1-1-1 with ffprobe.
