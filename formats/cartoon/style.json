@@ -149,8 +149,7 @@
       "golden": {"sky": ["#F2B880", "#F6E3BE"], "haze": "#F0D9B8", "tint": ["#FF8A3D", 0.12], "key_deg": 290},
       "threat": {"sky": ["#8E9AA6", "#C9CEC9"], "haze": "#B8C0C2", "tint": ["#5B5A8C", 0.25], "key_deg": 0},
       "night": {"sky": ["#232B4A", "#3A3554"], "haze": "#39406A", "tint": ["#232B4A", 0.45], "key_deg": 45},
-      "power": {"tint": ["<cast_ink>", 0.45], "halftone": true},
-      "tint_max": 0.45
+      "power": {"tint_ink": "<cast_ink>", "tint_range": [0.30, 0.60], "halftone": true}
     },
     "character": {
       "unit": "H=100u",
@@ -188,6 +187,7 @@
       "exclamation_marks": false,
       "hype_words": false,
       "numbers": "tied to a visible object",
+      "titles": "statements, not questions",
       "source": "author/how-i-talk.md"
     },
     "type": {

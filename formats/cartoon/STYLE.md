@@ -32,11 +32,11 @@ Unit: head height H = 100 u. All sizes are in u (`character`) so line weight sca
 - Semantic inks, print layer only: key (yellow) for the one word that matters, danger (red), gain (teal) for resources and counts going up, joke (pink) for the punch word.
 - Cast inks: one reserved hue per main character, at least `cast_hue_gap_deg` apart and more than `semantic_hue_guard_deg` from every semantic ink. Cobalt and violet (`color.fill_only`) are fills only, never a text slab.
 - A shot holds at most `max_spot_inks_per_shot` spot inks plus neutrals and the muted world.
-- Colour script: each scene names one preset from `scene_keys` (sky pair, haze, ambient tint, key angle). Calm is warm daylight; threat is cold and desaturated with red only in the print layer; power floods the frame with the hero's ink at 30–60%; the punchline returns to the calm preset.
+- Colour script: each scene names one preset from `scene_keys` (sky pair, haze, ambient tint, key angle). Calm is warm daylight; threat is cold and desaturated with red only in the print layer; power floods the frame with the hero's ink at 30–60% (`scene_keys.power.tint_range`); the punchline returns to the calm preset.
 - Value pad: a soft Paper-or-haze disc sits behind the stage plane so a face differs from what is behind it by at least `face_bg_min_dL` OKLCH L.
 
 ## Lighting
-One key direction per scene. Light shafts, glow and tint only when a window, a lamp or a power motivates them. Night tint is at most `scene_keys.tint_max`. Silhouettes only as a named beat.
+One key direction per scene. Light shafts, glow and tint only when a window, a lamp or a power motivates them. Night tint never exceeds the night preset's tint (`scene_keys.night.tint`, 45%). Silhouettes only as a named beat.
 
 ## Backgrounds
 Hand-built SVG from a location kit. Five planes: sky, far, mid, stage, foreground (`planes`). Each plane mixes toward the haze colour and blurs by its token, and moves by its parallax factor. Backgrounds carry no lines and no texture except paper grain. Build each location `planes.overscan` wider and taller than both cameras need.
@@ -48,7 +48,7 @@ A generated plate is always processed before use: quantized to the scene palette
 - Slam words and titles: Dela Gothic One, all caps, one or two words.
 - Card header strip: Sofia Sans Extra Condensed 900, all caps. Card body: Sofia Sans Condensed 700, sentence case. Numbers: JetBrains Mono 800.
 - All caps belongs to captions, slam words and card header strips only; every other line of text, card body included, is sentence case.
-- Text ends on a full stop or no mark. Exclamation marks and hype words are never used; a number is tied to a visible object (`text`, from `author/how-i-talk.md`).
+- Exclamation marks and hype words are never used; titles are statements, not questions; a number is tied to a visible object (`text`, from `author/how-i-talk.md`, Never).
 - Display type is condensed or slab-heavy, never rounded. Text shadows are hard, never soft.
 - Text never overlaps a face box. Move the camera, not the text.
 - Hold: captions `timing_f.caption_hold` frames, cards `timing_f.card_hold`.

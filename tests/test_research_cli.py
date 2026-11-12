@@ -95,7 +95,7 @@ class CliTest(unittest.TestCase):
 
     def test_taxonomy_list(self):
         rows = self.json_of("taxonomy", "list", "--kind", "visual_layout")
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 7)
         self.assertEqual({r["status"] for r in rows}, {"approved"})
         self.assertIn("diagnosis", {r["value"] for r in self.json_of("taxonomy", "list")})
 
