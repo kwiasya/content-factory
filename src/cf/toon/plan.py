@@ -24,6 +24,7 @@ PROJECT_SETTINGS_ORDER = ("timelineResolutionWidth", "timelineResolutionHeight",
 TIMELINE_SETTINGS_ORDER = ("useCustomSettings", "timelineResolutionWidth", "timelineResolutionHeight",
                            "timelineFrameRate")
 PROJECT_ASPECT = "9x16"
+VO_STEREO_DB = -3.01
 
 
 class PlanError(ValueError):
@@ -109,7 +110,8 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
                               still=True))
     for ln in timeline["lines"]:
         if ln["vo"] is not None:
-            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"]))
+            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"],
+                                  volume_db=VO_STEREO_DB))
     for x in timeline["sfx"]:
         out.append(_placement(x["id"], "sfx", x["file"], "audio", 2, x["record_f"], None, 0, None, volume_db=x["db"]))
     for m in timeline["music"]:

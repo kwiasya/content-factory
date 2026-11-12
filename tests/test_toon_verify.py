@@ -64,3 +64,10 @@ def test_ssim_identical_clips_is_one(tmp_path):
         clips.append(tmp_path / name)
     got = verify.ssim_frames(*clips)
     assert len(got) == 9 and all(v == 1.0 for v in got)
+
+
+def test_palette_verdict_skipped_when_no_frame_was_checked():
+    assert verify.palette_verdict([]) == {"status": "skipped", "max": None, "ok": False}
+    rows = [{"max": 1, "ok": True}, {"max": 2, "ok": True}]
+    assert verify.palette_verdict(rows) == {"status": "ok", "max": 2, "ok": True}
+    assert verify.palette_verdict(rows + [{"max": 3, "ok": False}]) == {"status": "fail", "max": 3, "ok": False}

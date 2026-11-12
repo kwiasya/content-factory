@@ -189,7 +189,8 @@ def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     assert (vo["kind"], vo["track_type"], vo["track_index"], vo["media_type"]) == ("vo", "audio", 1, 2)
     assert (vo["file"], vo["record_offset"], vo["duration"], vo["src_start"], vo["src_end"]) == (
         str(tmp_path / "vo" / "s01.wav"), 4, 36, 0, 36)
-    assert (vo["volume_db"], vo["fades"]) == (None, None)
+    assert (vo["volume_db"], vo["fades"]) == (-3.01, None)
+    assert plan.VO_STEREO_DB == -3.01
     assert (sfx["track_index"], sfx["record_offset"], sfx["duration"], sfx["src_end"], sfx["volume_db"]) == (
         2, 10, None, None, -6)
     assert (music["track_index"], music["record_offset"], music["duration"], music["volume_db"]) == (3, 0, 200, -18)

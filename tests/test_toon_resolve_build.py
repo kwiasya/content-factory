@@ -134,6 +134,8 @@ def test_audio_lands_on_its_track_as_media_type_2(tmp_path):
     tl = world.projects["cf-toon-demo"].timelines[0]
     (vo,) = tl.GetItemListInTrack("audio", 1)
     assert (vo.start - START, vo.end - START, vo.clip.path) == (4, 40, str(tmp_path / "vo" / "s01.wav"))
+    assert vo.GetProperties()["AudioVolume"] == -3.01
+    assert ("item:s01.wav", "SetProperties", ({"AudioVolume": -3.01},)) in world.calls
 
 
 def test_markers_read_back_with_custom_data(dirs):

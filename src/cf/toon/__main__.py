@@ -156,16 +156,16 @@ def _render(args) -> int:
                              fix=args.fix_loudness)
     preview = next(e["file"] for e in index["entries"] if e["id"] == f"preview.{doc['aspect']}")
     fid = verify.fidelity(verify.ssim_frames(Path(preview), out), verify.inside_shot_frames(timeline, doc["aspect"]))
-    palette_ok = all(p["ok"] for p in report["palette"]["frames"])
-    ok = check == 0 and fid["ok"] and palette_ok
+    report["palette"].update(verify.palette_verdict(report["palette"]["frames"]))
+    pal = report["palette"]
+    ok = check == 0 and fid["ok"] and pal["ok"]
     doc_out = {"timeline": doc["timeline"], "out": str(out), "preview": preview, **report,
                "render_check": {"pass": check == 0}, "fidelity": fid, "ok": ok}
     path = dirs.out / f"render-{stem}.json"
     tc.write(doc_out, path)
     print(f"{out}: render_check {'PASS' if check == 0 else 'FAIL'}, fidelity mean {fid['mean']} p05 {fid['p05']} "
-          f"({'ok' if fid['ok'] else 'FAIL'}), palette max "
-          f"{max((p['max'] for p in report['palette']['frames']), default=None)} "
-          f"({'ok' if palette_ok else 'FAIL'}) -> {path}")
+          f"({'ok' if fid['ok'] else 'FAIL'}), palette {pal['status']}"
+          + (f" max {pal['max']}" if pal["max"] is not None else " (no V1-only frame)") + f" -> {path}")
     return 0 if ok else 1
 
 

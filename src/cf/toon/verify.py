@@ -81,3 +81,11 @@ def palette_diff(png: Path, clip: Path, src_frame: int) -> dict:
     want = decode_frame(clip, src_frame, got.shape[1], got.shape[0])
     diff = np.abs(got.astype(int) - want.astype(int))
     return {"max": int(diff.max()), "mean": round(float(diff.mean()), 4), "ok": int(diff.max()) <= PALETTE_MAX}
+
+
+def palette_verdict(rows: list[dict]) -> dict:
+    """``skipped`` (not ok) when no V1-only frame was checked, else ``ok`` or ``fail`` over every row."""
+    if not rows:
+        return {"status": "skipped", "max": None, "ok": False}
+    ok = all(r["ok"] for r in rows)
+    return {"status": "ok" if ok else "fail", "max": max(r["max"] for r in rows), "ok": ok}
