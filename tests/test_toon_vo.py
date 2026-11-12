@@ -377,3 +377,22 @@ def test_grow_leaves_the_next_lines_early_start_slack(tmp_path, worker_log):
     assert lines["s02.l1"]["dur_f"] == 25
     assert index(video)["s02.l1"]["grown_from"] == 22
     assert 1.09 < index(video)["s02.l1"]["tempo"] <= 1.12
+
+
+def test_refit_with_only_after_a_voice_change_keeps_grown_from(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex")], "s05": [line("Hi there.", 4, 30)]})
+    assert run(video, grow=True) == 0
+    assert index(video)["s03.l1"]["grown_from"] == 22
+    ep = episode(video)
+    ep["cast"]["vex"]["voice"] = {"seed": 3}
+    (video / "toon" / "episode.json").write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+    assert run(video, only=["s03.l1"]) == 0
+    entry = index(video)["s03.l1"]
+    assert entry["status"] == "new" and entry["grown_from"] == 22 and entry["dur_f"] == 28
+    assert lines_of(video)["s03.l1"]["dur_f"] == 28
+
+    ep = episode(video)
+    ep["scenes"][1]["shots"][0]["lines"][0]["dur_f"] = 32
+    (video / "toon" / "episode.json").write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+    assert run(video, only=["s03.l1"]) == 0
+    assert index(video)["s03.l1"]["grown_from"] is None

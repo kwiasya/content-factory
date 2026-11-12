@@ -398,8 +398,11 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
             return 0
         return max(0, math.ceil(n / (spf * max_tempo)) - ln.data["dur_f"])
     for ln in lines:
-        entry = {"key": ln.key, "fit_key": fkey, "file": None, "frames": None, "tempo": None, "lufs": None,
-                 "bus_lufs": None, "true_peak_dbtp": None, "limiter_gr_db": None, "speech_s": None, "grown_from": None,
+        prev = entries.get(ln.id) or {}
+        prev_dur = prev.get("dur_f", prev["frames"] // spf if prev.get("frames") else None)
+        entry = {"key": ln.key, "fit_key": fkey, "file": None, "dur_f": ln.data["dur_f"], "frames": None,
+                 "tempo": None, "lufs": None, "bus_lufs": None, "true_peak_dbtp": None, "limiter_gr_db": None,
+                 "speech_s": None, "grown_from": prev.get("grown_from") if prev_dur == ln.data["dur_f"] else None,
                  "stale": None, "status": "failed"}
         try:
             if not ln.raw.is_file():
@@ -419,7 +422,7 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 if room <= dur_f or len(y) > room * spf * max_tempo:
                     left = f" ({slack} left for {nxt.id} to start early)" if slack else ""
                     raise FitError(f"{e}; --grow has room for {room} frames{left}") from None
-                entry["grown_from"] = dur_f
+                entry["grown_from"] = entry["grown_from"] or dur_f
                 dur_f = min(math.ceil(len(y) / spf), room)
                 audio, tempo = fit(ln.id, y, dur_f * spf, max_tempo, spf)
             audio, reduction = normalise(audio, style)
@@ -432,10 +435,7 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
                 ln.data["vo"] = ref
                 ln.data["dur_f"] = dur_f
                 changed = True
-            prev = entries.get(ln.id) or {}
-            if entry["grown_from"] is None and prev.get("key") == ln.key and prev.get("file") == ref:
-                entry["grown_from"] = prev.get("grown_from")
-            entry.update(file=ref, frames=len(audio), tempo=tempo, lufs=lufs, bus_lufs=round(lufs + BUS_GAIN_DB, 2),
+            entry.update(file=ref, dur_f=dur_f, frames=len(audio), tempo=tempo, lufs=lufs, bus_lufs=round(lufs + BUS_GAIN_DB, 2),
                          true_peak_dbtp=peak,
                          limiter_gr_db=reduction, speech_s=round(len(y) / RATE, 3),
                          status="new" if ln.key in made else "cached")
