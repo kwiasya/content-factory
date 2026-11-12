@@ -111,12 +111,12 @@ const releaseLock = () => {
   } catch {}
 };
 
-const EXPECT_PIX = {
-  prores_hq: ["yuv422p10le"],
-  prores_4444: ["yuva444p10le", "yuva444p12le"],
-  png: ["rgba"],
-  h264: ["yuv420p"],
-};
+const expectedPix = (job) =>
+  ({
+    prores_4444: job.alpha ? ["yuva444p10le", "yuva444p12le"] : ["yuv444p10le", "yuv444p12le"],
+    png: ["rgba"],
+    h264: ["yuv420p"],
+  })[job.codec];
 
 const probe = (job) => {
   const out = JSON.parse(
@@ -129,16 +129,15 @@ const probe = (job) => {
   const frames = job.codec === "png" ? 1 : Number(s.nb_frames);
   const problems = [];
   if (s.width !== job.width || s.height !== job.height) problems.push(`size ${s.width}x${s.height} != ${job.width}x${job.height}`);
-  if (!EXPECT_PIX[job.codec].includes(s.pix_fmt)) problems.push(`pix_fmt ${s.pix_fmt} not in ${EXPECT_PIX[job.codec].join("|")}`);
+  if (!expectedPix(job).includes(s.pix_fmt)) problems.push(`pix_fmt ${s.pix_fmt} not in ${expectedPix(job).join("|")}`);
   if (frames !== job.frames) problems.push(`frames ${frames} != ${job.frames}`);
   if (problems.length) throw new Error(`${job.id}: ${problems.join("; ")}`);
 };
 
-const MEDIA = {
-  prores_hq: { codec: "prores", proResProfile: "hq", pixelFormat: "yuv422p10le", imageFormat: "png", colorSpace: "bt709" },
-  prores_4444: { codec: "prores", proResProfile: "4444", pixelFormat: "yuva444p10le", imageFormat: "png", colorSpace: "bt709" },
-  h264: { codec: "h264", crf: 16, colorSpace: "bt709" },
-};
+const media = (job) =>
+  job.codec === "h264"
+    ? { codec: "h264", crf: 16, colorSpace: "bt709" }
+    : { codec: "prores", proResProfile: "4444", pixelFormat: job.alpha ? "yuva444p10le" : "yuv444p10le", imageFormat: "png", colorSpace: "bt709" };
 
 const partPath = (out) => {
   const ext = path.extname(out);
@@ -183,7 +182,7 @@ try {
             puppeteerInstance: browser,
             overwrite: true,
             logLevel,
-            ...MEDIA[job.codec],
+            ...media(job),
           });
         }
         fs.renameSync(part, job.out);

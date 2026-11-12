@@ -76,7 +76,7 @@ test("sky moves 0.05 of what the stage moves", () => {
 });
 
 test("each aspect of the demo s01 is framed by its own camera", () => {
-  const t = JSON.parse(fs.readFileSync(new URL("./fixtures/demo.timeline.json", import.meta.url), "utf8"));
+  const t = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
   const s01 = t.shots[0];
   const at = (aspect: "9x16" | "16x9") => {
     const info = t.aspects[aspect];

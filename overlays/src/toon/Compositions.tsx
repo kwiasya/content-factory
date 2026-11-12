@@ -1,6 +1,6 @@
 import React from "react";
 import { Composition, type CalculateMetadataFunction } from "remotion";
-import demo from "./fixtures/demo.timeline.json";
+import demo from "../../../formats/cartoon/demo/timeline.json";
 import { assertTimeline, type ToonTimeline } from "./timeline.ts";
 import { ToonCaption, type ToonCaptionProps } from "./ToonCaption";
 import { ToonEpisode16x9, ToonEpisode9x16, type ToonEpisodeProps } from "./ToonEpisode";

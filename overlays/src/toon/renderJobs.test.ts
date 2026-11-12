@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { renderJobs } from "./renderJobs.ts";
 import { fileName, jobHash } from "./hash.ts";
 
-const load = () => JSON.parse(fs.readFileSync(new URL("./fixtures/demo.timeline.json", import.meta.url), "utf8"));
+const load = () => JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
 const opts = { outDir: "/tmp/clips", preview: true, engineHash: "sha256:engine" };
 
 test("the demo gives pictures, cards, transitions, captions and previews per aspect", () => {
@@ -32,11 +32,15 @@ test("the demo gives pictures, cards, transitions, captions and previews per asp
 test("jobs carry their composition, canvas, codec and hashed file name", () => {
   const [pic] = renderJobs(load(), ["16x9"], opts);
   assert.equal(pic.compositionId, "ToonShot");
-  assert.deepEqual([pic.width, pic.height, pic.codec], [1920, 1080, "prores_hq"]);
+  assert.deepEqual([pic.width, pic.height, pic.codec, pic.alpha], [1920, 1080, "prores_4444", false]);
   assert.deepEqual(pic.inputProps.pass, "picture");
   assert.match(pic.hash, /^[0-9a-f]{16}$/);
   assert.equal(pic.out, `/tmp/clips/s01-picture-16x9-${pic.hash.slice(0, 8)}.mov`);
-  const cap = renderJobs(load(), ["16x9"], opts).find((j) => j.kind === "caption")!;
+  const jobs = renderJobs(load(), ["16x9"], opts);
+  const kinds = (k: string) => jobs.filter((j) => j.kind === k).map((j) => [j.codec, j.alpha]);
+  assert.deepEqual(kinds("cards"), [["prores_4444", true]]);
+  assert.deepEqual(kinds("transition"), [["prores_4444", false]]);
+  const cap = jobs.find((j) => j.kind === "caption")!;
   assert.deepEqual([cap.compositionId, cap.codec, cap.alpha], ["ToonCaption", "png", true]);
   assert.match(cap.out, /s03-c1-16x9-[0-9a-f]{8}\.png$/);
 });

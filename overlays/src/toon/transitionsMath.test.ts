@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { transitionSpan } from "./transitionsMath.ts";
 
-const t = JSON.parse(fs.readFileSync(new URL("./fixtures/demo.timeline.json", import.meta.url), "utf8"));
+const t = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
 
 test("an ink wipe shows the from-shot until the cut and the to-shot after it", () => {
   const span = transitionSpan(t.transitions[0], t.shots);

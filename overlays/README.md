@@ -61,8 +61,9 @@ and the Toon section of `CLAUDE.md`). One call renders every clip an episode nee
 node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips --aspect both --preview
 ```
 
-- Per in-slice shot and aspect: a picture clip (ProRes 422 HQ, `yuv422p10le`, `dur_f + 2 * handles_f` frames) and,
-  for shots with cards, a cards clip (ProRes 4444, alpha); per transition: a ProRes 422 HQ clip of `dur_f` frames; per
+- Per in-slice shot and aspect: a picture clip (ProRes 4444 without alpha, `yuv444p10le`, `dur_f + 2 * handles_f` frames:
+  Resolve decodes 422 HQ with half-width chroma, smoke S12) and, for shots with cards, a cards clip (ProRes 4444,
+  `yuva444p10le`); per transition: a ProRes 4444 clip without alpha of `dur_f` frames; per
   caption and aspect: one RGBA PNG at the canvas size; with `--preview`: an H.264 mp4 of the whole episode per aspect.
 - File names carry a hash of the job's inputs and of the engine sources, so a second run renders nothing
   (`status: cached`); `--force` renders again.

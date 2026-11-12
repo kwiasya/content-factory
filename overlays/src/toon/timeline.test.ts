@@ -3,16 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { assertRenderIndex, assertTimeline } from "./timeline.ts";
 
-const load = () => JSON.parse(fs.readFileSync(new URL("./fixtures/demo.timeline.json", import.meta.url), "utf8"));
-
-test("assertTimeline accepts the demo fixture", () => {
-  const t = assertTimeline(load());
-  assert.equal(t.shots.length, 5);
-});
+const load = () => JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
 
 test("assertTimeline accepts the compiled demo in formats/cartoon/demo", () => {
-  const real = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/demo/timeline.json", import.meta.url), "utf8"));
-  assert.equal(assertTimeline(real).episode, "demo");
+  const t = assertTimeline(load());
+  assert.equal(t.shots.length, 5);
 });
 
 test("assertTimeline rejects a wrong schema string naming the field", () => {

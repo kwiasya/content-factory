@@ -1,7 +1,7 @@
 import { fileName, jobHash } from "./hash.ts";
 import type { Aspect, EntryKind, Shot, ToonTimeline } from "./timeline.ts";
 
-export type Codec = "prores_hq" | "prores_4444" | "png" | "h264";
+export type Codec = "prores_4444" | "png" | "h264";
 
 export type Job = {
   id: string;
@@ -23,7 +23,7 @@ export type Job = {
 
 export type JobOptions = { outDir: string; preview: boolean; engineHash: string; only?: string[] };
 
-const EXT: Record<Codec, string> = { prores_hq: "mov", prores_4444: "mov", png: "png", h264: "mp4" };
+const EXT: Record<Codec, string> = { prores_4444: "mov", png: "png", h264: "mp4" };
 
 const shotWorld = (t: ToonTimeline, s: Shot) => ({
   shot: s,
@@ -62,21 +62,21 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
         width: info.width,
         height: info.height,
         codec,
-        alpha: codec === "prores_4444" || codec === "png",
+        alpha: kind === "cards" || kind === "caption",
         out: `${opts.outDir}/${fileName(id, hash, EXT[codec])}`,
         hash,
       });
     };
     const span = (s: Shot) => s.dur_f + 2 * t.handles_f;
     for (const s of shots.filter((x) => wanted(x.id)))
-      add(`${s.id}.picture.${aspect}`, "picture", "ToonShot", { shotId: s.id, pass: "picture" }, span(s), "prores_hq", shotWorld(t, s), { shot: s.id });
+      add(`${s.id}.picture.${aspect}`, "picture", "ToonShot", { shotId: s.id, pass: "picture" }, span(s), "prores_4444", shotWorld(t, s), { shot: s.id });
     for (const s of shots.filter((x) => x.has_cards && wanted(x.id)))
       add(`${s.id}.cards.${aspect}`, "cards", "ToonShot", { shotId: s.id, pass: "cards" }, span(s), "prores_4444", s, { shot: s.id });
     for (const tr of t.transitions) {
       const from = byId.get(tr.from);
       const to = byId.get(tr.to);
       if (!from || !to || !(wanted(tr.from) || wanted(tr.to))) continue;
-      add(`${tr.id}.${aspect}`, "transition", "ToonTransition", { transitionId: tr.id }, tr.dur_f, "prores_hq",
+      add(`${tr.id}.${aspect}`, "transition", "ToonTransition", { transitionId: tr.id }, tr.dur_f, "prores_4444",
         { tr, from: shotWorld(t, from), to: shotWorld(t, to) }, { transitionId: tr.id });
     }
     for (const c of t.captions) {
