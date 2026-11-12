@@ -84,6 +84,18 @@ test("actor keys may carry flip, move_f and snap of the right types", () => {
   assert.throws(() => assertTimeline(u), /keys\[2\]\.snap/);
 });
 
+test("an actor's face names eyes, brows, mouth, gaze and hands; a key's face only some of them", () => {
+  const t = load();
+  delete t.shots[0].actors[0].face.hands;
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.actors\[0\]\.face\.hands/);
+  const u = load();
+  u.shots[0].actors[0].keys[1].face.hands = 3;
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.actors\[0\]\.keys\[1\]\.face\.hands/);
+  const v = load();
+  v.shots[0].actors[0].keys[1].face.nose = "big";
+  assert.throws(() => assertTimeline(v), /keys\[1\]\.face\.nose: unknown face field/);
+});
+
 test("cards carry icon, chip and foot, each null or of its type", () => {
   const t = load();
   t.shots[0].cards[0].icon = "bell";

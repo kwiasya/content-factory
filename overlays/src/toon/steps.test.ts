@@ -69,7 +69,7 @@ test("x moves between keys on 2s and the face merges key by key", () => {
   assert.equal(at(milo, 0).x, 1400);
   assert.equal(at(milo, 12).x, 1550);
   assert.equal(at(milo, 13).x, 1550);
-  assert.deepEqual(at(milo, 24).face, { eyes: "half", brows: "neutral", mouth: "A", gaze: "left" });
+  assert.deepEqual(at(milo, 24).face, { eyes: "half", brows: "neutral", mouth: "A", gaze: "left", hands: "fist" });
 });
 
 test("handles hold the first and last state", () => {

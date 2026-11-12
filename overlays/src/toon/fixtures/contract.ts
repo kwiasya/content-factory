@@ -45,7 +45,7 @@ const rig = (id: string, kind: Rig["kind"], height: number, bodyH: number): Rig 
   cycles: { walk: { period_f: 8, poses: ["walk_a", "walk_b"], stride_u: 40 } },
 });
 
-const face = { eyes: "half", brows: "neutral", mouth: "X", gaze: "center" };
+const face = { eyes: "half", brows: "neutral", mouth: "X", gaze: "center", hands: "open" };
 
 const actor = (over: Partial<Actor>): Actor => ({
   cast: "milo",
@@ -121,7 +121,7 @@ export const contractTimeline = (): ToonTimeline => ({
         actor({
           keys: [
             { at_f: 0, x: 1400 },
-            { at_f: 24, x: 1700, pose: "nod", move_f: 4, face: { mouth: "A", gaze: "left" } },
+            { at_f: 24, x: 1700, pose: "nod", move_f: 4, face: { mouth: "A", gaze: "left", hands: "fist" } },
             { at_f: 40, pose: "idle", flip: true, snap: true, view: "front" },
           ],
           cycles: [{ name: "walk", at_f: 2, dur_f: 16 }],

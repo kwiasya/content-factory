@@ -85,14 +85,15 @@ export type CameraMove =
   | { kind: "shake"; at_f: number };
 export type AspectCamera = { x: number; y: number; zoom: number; move: CameraMove | null };
 
-export type Face = Record<string, string>;
+export const FACE_FIELDS = ["eyes", "brows", "mouth", "gaze", "hands"] as const;
+export type Face = Record<(typeof FACE_FIELDS)[number], string>;
 export type ActorKey = {
   at_f: number;
   pose?: string;
   x?: number;
   y?: number;
   view?: string;
-  face?: Face;
+  face?: Partial<Face>;
   flip?: boolean;
   move_f?: number;
   snap?: boolean;
@@ -397,6 +398,12 @@ const checkCamera = (v: unknown, path: string): void => {
   }
 };
 
+const checkFace = (v: unknown, path: string, partial: boolean): void => {
+  const f = obj(v, path);
+  for (const k of Object.keys(f)) if (!(FACE_FIELDS as readonly string[]).includes(k)) fail(`${path}.${k}`, "unknown face field");
+  for (const k of FACE_FIELDS) if (!partial || f[k] !== undefined) str(f, k, path);
+};
+
 const checkActor = (av: unknown, ap: string, rigs: Obj): void => {
   const a = obj(av, ap);
   str(a, "cast", ap);
@@ -409,6 +416,7 @@ const checkActor = (av: unknown, ap: string, rigs: Obj): void => {
   str(a, "view", ap);
   str(a, "pose", ap);
   bool(a, "flip", ap);
+  checkFace(a.face, `${ap}.face`, false);
   arr(a.keys, `${ap}.keys`).forEach((kv, j) => {
     const kp = `${ap}.keys[${j}]`;
     const k = obj(kv, kp);
@@ -416,6 +424,7 @@ const checkActor = (av: unknown, ap: string, rigs: Obj): void => {
     optional(k, "flip", kp, bool);
     optional(k, "snap", kp, bool);
     optional(k, "move_f", kp, nonNegInt);
+    if (k.face !== undefined) checkFace(k.face, `${kp}.face`, true);
   });
   const cycles = obj(rigs[rig], `rigs.${rig}`).cycles;
   arr(a.cycles, `${ap}.cycles`).forEach((cv, j) => {

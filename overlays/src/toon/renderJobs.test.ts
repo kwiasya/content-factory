@@ -290,6 +290,15 @@ test("a 16x9 camera edit leaves every 9x16 hash alone", () => {
   assert.deepEqual(changedIds(hashes(load()), hashes(t)), ["s04.picture.16x9", "preview.16x9"]);
 });
 
+test("changing an actor's hands re-renders its picture and the transition out of it only", () => {
+  const t = load();
+  t.shots[0].actors[0].face.hands = "fist";
+  assert.deepEqual(changedIds(hashes(load(), ["9x16"]), hashes(t, ["9x16"])), ["s01.picture.9x16", "t-s02.9x16", "preview.9x16"]);
+  const u = load();
+  u.shots[0].actors[0].keys[1].face = { ...u.shots[0].actors[0].keys[1].face, hands: "point" };
+  assert.deepEqual(changedIds(hashes(load(), ["9x16"]), hashes(u, ["9x16"])), ["s01.picture.9x16", "t-s02.9x16", "preview.9x16"]);
+});
+
 test("changing a transition's ink changes its hash only", () => {
   const t = load();
   t.transitions[1].ink = "#19C9A3";
