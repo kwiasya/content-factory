@@ -1,0 +1,349 @@
+S16_ograf_lottie: PASS
+{
+  "shipped_samples": [
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OGraf HTML Templates/Examples/Breaking-News/Breaking-News.ograf.json",
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OGraf HTML Templates/Examples/Sport-Match-Result/Sport-Match-Result.ograf.json",
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OGraf HTML Templates/Prebuilt/Breaking-News.ograf",
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OGraf HTML Templates/Prebuilt/Sport-Match-Result.ograf",
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/OGraf HTML Templates/Templates/Manifest-Template.ograf.json"
+  ],
+  "project_settings": {
+    "colour_source": "s12_failed_yrgb",
+    "writes": {
+      "timelineResolutionWidth": {
+        "ok": true,
+        "value": "1080"
+      },
+      "timelineResolutionHeight": {
+        "ok": true,
+        "value": "1920"
+      },
+      "timelineFrameRate": {
+        "ok": true,
+        "value": 30.0
+      },
+      "colorScienceMode": {
+        "ok": true,
+        "value": "davinciYRGB"
+      },
+      "separateColorSpaceAndGamma": {
+        "ok": true,
+        "value": "0"
+      },
+      "colorSpaceTimeline": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      },
+      "colorSpaceOutput": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      }
+    }
+  },
+  "kinds": {
+    "ograf": [
+      {
+        "import": {
+          "path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News.ograf",
+          "AddItemListToMediaPool": {
+            "ok": true,
+            "n": 1,
+            "error": null
+          },
+          "props": {
+            "Type": "Geometry",
+            "Frames": "",
+            "FPS": null,
+            "Resolution": "",
+            "Alpha mode": null,
+            "Video Codec": "",
+            "Duration": "",
+            "File Path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News.ograf",
+            "Input Color Space": ""
+          }
+        },
+        "clip": true,
+        "place": {
+          "append": {
+            "ok": true,
+            "error": null,
+            "n": 1
+          },
+          "item": {
+            "start": 108015,
+            "end": 108060,
+            "planned": [
+              108015,
+              108060
+            ],
+            "name": "Breaking-News.ograf"
+          },
+          "lands": true,
+          "visible_px": {
+            "20": 25934,
+            "33": 9496
+          },
+          "renders_over_v1": true,
+          "comp": {
+            "count": 1,
+            "tools": [
+              [
+                "Template",
+                "OGrafLoader"
+              ],
+              [
+                "MediaOut1",
+                "MediaOut"
+              ]
+            ],
+            "has_ograf_loader": true,
+            "n_inputs": 464,
+            "texts": {
+              "DynParamText0": "LIVE",
+              "DynParamText1": "LOREM IPSUM DOLOR SIT AMET",
+              "DynParamText2": "BREAKING",
+              "DynParamText3": "NEWS",
+              "DynParamText4": "LOREM IPSUM",
+              "DynParamText5": "HEADLINE HERE",
+              "DynParamText6": "LOREM IPSUM DOLOR SIT AMET, CONSECTETUER ADIPISCING ELIT, SED DIAM NONUMMY NIBH EUISMOD TINCIDUNT"
+            },
+            "TemplatePath": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News.ograf",
+            "edited_input": "DynParamText0",
+            "before": "LIVE",
+            "set_returned": true,
+            "after": "CHANGED"
+          },
+          "text_change_px": {
+            "20": 2841,
+            "33": 17731
+          }
+        },
+        "verdict": "editable"
+      },
+      {
+        "import": {
+          "path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News/Breaking-News.ograf.json",
+          "AddItemListToMediaPool": {
+            "ok": true,
+            "n": 1,
+            "error": null
+          },
+          "props": {
+            "Type": "Geometry",
+            "Frames": "",
+            "FPS": null,
+            "Resolution": "",
+            "Alpha mode": null,
+            "Video Codec": "",
+            "Duration": "",
+            "File Path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News/Breaking-News.ograf.json",
+            "Input Color Space": ""
+          }
+        },
+        "clip": true,
+        "place": {
+          "append": {
+            "ok": true,
+            "error": null,
+            "n": 1
+          },
+          "item": {
+            "start": 108015,
+            "end": 108060,
+            "planned": [
+              108015,
+              108060
+            ],
+            "name": "Breaking-News.ograf.json"
+          },
+          "lands": true,
+          "visible_px": {
+            "20": 25934,
+            "33": 9496
+          },
+          "renders_over_v1": true,
+          "comp": {
+            "count": 1,
+            "tools": [
+              [
+                "Template",
+                "OGrafLoader"
+              ],
+              [
+                "MediaOut1",
+                "MediaOut"
+              ]
+            ],
+            "has_ograf_loader": true,
+            "n_inputs": 464,
+            "texts": {
+              "DynParamText0": "LIVE",
+              "DynParamText1": "LOREM IPSUM DOLOR SIT AMET",
+              "DynParamText2": "BREAKING",
+              "DynParamText3": "NEWS",
+              "DynParamText4": "LOREM IPSUM",
+              "DynParamText5": "HEADLINE HERE",
+              "DynParamText6": "LOREM IPSUM DOLOR SIT AMET, CONSECTETUER ADIPISCING ELIT, SED DIAM NONUMMY NIBH EUISMOD TINCIDUNT"
+            },
+            "TemplatePath": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/ograf/Breaking-News/Breaking-News.ograf.json",
+            "edited_input": "DynParamText0",
+            "before": "LIVE",
+            "set_returned": true,
+            "after": "CHANGED"
+          },
+          "text_change_px": {
+            "20": 2841,
+            "33": 17731
+          }
+        },
+        "verdict": "editable"
+      }
+    ],
+    "lottie": [
+      {
+        "import": {
+          "path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.json",
+          "AddItemListToMediaPool": {
+            "ok": true,
+            "n": 1,
+            "error": null
+          },
+          "props": {
+            "Type": "Geometry",
+            "Frames": "",
+            "FPS": null,
+            "Resolution": "",
+            "Alpha mode": null,
+            "Video Codec": "",
+            "Duration": "",
+            "File Path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.json",
+            "Input Color Space": ""
+          }
+        },
+        "clip": true,
+        "place": {
+          "append": {
+            "ok": true,
+            "error": null,
+            "n": 1
+          },
+          "item": {
+            "start": 108015,
+            "end": 108060,
+            "planned": [
+              108015,
+              108060
+            ],
+            "name": "card.json"
+          },
+          "lands": true,
+          "visible_px": {
+            "20": 228597,
+            "33": 242927
+          },
+          "renders_over_v1": true,
+          "comp": {
+            "count": 1,
+            "tools": [
+              [
+                "Template",
+                "OGrafLoader"
+              ],
+              [
+                "MediaOut1",
+                "MediaOut"
+              ]
+            ],
+            "has_ograf_loader": true,
+            "n_inputs": 464,
+            "texts": {},
+            "TemplatePath": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.json",
+            "edited_input": "DynParamText0",
+            "before": "",
+            "set_returned": true,
+            "after": "CHANGED"
+          },
+          "text_change_px": {
+            "20": 0,
+            "33": 0
+          }
+        },
+        "verdict": "placeable"
+      },
+      {
+        "import": {
+          "path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.lottie",
+          "AddItemListToMediaPool": {
+            "ok": true,
+            "n": 1,
+            "error": null
+          },
+          "props": {
+            "Type": "Geometry",
+            "Frames": "",
+            "FPS": null,
+            "Resolution": "",
+            "Alpha mode": null,
+            "Video Codec": "",
+            "Duration": "",
+            "File Path": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.lottie",
+            "Input Color Space": ""
+          }
+        },
+        "clip": true,
+        "place": {
+          "append": {
+            "ok": true,
+            "error": null,
+            "n": 1
+          },
+          "item": {
+            "start": 108015,
+            "end": 108060,
+            "planned": [
+              108015,
+              108060
+            ],
+            "name": "card.lottie"
+          },
+          "lands": true,
+          "visible_px": {
+            "20": 228597,
+            "33": 242927
+          },
+          "renders_over_v1": true,
+          "comp": {
+            "count": 1,
+            "tools": [
+              [
+                "Template",
+                "OGrafLoader"
+              ],
+              [
+                "MediaOut1",
+                "MediaOut"
+              ]
+            ],
+            "has_ograf_loader": true,
+            "n_inputs": 464,
+            "texts": {},
+            "TemplatePath": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S16/card.lottie",
+            "edited_input": "DynParamText0",
+            "before": "",
+            "set_returned": true,
+            "after": "CHANGED"
+          },
+          "text_change_px": {
+            "20": 0,
+            "33": 0
+          }
+        },
+        "verdict": "placeable"
+      }
+    ]
+  },
+  "result_per_kind": {
+    "ograf": "editable",
+    "lottie": "placeable"
+  }
+}

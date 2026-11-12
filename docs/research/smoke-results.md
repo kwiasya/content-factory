@@ -1,4 +1,4 @@
-# Resolve API smoke results (S1–S11)
+# Resolve API smoke results (S1–S16)
 
 ## Current run: 21.2
 
@@ -69,6 +69,82 @@ Px moved per unit (Pan 480 / Tilt 480 from a reference shot; the same at ZoomX 0
 
 Still trim (`4_png_trim`): a png appended with `endFrame` 45 at +100 reads 108100..108250 (duration 150, left offset 108000, right offset 1691851); `ResolveDriver.trim_item_end_verified(item, 108145)` calls `SetRightOffset(1691956)` and reads 108100..108145, duration 45. The render shows the png on frame 108144 and not on 108145. A png appended with `endFrame` 200 also lasts 150 frames. `Tilt 213.3` reads back `213.3`. No project setting holds the still duration (keys with `still` or `duration`: only gallery-still naming, caption and playout keys).
 
+## S12–S16 on 21.2.0.6 (Cartoon assembly, 2026-11-12)
+
+Same Resolve, Mac and client as the 21.2 run above. Every test makes its own media into `tests/smoke/out/S1x/` (`tests/smoke/_toon_media.py`: every colour from `formats/cartoon/style.json`, 46 distinct Deadprint tokens, ProRes made by ffmpeg `prores_ks` with an explicit bt709 matrix) and works in its own fresh project `smoke-2026-11-12-s1x[-setup]`. S13–S16 use the S12 `yrgb` read-back strings, because S12 has no `chosen` setup. Raw values: `tests/smoke/out/S12_toon_color_alpha.json` … `S16_ograf_lottie.json`.
+
+| Test | Result | Decides |
+|---|---|---|
+| S12 colour and alpha | **FAIL** by the planned tolerances, in every setup; `best_failing: yrgb` | Project colour (`chosen`), caption format. Pending a decision: see below |
+| S13 versioned timelines | PASS | `layout: "one-project"` |
+| S14 subtitles | PASS | `subtitles: "track"` |
+| S15 `Timeline.ExportFrame` | PASS | `frame_export: "export_frame"` |
+| S16 OGraf and Lottie | recorded | OGraf `editable`, Lottie `placeable` (record only) |
+
+### S12: colour and alpha
+
+Three projects, settings written one key per call and read back (all accepted):
+
+| id | settings read back | clip `Input Color Space` |
+|---|---|---|
+| `yrgb` | `colorScienceMode 'davinciYRGB'`, `separateColorSpaceAndGamma '0'`, `colorSpaceTimeline 'Rec.709 Gamma 2.4'`, `colorSpaceOutput 'Rec.709 Gamma 2.4'` (not rejected; `'Same as Timeline'` not needed). Untouched keys read `isAutoColorManage '0'`, `colorSpaceInput 'Rec.709 Gamma 2.4'`, DRTs `'None'`, `timelineWorkingLuminanceMode 'HDR 1000'` (this Mac's preset), `useInverseDRT '0'` | not written: every clip reads `'Project'`, except ProRes files tagged by Remotion or Apple, which read `'Rec.709 (Scene)'` |
+| `rcm709` | `'davinciYRGBColorManagedv2'`, `isAutoColorManage '0'`, `separateColorSpaceAndGamma '0'`, timeline and output `'Rec.709 Gamma 2.4'`, `inputDRT`/`outputDRT 'None'`, `timelineWorkingLuminanceMode 'SDR 100'` | `'Rec.709 Gamma 2.4'` forced on all 7 clips, read back |
+| `rcmdwg` | Walk Reel SDR (`cf.build.COLOR_SETTINGS`): `'DaVinci WG/Intermediate'`, output `'Rec.709 Gamma 2.4'`, DRT `'DaVinci'`, `'HDR 1000'`, `useInverseDRT '1'` | `'Rec.709 Gamma 2.4'` forced |
+
+All three read `imageResizingGamma 'Timeline'`, `videoDataLevels 'Video'`. Every clip reads `Data Level 'Auto'`; the RGBA PNG and both ProRes 4444 files read `Alpha mode 'Straight'`, the opaque files `'None'`; a PNG reads `Type 'Still'`, `FPS 60.0`, `Frames '1'` and lays 108040..108190 before the trim. Timeline items land as planned (V1 108000..108060, V3 108020..108040, V4 trimmed to 108040..108060).
+
+Measured (max |Δ| in 8-bit code values; "luma" is the Rec.709 Y of the difference; tolerances in brackets):
+
+| Metric | `yrgb` | `rcm709` | `rcmdwg` |
+|---|---|---|---|
+| `palette_png` (≤ 2) | 0.0 | 0.0 | 0.0 |
+| `palette_h264` (≤ 3) | 2.0 (`paper`) | 2.0 | 2.0 |
+| chart as a PNG still | 0.0 | 0.0 | 0.0 |
+| H.264 tags | bt709/bt709/bt709, yuv420p, tv | same | same |
+| `alpha_mov` opaque max / mean (≤ 2) | **99** / 0.338 (luma 5.0 / 0.01) | same | same |
+| `alpha_mov` soft max / mean (≤ 4 / ≤ 1.5) | **140** / 0.649 (luma 2.42 / 0.12) | same | **140** / 1.306 (luma 3.5 / 0.57) |
+| `alpha_png` opaque max | 0 | 0 | 0 |
+| `alpha_png` soft max / mean | **11** / 0.231 (p99 1) | same | **11** / 1.027 (p99 3) |
+| `isolate`: PNG overlay over the chart PNG, soft max / mean | **0 / 0.0** (exact) | 0 / 0.0 | 6 / 0.895 |
+| `isolate`: ProRes 4444 overlay over the chart PNG, opaque max | 99 | 99 | 99 |
+| `isolate`: same overlay re-encoded by Apple `avconvert` | 99 (identical) | 99 | 99 |
+| `isolate`: chart as opaque ProRes 4444 vs the chart | 1 | 1 | 1 |
+| `remotion_overlay` (S9's greyscale pill) soft max / mean | 1 / 0.879 | 1 / 0.879 | 4 / 1.621 |
+
+What the numbers say:
+
+1. `yrgb` and `rcm709` give bit-identical frames. The Deadprint palette passes through all three setups unchanged; `rcmdwg` composites soft edges in DaVinci Intermediate, so its soft-pixel mean is 2× (mov) to 4× (PNG) higher.
+2. **A PNG with alpha composites exactly** (straight alpha, 8-bit, as Chrome draws it) in `yrgb`/`rcm709`: 0 everywhere over an exact background. The soft max of 11 appears only over the ProRes 422 HQ chart (2 of 154,567 soft pixels, p99 1), at patch edges where ProRes 422's half-width chroma has already bled; over the exact PNG chart the same overlay is exact, so the background causes it, not the overlay.
+3. **Resolve decodes ProRes 4444 *with alpha* at reduced chroma resolution** (horizontal and vertical), in every colour setup and for every encoder tried (ffmpeg `prores_ks` 4444 and XQ, `prores_aw`, Apple `avconvert`; manual probe for the last three, then `overlay_apple` in `isolate`). The same picture as ProRes 4444 *without* alpha decodes exactly (max 1). The error sits on saturated colour edges (key over paper: 99; card border: 140) with luma near exact (≤ 5, mean 0.01). S9's Remotion overlay passed only because it is greyscale.
+4. The H.264 deliverable is 4:2:0, so its chroma is quarter resolution anyway: `alpha_mov_h264` (the mov composite against the H.264 chart-only frame) reads opaque 83–84 / soft 144–145 in every setup.
+
+By the plan's rule no setup passes (the mov path fails opaque and soft, the PNG path fails soft max 11 > 4 over a ProRes 422 background), so `chosen` is absent and `caption_fallback` is not set. The plan's fallback for "only the PNG path fails" does not apply: here the ProRes 4444 path fails and the PNG path is exact.
+
+### S13: versioned timelines, two aspects, tracks
+
+Raw `MediaPool.CreateEmptyTimeline` after `SetCurrentFolder(timelines)` puts all three timelines into the `timelines` bin (`GetClipList` lists them). `S13 9x16 b001` reads 1080x1920, 30.0, `useCustomSettings` absent (None). `S13 16x9 b001`: `useCustomSettings '1'`, 1920, 1080, 30 each written alone and read back; its colour keys read the project's (the custom snapshot). Each timeline gets V1–V4 `PICTURE`, `TRANSITIONS`, `CARDS`, `CAPTIONS` and A1–A3 `VO`, `SFX`, `MUSIC` (read back), the chart of its aspect on V1 108000..108060 and a 1 s 48 kHz mono WAV (`Type 'Audio'`, `FPS 30.0`, `Frames ''`) on A1 at 108010..108040 (appended with `endFrame` 30). After `S13 9x16 b002` with the same content, b001's name, items and settings are unchanged; `GetTimelineCount` 3. `SetTrackLock('video', 1, True)` → `GetIsTrackLocked` True; an append onto the locked V1 returns `[None]` and adds nothing; unlock reads False. Renders: 1080x1920, **1920x1080**, 1080x1920 at their own `FormatWidth/Height`; `paper`, `ink`, `key` within 2 levels on every timeline; the 16x9 custom settings survive the render. `SetCurrentTimeline` back and forth reads the right name each time.
+
+### S14: subtitles
+
+`MediaPool.ImportMedia(['S14.srt'])` gives `Type 'Subtitle'`, `Duration '00:00:03:15'`, `Start TC '00:00:00:15'`. The first append with only `{'mediaPoolItem': item}` (no frame arguments, no crash) makes subtitle track 1 with three items at 108015..108045, 108060..108090, 108105..108120 (exactly `start + round(t × 30)`). Text reads back `'ONE TWO'`, `'Привет мир'` and, for the two-line cue, **`'line a line b'`** (U+2028 LINE SEPARATOR, not `\n`). A 150-frame chart on V1 afterwards leaves them unchanged. Mid cue 1 (108030): (a) `ExportSubtitle False` equals (b) the subtitle track disabled on the Edit page (`SetTrackEnable` → `GetIsTrackEnabled` False) pixel for pixel; (c) `ExportSubtitle True`, `SubtitleFormat 'BurnIn'` changes 15,167 pixels (max 200). `SubtitleFormat 'SeparateFile'` with H.264 writes **`s14_Subtitle 1.ttml`** (IMSC1 TTML, three `<p>` with timeline timecodes from `01:00:00.500`, `<br/>` for the line break), no `.srt`.
+
+### S15: `Timeline.ExportFrame`
+
+Timeline: 90-frame barcode clip on V1 at +10, the S12 overlay PNG on V4 at +40..+60 (timeline length 100). 20 shuffled offsets in [0, 110) (`random.Random(15)`): every frame decodes to `offset − 10`, offsets 1–7 are black, 103 and 109 return `{'success': False, 'error': 'frameOffset is out of range for the timeline'}`. 20/20 from the Edit page (0.83 s for all 20) and 20/20 right after a render with the UI on the Deliver page (0.75 s). The playhead does not move (`GetCurrentTimecode` the same before and after). Against a PNG render of the same frame: max 1 at offsets 26, 66 and 50; `ExportCurrentFrameAsStill` after a 1 s playhead move equals `ExportFrame` exactly. Offset 50 (overlay on screen), against the same frame with V4 disabled: opaque 0, soft max 1 / mean 0.374 (the barcode background is near neutral). Options: `maxDimension 960` → 540x960; ROI 0.25/0.25/0.5/0.5 → 540x960, equal to the crop of the full frame (max 0); `encodedString` jpg → 52,372 base64 bytes, decodes to 1080x1920. `TimelineItem.ExportFrame(5)` on the V4 still exports **the item alone** (3-channel RGB, transparent area black, opaque pixels equal the PNG). `Timeline.ExportThumbnails([0, 20, 50, {'frameOffset': 80, 'label': 'f80'}], file)` writes a 3304x3888 sheet, 3 columns, 2 rows, 1080x1920 cells.
+
+### S16: OGraf and Lottie (record only)
+
+Resolve ships OGraf samples: `Developer/OGraf HTML Templates/` (Breaking-News and Sport-Match-Result as `.ograf.json` and prebuilt `.ograf`, a manifest template, docs, `lint-ograf.py`); no `.lottie`. The test used the shipped Breaking-News (no own template written) and a 1 s Lottie card (paper rect, scale 1 → 1.2) as `.json` and `.lottie`.
+
+| File | Import | Clip properties | Placed V2, `startFrame 0, endFrame 45` at +15 | Fusion comp | Text change | Result |
+|---|---|---|---|---|---|---|
+| `Breaking-News.ograf` | `AddItemListToMediaPool` | `Type 'Geometry'`, `Frames ''`, `FPS None`, `Resolution ''`, `Alpha mode None` | 108015..108060; covers 25,934 px (clip frame 20) | 1 comp: `Template` (`OGrafLoader`), `MediaOut1`; 464 inputs; `TemplatePath` = the file; schema strings as `DynParamText0`…`6` (`'LIVE'` … `'HEADLINE HERE'`) | `SetInput('DynParamText0', 'CHANGED')` → `True`, reads `'CHANGED'`; 2,841 / 17,731 px change | **editable** |
+| `Breaking-News.ograf.json` | same | same | same | same | same | **editable** |
+| `card.json` (Lottie) | same | same (`Type 'Geometry'`) | 108015..108060; 228,597 px | also an `OGrafLoader` comp; no text inputs | `DynParamText0` accepts `'CHANGED'`, nothing changes | **placeable** |
+| `card.lottie` | same | same | same | same | same | **placeable** |
+
+No crash. Colours are not measured (the shipped template is not Deadprint).
+
 ## 21.2 scripting API changes (CHANGELOG, "Last Updated: 4 Nov 2026")
 
 Added in 21.2 (over 21.1.2):
@@ -136,6 +212,9 @@ Nothing is listed as removed or changed in behaviour. The one behaviour change t
 14. (21.1.2 / 21.2) `Pan` and `Tilt` are not in timeline pixels: one Pan unit moves the image fitted_w / W px and one Tilt unit fitted_h / H px (fitted = file size × the scaleToFit base scale), so a square file on 9:16 moves 1 px per Pan unit and 0.5625 px per Tilt unit, and the unit depends on the source shape and the canvas; the Tilt unit is the same at ZoomX 0.4444 and 1.0 (Pan measured at 0.4444 only).
 15. (21.1.2 / 21.2) A png still appended with `endFrame` N lasts the default 150 frames, not N.
 16. (21.2) `Timeline.SetTrackEnable` on the Deliver page returns `True` and changes nothing; `TimelineItem.SetClipEnabled` works on any page.
+17. (21.2, S12) ProRes 4444 **with alpha** is decoded at reduced chroma resolution (colour edges off by up to 140 levels), whatever the encoder; without alpha it is exact. An RGBA PNG composites exactly.
+18. (21.2, S14) A two-line subtitle cue reads back with U+2028 between the lines, and `SubtitleFormat 'SeparateFile'` writes TTML, not srt.
+19. (21.2, S16) OGraf and Lottie files are media pool clips of `Type 'Geometry'`, rendered by an `OGrafLoader` Fusion comp whose text inputs are scriptable.
 
 ## Impact on build-reel
 

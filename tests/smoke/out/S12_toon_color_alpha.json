@@ -1,0 +1,4136 @@
+{
+  "result": "FAIL",
+  "media": {
+    "chart_mov": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/chart-1080x1920.mov",
+    "chart_png": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/chart-1080x1920.png",
+    "overlay_mov": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/overlay.mov",
+    "overlay_png": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/overlay.png",
+    "chart_4444": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/chart-4444.mov",
+    "overlay_apple": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S12/overlay-apple.mov",
+    "remotion": "/Users/madvil2/Movies/content-factory/smoke/overlay_test.mov"
+  },
+  "tokens": [
+    [
+      "paper",
+      "#F4ECDD"
+    ],
+    [
+      "paper_shade",
+      "#E2D6C3"
+    ],
+    [
+      "ink",
+      "#1B1730"
+    ],
+    [
+      "ink_soft",
+      "#3A3554"
+    ],
+    [
+      "key",
+      "#FFD60A"
+    ],
+    [
+      "danger",
+      "#FF4B33"
+    ],
+    [
+      "gain",
+      "#19C9A3"
+    ],
+    [
+      "joke",
+      "#FF4FA3"
+    ],
+    [
+      "cobalt",
+      "#2F5BFF"
+    ],
+    [
+      "violet",
+      "#B83CE0"
+    ],
+    [
+      "orange",
+      "#FF8A3D"
+    ],
+    [
+      "lime",
+      "#9BE22D"
+    ],
+    [
+      "skin.light.base",
+      "#EDC1A0"
+    ],
+    [
+      "skin.light.shade",
+      "#E5A98A"
+    ],
+    [
+      "skin.light_warm.base",
+      "#EAB894"
+    ],
+    [
+      "skin.light_warm.shade",
+      "#DE9F7C"
+    ],
+    [
+      "skin.medium.base",
+      "#C98E66"
+    ],
+    [
+      "skin.medium.shade",
+      "#B87B55"
+    ],
+    [
+      "skin.tan.base",
+      "#A86E4A"
+    ],
+    [
+      "skin.tan.shade",
+      "#935C3C"
+    ],
+    [
+      "skin.deep.base",
+      "#7A4A32"
+    ],
+    [
+      "skin.deep.shade",
+      "#683D29"
+    ],
+    [
+      "hair.brown",
+      "#6B4A35"
+    ],
+    [
+      "hair.dark",
+      "#3B2E2A"
+    ],
+    [
+      "hair.blond",
+      "#C9A26B"
+    ],
+    [
+      "hair.auburn",
+      "#93503A"
+    ],
+    [
+      "costume.olive",
+      "#8E9C6C"
+    ],
+    [
+      "costume.denim",
+      "#5B7398"
+    ],
+    [
+      "costume.brick",
+      "#B65146"
+    ],
+    [
+      "costume.rust",
+      "#B8613E"
+    ],
+    [
+      "costume.cord",
+      "#7A5A43"
+    ],
+    [
+      "costume.boot",
+      "#6A4B37"
+    ],
+    [
+      "costume.plum_grey",
+      "#4A4560"
+    ],
+    [
+      "eye_white",
+      "#FAF5EA"
+    ],
+    [
+      "tongue",
+      "#D9625E"
+    ],
+    [
+      "sky.day_calm.0",
+      "#BFD9DD"
+    ],
+    [
+      "sky.day_calm.1",
+      "#F0E6CF"
+    ],
+    [
+      "haze.day_calm",
+      "#DCE6E0"
+    ],
+    [
+      "sky.golden.0",
+      "#F2B880"
+    ],
+    [
+      "sky.golden.1",
+      "#F6E3BE"
+    ],
+    [
+      "haze.golden",
+      "#F0D9B8"
+    ],
+    [
+      "sky.threat.0",
+      "#8E9AA6"
+    ],
+    [
+      "sky.threat.1",
+      "#C9CEC9"
+    ],
+    [
+      "haze.threat",
+      "#B8C0C2"
+    ],
+    [
+      "sky.night.0",
+      "#232B4A"
+    ],
+    [
+      "haze.night",
+      "#39406A"
+    ]
+  ],
+  "overlay_meta": {
+    "regions": {
+      "ramp_paper_over_ink": [
+        0,
+        6,
+        1080,
+        118
+      ],
+      "ramp_key_over_cobalt": [
+        0,
+        678,
+        1080,
+        790
+      ],
+      "card": [
+        136,
+        616,
+        956,
+        1016
+      ],
+      "caption": [
+        152,
+        1201,
+        837,
+        1356
+      ]
+    },
+    "font": "DejaVuSans-Bold.ttf"
+  },
+  "tolerances": {
+    "palette_png": 2,
+    "palette_h264": 3,
+    "opaque": 2,
+    "soft_max": 4,
+    "soft_mean": 1.5
+  },
+  "setups": {
+    "yrgb": {
+      "project": "smoke-2026-11-12-s12-yrgb",
+      "settings": [
+        {
+          "key": "timelineResolutionWidth",
+          "wanted": "1080",
+          "ok": true,
+          "read": "1080"
+        },
+        {
+          "key": "timelineResolutionHeight",
+          "wanted": "1920",
+          "ok": true,
+          "read": "1920"
+        },
+        {
+          "key": "timelineFrameRate",
+          "wanted": "30",
+          "ok": true,
+          "read": 30.0
+        },
+        {
+          "key": "colorScienceMode",
+          "wanted": "davinciYRGB",
+          "ok": true,
+          "read": "davinciYRGB"
+        },
+        {
+          "key": "separateColorSpaceAndGamma",
+          "wanted": "0",
+          "ok": true,
+          "read": "0"
+        },
+        {
+          "key": "colorSpaceTimeline",
+          "wanted": "Rec.709 Gamma 2.4",
+          "ok": true,
+          "read": "Rec.709 Gamma 2.4"
+        },
+        {
+          "key": "colorSpaceOutput",
+          "wanted": "Rec.709 Gamma 2.4",
+          "ok": true,
+          "read": "Rec.709 Gamma 2.4"
+        }
+      ],
+      "project_read": {
+        "colorScienceMode": "davinciYRGB",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "None",
+        "outputDRT": "None",
+        "timelineWorkingLuminanceMode": "HDR 1000",
+        "useInverseDRT": "0",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "clips_detected": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "clips": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "timeline_read": {
+        "colorScienceMode": "davinciYRGB",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "None",
+        "outputDRT": "None",
+        "timelineWorkingLuminanceMode": "HDR 1000",
+        "useInverseDRT": "0",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0,
+        "useCustomSettings": null
+      },
+      "v4_laid": [
+        108040,
+        108190
+      ],
+      "items": {
+        "v1": [
+          108000,
+          108060
+        ],
+        "v3": [
+          108020,
+          108040
+        ],
+        "v4": [
+          108040,
+          108060
+        ],
+        "v3_props": {
+          "CompositeMode": 0,
+          "Opacity": 100.0
+        }
+      },
+      "tags": {
+        "codec_name": "h264",
+        "width": "1080",
+        "height": "1920",
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "nb_frames": "60"
+      },
+      "h264_frames": 60,
+      "palette_png": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "palette_h264": {
+        "max": 2.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "paper_shade": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "key": [
+            -1.0,
+            -1.0,
+            1.0
+          ],
+          "danger": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "gain": [
+            1.0,
+            -1.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            -2.0
+          ],
+          "orange": [
+            -2.0,
+            -1.0,
+            0.0
+          ],
+          "lime": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.light_warm.base": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light_warm.shade": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.medium.base": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.medium.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.tan.base": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.tan.shade": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.deep.base": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "hair.dark": [
+            1.0,
+            0.0,
+            1.0
+          ],
+          "hair.blond": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "hair.auburn": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.denim": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.boot": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "eye_white": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "tongue": [
+            -2.0,
+            0.0,
+            -1.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.day_calm.1": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.day_calm": [
+            -1.0,
+            -2.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "sky.golden.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.golden": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "sky.threat.0": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.threat.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.threat": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "sky.night.0": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "haze.night": [
+            -1.0,
+            0.0,
+            -1.0
+          ]
+        }
+      },
+      "alpha_mov": {
+        "opaque": {
+          "n": 391385,
+          "max": 99,
+          "mean": 0.338,
+          "p99": 15.0,
+          "luma_max": 5.0,
+          "luma_mean": 0.01
+        },
+        "soft": {
+          "n": 154567,
+          "max": 140,
+          "mean": 0.649,
+          "p99": 5.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.119
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 0.492
+          },
+          "ramp_key_over_cobalt": {
+            "max": 140,
+            "soft_mean": 1.087
+          },
+          "card": {
+            "max": 140,
+            "soft_mean": 4.835
+          },
+          "caption": {
+            "max": 26,
+            "soft_mean": 2.436
+          }
+        }
+      },
+      "alpha_png": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 0.231,
+          "p99": 1.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.072
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 0.223
+          },
+          "ramp_key_over_cobalt": {
+            "max": 11,
+            "soft_mean": 0.269
+          },
+          "card": {
+            "max": 1,
+            "soft_mean": 0.112
+          },
+          "caption": {
+            "max": 10,
+            "soft_mean": 0.266
+          }
+        }
+      },
+      "alpha_mov_h264": {
+        "opaque": {
+          "n": 391385,
+          "max": 83,
+          "mean": 2.676,
+          "p99": 21.0,
+          "luma_max": 39.92,
+          "luma_mean": 1.128
+        },
+        "soft": {
+          "n": 154567,
+          "max": 144,
+          "mean": 2.026,
+          "p99": 23.0,
+          "luma_max": 27.79,
+          "luma_mean": 0.563
+        },
+        "clear": {
+          "n": 38303,
+          "max": 89,
+          "mean": 3.649,
+          "p99": 44.0,
+          "luma_max": 19.77,
+          "luma_mean": 0.383
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 7,
+            "soft_mean": 1.285
+          },
+          "ramp_key_over_cobalt": {
+            "max": 144,
+            "soft_mean": 3.071
+          },
+          "card": {
+            "max": 144,
+            "soft_mean": 15.321
+          },
+          "caption": {
+            "max": 96,
+            "soft_mean": 16.612
+          }
+        }
+      },
+      "chart_png_still": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "remotion_item": [
+        108000,
+        108060
+      ],
+      "remotion_overlay": {
+        "opaque": {
+          "n": 10258,
+          "max": 1,
+          "mean": 0.467,
+          "p99": 1.0,
+          "luma_max": 1.0,
+          "luma_mean": 0.444
+        },
+        "soft": {
+          "n": 58,
+          "max": 1,
+          "mean": 0.879,
+          "p99": 1.0,
+          "luma_max": 1.0,
+          "luma_mean": 0.432
+        },
+        "clear": {
+          "n": 2063284,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "frame": {
+            "max": 1,
+            "soft_mean": 0.879
+          }
+        }
+      },
+      "isolate": {
+        "bg_png_vs_chart_max": 0,
+        "chart_4444_vs_chart_max": 1,
+        "chart_4444_palette": 0.0,
+        "overlay_mov": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 0.49,
+            "p99": 4.0,
+            "luma_max": 1.01,
+            "luma_mean": 0.064
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_png": {
+          "opaque": {
+            "n": 391385,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          },
+          "soft": {
+            "n": 154567,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_apple": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 0.49,
+            "p99": 4.0,
+            "luma_max": 1.01,
+            "luma_mean": 0.064
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        }
+      },
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "passes": false,
+      "passes_mov_only": false,
+      "soft_max": 140,
+      "chosen_candidate": {
+        "id": "yrgb",
+        "project_settings": {
+          "timelineResolutionWidth": "1080",
+          "timelineResolutionHeight": "1920",
+          "timelineFrameRate": 30.0,
+          "colorScienceMode": "davinciYRGB",
+          "separateColorSpaceAndGamma": "0",
+          "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+          "colorSpaceOutput": "Rec.709 Gamma 2.4"
+        },
+        "clip_input_color_space": null
+      }
+    },
+    "rcm709": {
+      "project": "smoke-2026-11-12-s12-rcm709",
+      "settings": [
+        {
+          "key": "timelineResolutionWidth",
+          "wanted": "1080",
+          "ok": true,
+          "read": "1080"
+        },
+        {
+          "key": "timelineResolutionHeight",
+          "wanted": "1920",
+          "ok": true,
+          "read": "1920"
+        },
+        {
+          "key": "timelineFrameRate",
+          "wanted": "30",
+          "ok": true,
+          "read": 30.0
+        },
+        {
+          "key": "colorScienceMode",
+          "wanted": "davinciYRGBColorManagedv2",
+          "ok": true,
+          "read": "davinciYRGBColorManagedv2"
+        },
+        {
+          "key": "isAutoColorManage",
+          "wanted": "0",
+          "ok": true,
+          "read": "0"
+        },
+        {
+          "key": "separateColorSpaceAndGamma",
+          "wanted": "0",
+          "ok": true,
+          "read": "0"
+        },
+        {
+          "key": "colorSpaceTimeline",
+          "wanted": "Rec.709 Gamma 2.4",
+          "ok": true,
+          "read": "Rec.709 Gamma 2.4"
+        },
+        {
+          "key": "colorSpaceOutput",
+          "wanted": "Rec.709 Gamma 2.4",
+          "ok": true,
+          "read": "Rec.709 Gamma 2.4"
+        },
+        {
+          "key": "inputDRT",
+          "wanted": "None",
+          "ok": true,
+          "read": "None"
+        },
+        {
+          "key": "outputDRT",
+          "wanted": "None",
+          "ok": true,
+          "read": "None"
+        },
+        {
+          "key": "timelineWorkingLuminanceMode",
+          "wanted": "SDR 100",
+          "ok": true,
+          "read": "SDR 100"
+        }
+      ],
+      "project_read": {
+        "colorScienceMode": "davinciYRGBColorManagedv2",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "None",
+        "outputDRT": "None",
+        "timelineWorkingLuminanceMode": "SDR 100",
+        "useInverseDRT": "0",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "clips_detected": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "clip_force": {
+        "chart_mov": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_mov": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_png": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "chart_png": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "chart_4444": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_apple": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "remotion": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        }
+      },
+      "clips": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "timeline_read": {
+        "colorScienceMode": "davinciYRGBColorManagedv2",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "None",
+        "outputDRT": "None",
+        "timelineWorkingLuminanceMode": "SDR 100",
+        "useInverseDRT": "0",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0,
+        "useCustomSettings": null
+      },
+      "v4_laid": [
+        108040,
+        108190
+      ],
+      "items": {
+        "v1": [
+          108000,
+          108060
+        ],
+        "v3": [
+          108020,
+          108040
+        ],
+        "v4": [
+          108040,
+          108060
+        ],
+        "v3_props": {
+          "CompositeMode": 0,
+          "Opacity": 100.0
+        }
+      },
+      "tags": {
+        "codec_name": "h264",
+        "width": "1080",
+        "height": "1920",
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "nb_frames": "60"
+      },
+      "h264_frames": 60,
+      "palette_png": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "palette_h264": {
+        "max": 2.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "paper_shade": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "key": [
+            -1.0,
+            -1.0,
+            1.0
+          ],
+          "danger": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "gain": [
+            1.0,
+            -1.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            -2.0
+          ],
+          "orange": [
+            -2.0,
+            -1.0,
+            0.0
+          ],
+          "lime": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.light_warm.base": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light_warm.shade": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.medium.base": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.medium.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.tan.base": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.tan.shade": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.deep.base": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "hair.dark": [
+            1.0,
+            0.0,
+            1.0
+          ],
+          "hair.blond": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "hair.auburn": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.denim": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.boot": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "eye_white": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "tongue": [
+            -2.0,
+            0.0,
+            -1.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.day_calm.1": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.day_calm": [
+            -1.0,
+            -2.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "sky.golden.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.golden": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "sky.threat.0": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.threat.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.threat": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "sky.night.0": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "haze.night": [
+            -1.0,
+            0.0,
+            -1.0
+          ]
+        }
+      },
+      "alpha_mov": {
+        "opaque": {
+          "n": 391385,
+          "max": 99,
+          "mean": 0.338,
+          "p99": 15.0,
+          "luma_max": 5.0,
+          "luma_mean": 0.01
+        },
+        "soft": {
+          "n": 154567,
+          "max": 140,
+          "mean": 0.649,
+          "p99": 5.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.119
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 0.492
+          },
+          "ramp_key_over_cobalt": {
+            "max": 140,
+            "soft_mean": 1.087
+          },
+          "card": {
+            "max": 140,
+            "soft_mean": 4.835
+          },
+          "caption": {
+            "max": 26,
+            "soft_mean": 2.436
+          }
+        }
+      },
+      "alpha_png": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 0.231,
+          "p99": 1.0,
+          "luma_max": 2.42,
+          "luma_mean": 0.072
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 0.223
+          },
+          "ramp_key_over_cobalt": {
+            "max": 11,
+            "soft_mean": 0.269
+          },
+          "card": {
+            "max": 1,
+            "soft_mean": 0.112
+          },
+          "caption": {
+            "max": 10,
+            "soft_mean": 0.266
+          }
+        }
+      },
+      "alpha_mov_h264": {
+        "opaque": {
+          "n": 391385,
+          "max": 83,
+          "mean": 2.676,
+          "p99": 21.0,
+          "luma_max": 39.92,
+          "luma_mean": 1.128
+        },
+        "soft": {
+          "n": 154567,
+          "max": 144,
+          "mean": 2.026,
+          "p99": 23.0,
+          "luma_max": 27.79,
+          "luma_mean": 0.563
+        },
+        "clear": {
+          "n": 38303,
+          "max": 89,
+          "mean": 3.649,
+          "p99": 44.0,
+          "luma_max": 19.77,
+          "luma_mean": 0.383
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 7,
+            "soft_mean": 1.285
+          },
+          "ramp_key_over_cobalt": {
+            "max": 144,
+            "soft_mean": 3.071
+          },
+          "card": {
+            "max": 144,
+            "soft_mean": 15.321
+          },
+          "caption": {
+            "max": 96,
+            "soft_mean": 16.612
+          }
+        }
+      },
+      "chart_png_still": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "remotion_item": [
+        108000,
+        108060
+      ],
+      "remotion_overlay": {
+        "opaque": {
+          "n": 10258,
+          "max": 1,
+          "mean": 0.467,
+          "p99": 1.0,
+          "luma_max": 1.0,
+          "luma_mean": 0.444
+        },
+        "soft": {
+          "n": 58,
+          "max": 1,
+          "mean": 0.879,
+          "p99": 1.0,
+          "luma_max": 1.0,
+          "luma_mean": 0.432
+        },
+        "clear": {
+          "n": 2063284,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "frame": {
+            "max": 1,
+            "soft_mean": 0.879
+          }
+        }
+      },
+      "isolate": {
+        "bg_png_vs_chart_max": 0,
+        "chart_4444_vs_chart_max": 1,
+        "chart_4444_palette": 0.0,
+        "overlay_mov": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 0.49,
+            "p99": 4.0,
+            "luma_max": 1.01,
+            "luma_mean": 0.064
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_png": {
+          "opaque": {
+            "n": 391385,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          },
+          "soft": {
+            "n": 154567,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_apple": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 0.49,
+            "p99": 4.0,
+            "luma_max": 1.01,
+            "luma_mean": 0.064
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        }
+      },
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "passes": false,
+      "passes_mov_only": false,
+      "soft_max": 140,
+      "chosen_candidate": {
+        "id": "rcm709",
+        "project_settings": {
+          "timelineResolutionWidth": "1080",
+          "timelineResolutionHeight": "1920",
+          "timelineFrameRate": 30.0,
+          "colorScienceMode": "davinciYRGBColorManagedv2",
+          "isAutoColorManage": "0",
+          "separateColorSpaceAndGamma": "0",
+          "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+          "colorSpaceOutput": "Rec.709 Gamma 2.4",
+          "inputDRT": "None",
+          "outputDRT": "None",
+          "timelineWorkingLuminanceMode": "SDR 100"
+        },
+        "clip_input_color_space": "Rec.709 Gamma 2.4"
+      }
+    },
+    "rcmdwg": {
+      "project": "smoke-2026-11-12-s12-rcmdwg",
+      "settings": [
+        {
+          "key": "timelineResolutionWidth",
+          "wanted": "1080",
+          "ok": true,
+          "read": "1080"
+        },
+        {
+          "key": "timelineResolutionHeight",
+          "wanted": "1920",
+          "ok": true,
+          "read": "1920"
+        },
+        {
+          "key": "timelineFrameRate",
+          "wanted": "30",
+          "ok": true,
+          "read": 30.0
+        },
+        {
+          "key": "colorScienceMode",
+          "wanted": "davinciYRGBColorManagedv2",
+          "ok": true,
+          "read": "davinciYRGBColorManagedv2"
+        },
+        {
+          "key": "separateColorSpaceAndGamma",
+          "wanted": "0",
+          "ok": true,
+          "read": "0"
+        },
+        {
+          "key": "isAutoColorManage",
+          "wanted": "0",
+          "ok": true,
+          "read": "0"
+        },
+        {
+          "key": "colorSpaceTimeline",
+          "wanted": "DaVinci WG/Intermediate",
+          "ok": true,
+          "read": "DaVinci WG/Intermediate"
+        },
+        {
+          "key": "colorSpaceOutput",
+          "wanted": "Rec.709 Gamma 2.4",
+          "ok": true,
+          "read": "Rec.709 Gamma 2.4"
+        },
+        {
+          "key": "inputDRT",
+          "wanted": "DaVinci",
+          "ok": true,
+          "read": "DaVinci"
+        },
+        {
+          "key": "outputDRT",
+          "wanted": "DaVinci",
+          "ok": true,
+          "read": "DaVinci"
+        },
+        {
+          "key": "timelineWorkingLuminanceMode",
+          "wanted": "HDR 1000",
+          "ok": true,
+          "read": "HDR 1000"
+        },
+        {
+          "key": "useInverseDRT",
+          "wanted": "1",
+          "ok": true,
+          "read": "1"
+        }
+      ],
+      "project_read": {
+        "colorScienceMode": "davinciYRGBColorManagedv2",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "DaVinci WG/Intermediate",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "DaVinci",
+        "outputDRT": "DaVinci",
+        "timelineWorkingLuminanceMode": "HDR 1000",
+        "useInverseDRT": "1",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "clips_detected": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Project",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 (Scene)",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "clip_force": {
+        "chart_mov": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_mov": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_png": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "chart_png": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "chart_4444": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "overlay_apple": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        },
+        "remotion": {
+          "ok": true,
+          "value": "Rec.709 Gamma 2.4"
+        }
+      },
+      "clips": {
+        "chart_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 422 HQ"
+        },
+        "overlay_mov": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_png": {
+          "Type": "Still",
+          "FPS": 60.0,
+          "Frames": "1",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "PNG"
+        },
+        "chart_4444": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "10",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "None",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "overlay_apple": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "60",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        },
+        "remotion": {
+          "Type": "Video",
+          "FPS": 30.0,
+          "Frames": "90",
+          "Resolution": "1080x1920",
+          "Input Color Space": "Rec.709 Gamma 2.4",
+          "Alpha mode": "Straight",
+          "Data Level": "Auto",
+          "Video Codec": "Apple ProRes 4444"
+        }
+      },
+      "timeline_read": {
+        "colorScienceMode": "davinciYRGBColorManagedv2",
+        "separateColorSpaceAndGamma": "0",
+        "isAutoColorManage": "0",
+        "colorSpaceTimeline": "DaVinci WG/Intermediate",
+        "colorSpaceOutput": "Rec.709 Gamma 2.4",
+        "colorSpaceInput": "Rec.709 Gamma 2.4",
+        "colorSpaceInputGamma": "",
+        "inputDRT": "DaVinci",
+        "outputDRT": "DaVinci",
+        "timelineWorkingLuminanceMode": "HDR 1000",
+        "useInverseDRT": "1",
+        "imageResizingGamma": "Timeline",
+        "videoDataLevels": "Video",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0,
+        "useCustomSettings": null
+      },
+      "v4_laid": [
+        108040,
+        108190
+      ],
+      "items": {
+        "v1": [
+          108000,
+          108060
+        ],
+        "v3": [
+          108020,
+          108040
+        ],
+        "v4": [
+          108040,
+          108060
+        ],
+        "v3_props": {
+          "CompositeMode": 0,
+          "Opacity": 100.0
+        }
+      },
+      "tags": {
+        "codec_name": "h264",
+        "width": "1080",
+        "height": "1920",
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "nb_frames": "60"
+      },
+      "h264_frames": 60,
+      "palette_png": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "palette_h264": {
+        "max": 2.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "paper_shade": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "key": [
+            -1.0,
+            -1.0,
+            1.0
+          ],
+          "danger": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "gain": [
+            1.0,
+            -1.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            -2.0
+          ],
+          "orange": [
+            -2.0,
+            -1.0,
+            0.0
+          ],
+          "lime": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.light_warm.base": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "skin.light_warm.shade": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.medium.base": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.medium.shade": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "skin.tan.base": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "skin.tan.shade": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "skin.deep.base": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          "hair.dark": [
+            1.0,
+            0.0,
+            1.0
+          ],
+          "hair.blond": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "hair.auburn": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.denim": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            -1.0,
+            -1.0,
+            0.0
+          ],
+          "costume.boot": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "eye_white": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "tongue": [
+            -2.0,
+            0.0,
+            -1.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.day_calm.1": [
+            -2.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.day_calm": [
+            -1.0,
+            -2.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "sky.golden.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.golden": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "sky.threat.0": [
+            -1.0,
+            -1.0,
+            -2.0
+          ],
+          "sky.threat.1": [
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "haze.threat": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "sky.night.0": [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          "haze.night": [
+            -1.0,
+            0.0,
+            -1.0
+          ]
+        }
+      },
+      "alpha_mov": {
+        "opaque": {
+          "n": 391385,
+          "max": 99,
+          "mean": 0.338,
+          "p99": 15.0,
+          "luma_max": 5.0,
+          "luma_mean": 0.01
+        },
+        "soft": {
+          "n": 154567,
+          "max": 140,
+          "mean": 1.306,
+          "p99": 5.0,
+          "luma_max": 3.5,
+          "luma_mean": 0.572
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 1.176
+          },
+          "ramp_key_over_cobalt": {
+            "max": 140,
+            "soft_mean": 1.594
+          },
+          "card": {
+            "max": 140,
+            "soft_mean": 6.327
+          },
+          "caption": {
+            "max": 26,
+            "soft_mean": 3.189
+          }
+        }
+      },
+      "alpha_png": {
+        "opaque": {
+          "n": 391385,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "soft": {
+          "n": 154567,
+          "max": 11,
+          "mean": 1.027,
+          "p99": 3.0,
+          "luma_max": 3.14,
+          "luma_mean": 0.543
+        },
+        "clear": {
+          "n": 38303,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 8,
+            "soft_mean": 1.051
+          },
+          "ramp_key_over_cobalt": {
+            "max": 11,
+            "soft_mean": 0.864
+          },
+          "card": {
+            "max": 4,
+            "soft_mean": 1.689
+          },
+          "caption": {
+            "max": 7,
+            "soft_mean": 1.411
+          }
+        }
+      },
+      "alpha_mov_h264": {
+        "opaque": {
+          "n": 391385,
+          "max": 84,
+          "mean": 2.671,
+          "p99": 20.0,
+          "luma_max": 39.92,
+          "luma_mean": 1.128
+        },
+        "soft": {
+          "n": 154567,
+          "max": 145,
+          "mean": 2.442,
+          "p99": 23.0,
+          "luma_max": 29.21,
+          "luma_mean": 0.939
+        },
+        "clear": {
+          "n": 38303,
+          "max": 91,
+          "mean": 3.661,
+          "p99": 40.0,
+          "luma_max": 20.57,
+          "luma_mean": 0.357
+        },
+        "per_region": {
+          "ramp_paper_over_ink": {
+            "max": 7,
+            "soft_mean": 1.764
+          },
+          "ramp_key_over_cobalt": {
+            "max": 145,
+            "soft_mean": 3.206
+          },
+          "card": {
+            "max": 145,
+            "soft_mean": 16.255
+          },
+          "caption": {
+            "max": 98,
+            "soft_mean": 16.973
+          }
+        }
+      },
+      "chart_png_still": {
+        "max": 0.0,
+        "worst": "paper",
+        "per_token": {
+          "paper": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "paper_shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "ink_soft": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "key": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "danger": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gain": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "joke": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "cobalt": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "violet": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orange": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "lime": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.light_warm.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.medium.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.tan.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.base": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "skin.deep.shade": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.brown": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.dark": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.blond": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hair.auburn": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.olive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.denim": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.brick": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.rust": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.cord": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.boot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "costume.plum_grey": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "eye_white": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tongue": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.day_calm.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.day_calm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.golden.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.golden": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.threat.1": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.threat": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "sky.night.0": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "haze.night": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "remotion_item": [
+        108000,
+        108060
+      ],
+      "remotion_overlay": {
+        "opaque": {
+          "n": 10258,
+          "max": 1,
+          "mean": 0.464,
+          "p99": 1.0,
+          "luma_max": 1.0,
+          "luma_mean": 0.441
+        },
+        "soft": {
+          "n": 58,
+          "max": 4,
+          "mean": 1.621,
+          "p99": 4.0,
+          "luma_max": 3.86,
+          "luma_mean": 1.3
+        },
+        "clear": {
+          "n": 2063284,
+          "max": 0,
+          "mean": 0.0,
+          "p99": 0.0,
+          "luma_max": 0.0,
+          "luma_mean": 0.0
+        },
+        "per_region": {
+          "frame": {
+            "max": 4,
+            "soft_mean": 1.621
+          }
+        }
+      },
+      "isolate": {
+        "bg_png_vs_chart_max": 0,
+        "chart_4444_vs_chart_max": 1,
+        "chart_4444_palette": 0.0,
+        "overlay_mov": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 1.229,
+            "p99": 5.0,
+            "luma_max": 3.5,
+            "luma_mean": 0.52
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_png": {
+          "opaque": {
+            "n": 391385,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          },
+          "soft": {
+            "n": 154567,
+            "max": 6,
+            "mean": 0.895,
+            "p99": 3.0,
+            "luma_max": 3.14,
+            "luma_mean": 0.489
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        },
+        "overlay_apple": {
+          "opaque": {
+            "n": 391385,
+            "max": 99,
+            "mean": 0.338,
+            "p99": 15.0,
+            "luma_max": 5.0,
+            "luma_mean": 0.01
+          },
+          "soft": {
+            "n": 154567,
+            "max": 140,
+            "mean": 1.229,
+            "p99": 5.0,
+            "luma_max": 3.5,
+            "luma_mean": 0.52
+          },
+          "clear": {
+            "n": 38303,
+            "max": 0,
+            "mean": 0.0,
+            "p99": 0.0,
+            "luma_max": 0.0,
+            "luma_mean": 0.0
+          }
+        }
+      },
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "passes": false,
+      "passes_mov_only": false,
+      "soft_max": 140,
+      "chosen_candidate": {
+        "id": "rcmdwg",
+        "project_settings": {
+          "timelineResolutionWidth": "1080",
+          "timelineResolutionHeight": "1920",
+          "timelineFrameRate": 30.0,
+          "colorScienceMode": "davinciYRGBColorManagedv2",
+          "separateColorSpaceAndGamma": "0",
+          "isAutoColorManage": "0",
+          "colorSpaceTimeline": "DaVinci WG/Intermediate",
+          "colorSpaceOutput": "Rec.709 Gamma 2.4",
+          "inputDRT": "DaVinci",
+          "outputDRT": "DaVinci",
+          "timelineWorkingLuminanceMode": "HDR 1000",
+          "useInverseDRT": "1"
+        },
+        "clip_input_color_space": "Rec.709 Gamma 2.4"
+      }
+    }
+  },
+  "summary": {
+    "yrgb": {
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "soft_max": 140,
+      "passes": false,
+      "passes_mov_only": false,
+      "palette_png": 0.0,
+      "palette_h264": 2.0
+    },
+    "rcm709": {
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "soft_max": 140,
+      "passes": false,
+      "passes_mov_only": false,
+      "palette_png": 0.0,
+      "palette_h264": 2.0
+    },
+    "rcmdwg": {
+      "checks": {
+        "palette_png": true,
+        "palette_h264": true,
+        "mov": false,
+        "png": false,
+        "tags": true
+      },
+      "soft_max": 140,
+      "passes": false,
+      "passes_mov_only": false,
+      "palette_png": 0.0,
+      "palette_h264": 2.0
+    }
+  },
+  "best_failing": "yrgb"
+}

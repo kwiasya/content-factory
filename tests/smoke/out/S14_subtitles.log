@@ -1,0 +1,152 @@
+S14_subtitles: PASS
+{
+  "project_settings": {
+    "colour_source": "s12_failed_yrgb",
+    "writes": {
+      "timelineResolutionWidth": {
+        "ok": true,
+        "value": "1080"
+      },
+      "timelineResolutionHeight": {
+        "ok": true,
+        "value": "1920"
+      },
+      "timelineFrameRate": {
+        "ok": true,
+        "value": 30.0
+      },
+      "colorScienceMode": {
+        "ok": true,
+        "value": "davinciYRGB"
+      },
+      "separateColorSpaceAndGamma": {
+        "ok": true,
+        "value": "0"
+      },
+      "colorSpaceTimeline": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      },
+      "colorSpaceOutput": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      }
+    }
+  },
+  "import_returned": 1,
+  "srt_clip": {
+    "Type": "Subtitle",
+    "Frames": "",
+    "Duration": "00:00:03:15",
+    "FPS": null,
+    "Start TC": "00:00:00:15",
+    "File Name": "S14.srt"
+  },
+  "append": {
+    "ok": true,
+    "error": null,
+    "n": 1
+  },
+  "subtitle_tracks": 1,
+  "items_first": [
+    {
+      "track": 1,
+      "start": 108015,
+      "end": 108045,
+      "name": "ONE TWO"
+    },
+    {
+      "track": 1,
+      "start": 108060,
+      "end": 108090,
+      "name": "Привет мир"
+    },
+    {
+      "track": 1,
+      "start": 108105,
+      "end": 108120,
+      "name": "line a line b"
+    }
+  ],
+  "v1": [
+    108000,
+    108150
+  ],
+  "items_after_v1": [
+    {
+      "track": 1,
+      "start": 108015,
+      "end": 108045,
+      "name": "ONE TWO"
+    },
+    {
+      "track": 1,
+      "start": 108060,
+      "end": 108090,
+      "name": "Привет мир"
+    },
+    {
+      "track": 1,
+      "start": 108105,
+      "end": 108120,
+      "name": "line a line b"
+    }
+  ],
+  "expected": [
+    [
+      108015,
+      108045,
+      "ONE TWO"
+    ],
+    [
+      108060,
+      108090,
+      "Привет мир"
+    ],
+    [
+      108105,
+      108120,
+      "line a\nline b"
+    ]
+  ],
+  "placement": [
+    true,
+    true,
+    true
+  ],
+  "text_exact": [
+    true,
+    true,
+    false
+  ],
+  "text_normalized": [
+    true,
+    true,
+    true
+  ],
+  "two_line_form": "'line a\\u2028line b'",
+  "frame": 108030,
+  "disable": {
+    "returned": true,
+    "enabled_after": false
+  },
+  "enable": {
+    "returned": true,
+    "enabled_after": true
+  },
+  "a_vs_b_max": 0,
+  "a_vs_c_max": 200,
+  "c_changed_px": 15167,
+  "separate_file": {
+    "render_ok": true,
+    "error": null,
+    "files": [
+      "s14.mp4",
+      "s14_Subtitle 1.ttml"
+    ],
+    "srt_cues": 0,
+    "ttml_cues": 3,
+    "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tt xml:lang=\"en\" xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" xmlns:ittp=\"http://www.w3.org/ns/ttml/profile/imsc1#parameter\" xmlns:itts=\"http://www.w3.org/ns/ttml/profile/imsc1#styling\" ttp:profile=\"http://www.w3.org/ns/ttml/profile/imsc1/text\" ttp:frameRate=\"30\" ttp:timeBase=\"media\">\n  <head>\n    <styling>\n      <style xml:id=\"s0\" tts:color=\"#ffffff\" tts:opacity=\"1\" tts:fontSize=\"100%\" tts:fontFamily=\"proportionalSansSerif\" tts:fontWeight=\"bold\" tts:textOutline=\"#ffffff 1px\" tts:textAlign=\"center\"/>\n    </styling>\n    <layout>\n      <region xml:id=\"r0\" tts:origin=\"13.902% 70.610%\" tts:extent=\"72.222% 18.854%\" tts:displayAlign=\"center\"/>\n    </layout>\n  </head>\n  <body>\n    <div xml:id=\"d0\" region=\"r0\" style=\"s0\">\n      <p begin=\"01:00:00.500\" end=\"01:00:01.500\">ONE TWO</p>\n      <p begin=\"01:00:02.000\" end=\"01:00:03.000\">Привет мир</p>\n      <p begin=\"01:00:03.500\" end=\"01:00:04.000\">line a<br/>line b</p>\n    </div>\n  </body>\n</tt>\n"
+  },
+  "subtitles": "track"
+}

@@ -1,0 +1,705 @@
+[ WARN:0@4.434] global loadsave.cpp:278 findDecoder imread_('/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S15/edit-103.png'): can't open/read file: check file path/integrity
+[ WARN:0@4.528] global loadsave.cpp:278 findDecoder imread_('/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S15/edit-109.png'): can't open/read file: check file path/integrity
+[ WARN:0@15.415] global loadsave.cpp:278 findDecoder imread_('/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S15/deliver-109.png'): can't open/read file: check file path/integrity
+[ WARN:0@15.953] global loadsave.cpp:278 findDecoder imread_('/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S15/deliver-103.png'): can't open/read file: check file path/integrity
+S15_export_frame: PASS
+{
+  "project_settings": {
+    "colour_source": "s12_failed_yrgb",
+    "writes": {
+      "timelineResolutionWidth": {
+        "ok": true,
+        "value": "1080"
+      },
+      "timelineResolutionHeight": {
+        "ok": true,
+        "value": "1920"
+      },
+      "timelineFrameRate": {
+        "ok": true,
+        "value": 30.0
+      },
+      "colorScienceMode": {
+        "ok": true,
+        "value": "davinciYRGB"
+      },
+      "separateColorSpaceAndGamma": {
+        "ok": true,
+        "value": "0"
+      },
+      "colorSpaceTimeline": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      },
+      "colorSpaceOutput": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      }
+    }
+  },
+  "items": {
+    "v1": [
+      108010,
+      108100
+    ],
+    "v4": [
+      108040,
+      108060
+    ]
+  },
+  "offsets": [
+    26,
+    1,
+    66,
+    94,
+    4,
+    20,
+    30,
+    2,
+    7,
+    103,
+    87,
+    18,
+    109,
+    88,
+    47,
+    14,
+    43,
+    59,
+    90,
+    45
+  ],
+  "timeline_length": 100,
+  "edit_page": {
+    "page": "edit",
+    "tc_before": "01:00:06:10",
+    "tc_after": "01:00:06:10",
+    "seconds": 0.83,
+    "rows": [
+      {
+        "offset": 26,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 16,
+        "black": false,
+        "expected": 16,
+        "ok": true
+      },
+      {
+        "offset": 1,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 66,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 56,
+        "black": false,
+        "expected": 56,
+        "ok": true
+      },
+      {
+        "offset": 94,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 84,
+        "black": false,
+        "expected": 84,
+        "ok": true
+      },
+      {
+        "offset": 4,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 20,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 10,
+        "black": false,
+        "expected": 10,
+        "ok": true
+      },
+      {
+        "offset": 30,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 20,
+        "black": false,
+        "expected": 20,
+        "ok": true
+      },
+      {
+        "offset": 2,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 7,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 103,
+        "result": {
+          "success": false,
+          "error": "frameOffset is out of range for the timeline"
+        },
+        "code": "no file",
+        "black": false,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 87,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 77,
+        "black": false,
+        "expected": 77,
+        "ok": true
+      },
+      {
+        "offset": 18,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 8,
+        "black": false,
+        "expected": 8,
+        "ok": true
+      },
+      {
+        "offset": 109,
+        "result": {
+          "success": false,
+          "error": "frameOffset is out of range for the timeline"
+        },
+        "code": "no file",
+        "black": false,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 88,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 78,
+        "black": false,
+        "expected": 78,
+        "ok": true
+      },
+      {
+        "offset": 47,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 37,
+        "black": false,
+        "expected": 37,
+        "ok": true
+      },
+      {
+        "offset": 14,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 4,
+        "black": false,
+        "expected": 4,
+        "ok": true
+      },
+      {
+        "offset": 43,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 33,
+        "black": false,
+        "expected": 33,
+        "ok": true
+      },
+      {
+        "offset": 59,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 49,
+        "black": false,
+        "expected": 49,
+        "ok": true
+      },
+      {
+        "offset": 90,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 80,
+        "black": false,
+        "expected": 80,
+        "ok": true
+      },
+      {
+        "offset": 45,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 35,
+        "black": false,
+        "expected": 35,
+        "ok": true
+      }
+    ],
+    "right": 20,
+    "n": 20
+  },
+  "vs_render": [
+    {
+      "offset": 26,
+      "export_vs_render": 1,
+      "still_vs_render": 1,
+      "export_vs_still": 0
+    },
+    {
+      "offset": 66,
+      "export_vs_render": 1,
+      "still_vs_render": 1,
+      "export_vs_still": 0
+    },
+    {
+      "offset": 50,
+      "export_vs_render": 1,
+      "still_vs_render": 1,
+      "export_vs_still": 0
+    }
+  ],
+  "after_render": {
+    "page": "deliver",
+    "tc_before": "01:00:00:05",
+    "tc_after": "01:00:00:05",
+    "seconds": 0.75,
+    "rows": [
+      {
+        "offset": 7,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 109,
+        "result": {
+          "success": false,
+          "error": "frameOffset is out of range for the timeline"
+        },
+        "code": "no file",
+        "black": false,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 45,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 35,
+        "black": false,
+        "expected": 35,
+        "ok": true
+      },
+      {
+        "offset": 18,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 8,
+        "black": false,
+        "expected": 8,
+        "ok": true
+      },
+      {
+        "offset": 2,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 47,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 37,
+        "black": false,
+        "expected": 37,
+        "ok": true
+      },
+      {
+        "offset": 88,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 78,
+        "black": false,
+        "expected": 78,
+        "ok": true
+      },
+      {
+        "offset": 94,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 84,
+        "black": false,
+        "expected": 84,
+        "ok": true
+      },
+      {
+        "offset": 20,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 10,
+        "black": false,
+        "expected": 10,
+        "ok": true
+      },
+      {
+        "offset": 43,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 33,
+        "black": false,
+        "expected": 33,
+        "ok": true
+      },
+      {
+        "offset": 90,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 80,
+        "black": false,
+        "expected": 80,
+        "ok": true
+      },
+      {
+        "offset": 4,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 30,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 20,
+        "black": false,
+        "expected": 20,
+        "ok": true
+      },
+      {
+        "offset": 1,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": null,
+        "black": true,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 59,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 49,
+        "black": false,
+        "expected": 49,
+        "ok": true
+      },
+      {
+        "offset": 103,
+        "result": {
+          "success": false,
+          "error": "frameOffset is out of range for the timeline"
+        },
+        "code": "no file",
+        "black": false,
+        "expected": null,
+        "ok": true
+      },
+      {
+        "offset": 87,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 77,
+        "black": false,
+        "expected": 77,
+        "ok": true
+      },
+      {
+        "offset": 14,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 4,
+        "black": false,
+        "expected": 4,
+        "ok": true
+      },
+      {
+        "offset": 26,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 16,
+        "black": false,
+        "expected": 16,
+        "ok": true
+      },
+      {
+        "offset": 66,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "code": 56,
+        "black": false,
+        "expected": 56,
+        "ok": true
+      }
+    ],
+    "right": 20,
+    "n": 20
+  },
+  "overlay": {
+    "disable": {
+      "returned": true,
+      "enabled": false
+    },
+    "re_enabled": true,
+    "composite": {
+      "opaque": {
+        "n": 391385,
+        "max": 0,
+        "mean": 0.0,
+        "p99": 0.0,
+        "luma_max": 0.0,
+        "luma_mean": 0.0
+      },
+      "soft": {
+        "n": 154567,
+        "max": 1,
+        "mean": 0.374,
+        "p99": 1.0,
+        "luma_max": 1.0,
+        "luma_mean": 0.134
+      },
+      "clear": {
+        "n": 38303,
+        "max": 0,
+        "mean": 0.0,
+        "p99": 0.0,
+        "luma_max": 0.0,
+        "luma_mean": 0.0
+      }
+    },
+    "within_s12_tolerance": true
+  },
+  "options": {
+    "full": {
+      "success": true,
+      "width": 1080,
+      "height": 1920,
+      "error": null
+    },
+    "max960": {
+      "success": true,
+      "width": 540,
+      "height": 960,
+      "error": null,
+      "file_size": [
+        540,
+        960
+      ]
+    },
+    "roi": {
+      "success": true,
+      "width": 540,
+      "height": 960,
+      "error": null,
+      "file_size": [
+        540,
+        960
+      ],
+      "vs_crop_max": 0
+    },
+    "encoded_jpg": {
+      "success": true,
+      "width": 1080,
+      "height": 1920,
+      "bytes": 52372,
+      "decodes": true,
+      "decoded_size": [
+        1080,
+        1920
+      ]
+    }
+  },
+  "item_export": {
+    "result": {
+      "ok": true,
+      "value": {
+        "success": true,
+        "width": 1080,
+        "height": 1920
+      }
+    },
+    "channels": 3,
+    "size": [
+      1080,
+      1920
+    ],
+    "vs_overlay_rgb_where_opaque": 0,
+    "vs_timeline_frame": 244,
+    "clear_pixel_rgb": [
+      0,
+      0,
+      0
+    ]
+  },
+  "thumbnails": {
+    "result": {
+      "ok": true,
+      "value": {
+        "success": true,
+        "width": 3304,
+        "height": 3888,
+        "columns": 3,
+        "rows": 2,
+        "cellWidth": 1080,
+        "cellHeight": 1920
+      }
+    },
+    "file": true
+  },
+  "holds": {
+    "sweeps": true,
+    "vs_render": true
+  },
+  "frame_export": "export_frame"
+}

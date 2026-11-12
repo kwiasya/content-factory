@@ -1,0 +1,417 @@
+{
+  "result": "PASS",
+  "project_settings": {
+    "colour_source": "s12_failed_yrgb",
+    "writes": {
+      "timelineResolutionWidth": {
+        "ok": true,
+        "value": "1080"
+      },
+      "timelineResolutionHeight": {
+        "ok": true,
+        "value": "1920"
+      },
+      "timelineFrameRate": {
+        "ok": true,
+        "value": 30.0
+      },
+      "colorScienceMode": {
+        "ok": true,
+        "value": "davinciYRGB"
+      },
+      "separateColorSpaceAndGamma": {
+        "ok": true,
+        "value": "0"
+      },
+      "colorSpaceTimeline": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      },
+      "colorSpaceOutput": {
+        "ok": true,
+        "value": "Rec.709 Gamma 2.4"
+      }
+    }
+  },
+  "wav_clip": {
+    "Type": "Audio",
+    "FPS": 30.0,
+    "Frames": "",
+    "Sample Rate": "48000",
+    "Audio Ch": "1"
+  },
+  "set_folder": true,
+  "v_b001_settings": {
+    "timelineResolutionWidth": "1080",
+    "timelineResolutionHeight": "1920",
+    "timelineFrameRate": 30.0,
+    "useCustomSettings": null,
+    "colorScienceMode": "davinciYRGB",
+    "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "colorSpaceOutput": "Rec.709 Gamma 2.4",
+    "separateColorSpaceAndGamma": "0",
+    "timelineWorkingLuminanceMode": "HDR 1000",
+    "inputDRT": "None",
+    "outputDRT": "None"
+  },
+  "h_b001_writes": {
+    "useCustomSettings": {
+      "ok": true,
+      "value": "1"
+    },
+    "timelineResolutionWidth": {
+      "ok": true,
+      "value": "1920"
+    },
+    "timelineResolutionHeight": {
+      "ok": true,
+      "value": "1080"
+    },
+    "timelineFrameRate": {
+      "ok": true,
+      "value": 30.0
+    }
+  },
+  "h_b001_settings": {
+    "timelineResolutionWidth": "1920",
+    "timelineResolutionHeight": "1080",
+    "timelineFrameRate": 30.0,
+    "useCustomSettings": "1",
+    "colorScienceMode": "davinciYRGB",
+    "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "colorSpaceOutput": "Rec.709 Gamma 2.4",
+    "separateColorSpaceAndGamma": "0",
+    "timelineWorkingLuminanceMode": "HDR 1000",
+    "inputDRT": "None",
+    "outputDRT": "None"
+  },
+  "fill": {
+    "v_b001": {
+      "start": 108000,
+      "tracks": {
+        "video": 4,
+        "audio": 3
+      },
+      "names": {
+        "video1": "PICTURE",
+        "video2": "TRANSITIONS",
+        "video3": "CARDS",
+        "video4": "CAPTIONS",
+        "audio1": "VO",
+        "audio2": "SFX",
+        "audio3": "MUSIC"
+      },
+      "v1": [
+        108000,
+        108060
+      ],
+      "a1": [
+        108010,
+        108040
+      ]
+    },
+    "h_b001": {
+      "start": 108000,
+      "tracks": {
+        "video": 4,
+        "audio": 3
+      },
+      "names": {
+        "video1": "PICTURE",
+        "video2": "TRANSITIONS",
+        "video3": "CARDS",
+        "video4": "CAPTIONS",
+        "audio1": "VO",
+        "audio2": "SFX",
+        "audio3": "MUSIC"
+      },
+      "v1": [
+        108000,
+        108060
+      ],
+      "a1": [
+        108010,
+        108040
+      ]
+    },
+    "v_b002": {
+      "start": 108000,
+      "tracks": {
+        "video": 4,
+        "audio": 3
+      },
+      "names": {
+        "video1": "PICTURE",
+        "video2": "TRANSITIONS",
+        "video3": "CARDS",
+        "video4": "CAPTIONS",
+        "audio1": "VO",
+        "audio2": "SFX",
+        "audio3": "MUSIC"
+      },
+      "v1": [
+        108000,
+        108060
+      ],
+      "a1": [
+        108010,
+        108040
+      ]
+    }
+  },
+  "v_b001_before": {
+    "name": "S13 9x16 b001",
+    "tracks": {
+      "video1": {
+        "name": "PICTURE",
+        "items": [
+          [
+            "chart-1080x1920.mov",
+            108000,
+            108060
+          ]
+        ]
+      },
+      "video2": {
+        "name": "TRANSITIONS",
+        "items": []
+      },
+      "video3": {
+        "name": "CARDS",
+        "items": []
+      },
+      "video4": {
+        "name": "CAPTIONS",
+        "items": []
+      },
+      "audio1": {
+        "name": "VO",
+        "items": [
+          [
+            "tone-48k.wav",
+            108010,
+            108040
+          ]
+        ]
+      },
+      "audio2": {
+        "name": "SFX",
+        "items": []
+      },
+      "audio3": {
+        "name": "MUSIC",
+        "items": []
+      }
+    },
+    "settings": {
+      "timelineResolutionWidth": "1080",
+      "timelineResolutionHeight": "1920",
+      "timelineFrameRate": 30.0,
+      "useCustomSettings": null,
+      "colorScienceMode": "davinciYRGB",
+      "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+      "colorSpaceOutput": "Rec.709 Gamma 2.4",
+      "separateColorSpaceAndGamma": "0",
+      "timelineWorkingLuminanceMode": "HDR 1000",
+      "inputDRT": "None",
+      "outputDRT": "None"
+    }
+  },
+  "v_b001_after": {
+    "name": "S13 9x16 b001",
+    "tracks": {
+      "video1": {
+        "name": "PICTURE",
+        "items": [
+          [
+            "chart-1080x1920.mov",
+            108000,
+            108060
+          ]
+        ]
+      },
+      "video2": {
+        "name": "TRANSITIONS",
+        "items": []
+      },
+      "video3": {
+        "name": "CARDS",
+        "items": []
+      },
+      "video4": {
+        "name": "CAPTIONS",
+        "items": []
+      },
+      "audio1": {
+        "name": "VO",
+        "items": [
+          [
+            "tone-48k.wav",
+            108010,
+            108040
+          ]
+        ]
+      },
+      "audio2": {
+        "name": "SFX",
+        "items": []
+      },
+      "audio3": {
+        "name": "MUSIC",
+        "items": []
+      }
+    },
+    "settings": {
+      "timelineResolutionWidth": "1080",
+      "timelineResolutionHeight": "1920",
+      "timelineFrameRate": 30.0,
+      "useCustomSettings": null,
+      "colorScienceMode": "davinciYRGB",
+      "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+      "colorSpaceOutput": "Rec.709 Gamma 2.4",
+      "separateColorSpaceAndGamma": "0",
+      "timelineWorkingLuminanceMode": "HDR 1000",
+      "inputDRT": "None",
+      "outputDRT": "None"
+    }
+  },
+  "b001_unchanged": true,
+  "timeline_count": 3,
+  "bin_clips": [
+    "S13 9x16 b001",
+    "S13 16x9 b001",
+    "S13 9x16 b002"
+  ],
+  "lock": {
+    "returned": true,
+    "locked": true,
+    "append_returned": [
+      "None"
+    ],
+    "v1_items_before": 1,
+    "v1_items_after": 1,
+    "unlock_returned": true,
+    "locked_after_unlock": false
+  },
+  "render": {
+    "v_b001": {
+      "file": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S13/v_b001.mp4",
+      "ffprobe": [
+        1080,
+        1920
+      ],
+      "tokens": {
+        "paper": [
+          -2.0,
+          -1.0,
+          -1.0
+        ],
+        "ink": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "key": [
+          -1.0,
+          -1.0,
+          1.0
+        ]
+      },
+      "picture_ok": true
+    },
+    "h_b001": {
+      "file": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S13/h_b001.mp4",
+      "ffprobe": [
+        1920,
+        1080
+      ],
+      "tokens": {
+        "paper": [
+          -2.0,
+          -1.0,
+          -1.0
+        ],
+        "ink": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "key": [
+          -1.0,
+          -1.0,
+          1.0
+        ]
+      },
+      "picture_ok": true
+    },
+    "v_b002": {
+      "file": "/Users/madvil2/orca/workspaces/content-factory/Content-Factory/tests/smoke/out/S13/v_b002.mp4",
+      "ffprobe": [
+        1080,
+        1920
+      ],
+      "tokens": {
+        "paper": [
+          -2.0,
+          -1.0,
+          -1.0
+        ],
+        "ink": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "key": [
+          -1.0,
+          -1.0,
+          1.0
+        ]
+      },
+      "picture_ok": true
+    }
+  },
+  "h_b001_settings_after_render": {
+    "timelineResolutionWidth": "1920",
+    "timelineResolutionHeight": "1080",
+    "timelineFrameRate": 30.0,
+    "useCustomSettings": "1",
+    "colorScienceMode": "davinciYRGB",
+    "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "colorSpaceOutput": "Rec.709 Gamma 2.4",
+    "separateColorSpaceAndGamma": "0",
+    "timelineWorkingLuminanceMode": "HDR 1000",
+    "inputDRT": "None",
+    "outputDRT": "None"
+  },
+  "switches": [
+    [
+      true,
+      "S13 9x16 b001"
+    ],
+    [
+      true,
+      "S13 16x9 b001"
+    ],
+    [
+      true,
+      "S13 9x16 b002"
+    ],
+    [
+      true,
+      "S13 16x9 b001"
+    ],
+    [
+      true,
+      "S13 9x16 b001"
+    ]
+  ],
+  "holds": {
+    "names": true,
+    "aspects": true,
+    "b001_unchanged": true,
+    "count_3": true,
+    "lock": true,
+    "switch": true
+  },
+  "layout": "one-project"
+}
