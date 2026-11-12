@@ -94,6 +94,60 @@ def _build(args) -> int:
     return 0 if all(r["ok"] for r in reports) else 1
 
 
+def _export(d: ResolveDriver, target, offset: int, png: Path) -> Path:
+    got = d.call(target.ExportFrame, offset, {"outputType": "file", "filePath": str(png)}, timeout=60) or {}
+    if not got.get("success") or not png.is_file():
+        raise ResolveError(f"ExportFrame({offset}) returned {got}")
+    return png
+
+
+def _set_subtitles(d: ResolveDriver, tl, on: bool) -> None:
+    d.call(tl.SetTrackEnable, "subtitle", 1, on)
+    if bool(d.call(tl.GetIsTrackEnabled, "subtitle", 1)) is not on:
+        raise ResolveError(f"subtitle track 1 enabled reads {not on}, wanted {on}")
+
+
+def _palette(d: ResolveDriver, tl, doc: dict, dirs: rb.ToonDirs) -> dict:
+    """Palette samples (``verify.palette_samples``) exported from the Edit page with the subtitle track off."""
+    stem = rb.dashed(doc["timeline"])
+    start = int(d.call(tl.GetStartFrame))
+    samples = verify.palette_samples(doc)
+    pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
+    v1 = {int(d.call(it.GetStart)): it for it in d.call(tl.GetItemListInTrack, "video", 1) or []}
+    d.call(d.resolve.OpenPage, "edit")
+    if d.call(d.resolve.GetCurrentPage) != "edit":
+        raise ResolveError("could not open the Edit page for the frame exports")
+    d.call(d.project.SetCurrentTimeline, tl)
+    if d.call(d.call(d.project.GetCurrentTimeline).GetName) != doc["timeline"]:
+        raise ResolveError(f"could not make {doc['timeline']!r} the current timeline")
+    subs = int(d.call(tl.GetTrackCount, "subtitle") or 0) > 0
+    rows, skipped, calibration = [], [], None
+    if subs:
+        _set_subtitles(d, tl, False)
+    try:
+        for s in [x for x in samples if x["mode"] == "composite"]:
+            png = _export(d, tl, s["offset"], dirs.out / f"{stem}-v1-{s['offset']}.png")
+            rows.append({**s, "png": str(png), **verify.palette_diff(png, Path(s["file"]), s["src_frame"])})
+        items = [x for x in samples if x["mode"] == "item"]
+        if items and rows:
+            ref = rows[0]
+            r = pictures[ref["shot"]]["record_offset"]
+            png = _export(d, v1[start + r], ref["offset"] - r, dirs.out / f"{stem}-item-{ref['offset']}.png")
+            diff = verify.image_diff(png, Path(ref["png"]))
+            calibration = {"shot": ref["shot"], "offset": ref["offset"], **diff, "trusted": diff["max"] <= 1}
+        for s in items:
+            if not (calibration and calibration["trusted"]):
+                skipped.append(s["shot"])
+                continue
+            png = _export(d, v1[start + s["record_offset"]], s["item_offset"], dirs.out / f"{stem}-item-{s['offset']}.png")
+            rows.append({**s, "png": str(png), **verify.palette_diff(png, Path(s["file"]), s["src_frame"])})
+    finally:
+        if subs:
+            _set_subtitles(d, tl, True)
+    return {"samples": sorted(rows, key=lambda x: x["offset"]), "calibration": calibration,
+            **verify.palette_verdict(rows, skipped)}
+
+
 def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -> dict:
     c = doc["canvas"]
     settings = (*preset_settings(Canvas(c["width"], c["height"], c["fps"]), doc["render"]["video_kbps"]),
@@ -103,21 +157,13 @@ def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -
     tl = d.find_timeline(doc["timeline"])
     frames = int(d.call(tl.GetEndFrame)) - int(d.call(tl.GetStartFrame))
     stem = rb.dashed(doc["timeline"])
+    palette = _palette(d, tl, doc, dirs)
     pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
-    v1, skipped = verify.v1_only_frames(doc)
-    palette = []
-    for offset, shot, src in v1:
-        png = dirs.out / f"{stem}-v1-{offset}.png"
-        got = d.call(tl.ExportFrame, offset, {"outputType": "file", "filePath": str(png)}) or {}
-        if not got.get("success"):
-            raise ResolveError(f"ExportFrame({offset}) returned {got}")
-        palette.append({"offset": offset, "shot": shot, "src_frame": src, "png": str(png),
-                        **verify.palette_diff(png, Path(pictures[shot]["file"]), src)})
     sheet = dirs.out / f"{stem}-sheet.png"
     marks = [{"frameOffset": p["record_offset"] + p["duration"] // 2, "label": shot} for shot, p in pictures.items()]
     thumbs = d.call(tl.ExportThumbnails, marks, {"outputType": "file", "filePath": str(sheet)}) or {}
     return {"job": result["job"], "status": result["status"], "frames": frames,
-            "palette": {"frames": palette, "skipped": skipped}, "sheet": str(sheet) if thumbs.get("success") else None}
+            "palette": palette, "sheet": str(sheet) if thumbs.get("success") else None}
 
 
 def _render(args) -> int:
@@ -156,7 +202,6 @@ def _render(args) -> int:
                              fix=args.fix_loudness)
     preview = next(e["file"] for e in index["entries"] if e["id"] == f"preview.{doc['aspect']}")
     fid = verify.fidelity(verify.ssim_frames(Path(preview), out), verify.inside_shot_frames(timeline, doc["aspect"]))
-    report["palette"].update(verify.palette_verdict(report["palette"]["frames"]))
     pal = report["palette"]
     ok = check == 0 and fid["ok"] and pal["ok"]
     doc_out = {"timeline": doc["timeline"], "out": str(out), "preview": preview, **report,
@@ -165,7 +210,8 @@ def _render(args) -> int:
     tc.write(doc_out, path)
     print(f"{out}: render_check {'PASS' if check == 0 else 'FAIL'}, fidelity mean {fid['mean']} p05 {fid['p05']} "
           f"({'ok' if fid['ok'] else 'FAIL'}), palette {pal['status']}"
-          + (f" max {pal['max']}" if pal["max"] is not None else " (no V1-only frame)") + f" -> {path}")
+          + (f" max {pal['max']}" if pal["max"] is not None else "")
+          + (f", skipped: covered {', '.join(pal['skipped'])}" if pal["skipped"] else "") + f" -> {path}")
     return 0 if ok else 1
 
 
