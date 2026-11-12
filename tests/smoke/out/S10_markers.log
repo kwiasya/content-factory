@@ -60,7 +60,7 @@ S10_markers: PASS
       0,
       10,
       120,
-      1007
+      2000
     ]
   },
   "timeline_beyond_end": {

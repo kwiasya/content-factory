@@ -2,13 +2,13 @@ S07_audio: PASS
 {
   "a1_items": [
     [
-      "IMG_1621.mov",
+      "DJI_20260731072656_0224_D.MP4",
       "audio",
       108000,
       108090
     ],
     [
-      "IMG_1621.mov",
+      "DJI_20260731072656_0224_D.MP4",
       "audio",
       108090,
       108180
@@ -85,13 +85,13 @@ S07_audio: PASS
       "returned": true,
       "aud_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 5.300000000000001,
+        "AudioVolume": 4.0,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       },
       "aud2_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 13.4,
+        "AudioVolume": 12.0,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       }
@@ -104,13 +104,13 @@ S07_audio: PASS
       "returned": true,
       "aud_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 21.1,
+        "AudioVolume": 11.200000000000001,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       },
       "aud2_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 29.200000000000003,
+        "AudioVolume": 19.200000000000003,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       }
@@ -123,13 +123,13 @@ S07_audio: PASS
       "returned": true,
       "aud_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 12.4,
+        "AudioVolume": 10.9,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       },
       "aud2_after": {
         "AudioVolumeEnabled": true,
-        "AudioVolume": 20.5,
+        "AudioVolume": 18.900000000000002,
         "AudioPan": 0.0,
         "AudioPitchEnabled": true
       }

@@ -1,20 +1,20 @@
 S03_timeline_append: PASS
 {
   "clips": {
-    "IMG_0332.MOV": {
-      "FPS": 60.0,
-      "Resolution": "1080x1920",
-      "Frames": "786",
+    "video-10044_singular_display.MOV": {
+      "FPS": 30.0,
+      "Resolution": "1376x1840",
+      "Frames": "5400",
       "Input Color Space": "Rec.2100 HLG",
-      "Video Codec": "H.265 Main 10 L4.1",
+      "Video Codec": "H.265 Main L5.0",
       "Type": "Video + Audio"
     },
-    "IMG_1621.mov": {
-      "FPS": 30.0,
-      "Resolution": "2160x3840",
-      "Frames": "1008",
+    "DJI_20260731072656_0224_D.MP4": {
+      "FPS": 29.97,
+      "Resolution": "3840x2160",
+      "Frames": "6629",
       "Input Color Space": "Rec.709 (Scene)",
-      "Video Codec": "H.265 Main L5.0",
+      "Video Codec": "H.265 Main 10 L5.0",
       "Type": "Video + Audio"
     }
   },
@@ -48,7 +48,7 @@ S03_timeline_append: PASS
   "returned_count": 3,
   "items": [
     {
-      "name": "IMG_1621.mov",
+      "name": "DJI_20260731072656_0224_D.MP4",
       "type": "video",
       "track": [
         "video",
@@ -58,43 +58,43 @@ S03_timeline_append: PASS
       "end": 108089,
       "duration": 89,
       "src_start": 0,
-      "src_end": 89
+      "src_end": 88
     },
     {
-      "name": "IMG_0332.MOV",
+      "name": "video-10044_singular_display.MOV",
       "type": "video",
       "track": [
         "video",
         1
       ],
       "start": 108090,
-      "end": 108149,
-      "duration": 59,
+      "end": 108209,
+      "duration": 119,
       "src_start": 0,
-      "src_end": 118
+      "src_end": 119
     },
     {
-      "name": "IMG_0332.MOV",
+      "name": "video-10044_singular_display.MOV",
       "type": "video",
       "track": [
         "video",
         2
       ],
       "start": 108045,
-      "end": 108074,
-      "duration": 29,
+      "end": 108104,
+      "duration": 59,
       "src_start": 200,
-      "src_end": 258
+      "src_end": 259
     }
   ],
   "tracks_after": {
     "video": 2,
-    "audio": 5
+    "audio": 1
   },
   "track_contents": {
     "video1": [
       {
-        "name": "IMG_1621.mov",
+        "name": "DJI_20260731072656_0224_D.MP4",
         "type": "video",
         "track": [
           "video",
@@ -104,40 +104,40 @@ S03_timeline_append: PASS
         "end": 108089,
         "duration": 89,
         "src_start": 0,
-        "src_end": 89
+        "src_end": 88
       },
       {
-        "name": "IMG_0332.MOV",
+        "name": "video-10044_singular_display.MOV",
         "type": "video",
         "track": [
           "video",
           1
         ],
         "start": 108090,
-        "end": 108149,
-        "duration": 59,
+        "end": 108209,
+        "duration": 119,
         "src_start": 0,
-        "src_end": 118
+        "src_end": 119
       }
     ],
     "video2": [
       {
-        "name": "IMG_0332.MOV",
+        "name": "video-10044_singular_display.MOV",
         "type": "video",
         "track": [
           "video",
           2
         ],
         "start": 108045,
-        "end": 108074,
-        "duration": 29,
+        "end": 108104,
+        "duration": 59,
         "src_start": 200,
-        "src_end": 258
+        "src_end": 259
       }
     ],
     "audio1": [
       {
-        "name": "IMG_1621.mov",
+        "name": "DJI_20260731072656_0224_D.MP4",
         "type": "audio",
         "track": [
           "audio",
@@ -147,82 +147,22 @@ S03_timeline_append: PASS
         "end": 108089,
         "duration": 89,
         "src_start": 0,
-        "src_end": 89
+        "src_end": 88
       },
       {
-        "name": "IMG_0332.MOV",
+        "name": "video-10044_singular_display.MOV",
         "type": "audio",
         "track": [
           "audio",
           1
         ],
         "start": 108090,
-        "end": 108149,
-        "duration": 59,
+        "end": 108209,
+        "duration": 119,
         "src_start": 0,
-        "src_end": 118
-      }
-    ],
-    "audio2": [
-      {
-        "name": "IMG_0332.MOV",
-        "type": "audio",
-        "track": [
-          "audio",
-          2
-        ],
-        "start": 108090,
-        "end": 108149,
-        "duration": 59,
-        "src_start": 0,
-        "src_end": 118
-      }
-    ],
-    "audio3": [
-      {
-        "name": "IMG_0332.MOV",
-        "type": "audio",
-        "track": [
-          "audio",
-          3
-        ],
-        "start": 108090,
-        "end": 108149,
-        "duration": 59,
-        "src_start": 0,
-        "src_end": 118
-      }
-    ],
-    "audio4": [
-      {
-        "name": "IMG_0332.MOV",
-        "type": "audio",
-        "track": [
-          "audio",
-          4
-        ],
-        "start": 108090,
-        "end": 108149,
-        "duration": 59,
-        "src_start": 0,
-        "src_end": 118
-      }
-    ],
-    "audio5": [
-      {
-        "name": "IMG_0332.MOV",
-        "type": "audio",
-        "track": [
-          "audio",
-          5
-        ],
-        "start": 108090,
-        "end": 108149,
-        "duration": 59,
-        "src_start": 0,
-        "src_end": 118
+        "src_end": 119
       }
     ]
   },
-  "timeline_end_frame": 108149
+  "timeline_end_frame": 108209
 }

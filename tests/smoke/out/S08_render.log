@@ -22,10 +22,10 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 2153,
-        "JobId": "799c0650-22eb-47ef-abcd-c612aceaae1b"
+        "TimeTakenToRenderInMs": 1276,
+        "JobId": "3747844a-8b62-4df9-b8f4-0a325c11d375"
       },
-      "file": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s08_Rec709_Rec709-A.mp4",
+      "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Rec709-A.mp4",
       "ffprobe": {
         "codec_name": "h264",
         "profile": "High",
@@ -48,10 +48,10 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 2140,
-        "JobId": "21c710ed-07de-4bfb-95ac-8f99c7f97cb6"
+        "TimeTakenToRenderInMs": 755,
+        "JobId": "d365bab2-3b27-425c-aa03-600c419269bc"
       },
-      "file": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s08_Same_as_Project_Same_as_Project.mp4",
+      "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Same_as_Project_Same_as_Project.mp4",
       "ffprobe": {
         "codec_name": "h264",
         "profile": "High",
@@ -73,10 +73,10 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 1752,
-        "JobId": "d01f9aa7-1f84-4007-993c-ab491f737666"
+        "TimeTakenToRenderInMs": 707,
+        "JobId": "561e4f7f-15c8-4469-bc96-977a5cc5e054"
       },
-      "file": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s08_Rec709_Gamma_24.mp4",
+      "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Gamma_24.mp4",
       "ffprobe": {
         "codec_name": "h264",
         "profile": "High",
@@ -98,10 +98,10 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 2149,
-        "JobId": "ebb50984-b800-430a-a949-307c37b21d4c"
+        "TimeTakenToRenderInMs": 716,
+        "JobId": "c82bcf62-a6a2-490c-b04d-93259efefc71"
       },
-      "file": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s08_Rec709_Rec709.mp4",
+      "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Rec709.mp4",
       "ffprobe": {
         "codec_name": "h264",
         "profile": "High",
@@ -121,29 +121,29 @@ S08_render: PASS
       "ColorSpaceTag": "Rec.709-A",
       "GammaTag": "Rec.709-A",
       "tag_returned": false,
-      "error": "ResolveError: SetRenderSettings({'TargetDir': '/Users/anastasiiahlushchenko/Movies/content-factory/smoke', 'CustomName': 's08_Rec709-A_Rec709-A', 'SelectAllFrames': True, 'FormatWidth': 1080, 'FormatHeight': 1920, 'FrameRate': 30.0, 'ExportVideo': True, 'ExportAudio': True, 'ColorSpaceTag': 'Rec.709-A', 'GammaTag': 'Rec.709-A'}) returned False"
+      "error": "ResolveError: SetRenderSettings({'TargetDir': '/Users/madvil2/Movies/content-factory/smoke', 'CustomName': 's08_Rec709-A_Rec709-A', 'SelectAllFrames': True, 'FormatWidth': 1080, 'FormatHeight': 1920, 'FrameRate': 30.0, 'ExportVideo': True, 'ExportAudio': True, 'ColorSpaceTag': 'Rec.709-A', 'GammaTag': 'Rec.709-A'}) returned False"
     }
   ],
   "job_list_tail": [
     {
-      "JobId": "ebb50984-b800-430a-a949-307c37b21d4c",
+      "JobId": "c82bcf62-a6a2-490c-b04d-93259efefc71",
       "RenderJobName": "Job 6",
+      "TargetDir": "/Users/madvil2/Movies/content-factory/smoke",
+      "ExportAlpha": false,
+      "OutputFilename": "s08_Rec709_Rec709.mp4",
+      "PresetName": "Custom",
       "TimelineName": "S08",
-      "TargetDir": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke",
-      "IsExportVideo": true,
-      "IsExportAudio": true,
+      "MarkIn": 108000,
+      "MarkOut": 108089,
       "FormatWidth": 1080,
       "FormatHeight": 1920,
       "FrameRate": "30",
       "PixelAspectRatio": 1.0,
-      "MarkIn": 108000,
-      "MarkOut": 108089,
       "AudioBitDepth": 32,
       "AudioSampleRate": 48000,
-      "ExportAlpha": false,
-      "OutputFilename": "s08_Rec709_Rec709.mp4",
+      "IsExportVideo": true,
+      "IsExportAudio": true,
       "RenderMode": "Single clip",
-      "PresetName": "Custom",
       "VideoFormat": "MP4",
       "VideoCodec": "H.264",
       "AudioCodec": "aac",

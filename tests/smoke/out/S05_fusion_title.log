@@ -3,26 +3,26 @@ S05_fusion_title: PASS
   "layout_before": {
     "video1": [
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108000,
         108060
       ],
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108060,
         108120
       ],
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108120,
         108180
       ]
     ],
     "video2": [
       [
-        "IMG_0332.MOV",
+        "video-10044_singular_display.MOV",
         108150,
-        108180
+        108210
       ]
     ],
     "audio1": []
@@ -36,7 +36,7 @@ S05_fusion_title: PASS
     "type": "video",
     "track": [
       "video",
-      1
+      2
     ],
     "start": 108030,
     "end": 108180,
@@ -45,36 +45,36 @@ S05_fusion_title: PASS
   "layout_after": {
     "video1": [
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108000,
         108030
       ],
       [
-        "Text+",
-        108030,
-        108180
-      ],
-      [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108180,
         108210
       ],
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108210,
         108270
       ],
       [
-        "IMG_1621.mov",
+        "DJI_20260731072656_0224_D.MP4",
         108270,
         108330
       ]
     ],
     "video2": [
       [
-        "IMG_0332.MOV",
+        "Text+",
+        108030,
+        108180
+      ],
+      [
+        "video-10044_singular_display.MOV",
         108300,
-        108330
+        108360
       ]
     ],
     "audio1": []
@@ -88,8 +88,8 @@ S05_fusion_title: PASS
   "render_frame": 108040,
   "ExportCurrentFrameAsStill": true,
   "files": [
-    "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s05/title_on00108040.png",
-    "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/s05/title_off00108040.png"
+    "/Users/madvil2/Movies/content-factory/smoke/s05/title_on00108040.png",
+    "/Users/madvil2/Movies/content-factory/smoke/s05/title_off00108040.png"
   ],
   "pixels_changed_pct": 0.173
 }

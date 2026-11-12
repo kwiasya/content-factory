@@ -1,4 +1,25 @@
-S09_remotion_overlay: SKIP
+S09_remotion_overlay: PASS
 {
-  "reason": "/Users/anastasiiahlushchenko/Movies/content-factory/smoke/overlay_test.mov not found (Remotion overlay not rendered yet)"
+  "overlay_ffprobe": "stream|codec_name=prores|profile=4444|width=1080|height=1920|pix_fmt=yuva444p12le|r_frame_rate=30/1|nb_frames=90",
+  "overlay_props": {
+    "Alpha mode": "Straight",
+    "Video Codec": "Apple ProRes 4444",
+    "Resolution": "1080x1920",
+    "FPS": 30.0,
+    "Frames": "90",
+    "Input Color Space": "Rec.709 (Scene)",
+    "Type": "Video"
+  },
+  "overlay_item": {
+    "track": [
+      "video",
+      2
+    ],
+    "start": 108015,
+    "end": 108105,
+    "composite": 0,
+    "opacity": 100.0
+  },
+  "frame_file": "/Users/madvil2/Movies/content-factory/smoke/s09/with_overlay00108030.png",
+  "non_black_pct": 99.95
 }

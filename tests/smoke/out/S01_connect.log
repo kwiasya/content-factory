@@ -1,15 +1,15 @@
 S01_connect: PASS
 {
-  "version_string": "21.1.1.10",
+  "version_string": "21.1.2.10",
   "version": [
     21,
     1,
-    1,
+    2,
     10,
     ""
   ],
   "product_name": "DaVinci Resolve Studio",
   "is_studio": true,
-  "project": "smoke-2026-10-10",
-  "page": "edit"
+  "project": "smoke-2026-11-12",
+  "page": "cut"
 }
