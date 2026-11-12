@@ -46,7 +46,7 @@ export type Rig = {
   views: Record<string, RigView>;
   poses: Record<string, Record<string, PartPose>>;
   defaults: Record<string, string>;
-  contact?: [number, number];
+  contact?: [number, number] | null;
   cycles?: Record<string, RigCycle>;
 };
 
@@ -355,7 +355,7 @@ const checkRig = (v: unknown, path: string): void => {
   if (kind !== "prop") num(r, "height_H", path);
   const poses = obj(r.poses, `${path}.poses`);
   for (const [name, vv] of Object.entries(obj(r.views, `${path}.views`))) checkView(vv, `${path}.views.${name}`, kind);
-  optional(r, "contact", path, pair);
+  if (r.contact !== null) optional(r, "contact", path, pair);
   if (r.cycles === undefined) return;
   for (const [name, cv] of Object.entries(obj(r.cycles, `${path}.cycles`))) {
     const cp = `${path}.cycles.${name}`;

@@ -607,3 +607,11 @@ def test_hands_are_a_face_value_on_actors_and_keys(tmp_path):
     assert has(found, "s01.actors[0]", "hands", "claw")
     assert has(found, "s01.actors[0].keys[0]", "hands", "talons")
     assert not has(found, "keys[1]")
+
+
+def test_rig_contact_may_be_null_but_not_malformed(style):
+    rig = json.loads((FULL / "rigs" / "mug.rig.json").read_text())
+    rig["contact"] = None
+    assert schema.validate_rig(rig, style).problems == []
+    rig["contact"] = [60]
+    assert has(schema.validate_rig(rig, style).problems, "contact")

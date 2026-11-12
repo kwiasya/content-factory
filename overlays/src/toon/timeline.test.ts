@@ -169,3 +169,12 @@ test("assertRenderIndex accepts a minimal index and rejects a bad entry kind", (
   idx.entries[0].kind = "poster";
   assert.throws(() => assertRenderIndex(idx), /entries\[0\]\.kind/);
 });
+
+test("assertTimeline accepts a rig with contact null and still rejects a malformed contact", () => {
+  const t = load();
+  const rig = Object.values(t.rigs)[0] as Record<string, unknown>;
+  rig.contact = null;
+  assertTimeline(t);
+  rig.contact = [60];
+  assert.throws(() => assertTimeline(t), /contact/);
+});

@@ -320,3 +320,30 @@ def test_actor_face_carries_one_hands_value_from_the_rig_default(full, tmp_path)
     out = tc.compile_episode(write_episode(tmp_path, doc))
     assert out["shots"][0]["actors"][0]["face"]["hands"] == "point"
     assert all("hands" in a["face"] for s in full["shots"] for a in s["actors"])
+
+
+def full_with_rig_edit(tmp_path: Path, rig_name: str, edit) -> Path:
+    doc = json.loads((FULL / "episode.json").read_text())
+    for cid, entry in doc["cast"].items():
+        entry["rig"] = str(FULL / entry["rig"])
+    rig = json.loads((FULL / "rigs" / f"{rig_name}.rig.json").read_text())
+    edit(rig)
+    (tmp_path / f"{rig_name}.rig.json").write_text(json.dumps(rig))
+    doc["cast"][rig_name]["rig"] = str(tmp_path / f"{rig_name}.rig.json")
+    doc["locations"]["kitchen"] = str(FULL / doc["locations"]["kitchen"])
+    return write_episode(tmp_path, doc)
+
+
+def test_a_poly_without_r_compiles_with_r_0(tmp_path):
+    def drop_r(rig):
+        next(p for p in rig["views"]["front"]["parts"] if p["id"] == "collar")["shape"].pop("r")
+    out = tc.compile_episode(full_with_rig_edit(tmp_path, "walker", drop_r))
+    collar = next(p for p in out["rigs"]["walker"]["views"]["front"]["parts"] if p["id"] == "collar")
+    assert collar["shape"]["r"] == 0
+
+
+def test_a_rig_with_contact_null_validates_and_compiles_as_null(tmp_path):
+    def no_contact(rig):
+        rig["contact"] = None
+    out = tc.compile_episode(full_with_rig_edit(tmp_path, "mug", no_contact))
+    assert out["rigs"]["mug"]["contact"] is None

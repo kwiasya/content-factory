@@ -46,6 +46,8 @@ def _rig(rig: dict, style: dict) -> dict:
     for view in out["views"].values():
         for part in view["parts"]:
             part["fill"] = tokens.color(style, part["fill"], rig_palette=palette)
+            if part["shape"]["type"] == "poly":
+                part["shape"].setdefault("r", 0)
         if "face" in view:
             view["face"]["skin"] = tokens.color(style, "skin", rig_palette=palette)
             view["face"]["skin_shade"] = tokens.color(style, "skin.shade", rig_palette=palette)
