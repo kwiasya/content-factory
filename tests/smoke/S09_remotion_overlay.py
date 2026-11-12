@@ -3,6 +3,10 @@
 SKIP unless ~/Movies/content-factory/smoke/overlay_test.mov exists (rendered by Remotion).
 Checks: import works, 'Alpha mode' clip property, AppendToTimeline on V2 lands at the
 requested frame, and a rendered frame shows the V1 clip through the transparent area.
+The see-through check renders the same frame again with the overlay item disabled
+(SetClipEnabled; SetTrackEnable is a silent no-op on the Deliver page): the overlay must change
+some pixels, and of the pixels where the V1 picture is non-black (any orientation; a landscape
+clip letterboxes) at least 90 % must stay non-black with the overlay on.
 """
 
 import subprocess
@@ -50,16 +54,33 @@ def body(rec):
     for f in out_dir.glob("*"):
         f.unlink()
     d.call(d.project.SetCurrentRenderMode, 1)
-    d.render(out_dir / "with_overlay", fmt="png", codec="RGB8",
-             settings={"SelectAllFrames": False, "MarkIn": frame, "MarkOut": frame,
-                       "FormatWidth": 1080, "FormatHeight": 1920})
-    png = sorted(out_dir.glob("with_overlay*"))[0]
-    px = frame_pixels(png).reshape(-1, 3)
+
+    def render_frame(name):
+        d.render(out_dir / name, fmt="png", codec="RGB8",
+                 settings={"SelectAllFrames": False, "MarkIn": frame, "MarkOut": frame,
+                           "FormatWidth": 1080, "FormatHeight": 1920})
+        png = sorted(out_dir.glob(f"{name}*"))[0]
+        return png, frame_pixels(png).reshape(-1, 3).astype(int)
+
+    png, px = render_frame("with_overlay")
+    lit = px.max(axis=1) > 16
     rec["frame_file"] = str(png)
-    rec["non_black_pct"] = round(float((px.max(axis=1) > 16).mean() * 100), 2)
+    rec["non_black_pct"] = round(float(lit.mean() * 100), 2)
+    rec["deliver_page_track_disable"] = {"returned": d.call(tl.SetTrackEnable, "video", 2, False),
+                                         "enabled_after": d.call(tl.GetIsTrackEnabled, "video", 2)}
+    d.call(tl.SetTrackEnable, "video", 2, True)
+    rec["overlay_disable"] = {"returned": d.call(it.SetClipEnabled, False), "enabled_after": d.call(it.GetClipEnabled)}
+    base_png, base_px = render_frame("v1_only")
+    base_lit = base_px.max(axis=1) > 16
+    d.call(it.SetClipEnabled, True)
+    rec["v1_only_file"] = str(base_png)
+    rec["v1_only_non_black_pct"] = round(float(base_lit.mean() * 100), 2)
+    rec["v1_area_kept_pct"] = round(float(lit[base_lit].mean() * 100), 2) if base_lit.any() else 0.0
+    rec["overlay_changed_pct"] = round(float((abs(px - base_px).max(axis=1) > 8).mean() * 100), 2)
     d.save()
     ok = rec["overlay_item"]["track"] == ["video", 2] and rec["overlay_item"]["start"] == start + 15 \
-        and rec["non_black_pct"] > 50
+        and rec["overlay_disable"]["enabled_after"] is False and rec["overlay_changed_pct"] > 0 \
+        and rec["v1_only_non_black_pct"] > 20 and rec["v1_area_kept_pct"] >= 90
     return "PASS" if ok else "FAIL"
 
 

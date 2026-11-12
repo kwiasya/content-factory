@@ -69,7 +69,7 @@ def run(name: str, body) -> None:
         record["exception"] = f"{type(exc).__name__}: {exc}"
         record["traceback"] = traceback.format_exc()
     record = jsonable(record)
-    (OUT_DIR / f"{name}.json").write_text(json.dumps({"result": result, **record}, indent=2, ensure_ascii=False))
+    (OUT_DIR / f"{name}.json").write_text(json.dumps({"result": result, **record}, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"{name}: {result}")
     print(json.dumps(record, indent=2, ensure_ascii=False))
     sys.exit(0 if result in ("PASS", "SKIP") else 1)

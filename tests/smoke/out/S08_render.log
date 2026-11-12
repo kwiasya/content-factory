@@ -22,8 +22,8 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 1276,
-        "JobId": "3747844a-8b62-4df9-b8f4-0a325c11d375"
+        "TimeTakenToRenderInMs": 1802,
+        "JobId": "b697892a-ac9b-433e-ac08-ae185bb81757"
       },
       "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Rec709-A.mp4",
       "ffprobe": {
@@ -48,8 +48,8 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 755,
-        "JobId": "d365bab2-3b27-425c-aa03-600c419269bc"
+        "TimeTakenToRenderInMs": 704,
+        "JobId": "42299e22-9a8a-42e1-a73d-16d04be83dcd"
       },
       "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Same_as_Project_Same_as_Project.mp4",
       "ffprobe": {
@@ -73,8 +73,8 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 707,
-        "JobId": "561e4f7f-15c8-4469-bc96-977a5cc5e054"
+        "TimeTakenToRenderInMs": 704,
+        "JobId": "aea931ca-18c0-457a-9ed4-d8bcf1d91fd7"
       },
       "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Gamma_24.mp4",
       "ffprobe": {
@@ -98,8 +98,8 @@ S08_render: PASS
       "status": {
         "JobStatus": "Complete",
         "CompletionPercentage": 100,
-        "TimeTakenToRenderInMs": 716,
-        "JobId": "c82bcf62-a6a2-490c-b04d-93259efefc71"
+        "TimeTakenToRenderInMs": 754,
+        "JobId": "c2ff1d24-290c-4104-a2a7-069fd8f08a01"
       },
       "file": "/Users/madvil2/Movies/content-factory/smoke/s08_Rec709_Rec709.mp4",
       "ffprobe": {
@@ -126,7 +126,7 @@ S08_render: PASS
   ],
   "job_list_tail": [
     {
-      "JobId": "c82bcf62-a6a2-490c-b04d-93259efefc71",
+      "JobId": "c2ff1d24-290c-4104-a2a7-069fd8f08a01",
       "RenderJobName": "Job 6",
       "TargetDir": "/Users/madvil2/Movies/content-factory/smoke",
       "ExportAlpha": false,

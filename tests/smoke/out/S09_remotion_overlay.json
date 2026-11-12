@@ -21,5 +21,17 @@
     "opacity": 100.0
   },
   "frame_file": "/Users/madvil2/Movies/content-factory/smoke/s09/with_overlay00108030.png",
-  "non_black_pct": 99.95
+  "non_black_pct": 31.66,
+  "deliver_page_track_disable": {
+    "returned": true,
+    "enabled_after": true
+  },
+  "overlay_disable": {
+    "returned": true,
+    "enabled_after": false
+  },
+  "v1_only_file": "/Users/madvil2/Movies/content-factory/smoke/s09/v1_only00108030.png",
+  "v1_only_non_black_pct": 31.66,
+  "v1_area_kept_pct": 100.0,
+  "overlay_changed_pct": 0.5
 }

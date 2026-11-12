@@ -1,11 +1,11 @@
 {
   "result": "PASS",
-  "version_string": "21.1.2.10",
+  "version_string": "21.2.0.6",
   "version": [
     21,
-    1,
     2,
-    10,
+    0,
+    6,
     ""
   ],
   "product_name": "DaVinci Resolve Studio",

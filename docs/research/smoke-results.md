@@ -1,14 +1,69 @@
 # Resolve API smoke results (S1–S11)
 
-- Date: 2026-10-10
-- Resolve: DaVinci Resolve Studio `21.1.1.10` (`GetVersion()` = `[21, 1, 1, 10, '']`), macOS 26.6.2
-- Client: repo `.venv`, Python 3.12.15, env vars from `docs/resolve-rules.md`
-- Project: `smoke-2026-10-10` (created by the suite; no other project was opened)
-- Media (read-only): `IMG_0332.MOV` (iPhone HEVC 10-bit HLG, 1080x1920 after rotation, 60 fps), `IMG_1621.mov` (iPhone HEVC SDR, 2160x3840 after rotation, 30 fps)
-- Scripts: `tests/smoke/S01_connect.py` … `S11_library_assets.py`. Raw read-backs: `tests/smoke/out/*.json`. All project settings before/after: `tests/smoke/out/project_settings.json`
-- Driver: `src/cf/resolve_driver.py`
+## Current run: 21.2
 
-## Results
+- Date: 2026-11-12
+- Resolve: DaVinci Resolve Studio `21.2.0.6` (`GetVersion()` = `[21, 2, 0, 6, '']`, app `Info.plist` `21.2.0` build `21.2.00006`), macOS 26.6.2, MacBook Pro M5 Max
+- Client: `.venv` Python 3.12.13, env vars from `docs/resolve-rules.md`, plus `PYTHONUTF8=1`
+- Project: `smoke-2026-11-12`, fresh (the 21.1.2 project of the same name was exported to a `.drp` and deleted first, so both runs start from this Mac's default project preset)
+- Media (read-only; the default clips live on the other Mac, so the run sets `CF_SMOKE_HLG_CLIP` / `CF_SMOKE_SDR_CLIP`): HLG `~/Movies/content-factory/vienna-2026-07-31/raw/video-10044_singular_display.MOV` (iPhone HEVC HLG, 1376x1840, one stereo AAC track; ffprobe 120 fps, Resolve `FPS 30.0`, 5400 frames), SDR `DJI_20260731072656_0224_D.MP4` from the same folder (DJI HEVC 10-bit bt709, 3840x2160 landscape, 29.97 fps)
+- Overlay for S9: `~/Movies/content-factory/smoke/overlay_test.mov`, rendered by `overlays/render.mjs --canvas 1080x1920` (ProRes 4444, 1080x1920, 30 fps, 90 frames, "SMOKE S9" place pill)
+- Raw read-backs: `tests/smoke/out/*.json` (and `.log`, the printed output). The 21.1.2 run is commit `23c9d1f`, the 21.1.1 run is in `03cfe88`
+
+All eleven tests PASS on 21.2.
+
+| Test | 21.2 | 21.1.2.10 (same day, same Mac, same media) | Difference from 21.1.1.10 (2026-10-10) |
+|---|---|---|---|
+| S1 connect | PASS | PASS | Version only. |
+| S2 project settings | PASS | PASS, identical | All accepted strings and the final state are the same. Intermediate read-backs differ because the starting project differs: this Mac's default preset is `davinciYRGB` with a 1920x1080 / 60 fps / HDR 1000 timeline, the other Mac's was already managed v2. Right after the switch to `davinciYRGBColorManagedv2` the project reads `colorSpaceTimeline='Rec.709 Gamma 2.4'`, `colorSpaceOutput='Same as Timeline'`, DRTs `'None'` (21.1.1: DWG/Intermediate, DRT `'DaVinci'`), and in separate mode the unset gamma keys read `''`. Not a version change. |
+| S3 timeline + append | PASS | PASS, identical | Same rules (start 108000, absolute `recordFrame`, exclusive `endFrame`, `trackIndex=2` on V2). Durations differ only because the clips differ: 90 source frames of the 29.97 clip give 89 timeline frames (`src_end` 88), 120 frames of the 30 fps HLG clip give 119. The HLG clip has one stereo track, so a plain append made A1 only (21.1.1's spatial-audio iPhone clip made A1–A5). |
+| S4 transitions | PASS | PASS, identical | None (clip names only). Same accepted/rejected names, same `category` + `alignment` requirement. |
+| S5 Fusion Text+ | PASS | PASS | **`comp.SetInput('StyledText', ...)` now returns `True`** (21.1.1 and 21.1.2: `None`); the read-back is still `'SMOKE'`. The ripple insert on V1 (150 frames, shifts V1 and V2) is unchanged. |
+| S6 clip color space | PASS | PASS, identical | None. Same auto-detected and accepted strings; `Input Gamma` and `Input LUT` are still not writable. The DJI clip auto-detects `'Rec.709 (Scene)'` like the iPhone SDR clip did. |
+| S7 audio | PASS | PASS, identical | Same behaviour. The normalized `AudioVolume` values differ because the clips differ (e.g. BS.1770-4 at −14: +10.9 / +18.9 dB here, +12.4 / +20.5 dB on the iPhone clips). |
+| S8 render | PASS | PASS | Only render times and job ids. Same 1-1-1 tagging, same rejection of `ColorSpaceTag='Rec.709-A'`, same pixels across tags. |
+| S9 Remotion overlay | PASS | PASS (2nd attempt, with a 9:16 crop of the DJI clip as V1) | 21.1.1: SKIP (no overlay file). The overlay imports with `Alpha mode='Straight'`, `Input Color Space='Rec.709 (Scene)'`, lands on V2 at +15 (`CompositeMode` 0, opacity 100) and composites: the overlay changes 0.50 % of the pixels (its 0.50 % alpha coverage) and keeps 100 % of the V1 picture visible. The test now measures that against a second render with the overlay item disabled, so a landscape V1 (letterboxed, 31.66 % non-black) passes; see "Harness changes". |
+| S10 markers | PASS | PASS, identical | Same frame bases and payload round-trip. The item-marker probe at 2000 no longer clamps because this clip has 6629 frames (21.1.1's had 1008); −5 is still clamped to 0. |
+| S11 library assets | PASS | PASS (first run ever), identical | Not run on 21.1.1. Findings below. |
+
+### S11 findings (21.1.2 and 21.2 agree)
+
+| Assumption in `docs/resolve-rules.md` | Holds? | What the API does |
+|---|---|---|
+| Positive `Tilt` moves the image up (`cf.assets.TILT_SIGN = 1`) | Yes | `tilt_up_positive = True`. |
+| `Tilt` is in timeline pixels like `Pan` | **No** (probe on the S11 timeline, 21.2) | On the 2160x3840 timeline Pan ±480 moves the disc exactly ±480 px, but Tilt 120 / 480 / −480 moves it 67.5 / 270 / −270 px up: **one Tilt unit is W/H = 0.5625 px** on 9:16. To move a picture by `dy` px, write `Tilt = dy × H / W`. `cf.assets.transform` writes `Tilt = canvas_h/2 − cy`, so a picture cue lands at 56 % of its planned vertical offset from the centre. |
+| scaleToFit scales a small item up like a large one (`cf.reframe.base_scale`) | Yes | The 512x512 disc at `ZoomX 0.4444` measures 960 px (expected 959.9 if upscaled), base scale 4.2192 = 2160/512. |
+| A still appended with `endFrame` N lasts N frames | **No** | A png has `Frames 1`, `Duration 00:00:00:01`; appended with `endFrame` 45 it lasted **150 frames** (5 s, the default still duration), ignoring `endFrame`. The 200-frame append at +150 overlapped the first and read back 250..300. A still cue needs a trim after the append (e.g. the 21.1.2 `SetRightOffset`) or a short video file instead of a png. |
+| An mp3 reads at the project frame rate like a WAV | Yes | mp3 clip `FPS 30.0`, `Frames ''`, `Duration 00:00:00:13`; appended with `endFrame` 12 on A3 at +15 it reads 108015..108027. |
+| `AudioVolume` range −100…+30 dB | Yes | −7.3, +12, +20 read back exactly; +31 returns `True` and reads **30.0** (clamped silently). |
+| A VP9 `.webm` with alpha is never placed | Yes, keep it | It imports (`Video Codec 'VP9'`, `Alpha mode 'Premultiplied'`, 60 frames), but the alpha is lost: the still shows a full 2160x2160 red square and the transparent corner reads `[255, 0, 0]`. |
+| A meme mp4 with sound as a picture + sound append | Yes | Video 60 frames on V4, audio on A3 only; the audio track count stays 3 (no spill). |
+
+## 21.2 scripting API changes (CHANGELOG, "Last Updated: 4 Nov 2026")
+
+Added in 21.2 (over 21.1.2):
+
+- Extras Download Manager: `resolve.GetExtrasPackages`, `InstallExtrasPackage`, `UninstallExtrasPackage`.
+- Export thumbnails: `Timeline.ExportThumbnails`, `TimelineItem.ExportThumbnails`, `MediaPoolItem.ExportThumbnails`, `PhotoAlbum.ExportThumbnails([frames], {exportThumbnailsOptions})`, a labelled grid to a file or an encoded string.
+- Export frame: `exportFrameOptions` gain a normalized region of interest (`roiX`, `roiY`, `roiWidth`, `roiHeight`), `maxDimension` and JPEG quality.
+- Auto color: `TimelineItem` / `PhotoAlbumItem` `ApplyAutoColor`, `Get/SetAutoColorEnabled`, `ClearAutoColor`.
+- Grade inspection: `TimelineItem.GetCDL(nodeIndex)`, `PhotoAlbumItem.GetCDL`, `Graph.GetNodeEnabled`. Probe on 21.2: `GetCDL(1)` returns `{'NodeIndex': 1, 'Slope': '1.000000 1.000000 1.000000', 'Offset': ..., 'Power': ..., 'Saturation': 1.0}` and reads back a `SetCDL` exactly (Saturation as a float32, `0.800000011920929`); `GetNodeEnabled(1)` is `True`.
+- Project settings: `timelinePlaybackFrameRate` can be set with `SetSetting(s)`, and setting `timelineFrameRate` also sets it (as the Project Settings UI does). Not exercised by the smoke tests.
+- Updated Fusion tool reference in `Developer/Fusion/` (`FusionTools.md`, `FusionToolReference.md`).
+
+Nothing is listed as removed or changed in behaviour. The one behaviour change the smoke tests saw is S5's `SetInput` return value.
+
+## Harness changes in this run
+
+- `tests/smoke/_common.py`: `CF_SMOKE_HLG_CLIP` / `CF_SMOKE_SDR_CLIP` override the clips (defaults unchanged); the JSON is written as UTF-8 (S10's non-ASCII payload crashed under an ASCII locale). Run with `PYTHONUTF8=1` too, so the printed log does not hit the same error.
+- `tests/smoke/S09_remotion_overlay.py`: the old check (`> 50 %` of the frame non-black) assumed a portrait V1 and failed on a letterboxed landscape clip (31.66 %) although the overlay composited correctly. It now renders the frame twice, with the overlay item on and off (`SetClipEnabled`, read back with `GetClipEnabled`), and passes when the overlay changes some pixels, the V1 picture covers more than 20 % of the frame, and at least 90 % of the V1 picture's non-black pixels stay non-black under the overlay. It first used `Timeline.SetTrackEnable('video', 2, False)`: on the Deliver page (where the render switches the UI) that returns `True` and `GetIsTrackEnabled` still reads `True`, so both renders were identical. On the Edit page it works. The JSON records both (`deliver_page_track_disable`, `overlay_disable`).
+
+## Run on 21.1.1 (2026-10-10, other Mac)
+
+- Resolve: DaVinci Resolve Studio `21.1.1.10` (`GetVersion()` = `[21, 1, 1, 10, '']`), macOS 26.6.2
+- Client: repo `.venv`, Python 3.12.15
+- Project: `smoke-2026-10-10`
+- Media: `IMG_0332.MOV` (iPhone HEVC 10-bit HLG, 1080x1920 after rotation, 60 fps), `IMG_1621.mov` (iPhone HEVC SDR, 2160x3840 after rotation, 30 fps)
 
 | Test | Result | What the API actually does |
 |---|---|---|
@@ -20,15 +75,15 @@
 | S6 clip color space | PASS (partial) | Auto-detected on import: HLG clip `'Rec.2100 HLG'`, SDR iPhone clip `'Rec.709 (Scene)'`. Accepted `Input Color Space` (combined mode): `Rec.2100 HLG`, `Rec.2100 HLG (Scene)`, `Rec.2020 HLG ARIB STD-B67`, `Apple Log`, `Rec.709 Gamma 2.4`, `Rec.709-A`, `Rec.709 (Scene)`, `sRGB`. Rejected: `Rec.2020 HLG`, `Rec.709`. **`Input Gamma` is not writable**: every value returns False, including after a retry with a separate-mode color space set. **`Input LUT` is not writable**: relative and absolute paths both return False, also after `RefreshLUTList()`. In separate mode, writing `Input Color Space='Rec.2020'` returns True but reads back `'Rec.2020 (Scene)'`, and writing `'Rec.2020 (Scene)'` returns False. |
 | S7 audio | PASS | `SetProperties({'AudioVolume': -20.0})` on the A1 item reads back `-20.0`. The deprecated `SetProperty('AudioVolume', -12.0)` also works. The video item has no `AudioVolume` key (`SetProperties` returns False), so use the linked audio item (`GetLinkedItems()` or `GetItemListInTrack('audio', n)`). `SetFades({'FadeIn':15,'FadeOut':20})` on audio reads back exactly, and on video too. `GetNormalizeAudioModes()` returns 14 modes (`Sample Peak Program`, `True Peak`, `ITU-R BS.1770-1`, `ITU-R BS.1770-4`, `ATSC A/85`, `EBU R128`, …, `YouTube`). `NormalizeAudioLevel` returns True and **writes the result into `AudioVolume`**: BS.1770-4 at -14 LKFS set +12.4 dB and +20.5 dB on two quiet clips. The relative mode keeps the offset between clips. |
 | S8 render | PASS | `SetCurrentRenderFormatAndCodec('mp4','H264')` OK. 1080x1920 30 fps, 90 frames, 2–3 s per render. `ColorSpaceTag='Rec.709'` + `GammaTag='Rec.709-A'` gives `bt709/bt709/bt709` (1-1-1), `yuv420p`, `tv` range, H.264 High, AAC 48 kHz stereo. `Rec.709`+`Rec.709` also gives 1-1-1. `Same as Project` and `Gamma 2.4` leave **color_transfer untagged**. `ColorSpaceTag='Rec.709-A'` is rejected (SetRenderSettings returns False). The decoded pixels are bit-identical across all tag choices, so the tags change only metadata. Unknown keys or values make SetRenderSettings return False. |
-| S9 Remotion overlay | SKIP | `~/Movies/content-factory/smoke/overlay_test.mov` does not exist yet. The script is ready: it imports the file, logs `Alpha mode`, appends it on V2 at +15 and renders one frame. |
+| S9 Remotion overlay | SKIP | `~/Movies/content-factory/smoke/overlay_test.mov` did not exist yet. |
 | S10 markers | PASS | `AddMarker(frame, color, name, note, duration, customData)` with a JSON string (incl. non-ASCII) round-trips exactly on the timeline and on the item. `GetMarkerByCustomData`, `UpdateMarkerCustomData` and `GetMarkerCustomData` work. **Timeline marker frames are offsets from the timeline start** (45 means 01:00:01:15). An absolute frame (108060) is accepted silently and lands an hour later; 5000 on a 90-frame timeline is also accepted. **TimelineItem marker frames are source-media frames**: values outside the media are clamped to `[0, 1007]` for a 1008-frame clip, not to the item. Item markers do not appear on the MediaPoolItem. |
-| S11 library assets | NOT RUN YET | Library Asset cues (Desk 9): tracks to V4/A3, an mp3 on A3 (clip FPS, AudioVolume −7.3 / +12 / +20 / +31), a 512×512 ProRes 4444 disc on V4 with ZoomX 0.4444, Pan 0, Tilt 120 (still: the Tilt sign, whether scaleToFit upscales a small item), a png for 45 and 200 frames (still length), a VP9 webm with alpha (import, alpha in a still), an mp4 meme as a picture and a sound append (audio spill). Run `.venv/bin/python tests/smoke/S11_library_assets.py` with Resolve open; until then `cf.assets.TILT_SIGN = 1` (positive Tilt = up), a small item is assumed upscaled by scaleToFit and webm files are never placed. |
+| S11 library assets | NOT RUN | First run on 21.1.2 (above). |
 
-## Discovered strings
+## Discovered strings (unchanged on 21.2)
 
 - Project color (combined): `colorSpaceTimeline='DaVinci WG/Intermediate'`, `colorSpaceOutput='Rec.709 Gamma 2.4'`, `inputDRT='DaVinci'`, `outputDRT='DaVinci'`.
 - Project color (separate): `'DaVinci WG'` + `'DaVinci Intermediate'`, `'Rec.709'` + `'Gamma 2.4'`.
-- Clip `Input Color Space`: iPhone HLG `'Rec.2100 HLG'` (auto-detected; `'Rec.2100 HLG (Scene)'` and `'Rec.2020 HLG ARIB STD-B67'` also accepted), iPhone SDR `'Rec.709 (Scene)'` (auto-detected; `'Rec.709 Gamma 2.4'` and `'Rec.709-A'` accepted), `'Apple Log'` accepted.
+- Clip `Input Color Space`: iPhone HLG `'Rec.2100 HLG'` (auto-detected; `'Rec.2100 HLG (Scene)'` and `'Rec.2020 HLG ARIB STD-B67'` also accepted), iPhone SDR and DJI `'Rec.709 (Scene)'` (auto-detected; `'Rec.709 Gamma 2.4'` and `'Rec.709-A'` accepted), `'Apple Log'` accepted.
 - Transitions: `{'type': 'Cross Dissolve', 'category': 'simple', 'position': 'end', 'alignment': 'center', 'duration': N}`. Accepted names are listed under S4.
 - Render: `SetCurrentRenderFormatAndCodec('mp4', 'H264')`, `{'ColorSpaceTag': 'Rec.709', 'GammaTag': 'Rec.709-A', 'FormatWidth': 1080, 'FormatHeight': 1920}`. mp4 codecs: `H264`, `H265`, `APVYUV422_10`. Alpha-capable mov codec: `ProRes4444`.
 - Normalize modes: see S7. The default is `Sample Peak Program`.
@@ -48,16 +103,24 @@
 11. Marker frame bases differ: timeline markers use offsets from the timeline start, item markers use source frames, and neither validates range.
 12. `timelineWorkingLuminanceMode='SDR 100'` leaves `timelineWorkingLuminance` reading `'1000'`.
 13. `SetSettings` returns a plain `False` on a bad key or value. The "error message listing the keys" from the README never reaches the Python caller.
+14. (21.1.2 / 21.2) `Tilt` is not in pixels: one unit moves the image W/H px (0.5625 on 9:16), while `Pan` is 1 px.
+15. (21.1.2 / 21.2) A png still appended with `endFrame` N lasts the default 150 frames, not N.
+16. (21.2) `Timeline.SetTrackEnable` on the Deliver page returns `True` and changes nothing; `TimelineItem.SetClipEnabled` works on any page.
 
 ## Impact on build-reel
 
-Nothing blocks it. Things it must do differently from the original plan:
+Nothing changes for the main timeline on 21.2. Asset cues need two fixes in code before picture cues are placed as planned (S11):
+
+- `cf.assets.transform`: write `Tilt = TILT_SIGN × (canvas_h/2 − cy) × canvas_h / canvas_w`.
+- Picture cues from a png: trim the item to the planned duration after the append (or place a video file), and read the length back; the current append gives every png 5 s.
+
+The rest still holds:
 
 - Import through `MediaStorage.AddItemListToMediaPool` (driver `import_media`).
 - Set project resolution, fps and color **before** creating the timeline. Use custom timeline settings only if needed, and never change project color afterwards.
 - Use `endFrame` as exclusive. Convert cuts to source frames at the clip's own fps.
 - Append video with `mediaType: 1` and place audio explicitly, so iPhone spatial-audio clips do not spill onto A2–A5.
 - Pass `category: 'simple'` + `alignment` in every `AddTransition`.
-- Overlays: Remotion on V2/V3 (S9 pending the overlay file). Fusion titles via API are out, because of the ripple on V1.
+- Overlays: Remotion ProRes 4444 on V2/V3 composites with its alpha (S9). Fusion titles via API are out, because of the ripple on V1.
 - Color: tag clips with combined `Input Color Space` strings (above). D-Log M needs a LUT on a node (`Graph.SetLUT`), since `Input LUT` cannot be written.
 - Render with `ColorSpaceTag='Rec.709'`, `GammaTag='Rec.709-A'` and verify 1-1-1 with ffprobe.

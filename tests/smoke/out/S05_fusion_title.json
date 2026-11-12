@@ -83,7 +83,7 @@
   "comp_count": 1,
   "textplus_tools": 1,
   "default_StyledText": "Custom Title",
-  "SetInput_returned": null,
+  "SetInput_returned": true,
   "readback_StyledText": "SMOKE",
   "render_frame": 108040,
   "ExportCurrentFrameAsStill": true,
