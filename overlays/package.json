@@ -9,8 +9,10 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@gl-transitions/remotion": "^2.0.0",
     "@react-spring/web": "^10.1.2",
+    "@remotion/bundler": "4.0.534",
     "@remotion/cli": "4.0.534",
     "@remotion/google-fonts": "4.0.534",
+    "@remotion/renderer": "4.0.534",
     "@remotion/three": "4.0.534",
     "@remotion/transitions": "4.0.534",
     "@tsparticles/engine": "^4.5.3",
@@ -41,6 +43,7 @@
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
-    "render": "node render.mjs"
+    "render": "node render.mjs",
+    "test": "node --test \"src/toon/**/*.test.ts\""
   }
 }

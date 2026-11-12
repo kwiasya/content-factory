@@ -1,0 +1,1037 @@
+{
+  "aspects": {
+    "16x9": {
+      "height": 1080,
+      "preset": "landscape",
+      "reference_width": 1920,
+      "width": 1920
+    },
+    "9x16": {
+      "height": 1920,
+      "preset": "portrait",
+      "reference_width": 1080,
+      "width": 1080
+    }
+  },
+  "captions": [
+    {
+      "aspects": [
+        "9x16"
+      ],
+      "dur_f": 36,
+      "id": "s01.c1",
+      "ink": "#FFD60A",
+      "key": "TOASTER",
+      "lines": [
+        "I FIXED THE",
+        "TOASTER"
+      ],
+      "record_f": 4,
+      "shot": "s01",
+      "text": "I FIXED THE TOASTER",
+      "words": 4
+    },
+    {
+      "aspects": [
+        "9x16",
+        "16x9"
+      ],
+      "dur_f": 30,
+      "id": "s03.c1",
+      "ink": "#FF4B33",
+      "key": "KITCHEN",
+      "lines": [
+        "WRONG KITCHEN"
+      ],
+      "record_f": 136,
+      "shot": "s03",
+      "text": "WRONG KITCHEN",
+      "words": 2
+    },
+    {
+      "aspects": [
+        "9x16",
+        "16x9"
+      ],
+      "dur_f": 32,
+      "id": "s05.c1",
+      "ink": "#FF4FA3",
+      "key": "TOAST",
+      "lines": [
+        "IT ALSO MAKES",
+        "TOAST"
+      ],
+      "record_f": 214,
+      "shot": "s05",
+      "text": "IT ALSO MAKES TOAST",
+      "words": 4
+    }
+  ],
+  "duration_f": 270,
+  "episode": "demo",
+  "fps": 30,
+  "handles_f": 15,
+  "lines": [
+    {
+      "cast": "milo",
+      "dur_f": 36,
+      "id": "s01.l1",
+      "record_f": 4,
+      "shot": "s01",
+      "text": "I fixed the toaster.",
+      "vo": null
+    },
+    {
+      "cast": "milo",
+      "dur_f": 32,
+      "id": "s05.l1",
+      "record_f": 214,
+      "shot": "s05",
+      "text": "It also makes toast.",
+      "vo": null
+    }
+  ],
+  "locations": {
+    "kitchen": {
+      "planes": {
+        "far": [
+          {
+            "fill": "#E2D6C3",
+            "h": 400,
+            "type": "rect",
+            "w": 2400,
+            "x": 0,
+            "y": 900
+          },
+          {
+            "fill": "#E2D6C3",
+            "h": 500,
+            "type": "rect",
+            "w": 500,
+            "x": 200,
+            "y": 700
+          }
+        ],
+        "fg": [
+          {
+            "fill": "#4A4560",
+            "h": 400,
+            "type": "ellipse",
+            "w": 600,
+            "x": 1700,
+            "y": 2050
+          }
+        ],
+        "mid": [
+          {
+            "fill": "#E2D6C3",
+            "h": 500,
+            "type": "rect",
+            "w": 2400,
+            "x": 0,
+            "y": 1100
+          },
+          {
+            "fill": "#7A5A43",
+            "h": 400,
+            "type": "rect",
+            "w": 700,
+            "x": 300,
+            "y": 1150
+          },
+          {
+            "fill": "#4A4560",
+            "h": 350,
+            "type": "rect",
+            "w": 600,
+            "x": 1400,
+            "y": 1200
+          }
+        ],
+        "sky": [
+          {
+            "fill": "#BFD9DD",
+            "fill2": "#F0E6CF",
+            "h": 1100,
+            "type": "rect",
+            "w": 2400,
+            "x": 0,
+            "y": 0
+          }
+        ],
+        "stage": [
+          {
+            "fill": "#E2D6C3",
+            "h": 800,
+            "type": "rect",
+            "w": 2400,
+            "x": 0,
+            "y": 1600
+          },
+          {
+            "fill": "#7A5A43",
+            "h": 120,
+            "type": "rect",
+            "w": 500,
+            "x": 1250,
+            "y": 1560
+          },
+          {
+            "fill": "#5B7398",
+            "h": 110,
+            "type": "rect",
+            "w": 240,
+            "x": 1380,
+            "y": 1460
+          }
+        ]
+      },
+      "size": [
+        2400,
+        2400
+      ]
+    }
+  },
+  "markers": [
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Milo, deadpan, kitchen.",
+        "scene": "sc01",
+        "shot": "s01"
+      },
+      "name": "s01",
+      "note": "Milo, deadpan, kitchen.",
+      "offset_f": 0
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "The toaster.",
+        "scene": "sc01",
+        "shot": "s02"
+      },
+      "name": "s02",
+      "note": "The toaster.",
+      "offset_f": 45
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Vex steps out of the toaster.",
+        "scene": "sc02",
+        "shot": "s03"
+      },
+      "name": "s03",
+      "note": "Vex steps out of the toaster.",
+      "offset_f": 120
+    },
+    {
+      "color": "Green",
+      "custom": {
+        "notes": "Snap zoom on Milo.",
+        "scene": "sc02",
+        "shot": "s04"
+      },
+      "name": "s04",
+      "note": "Snap zoom on Milo.",
+      "offset_f": 180
+    },
+    {
+      "color": "Red",
+      "custom": {
+        "notes": "Deadpan hold.",
+        "scene": "sc02",
+        "shot": "s05"
+      },
+      "name": "s05",
+      "note": "Deadpan hold.",
+      "offset_f": 210
+    }
+  ],
+  "music": [],
+  "rigs": {
+    "milo": {
+      "defaults": {
+        "brows": "neutral",
+        "eyes": "half",
+        "hands": "open",
+        "mouth": "X",
+        "pose": "idle",
+        "view": "front"
+      },
+      "height_H": 2.6,
+      "id": "milo",
+      "kind": "civilian",
+      "palette": {
+        "cast_ink": null,
+        "costume": [
+          "olive",
+          "denim"
+        ],
+        "hair": "brown",
+        "skin": "light"
+      },
+      "poses": {
+        "idle": {
+          "arm_l": {
+            "rot": 8
+          },
+          "arm_r": {
+            "rot": -8
+          }
+        },
+        "shrug": {
+          "arm_l": {
+            "rot": 60
+          },
+          "arm_r": {
+            "rot": -60
+          }
+        }
+      },
+      "schema": "cf-rig/1",
+      "views": {
+        "front": {
+          "face_box": [
+            -50,
+            -237,
+            100,
+            92
+          ],
+          "parts": [
+            {
+              "fill": "#5B7398",
+              "id": "legs",
+              "line": "outer",
+              "parent": null,
+              "pivot": [
+                0,
+                0
+              ],
+              "shape": {
+                "h": 50,
+                "type": "rect",
+                "w": 80
+              },
+              "z": 0
+            },
+            {
+              "fill": "#8E9C6C",
+              "id": "body",
+              "line": "outer",
+              "parent": "legs",
+              "pivot": [
+                0,
+                -45
+              ],
+              "shape": {
+                "h": 110,
+                "type": "capsule",
+                "w": 120
+              },
+              "z": 1
+            },
+            {
+              "fill": "#EDC1A0",
+              "id": "head",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                0,
+                -100
+              ],
+              "shape": {
+                "h": 92,
+                "type": "bean",
+                "w": 100
+              },
+              "z": 3
+            },
+            {
+              "fill": "#6B4A35",
+              "id": "hair",
+              "line": "outer",
+              "parent": "head",
+              "pivot": [
+                0,
+                -62
+              ],
+              "shape": {
+                "h": 40,
+                "type": "ellipse",
+                "w": 104
+              },
+              "z": 4
+            },
+            {
+              "fill": "#EDC1A0",
+              "id": "arm_l",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                -58,
+                -92
+              ],
+              "shape": {
+                "dir": "down",
+                "h": 80,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": 2
+            },
+            {
+              "fill": "#EDC1A0",
+              "id": "arm_r",
+              "line": "outer",
+              "parent": "body",
+              "pivot": [
+                58,
+                -92
+              ],
+              "shape": {
+                "dir": "down",
+                "h": 80,
+                "type": "capsule",
+                "w": 14
+              },
+              "z": 2
+            }
+          ],
+          "slots": {
+            "brows": {
+              "at": [
+                0,
+                -68
+              ],
+              "part": "head",
+              "set": "brows"
+            },
+            "eyes": {
+              "at": [
+                0,
+                -50
+              ],
+              "part": "head",
+              "set": "eyes"
+            },
+            "hand_l": {
+              "at": [
+                0,
+                80
+              ],
+              "part": "arm_l",
+              "set": "hands"
+            },
+            "hand_r": {
+              "at": [
+                0,
+                80
+              ],
+              "part": "arm_r",
+              "set": "hands"
+            },
+            "mouth": {
+              "at": [
+                0,
+                -22
+              ],
+              "part": "head",
+              "set": "mouths"
+            }
+          }
+        }
+      }
+    },
+    "vex": {
+      "defaults": {
+        "brows": "neutral",
+        "eyes": "half",
+        "hands": "fist",
+        "mouth": "X",
+        "pose": "idle",
+        "view": "front"
+      },
+      "height_H": 3.4,
+      "id": "vex",
+      "kind": "hero",
+      "palette": {
+        "cast_ink": "cobalt",
+        "costume": [],
+        "hair": null,
+        "skin": "light_warm"
+      },
+      "poses": {
+        "fists": {
+          "arm_l": {
+            "rot": 30
+          },
+          "arm_r": {
+            "rot": -30
+          }
+        },
+        "idle": {
+          "arm_l": {
+            "rot": 10
+          },
+          "arm_r": {
+            "rot": -10
+          }
+        }
+      },
+      "schema": "cf-rig/1",
+      "views": {
+        "front": {
+          "face_box": [
+            -50,
+            -294,
+            100,
+            84
+          ],
+          "parts": [
+            {
+              "fill": "#2F5BFF",
+              "id": "legs",
+              "line": "outer",
+              "parent": null,
+              "pivot": [
+                0,
+                0
+              ],
+              "shape": {
+                "h": 90,
+                "type": "rect",
+                "w": 90
+              },
+              "z": 0
+            },
+            {
+              "fill": "#2F5BFF",
+              "id": "chest",
+              "line": "outer",
+              "parent": "legs",
+              "pivot": [
+                0,
+                -85
+              ],
+              "shape": {
+                "h": 130,
+                "type": "wedge",
+                "w": 150,
+                "w2": 70
+              },
+              "z": 1
+            },
+            {
+              "fill": "#F4ECDD",
+              "id": "emblem",
+              "line": "inner",
+              "parent": "chest",
+              "pivot": [
+                0,
+                -70
+              ],
+              "shape": {
+                "h": 40,
+                "type": "ellipse",
+                "w": 40
+              },
+              "z": 2
+            },
+            {
+              "fill": "#EAB894",
+              "id": "head",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                0,
+                -125
+              ],
+              "shape": {
+                "h": 84,
+                "type": "bean",
+                "w": 100
+              },
+              "z": 3
+            },
+            {
+              "fill": "#2F5BFF",
+              "id": "arm_l",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                -80,
+                -118
+              ],
+              "shape": {
+                "dir": "down",
+                "h": 100,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": 2
+            },
+            {
+              "fill": "#2F5BFF",
+              "id": "arm_r",
+              "line": "outer",
+              "parent": "chest",
+              "pivot": [
+                80,
+                -118
+              ],
+              "shape": {
+                "dir": "down",
+                "h": 100,
+                "type": "capsule",
+                "w": 18
+              },
+              "z": 2
+            }
+          ],
+          "slots": {
+            "brows": {
+              "at": [
+                0,
+                -62
+              ],
+              "part": "head",
+              "set": "brows"
+            },
+            "eyes": {
+              "at": [
+                0,
+                -46
+              ],
+              "part": "head",
+              "set": "eyes"
+            },
+            "hand_l": {
+              "at": [
+                0,
+                100
+              ],
+              "part": "arm_l",
+              "set": "hands"
+            },
+            "hand_r": {
+              "at": [
+                0,
+                100
+              ],
+              "part": "arm_r",
+              "set": "hands"
+            },
+            "mouth": {
+              "at": [
+                0,
+                -20
+              ],
+              "part": "head",
+              "set": "mouths"
+            }
+          }
+        }
+      }
+    }
+  },
+  "schema": "cf-toon-timeline/1",
+  "sfx": [],
+  "shots": [
+    {
+      "actors": [
+        {
+          "cast": "milo",
+          "cast_ink": null,
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "milo",
+          "scale": 2.0,
+          "view": "front",
+          "x": 900,
+          "y": 1900
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1200,
+          "y": 1500,
+          "zoom": 0.8
+        },
+        "9x16": {
+          "move": {
+            "at_f": 0,
+            "dur_f": 45,
+            "kind": "push",
+            "to_zoom": 1.06
+          },
+          "x": 900,
+          "y": 1620,
+          "zoom": 1.0
+        }
+      },
+      "cards": [],
+      "dur_f": 45,
+      "has_cards": false,
+      "id": "s01",
+      "in_slice": true,
+      "index": 0,
+      "key": {
+        "haze": "#DCE6E0",
+        "key_deg": 315,
+        "name": "day_calm",
+        "sky": [
+          "#BFD9DD",
+          "#F0E6CF"
+        ],
+        "tint": [
+          "#F4ECDD",
+          0.0
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Milo, deadpan, kitchen.",
+      "record_f": 0,
+      "register": "flat",
+      "render_f": [
+        -15,
+        60
+      ],
+      "scene": "sc01"
+    },
+    {
+      "actors": [],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1500,
+          "y": 1520,
+          "zoom": 1.2
+        },
+        "9x16": {
+          "move": null,
+          "x": 1500,
+          "y": 1560,
+          "zoom": 1.6
+        }
+      },
+      "cards": [
+        {
+          "anchor": "screen",
+          "at_f": 2,
+          "body": "Now with a portal.",
+          "dur_f": 72,
+          "header": "TOASTER v2",
+          "ink": "#19C9A3",
+          "kind": "title",
+          "out": "peel",
+          "words": 6
+        }
+      ],
+      "dur_f": 75,
+      "has_cards": true,
+      "id": "s02",
+      "in_slice": true,
+      "index": 1,
+      "key": {
+        "haze": "#DCE6E0",
+        "key_deg": 315,
+        "name": "day_calm",
+        "sky": [
+          "#BFD9DD",
+          "#F0E6CF"
+        ],
+        "tint": [
+          "#F4ECDD",
+          0.0
+        ]
+      },
+      "location": "kitchen",
+      "notes": "The toaster.",
+      "record_f": 45,
+      "register": "flat",
+      "render_f": [
+        -15,
+        90
+      ],
+      "scene": "sc01"
+    },
+    {
+      "actors": [
+        {
+          "cast": "milo",
+          "cast_ink": null,
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "milo",
+          "scale": 2.0,
+          "view": "front",
+          "x": 700,
+          "y": 1900
+        },
+        {
+          "cast": "vex",
+          "cast_ink": "#2F5BFF",
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [
+            {
+              "at_f": 0,
+              "x": 1900
+            },
+            {
+              "at_f": 12,
+              "pose": "fists",
+              "x": 1500
+            }
+          ],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "vex",
+          "scale": 2.0,
+          "view": "front",
+          "x": 1500,
+          "y": 1900
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1150,
+          "y": 1500,
+          "zoom": 0.8
+        },
+        "9x16": {
+          "move": null,
+          "x": 1500,
+          "y": 1620,
+          "zoom": 1.0
+        }
+      },
+      "cards": [],
+      "dur_f": 60,
+      "has_cards": false,
+      "id": "s03",
+      "in_slice": true,
+      "index": 2,
+      "key": {
+        "haze": "#39406A",
+        "key_deg": 45,
+        "name": "night",
+        "sky": [
+          "#232B4A",
+          "#3A3554"
+        ],
+        "tint": [
+          "#232B4A",
+          0.45
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Vex steps out of the toaster.",
+      "record_f": 120,
+      "register": "flat",
+      "render_f": [
+        -15,
+        75
+      ],
+      "scene": "sc02"
+    },
+    {
+      "actors": [
+        {
+          "cast": "milo",
+          "cast_ink": null,
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [],
+          "plane": "stage",
+          "pose": "shrug",
+          "rig": "milo",
+          "scale": 2.0,
+          "view": "front",
+          "x": 700,
+          "y": 1900
+        }
+      ],
+      "beat": null,
+      "camera": {
+        "16x9": {
+          "move": {
+            "at_f": 6,
+            "kind": "snap_zoom"
+          },
+          "x": 900,
+          "y": 1500,
+          "zoom": 0.8
+        },
+        "9x16": {
+          "move": {
+            "at_f": 6,
+            "kind": "snap_zoom"
+          },
+          "x": 700,
+          "y": 1600,
+          "zoom": 1.0
+        }
+      },
+      "cards": [],
+      "dur_f": 30,
+      "has_cards": false,
+      "id": "s04",
+      "in_slice": true,
+      "index": 3,
+      "key": {
+        "haze": "#39406A",
+        "key_deg": 45,
+        "name": "night",
+        "sky": [
+          "#232B4A",
+          "#3A3554"
+        ],
+        "tint": [
+          "#232B4A",
+          0.45
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Snap zoom on Milo.",
+      "record_f": 180,
+      "register": "flat",
+      "render_f": [
+        -15,
+        45
+      ],
+      "scene": "sc02"
+    },
+    {
+      "actors": [
+        {
+          "cast": "milo",
+          "cast_ink": null,
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "milo",
+          "scale": 2.0,
+          "view": "front",
+          "x": 700,
+          "y": 1900
+        },
+        {
+          "cast": "vex",
+          "cast_ink": "#2F5BFF",
+          "face": {
+            "brows": "neutral",
+            "eyes": "half",
+            "mouth": "X"
+          },
+          "keys": [],
+          "plane": "stage",
+          "pose": "idle",
+          "rig": "vex",
+          "scale": 2.0,
+          "view": "front",
+          "x": 1500,
+          "y": 1900
+        }
+      ],
+      "beat": "punchline",
+      "camera": {
+        "16x9": {
+          "move": null,
+          "x": 1150,
+          "y": 1500,
+          "zoom": 0.8
+        },
+        "9x16": {
+          "move": null,
+          "x": 800,
+          "y": 1620,
+          "zoom": 1.0
+        }
+      },
+      "cards": [],
+      "dur_f": 60,
+      "has_cards": false,
+      "id": "s05",
+      "in_slice": true,
+      "index": 4,
+      "key": {
+        "haze": "#39406A",
+        "key_deg": 45,
+        "name": "night",
+        "sky": [
+          "#232B4A",
+          "#3A3554"
+        ],
+        "tint": [
+          "#232B4A",
+          0.45
+        ]
+      },
+      "location": "kitchen",
+      "notes": "Deadpan hold.",
+      "record_f": 210,
+      "register": "flat",
+      "render_f": [
+        -15,
+        75
+      ],
+      "scene": "sc02"
+    }
+  ],
+  "source_hash": "sha256:fixture-a-ts-0001",
+  "style": {
+    "path": "formats/cartoon/style.json",
+    "version": "deadprint-0.1"
+  },
+  "title": "The toaster portal",
+  "transitions": [
+    {
+      "cut_f": 120,
+      "dur_f": 6,
+      "from": "s02",
+      "from_f": [
+        117,
+        120
+      ],
+      "id": "t-s03",
+      "kind": "ink_wipe",
+      "record_f": 117,
+      "to": "s03",
+      "to_f": [
+        120,
+        123
+      ]
+    }
+  ]
+}

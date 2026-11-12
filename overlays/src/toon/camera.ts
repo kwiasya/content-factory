@@ -1,0 +1,71 @@
+import { clamp01, inOut } from "./ease.ts";
+import type { AspectCamera } from "./timeline.ts";
+import type { PlaneTokens } from "./tokens.ts";
+
+export type CameraState = { x: number; y: number; zoom: number };
+export type CameraTiming = { whip: number; snap_zoom: number; snap_zoom_scale: number; shake: number; shake_px: number };
+export type CameraContext = { timing: CameraTiming; seed: string; width: number };
+export type PlaneTransform = { tx: number; ty: number; scale: number };
+
+const hashSeed = (s: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+
+const rand = (seed: string, f: number, axis: number): number => {
+  let x = hashSeed(`${seed}|${f}|${axis}`);
+  x = Math.imul(x ^ (x >>> 15), x | 1);
+  x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+  return (((x ^ (x >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+};
+
+const progress = (f: number, at: number, dur: number): number => (dur <= 0 ? (f >= at ? 1 : 0) : clamp01((f - at) / dur));
+
+export const cameraAt = (cam: AspectCamera, f: number, ctx: CameraContext): CameraState => {
+  const base = { x: cam.x, y: cam.y, zoom: cam.zoom };
+  const m = cam.move;
+  if (!m) return base;
+  const t = ctx.timing;
+  switch (m.kind) {
+    case "push": {
+      const p = inOut(progress(f, m.at_f, m.dur_f));
+      return { ...base, zoom: cam.zoom + (m.to_zoom - cam.zoom) * p };
+    }
+    case "pan": {
+      const p = inOut(progress(f, m.at_f, m.dur_f));
+      return { ...base, x: cam.x + (m.to_x - cam.x) * p, y: cam.y + (m.to_y - cam.y) * p };
+    }
+    case "whip": {
+      const p = inOut(progress(f, m.at_f, t.whip));
+      return { ...base, x: cam.x + (ctx.width / cam.zoom) * p };
+    }
+    case "snap_zoom": {
+      const p = inOut(progress(f, m.at_f, t.snap_zoom));
+      return { ...base, zoom: cam.zoom * (1 + (t.snap_zoom_scale - 1) * p) };
+    }
+    case "shake": {
+      if (f < m.at_f || f >= m.at_f + t.shake) return base;
+      const amp = (t.shake_px * (1 - (f - m.at_f) / t.shake)) / cam.zoom;
+      return { ...base, x: cam.x + amp * rand(ctx.seed, f, 0), y: cam.y + amp * rand(ctx.seed, f, 1) };
+    }
+  }
+};
+
+export const planeTransform = (
+  cam: CameraState,
+  plane: PlaneTokens,
+  canvas: { width: number; height: number },
+  center: [number, number],
+): PlaneTransform => {
+  const k = plane.parallax;
+  const cx = center[0] + k * (cam.x - center[0]);
+  const cy = center[1] + k * (cam.y - center[1]);
+  const scale = 1 + k * (cam.zoom - 1);
+  return { tx: canvas.width / 2 - cx * scale, ty: canvas.height / 2 - cy * scale, scale };
+};
+
+export const screenToPlane = (t: PlaneTransform, p: [number, number]): [number, number] => [
+  (p[0] - t.tx) / t.scale,
+  (p[1] - t.ty) / t.scale,
+];

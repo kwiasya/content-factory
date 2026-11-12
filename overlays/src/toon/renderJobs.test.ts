@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { renderJobs } from "./renderJobs.ts";
+import { fileName, jobHash } from "./hash.ts";
+
+const load = () => JSON.parse(fs.readFileSync(new URL("./fixtures/demo.timeline.json", import.meta.url), "utf8"));
+const opts = { outDir: "/tmp/clips", preview: true, engineHash: "sha256:engine" };
+
+test("the demo gives pictures, cards, transitions, captions and previews per aspect", () => {
+  const jobs = renderJobs(load(), ["9x16", "16x9"], opts);
+  const byAspect = (a: string) => jobs.filter((j) => j.aspect === a).map((j) => [j.id, j.kind, j.frames]);
+  assert.deepEqual(byAspect("9x16"), [
+    ["s01.picture.9x16", "picture", 75],
+    ["s02.picture.9x16", "picture", 105],
+    ["s03.picture.9x16", "picture", 90],
+    ["s04.picture.9x16", "picture", 60],
+    ["s05.picture.9x16", "picture", 90],
+    ["s02.cards.9x16", "cards", 105],
+    ["t-s03.9x16", "transition", 6],
+    ["s01.c1.9x16", "caption", 1],
+    ["s03.c1.9x16", "caption", 1],
+    ["s05.c1.9x16", "caption", 1],
+    ["preview.9x16", "preview", 270],
+  ]);
+  const landscape = byAspect("16x9").map((j) => j[0]);
+  assert.ok(!landscape.includes("s01.c1.16x9"));
+  assert.ok(landscape.includes("s03.c1.16x9"));
+  assert.equal(landscape.length, 10);
+});
+
+test("jobs carry their composition, canvas, codec and hashed file name", () => {
+  const [pic] = renderJobs(load(), ["16x9"], opts);
+  assert.equal(pic.compositionId, "ToonShot");
+  assert.deepEqual([pic.width, pic.height, pic.codec], [1920, 1080, "prores_hq"]);
+  assert.deepEqual(pic.inputProps.pass, "picture");
+  assert.match(pic.hash, /^[0-9a-f]{16}$/);
+  assert.equal(pic.out, `/tmp/clips/s01-picture-16x9-${pic.hash.slice(0, 8)}.mov`);
+  const cap = renderJobs(load(), ["16x9"], opts).find((j) => j.kind === "caption")!;
+  assert.deepEqual([cap.compositionId, cap.codec, cap.alpha], ["ToonCaption", "png", true]);
+  assert.match(cap.out, /s03-c1-16x9-[0-9a-f]{8}\.png$/);
+});
+
+test("an out-of-slice shot gives no jobs", () => {
+  const t = load();
+  t.shots[1].in_slice = false;
+  const ids = renderJobs(t, ["9x16"], opts).map((j) => j.id);
+  assert.ok(!ids.some((id) => id.startsWith("s02.")));
+  assert.ok(!ids.includes("t-s03.9x16"));
+});
+
+test("previews only with the preview option, and only lists the shots asked for", () => {
+  const ids = renderJobs(load(), ["9x16"], { ...opts, preview: false, only: ["s03"] }).map((j) => j.id);
+  assert.deepEqual(ids, ["s03.picture.9x16", "t-s03.9x16", "s03.c1.9x16"]);
+});
+
+test("hashes are stable and change only for the moved actor's shot and the preview", () => {
+  const a = renderJobs(load(), ["9x16"], opts);
+  assert.deepEqual(a.map((j) => j.hash), renderJobs(load(), ["9x16"], opts).map((j) => j.hash));
+  const t = load();
+  t.shots[0].actors[0].x += 10;
+  const b = renderJobs(t, ["9x16"], opts);
+  const changed = a.filter((j, i) => j.hash !== b[i].hash).map((j) => j.id);
+  assert.deepEqual(changed, ["s01.picture.9x16", "preview.9x16"]);
+  const c = renderJobs(load(), ["9x16"], { ...opts, engineHash: "sha256:other" });
+  assert.ok(c.every((j, i) => j.hash !== a[i].hash));
+});
+
+test("jobHash is canonical over key order and fileName swaps dots for dashes", () => {
+  assert.equal(jobHash({ a: 1, b: [1, { c: 2, d: 3 }] }, "e"), jobHash({ b: [1, { d: 3, c: 2 }], a: 1 }, "e"));
+  assert.equal(fileName("s01.c1.9x16", "0123456789abcdef", "png"), "s01-c1-9x16-01234567.png");
+});
