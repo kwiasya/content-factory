@@ -12,7 +12,8 @@
     ],
     "dur_f": [
       "picture",
-      "cards"
+      "cards",
+      "faces"
     ],
     "render_f": "unhashed:handles_f is in the base",
     "location": [
