@@ -237,7 +237,12 @@
     "file": "/videos/demo/toon/demo-9x16.srt"
   },
   "timeline": "demo 9x16 b001",
-  "timeline_settings": {},
+  "timeline_settings": {
+    "timelineFrameRate": "30",
+    "timelineResolutionHeight": "1920",
+    "timelineResolutionWidth": "1080",
+    "useCustomSettings": "1"
+  },
   "tracks": {
     "audio": {
       "1": "VO",

@@ -10,7 +10,8 @@ in one shared ``calls`` log as ``(object label, method, args)``.
 
 Knobs: ``still_frames``, ``late={file path: frames}``, ``reject_setting={key}`` (project, timeline and render
 settings return False and keep the old value), ``existing_timelines`` (names created in the project first),
-``clip_frames={file path: frames}``.
+``clip_frames={file path: frames}``, ``after_append={n: hook(project, infos)}`` (runs after the nth
+AppendToTimeline), ``stuck_page`` (OpenPage does nothing).
 """
 
 from __future__ import annotations
@@ -50,8 +51,11 @@ class Fake:
 class World:
     def __init__(self, *, still_frames: int = 150, late: dict | None = None, reject_setting: set | None = None,
                  existing_timelines: list[str] | None = None, clip_frames: dict | None = None,
-                 project: str | None = None):
+                 project: str | None = None, after_append: dict | None = None, stuck_page: bool = False):
         self.calls: list[tuple[str, str, tuple]] = []
+        self.after_append = dict(after_append or {})
+        self.appends = 0
+        self.stuck_page = stuck_page
         self.still_frames = still_frames
         self.late = dict(late or {})
         self.reject_setting = set(reject_setting or ())
@@ -89,6 +93,8 @@ class FakeResolve(Fake):
 
     def OpenPage(self, page):
         self._log("OpenPage", page)
+        if self._w.stuck_page:
+            return False
         self._w.page = page
         return True
 
@@ -341,7 +347,12 @@ class FakeMediaPool(Fake):
         self._log("AppendToTimeline", [{k: (v.name if k == "mediaPoolItem" else v) for k, v in i.items()}
                                        for i in infos])
         tl = self.project.current_timeline
-        return [tl.lay(dict(i)) for i in infos]
+        out = [tl.lay(dict(i)) for i in infos]
+        self._w.appends += 1
+        hook = self._w.after_append.pop(self._w.appends, None)
+        if hook:
+            hook(self.project, infos)
+        return out
 
 
 class FakeTimeline(Fake):

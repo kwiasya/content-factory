@@ -134,8 +134,8 @@ def test_audio_lands_on_its_track_as_media_type_2(tmp_path):
     tl = world.projects["cf-toon-demo"].timelines[0]
     (vo,) = tl.GetItemListInTrack("audio", 1)
     assert (vo.start - START, vo.end - START, vo.clip.path) == (4, 40, str(tmp_path / "vo" / "s01.wav"))
-    assert vo.GetProperties()["AudioVolume"] == -3.01
-    assert ("item:s01.wav", "SetProperties", ({"AudioVolume": -3.01},)) in world.calls
+    assert vo.GetProperties()["AudioVolume"] == 0.0
+    assert not [c for c in world.calls if c[0] == "item:s01.wav" and c[1] == "SetProperties"]
 
 
 def test_markers_read_back_with_custom_data(dirs):
@@ -187,7 +187,8 @@ def test_16x9_timeline_gets_custom_settings_and_the_project_stays_portrait(dirs)
     assert [r["ok"] for r in reports] == [True, True]
     project = world.projects["cf-toon-demo"]
     portrait, landscape = project.timelines
-    assert portrait.own == {"useCustomSettings": "0"}
+    assert portrait.own == {"useCustomSettings": "1", "timelineResolutionWidth": "1080",
+                            "timelineResolutionHeight": "1920", "timelineFrameRate": 30.0}
     assert landscape.own == {"useCustomSettings": "1", "timelineResolutionWidth": "1920",
                              "timelineResolutionHeight": "1080", "timelineFrameRate": 30.0}
     assert (project.settings["timelineResolutionWidth"], project.settings["timelineResolutionHeight"]) == (
@@ -279,28 +280,79 @@ def render_setup(dirs, monkeypatch):
 
 def test_render_on_the_fake_checks_the_palette_and_restores_page_and_timeline(dirs, monkeypatch, capsys):
     world, project, cli = render_setup(dirs, monkeypatch)
+    b001 = project.timelines[0]
+    b001.enabled[("video", 3)] = False
     assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 0
     assert (dirs.out / "demo-9x16-b001.mp4").is_file()
     assert world.page == "color" and project.current_timeline.name == "other"
-    b001 = project.timelines[0]
-    assert b001.enabled == {("subtitle", 1): True}
-    assert [c[2] for c in world.calls if c[1] == "SetTrackEnable"] == [("subtitle", 1, False), ("subtitle", 1, True)]
+    assert b001.enabled == {("video", 2): True, ("video", 3): False, ("video", 4): True, ("subtitle", 1): True}
+    toggles = [c[2] for c in world.calls if c[1] == "SetTrackEnable"]
+    assert toggles[:4] == [("video", 2, False), ("video", 3, False), ("video", 4, False), ("subtitle", 1, False)]
+    assert sorted(toggles[4:]) == [("subtitle", 1, True), ("video", 2, True), ("video", 3, False), ("video", 4, True)]
     report = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
     pal = report["palette"]
-    assert (report["ok"], pal["status"], pal["skipped"], pal["calibration"]["trusted"]) == (True, "ok", [], True)
-    assert [(s["shot"], s["mode"], s["offset"]) for s in pal["samples"]] == [
-        ("s01", "composite", 40), ("s02", "item", 84), ("s03", "composite", 130), ("s04", "composite", 171),
-        ("s05", "composite", 219)]
-    assert ("item:s02-picture-9x16-cee22c6f.mov", "ExportFrame", (39,)) in world.calls
+    assert (report["ok"], pal["status"], pal["skipped"]) == (True, "ok", [])
+    assert [(s["shot"], s["offset"], s["src_frame"]) for s in pal["samples"]] == [
+        ("s01", 22, 37), ("s02", 84, 54), ("s03", 141, 33), ("s04", 171, 27), ("s05", 213, 45)]
+    exports = [c[2][0] for c in world.calls if c[0] == "timeline:demo 9x16 b001" and c[1] == "ExportFrame"]
+    assert exports == [22, 84, 141, 171, 213]
     assert "palette ok max 1" in capsys.readouterr().out
 
 
-def test_palette_without_the_v1_item_exits_1_with_one_line(dirs, monkeypatch, capsys):
+def test_a_failed_restore_does_not_hide_the_first_error(dirs, monkeypatch, capsys):
     world, project, cli = render_setup(dirs, monkeypatch)
-    v1 = project.timelines[0].tracks["video"][0]
-    v1[:] = [it for it in v1 if "s02-picture" not in it.clip.path]
+
+    def boom(png, clip, f):
+        world.stuck_page = True
+        raise cli.ResolveError("palette boom")
+
+    monkeypatch.setattr(cli.verify, "palette_diff", boom)
     assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 1
-    out = capsys.readouterr().out.strip().splitlines()
-    assert out == ["demo 9x16 b001: no V1 item starts at 45 for s02"]
-    assert world.page == "color" and project.current_timeline.name == "other"
-    assert project.timelines[0].enabled == {("subtitle", 1): True}
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert line.startswith("palette boom") and "could not return to the 'color' page" in line
+    assert project.timelines[0].enabled == {("video", 2): True, ("video", 3): True, ("video", 4): True,
+                                            ("subtitle", 1): True}
+
+
+def test_build_refuses_to_append_when_another_timeline_became_current(dirs):
+    world, _ = build(dirs)
+    project = world.projects["cf-toon-demo"]
+    b001 = project.timelines[0]
+    before = {k: [len(t) for t in lane] for k, lane in b001.tracks.items()}
+    n = world.appends
+    world.after_append = {n + 2: lambda proj, infos: setattr(proj, "current_timeline", b001)}
+    with pytest.raises(rb.ToonBuildError, match=r"current timeline is 'demo 9x16 b001', not 'demo 9x16 b002'"):
+        build(dirs, world=world)
+    assert {k: [len(t) for t in lane] for k, lane in b001.tracks.items()} == before
+
+
+def test_a_change_to_an_older_version_fails_the_build(dirs):
+    world, _ = build(dirs)
+    project = world.projects["cf-toon-demo"]
+    b001 = project.timelines[0]
+
+    def stray(proj, infos):
+        b001.tracks["video"][0].append(b001.tracks["video"][0][0])
+        b001.markers[999] = {"color": "Blue", "duration": 1, "note": "", "name": "x", "customData": ""}
+
+    world.after_append = {world.appends + 2: stray}
+    world, (report,) = build(dirs, world=world)
+    assert report["timeline"] == "demo 9x16 b002" and report["ok"] is False
+    assert "demo 9x16 b001 changed during the build: video 1 5 -> 6 items" in report["mismatches"]
+    assert "demo 9x16 b001 changed during the build: markers 5 -> 6" in report["mismatches"]
+
+
+def test_adding_9x16_keeps_an_older_16x9_version_at_its_size(dirs):
+    import copy
+
+    landscape_only = copy.deepcopy(demo_timeline())
+    del landscape_only["aspects"]["9x16"]
+    world, _ = build(dirs, aspects=("16x9",), timeline=landscape_only)
+    project = world.projects["cf-toon-demo"]
+    assert project.settings["timelineResolutionWidth"] == "1920"
+    world, reports = build(dirs, world=world, aspects=("9x16", "16x9"))
+    assert [r["ok"] for r in reports] == [True, True]
+    old = project.timelines[0]
+    assert old.name == "demo 16x9 b001"
+    got = old.GetSettings()
+    assert (got["timelineResolutionWidth"], got["timelineResolutionHeight"]) == ("1920", "1080")

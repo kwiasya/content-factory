@@ -34,32 +34,21 @@ def test_inside_shot_frames_leave_out_shots_outside_the_slice():
     assert max(verify.inside_shot_frames(tl, "16x9")) == 182
 
 
-def test_v1_only_frames_picks_the_bare_frame_nearest_the_middle():
-    frames, covered = verify.v1_only_frames(golden("9x16"))
-    assert frames == [(40, "s01", 55), (130, "s03", 22), (171, "s04", 27), (219, "s05", 51)]
-    assert covered == ["s02"]
-    frames, covered = verify.v1_only_frames(golden("16x9"))
-    assert frames == [(22, "s01", 37), (130, "s03", 22), (171, "s04", 27), (219, "s05", 51)]
-    assert covered == ["s02"]
+def test_palette_samples_one_per_shot_nearest_the_middle():
+    samples = verify.palette_samples(golden("9x16"))
+    assert [(x["shot"], x["offset"], x["src_frame"]) for x in samples] == [
+        ("s01", 22, 37), ("s02", 84, 54), ("s03", 141, 33), ("s04", 171, 27), ("s05", 213, 45)]
+    assert samples[0]["file"].endswith(".mov") and "s01-picture" in samples[0]["file"]
 
 
-def test_v1_only_frames_tie_takes_the_earlier_frame():
+def test_palette_samples_skip_a_shot_too_short_for_an_inside_frame():
     doc = {"placements": [
         {"id": "a.picture", "kind": "picture", "track_type": "video", "track_index": 1, "record_offset": 0,
-         "duration": 10, "src_start": 15},
-        {"id": "a.c1", "kind": "caption", "track_type": "video", "track_index": 4, "record_offset": 5,
-         "duration": 1, "src_start": 0}]}
-    assert verify.v1_only_frames(doc) == ([(4, "a", 19)], [])
-
-
-def test_shot_fully_covered_falls_back_to_item_export():
-    samples = verify.palette_samples(golden("9x16"))
-    assert [(s["shot"], s["mode"], s["offset"], s["src_frame"]) for s in samples] == [
-        ("s01", "composite", 40, 55), ("s02", "item", 84, 54), ("s03", "composite", 130, 22),
-        ("s04", "composite", 171, 27), ("s05", "composite", 219, 51)]
-    s02 = samples[1]
-    assert (s02["item_offset"], s02["track_index"], s02["record_offset"]) == (39, 1, 45)
-    assert s02["file"].endswith(".mov") and "s02-picture" in s02["file"]
+         "duration": 2, "src_start": 15, "file": "a.mov"},
+        {"id": "b.picture", "kind": "picture", "track_type": "video", "track_index": 1, "record_offset": 2,
+         "duration": 4, "src_start": 15, "file": "b.mov"}]}
+    assert [(x["shot"], x["offset"], x["src_frame"]) for x in verify.palette_samples(doc)] == [("b", 4, 17)]
+    assert verify.palette_skipped(doc) == ["a"]
 
 
 def test_fidelity_thresholds():
@@ -86,13 +75,9 @@ def test_ssim_identical_clips_is_one(tmp_path):
 
 
 def test_palette_passes_with_skipped_shots_and_fails_with_no_samples():
-    comp = {"mode": "composite", "max": 1, "mean": 0.05, "ok": True}
-    item = {"mode": "item", "max": 2, "mean": 0.1, "ok": True}
-    assert verify.palette_verdict([comp, item], ["s02"]) == {"status": "ok", "max": 2, "ok": True,
-                                                             "skipped": ["s02"]}
-    assert verify.palette_verdict([item], [])["ok"] is False
-    assert verify.palette_verdict([item], [])["status"] == "no composite sample"
-    assert verify.palette_verdict([], ["s01", "s02"]) == {"status": "no composite sample", "max": None, "ok": False,
+    good = {"max": 1, "mean": 0.05, "ok": True}
+    assert verify.palette_verdict([good, dict(good, max=2)], ["s02"]) == {"status": "ok", "max": 2, "ok": True,
+                                                                         "skipped": ["s02"]}
+    assert verify.palette_verdict([], ["s01", "s02"]) == {"status": "no samples", "max": None, "ok": False,
                                                           "skipped": ["s01", "s02"]}
-    bad = dict(comp, max=3, ok=False)
-    assert verify.palette_verdict([comp, bad], [])["status"] == "fail"
+    assert verify.palette_verdict([good, dict(good, max=3, ok=False)], [])["status"] == "fail"

@@ -189,7 +189,7 @@ def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     assert (vo["kind"], vo["track_type"], vo["track_index"], vo["media_type"]) == ("vo", "audio", 1, 2)
     assert (vo["file"], vo["record_offset"], vo["duration"], vo["src_start"], vo["src_end"]) == (
         str(tmp_path / "vo" / "s01.wav"), 4, 36, 0, 36)
-    assert (vo["volume_db"], vo["channel_db"], vo["fades"]) == (-3.01, -3.01, None)
+    assert (vo["volume_db"], vo["channel_db"], vo["fades"]) == (None, 0.0, None)
     assert plan.MONO_ON_STEREO_DB == -3.01
     assert (sfx["track_index"], sfx["record_offset"], sfx["duration"], sfx["src_end"]) == (2, 10, None, None)
     assert (sfx["channel_db"], sfx["volume_db"]) == (-3.01, -9.01)
@@ -197,6 +197,19 @@ def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     assert (music["channel_db"], music["volume_db"]) == (0.0, -18)
     assert all(x["channel_db"] is None for x in p.values() if x["track_type"] == "video")
     assert music["fades"] == {"FadeIn": 0, "FadeOut": 30}
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="no ffmpeg")
+def test_float_wav_channels_come_from_ffprobe(tmp_path, style):
+    import subprocess
+
+    def edit(doc, root):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+                        "-t", "0.3", "-c:a", "pcm_f32le", str(root / "hit.wav")], check=True)
+        doc["scenes"][0]["shots"][0]["sfx"] = [{"file": "hit.wav", "at_f": 10, "db": -6}]
+    tl = demo_variant(tmp_path, edit)
+    sfx = by_id(make(tl, rehash(index("9x16"), tl), "9x16", style))["s01.sfx1"]
+    assert (sfx["channel_db"], sfx["volume_db"]) == (-3.01, -9.01)
 
 
 def test_unreadable_audio_file_raises_plan_error(tmp_path, style):
@@ -271,11 +284,14 @@ def test_project_canvas_is_the_only_aspect_without_portrait(timeline, style):
     tl = copy.deepcopy(timeline)
     del tl["aspects"]["9x16"]
     p = make(tl, index("16x9"), "16x9", style)
-    assert (p["project_settings"]["timelineResolutionWidth"], p["timeline_settings"]) == ("1920", {})
+    assert p["project_settings"]["timelineResolutionWidth"] == "1920"
+    assert p["timeline_settings"]["timelineResolutionWidth"] == "1920"
 
 
-def test_timeline_settings_custom_only_for_16x9(timeline, style):
-    assert make(timeline, index("9x16"), "9x16", style)["timeline_settings"] == {}
+def test_every_timeline_gets_custom_settings(timeline, style):
+    portrait = make(timeline, index("9x16"), "9x16", style)["timeline_settings"]
+    assert portrait == {"useCustomSettings": "1", "timelineResolutionWidth": "1080",
+                        "timelineResolutionHeight": "1920", "timelineFrameRate": "30"}
     landscape = make(timeline, index("16x9"), "16x9", style)["timeline_settings"]
     assert list(landscape) == list(plan.TIMELINE_SETTINGS_ORDER)
     assert landscape == {"useCustomSettings": "1", "timelineResolutionWidth": "1920",

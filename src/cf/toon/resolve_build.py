@@ -100,9 +100,17 @@ def _info(clip: Any, p: dict, start: int) -> dict:
     return info
 
 
-def _append_batch(d, batch: list[tuple[dict, dict]]) -> list[Any]:
+def _require_current(d, name: str) -> None:
+    cur = d.call(d.project.GetCurrentTimeline)
+    got = d.call(cur.GetName) if cur is not None else None
+    if got != name:
+        raise ToonBuildError(f"current timeline is {got!r}, not {name!r}: nothing more is appended")
+
+
+def _append_batch(d, name: str, batch: list[tuple[dict, dict]]) -> list[Any]:
     if not batch:
         return []
+    _require_current(d, name)
     items = d.append([info for _, info in batch])
     if len(items) != len(batch) or any(it is None for it in items):
         ids = ", ".join(p["id"] for p, _ in batch)
@@ -127,6 +135,7 @@ def build_aspect(d, plan: dict, dirs: ToonDirs, report: dict, *, srt_text: str) 
     ps = plan["project_settings"]
     tl = d.create_timeline(plan["timeline"], ps["timelineResolutionWidth"], ps["timelineResolutionHeight"],
                            ps["timelineFrameRate"], custom=False, replace=False, folder=bins["timelines"])
+    _require_current(d, plan["timeline"])
     for key in tp.TIMELINE_SETTINGS_ORDER:
         if key in plan["timeline_settings"]:
             value = plan["timeline_settings"][key]
@@ -146,17 +155,17 @@ def build_aspect(d, plan: dict, dirs: ToonDirs, report: dict, *, srt_text: str) 
 
     for index in (1, 2, 3):
         batch = [(p, _info(clips[p["file"]], p, start)) for p in lane("video", index)]
-        _append_batch(d, batch)
+        _append_batch(d, plan["timeline"], batch)
         placed += [p["id"] for p, _ in batch]
     for p in lane("video", 4):
-        (item,) = _append_batch(d, [(p, _info(clips[p["file"]], p, start))])
+        (item,) = _append_batch(d, plan["timeline"], [(p, _info(clips[p["file"]], p, start))])
         laid_end = int(d.call(item.GetEnd))
         end = d.trim_item_end_verified(item, start + p["record_offset"] + p["duration"])
         stills.append({"id": p["id"], "laid_end": laid_end, "end": end, "trimmed": laid_end != end})
         placed.append(p["id"])
     for index in sorted({p["track_index"] for p in plan["placements"] if p["track_type"] == "audio"}):
         batch = [(p, _info(clips[p["file"]], p, start)) for p in lane("audio", index)]
-        for (p, _), item in zip(batch, _append_batch(d, batch)):
+        for (p, _), item in zip(batch, _append_batch(d, plan["timeline"], batch)):
             if p["volume_db"] is not None:
                 d.set_item_property_verified(item, "AudioVolume", p["volume_db"])
             if p["fades"]:
@@ -187,6 +196,7 @@ def _place_subtitles(d, tl, plan: dict, dirs: ToonDirs, folder: Any, srt_text: s
     if any(d.call(tl.GetItemListInTrack, t, i) for t in ("video", "audio")
            for i in range(1, int(d.call(tl.GetTrackCount, t)) + 1)):
         raise ResolveError(f"{plan['timeline']}: the subtitle clip must be appended to an empty timeline")
+    _require_current(d, plan["timeline"])
     d.append([{"mediaPoolItem": item}])
 
 
@@ -284,6 +294,33 @@ def write_report(dirs: ToonDirs, plan: dict, plan_path: Path, engine_hash: str |
     return out
 
 
+def snapshot(d) -> dict[str, dict[str, int]]:
+    """Item count per track and marker count of every timeline in the current project."""
+    out = {}
+    for i in range(1, int(d.call(d.project.GetTimelineCount)) + 1):
+        tl = d.call(d.project.GetTimelineByIndex, i)
+        counts = {f"{kind} {n}": len(d.call(tl.GetItemListInTrack, kind, n) or [])
+                  for kind in ("video", "audio", "subtitle")
+                  for n in range(1, int(d.call(tl.GetTrackCount, kind) or 0) + 1)}
+        counts["markers"] = len(d.call(tl.GetMarkers) or {})
+        out[d.call(tl.GetName)] = counts
+    return out
+
+
+def changed_versions(before: dict, after: dict) -> list[str]:
+    bad = []
+    for name, counts in before.items():
+        now = after.get(name)
+        if now is None:
+            bad.append(f"{name} changed during the build: it is gone")
+            continue
+        for key in sorted(set(counts) | set(now), key=lambda k: (k == "markers", k)):
+            a, b = counts.get(key, 0), now.get(key, 0)
+            if a != b:
+                bad.append(f"{name} changed during the build: {key} {a} -> {b}" + ("" if key == "markers" else " items"))
+    return bad
+
+
 def build_episode(d, dirs: ToonDirs, timeline: dict, index: dict, aspects: list[str]) -> list[dict]:
     """Plan, place, read back and report every aspect; the caller holds ``resolve_lock()``."""
     project = f"cf-toon-{timeline['episode']}"
@@ -299,8 +336,9 @@ def build_episode(d, dirs: ToonDirs, timeline: dict, index: dict, aspects: list[
         plan_path = dirs.toon / f"plan-{dashed(name)}.json"
         tc.write(plan, plan_path)
         report: dict = {}
+        before = snapshot(d)
         tl = build_aspect(d, plan, dirs, report, srt_text=tp.srt_text(timeline, aspect))
-        mismatches = read_back(d, tl, plan, srt_cues(timeline))
+        mismatches = read_back(d, tl, plan, srt_cues(timeline)) + changed_versions(before, snapshot(d))
         path = write_report(dirs, plan, plan_path, index.get("engine_hash"), report, mismatches)
         reports.append(json.loads(path.read_text(encoding="utf-8")) | {"report": str(path)})
     return reports

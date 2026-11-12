@@ -37,7 +37,9 @@ def _placement(id_: str, kind: str, file: str, track_type: str, track_index: int
                duration: int | None, src_start: int, src_end: int | None, *, still: bool = False,
                volume_db: float | None = None, fades: dict | None = None) -> dict:
     channel_db = None
-    if track_type == "audio":
+    if kind == "vo":
+        channel_db = 0.0
+    elif track_type == "audio":
         channel_db = MONO_ON_STEREO_DB if _channels(id_, file) == 1 else 0.0
         if volume_db is not None or channel_db:
             volume_db = round((volume_db or 0) + channel_db, 2)
@@ -50,15 +52,18 @@ def _placement(id_: str, kind: str, file: str, track_type: str, track_index: int
 
 
 def _channels(id_: str, file: str) -> int:
-    """Channel count of an audio file: the WAV header, else ffprobe."""
-    try:
-        if file.lower().endswith(".wav"):
+    """Channel count of an audio file: the WAV header, else (float or extensible WAV, other formats) ffprobe."""
+    if file.lower().endswith(".wav"):
+        try:
             with wave.open(file, "rb") as w:
                 return w.getnchannels()
+        except (OSError, EOFError, wave.Error):
+            pass
+    try:
         out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels",
                               "-of", "csv=p=0", file], capture_output=True, text=True, check=True).stdout
         return int(out.strip())
-    except (OSError, EOFError, wave.Error, ValueError, subprocess.CalledProcessError) as e:
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
         raise PlanError(f"{id_}: cannot read the channels of {file} ({type(e).__name__}: {e})") from None
 
 
@@ -151,7 +156,7 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
     settings.update({"timelineResolutionWidth": str(project_canvas["width"]),
                      "timelineResolutionHeight": str(project_canvas["height"]),
                      "timelineFrameRate": str(fps)})
-    timeline_settings = {} if aspect == project_aspect else {
+    timeline_settings = {
         "useCustomSettings": "1", "timelineResolutionWidth": str(canvas["width"]),
         "timelineResolutionHeight": str(canvas["height"]), "timelineFrameRate": str(fps)}
     return {
