@@ -105,8 +105,8 @@ def test_fitted_wav_is_48k_mono_and_exactly_dur_f_frames(tmp_path, worker_log):
             got = (w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes())
         assert got == (48000, 1, 3, dur_f * 1600)
     idx = index(video)
-    assert abs(idx["s01.l1"]["lufs"] - -14) <= 1
-    assert idx["s02.l1"]["limiter_gr_db"] == 0 and idx["s02.l1"]["true_peak_dbtp"] <= -1.0
+    assert abs(idx["s01.l1"]["lufs"] - -17.01) <= 0.5
+    assert idx["s02.l1"]["true_peak_dbtp"] <= -1.0
     assert schema.check_path(video).problems == []
 
 
@@ -223,16 +223,18 @@ def ebur128(path: Path) -> tuple[float, float]:
             float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary).group(1)))
 
 
-def test_fitted_line_is_minus_14_lufs_and_peaks_at_most_minus_1(tmp_path, worker_log):
+def test_fitted_line_is_minus_14_on_the_stereo_bus_and_peaks_at_most_minus_1(tmp_path, worker_log):
     video = make_video(tmp_path, {"s02": [line("PEAKY narration, take one.", 4, 60)]})
     assert run(video) == 0
     entry = index(video)["s02.l1"]
     lufs, peak = ebur128(video / "toon" / entry["file"])
-    assert abs(lufs - -14) <= 0.5
+    assert abs(lufs - -17.01) <= 0.5
     assert peak <= -1.0
     assert abs(entry["lufs"] - lufs) <= 0.2
+    assert entry["bus_lufs"] == pytest.approx(entry["lufs"] + 3.01, abs=0.01)
+    assert abs(entry["bus_lufs"] - -14) <= 0.5
     assert entry["true_peak_dbtp"] <= -1.0
-    assert entry["limiter_gr_db"] > 3
+    assert entry["limiter_gr_db"] > 0
 
 
 def test_limiter_holds_the_true_peak_not_the_sample_peak():
@@ -244,13 +246,13 @@ def test_limiter_holds_the_true_peak_not_the_sample_peak():
     n = np.arange(2 * 48000)
     burst = (n % 24000) < 240
     take = 0.15 * np.sin(2 * np.pi * 220 * n / 48000) * ~burst + 0.9 * np.sin(np.pi / 2 * n + np.pi / 4) * burst
-    audio, _ = vo.normalise(take, style, short=False)
+    audio, _ = vo.normalise(take, style)
     lufs, peak = vo.measure(audio, style)
     assert peak <= -1.0
-    assert abs(lufs - -14) <= 0.5
+    assert abs(lufs - -17.01) <= 0.5
 
 
-def test_short_word_is_levelled_by_the_short_rule_and_passes():
+def test_short_word_reaches_the_same_mono_target_as_a_full_line():
     import numpy as np
 
     from cf.toon import tokens
@@ -259,11 +261,11 @@ def test_short_word_is_levelled_by_the_short_rule_and_passes():
     t = np.arange(int(0.54 * 48000)) / 48000
     word = 0.7 * np.exp(-t / 0.07) * np.sin(2 * np.pi * 180 * t) + 0.04 * np.sin(2 * np.pi * 220 * t)
     slot = np.pad(word, (0, 18 * 1600 - len(word)))
-    audio, reduction = vo.normalise(slot, style, short=True)
-    assert reduction <= vo.SHORT_MAX_GR_DB + 0.1
-    lufs, peak = vo.check_level("s08.l1", audio, style, short=True)
+    audio, _ = vo.normalise(slot, style)
+    lufs, peak = vo.check_level("s08.l1", audio, style)
     assert peak <= -1.0
-    assert -14 - vo.SHORT_LUFS_BELOW <= lufs <= -14 + vo.LUFS_TOLERANCE
+    assert abs(lufs - vo.mono_target_lufs(style)) <= vo.LUFS_TOLERANCE
+    assert vo.mono_target_lufs(style) == pytest.approx(-17.01, abs=0.005)
 
 
 def test_grow_uses_tempo_within_the_room_before_the_next_line(tmp_path, worker_log):
