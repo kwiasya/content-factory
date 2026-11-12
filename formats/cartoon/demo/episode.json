@@ -32,7 +32,7 @@
        {"id": "s01", "dur_f": 45,
         "transition_in": {"kind": "cut"},
         "camera": {
-          "9x16": {"x": 900, "y": 1400, "zoom": 1.4, "move": {"kind": "push", "at_f": 0, "dur_f": 45, "to_zoom": 1.5}},
+          "9x16": {"x": 900, "y": 1430, "zoom": 1.4, "move": {"kind": "push", "at_f": 0, "dur_f": 45, "to_zoom": 1.5}},
           "16x9": {"x": 1300, "y": 1450, "zoom": 1.02, "move": null}
         },
         "actors": [
@@ -100,7 +100,7 @@
        {"id": "s05", "dur_f": 60,
         "transition_in": {"kind": "cut"},
         "camera": {
-          "9x16": {"x": 900, "y": 1400, "zoom": 1.4, "move": null},
+          "9x16": {"x": 900, "y": 1440, "zoom": 1.4, "move": null},
           "16x9": {"x": 1350, "y": 1390, "zoom": 1.02, "move": null}
         },
         "actors": [

@@ -1295,14 +1295,14 @@
       "camera": {
         "16x9": {
           "move": null,
-          "x": 1300,
-          "y": 1400,
+          "x": 420,
+          "y": 860,
           "zoom": 1.05
         },
         "9x16": {
           "move": null,
           "x": 900,
-          "y": 1400,
+          "y": 1125,
           "zoom": 1.4
         }
       },
@@ -1511,7 +1511,7 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:b6a9cd5aeba32ca62a67d097428e32100e1ec6c1669676d9fbf86777b7f2a3d1",
+  "source_hash": "sha256:63295e338dc772c28a1cf71cee4d580b014716b3aece6b9710172d81c8a194ab",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "9026a683bc64ddbccfd3d2429f350fe1c911f1b321636421f160a3b5aa86ab36",
