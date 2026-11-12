@@ -1,6 +1,6 @@
-"""Shared setup for the Resolve smoke tests S1-S10.
+"""Shared setup for the Resolve smoke tests S1-S16.
 
-Every test runs only inside the project ``smoke-<today>``, prints one of
+Every test runs only inside a ``smoke-*`` project (``smoke-<today>`` by default), prints one of
 PASS / FAIL / SKIP plus the raw values it read back, and writes them to
 ``tests/smoke/out/<test>.json``.
 """
@@ -28,11 +28,59 @@ RENDER_DIR = Path.home() / "Movies" / "content-factory" / "smoke"
 FPS = 30
 
 
-def driver() -> ResolveDriver:
+def driver(project: str = PROJECT) -> ResolveDriver:
     d = ResolveDriver(timeout=60)
     d.connect()
-    d.get_or_create_project(PROJECT)
+    d.get_or_create_project(project)
     return d
+
+
+def fresh_driver(project: str) -> ResolveDriver:
+    """A driver on a newly created ``smoke-*`` project: an earlier one of that name is deleted first."""
+    if not project.startswith("smoke-"):
+        raise ResolveError(f"fresh_driver only recreates smoke projects: {project!r}")
+    d = ResolveDriver(timeout=60)
+    d.connect()
+    pm = d.call(d.resolve.GetProjectManager)
+    if project in (d.call(pm.GetProjectListInCurrentFolder) or []):
+        current = d.call(pm.GetCurrentProject)
+        if current is not None and d.call(current.GetName) == project:
+            d.call(pm.CloseProject, current, timeout=120)
+        if not d.call(pm.DeleteProject, project, timeout=120):
+            raise ResolveError(f"DeleteProject({project!r}) returned False")
+    d.get_or_create_project(project)
+    return d
+
+
+def render_frame(d: ResolveDriver, frame: int, out_dir: Path, name: str, extra: dict | None = None):
+    """Render one timeline frame of the current timeline as an 8-bit PNG; return it as HxWx3 uint8."""
+    import cv2
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for f in out_dir.glob(f"{name}*"):
+        f.unlink()
+    tl = d.call(d.project.GetCurrentTimeline)
+    st = d.call(tl.GetSettings) or {}
+    d.call(d.project.SetCurrentRenderMode, 1)
+    d.render(out_dir / name, fmt="png", codec="RGB8",
+             settings={"SelectAllFrames": False, "MarkIn": frame, "MarkOut": frame, "ExportAudio": False,
+                       "ExportVideo": True, "FormatWidth": int(st["timelineResolutionWidth"]),
+                       "FormatHeight": int(st["timelineResolutionHeight"]), **(extra or {})})
+    png = sorted(out_dir.glob(f"{name}*.png"))[0]
+    img = cv2.imread(str(png), cv2.IMREAD_COLOR)
+    return img[..., ::-1].copy()
+
+
+def decode_rgb(path: Path, w: int, h: int):
+    """Every frame of a Rec.709 limited-range video as NxHxWx3 uint8 RGB (ffmpeg rgb24)."""
+    import subprocess
+
+    import numpy as np
+
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vf",
+                          "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,"
+                          "format=rgb24", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.uint8).reshape(-1, h, w, 3)
 
 
 def media(d: ResolveDriver):
