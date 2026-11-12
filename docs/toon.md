@@ -150,7 +150,9 @@ With `slice`, every Shot stays with its record time; Shots outside it have `in_s
 
 ## `cf-toon-render-index/1`
 
-Written by `overlays/render-toon.mjs` to the parent of its `--out` folder (`<video>/toon/render-index.json`); a partial run (`--only`, one aspect) merges its entries into the index already there for the same timeline: `timeline` (absolute path), `source_hash` (the timeline's), `engine_hash`, `entries[]` sorted by id. Entry ids: `<shot>.picture.<aspect>` and `<shot>.cards.<aspect>` (`frames` = the `render_f` span), `<transition>.<aspect>` (`frames` = `dur_f`), `<caption>.<aspect>` (a PNG, `frames` 1), `preview.<aspect>`. Each has `kind`, `file`, `frames`, `width`, `height`, `codec`, `alpha`, `hash`, `status` (`rendered | cached`).
+Written by `overlays/render-toon.mjs` to the parent of its `--out` folder (`<video>/toon/render-index.json` for `--out <video>/toon/clips`): `schema`, `timeline` (absolute path), `source_hash` (the timeline's), `engine_hash`, `entries[]` sorted by id. Entry ids: `<shot>.picture.<aspect>` and `<shot>.cards.<aspect>` (`frames` = the `render_f` span), `<transition>.<aspect>` (`frames` = `dur_f`), `<caption>.<aspect>` (a PNG, `frames` 1), `preview.<aspect>`. Each has `kind`, `aspect`, `shot` (picture and cards), `transition` (transition clips), `caption` (caption stills), `file`, `frames`, `width`, `height`, `codec`, `alpha`, `hash`, `status` (`rendered | cached`).
+
+The index is written only when the whole run succeeded; a run with any failed job leaves the old index as it was. A partial run (`--only`, one aspect) merges into the index already there (`renderIndex.ts` `mergeEntries`): an old entry is kept only when the old index has this schema and the same `timeline` path, its id is still a job of the current timeline (any aspect) with the same `hash`, and its `file` exists; a kept entry gets `status: "cached"`. Entries from this run replace old ones of the same id. `source_hash` and `engine_hash` at the top are always overwritten with the current ones.
 
 ## `cf-toon-plan/1`
 
