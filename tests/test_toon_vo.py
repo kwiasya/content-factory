@@ -305,3 +305,33 @@ def test_refit_with_new_target_writes_a_new_file_and_keeps_the_old(tmp_path, wor
     assert lines_of(video)["s01.l1"]["vo"] == new["file"]
     assert (video / "toon" / old["file"]).read_bytes() == old_bytes
     assert abs(new["lufs"] - (old["lufs"] - 3)) <= 0.5
+
+
+HANGS = """
+import json, subprocess, sys, time, wave
+req = json.load(sys.stdin)
+print(json.dumps({"load_s": 0.0, "device": "fake"}), flush=True)
+first = req["jobs"][0]
+with wave.open(first["out"], "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(24000)
+    w.writeframes(b"\\x00\\x10" * 12000)
+print(json.dumps({"out": first["out"], "seconds": 0.5}), flush=True)
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+time.sleep(60)
+"""
+
+
+def test_worker_timeout_kills_and_names_the_line(tmp_path, worker_log, capsys):
+    import time
+
+    hang = tmp_path / "hang.py"
+    hang.write_text(HANGS)
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s02": [line("Second line.", 10, 30)]})
+    t0 = time.monotonic()
+    with pytest.raises(vo.VoError) as e:
+        vo.run(video, python=sys.executable, worker=hang, out=[].append, worker_timeout=1)
+    assert time.monotonic() - t0 < 10
+    msg = str(e.value)
+    assert "\n" not in msg and msg.startswith("s02.l1:") and "1 s" in msg

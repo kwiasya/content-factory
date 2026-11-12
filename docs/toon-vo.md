@@ -5,13 +5,14 @@
 ## CLI
 
 ```
-python -m cf.toon.vo <video dir | episode.json> [--only s01.l1,..] [--grow] [--dry-run] [--max-tempo 1.12]
+python -m cf.toon.vo <video dir | episode.json> [--only s01.l1,..] [--grow] [--dry-run] [--max-tempo 1.12] [--worker-timeout 600]
 ```
 
 - `--only`: comma-separated Line ids (`<shot>.l<n>`); an unknown id stops the run.
 - `--grow`: a take too long even at `--max-tempo` lengthens the Line's `dur_f`. The room runs to the next Line's start (any cast, record time), the episode end and, in a punchline Shot, `deadpan_hold_min` frames before the Shot ends. When `ceil(samples / 1600)` frames fit the room, the Line gets that many at tempo 1; otherwise it takes the whole room at a tempo up to `--max-tempo`; otherwise it fails and the message names the room. A cached rerun keeps `grown_from`.
 - `--dry-run`: lists each Line as `new` or `cached`, synthesises and writes nothing.
 - `--max-tempo`: the most a take is sped up to fit (default `MAX_TEMPO`, 1.12).
+- `--worker-timeout`: seconds the worker may stay silent, at load or on one take (default `WORKER_TIMEOUT_S`, 600). Past it the worker and its process group are killed and the run stops with one line naming the first Line it had not made (exit 2); the takes it made are kept.
 
 Exit 0 when every Line is fitted, 1 when any Line failed (the Lines that passed are still written), 2 when the run cannot start (no episode, no interpreter, an unknown `--only` id). One table row per Line: id, status, frames, tempo, loudness, file. A worker run adds `worker device=<mps|cpu> load_s=<s>` and one `worker <line> <s> s audio gen_s=<s>` row per take.
 

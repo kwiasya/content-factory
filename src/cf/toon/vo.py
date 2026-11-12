@@ -1,6 +1,7 @@
 """Voice-over lines of a Cartoon episode through Chatterbox, fitted to their slots (``docs/toon-vo.md``).
 
-``python -m cf.toon.vo <video dir | episode.json> [--only s01.l1,..] [--grow] [--dry-run] [--max-tempo 1.12]``
+``python -m cf.toon.vo <video dir | episode.json> [--only s01.l1,..] [--grow] [--dry-run] [--max-tempo 1.12]
+[--worker-timeout 600]``
 synthesises each missing line once (cached by text, voice and engine), fits it to exactly ``dur_f`` frames
 at 48 kHz, writes ``vo`` back into episode.json and the index ``vo/vo-index.json`` (``cf-toon-vo/1``).
 """
@@ -13,9 +14,11 @@ import json
 import math
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -30,6 +33,7 @@ from cf.toon import schema, tokens
 SCHEMA = "cf-toon-vo/1"
 ENGINE = "chatterbox-tts 0.1.7 ResembleAI/chatterbox"
 MAX_TEMPO = 1.12
+WORKER_TIMEOUT_S = 600
 SILENCE_DBFS = -50
 PAD_MS = 40
 LRA = 11
@@ -257,9 +261,12 @@ def _interpreter(python: str | Path | None) -> Path:
     return path
 
 
-def synthesise(todo: list[Line], toon: Path, python: Path, worker: Path,
-               out: Callable[[str], None]) -> tuple[set[str], str | None]:
-    """One worker run for every missing raw; returns the keys it made and the worker's error, if any."""
+def synthesise(todo: list[Line], toon: Path, python: Path, worker: Path, out: Callable[[str], None],
+               timeout_s: float = WORKER_TIMEOUT_S) -> tuple[set[str], str | None]:
+    """One worker run for every missing raw; returns the keys it made and the worker's error, if any.
+
+    A worker silent for ``timeout_s`` (at load or on one take) is killed with its process group, and a VoError
+    names the first Line it had not made."""
     raw_dir = toon / "vo" / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=raw_dir))
@@ -278,11 +285,26 @@ def synthesise(todo: list[Line], toon: Path, python: Path, worker: Path,
     try:
         with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as errf:
             proc = subprocess.Popen([str(python), str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=errf, text=True, env=dict(os.environ, HF_HUB_OFFLINE="1"))
+                                    stderr=errf, text=True, env=dict(os.environ, HF_HUB_OFFLINE="1"),
+                                    start_new_session=True)
             assert proc.stdin and proc.stdout
+            timed_out = threading.Event()
+
+            def kill() -> None:
+                timed_out.set()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+            timer = threading.Timer(timeout_s, kill)
+            timer.start()
             proc.stdin.write(json.dumps(request))
             proc.stdin.close()
             for raw_line in proc.stdout:
+                timer.cancel()
+                timer = threading.Timer(timeout_s, kill)
+                timer.start()
                 try:
                     msg = json.loads(raw_line)
                 except json.JSONDecodeError:
@@ -295,7 +317,12 @@ def synthesise(todo: list[Line], toon: Path, python: Path, worker: Path,
                     made.add(ln.key)
                     gen = f" gen_s={msg['gen_s']:.1f}" if "gen_s" in msg else ""
                     out(f"worker {ln.id} {msg.get('seconds', 0):.2f} s audio{gen}")
+            timer.cancel()
             code = proc.wait()
+            if timed_out.is_set():
+                pending = next(ln for ln in todo if ln.key not in made)
+                raise VoError(f"{pending.id}: the worker gave no output for {timeout_s:g} s and was killed "
+                              "(--worker-timeout)")
             errf.seek(0)
             tail = [x for x in errf.read().strip().splitlines() if x.strip()]
     finally:
@@ -313,7 +340,7 @@ def _write_json(path: Path, doc: Any, **kw) -> None:
 
 def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, dry_run: bool = False,
         max_tempo: float = MAX_TEMPO, python: str | Path | None = None, worker: str | Path | None = None,
-        style: dict | None = None, out: Callable[[str], None] = print) -> int:
+        style: dict | None = None, out: Callable[[str], None] = print, worker_timeout: float = WORKER_TIMEOUT_S) -> int:
     ep_path = schema.episode_path(path)
     toon = ep_path.parent
     ep = schema.read_json(ep_path)
@@ -342,7 +369,8 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     made: set[str] = set()
     worker_error = None
     if todo:
-        made, worker_error = synthesise(todo, toon, _interpreter(python), Path(worker or DEFAULT_WORKER), out)
+        made, worker_error = synthesise(todo, toon, _interpreter(python), Path(worker or DEFAULT_WORKER), out,
+                                        worker_timeout)
 
     vo_dir = toon / "vo"
     vo_dir.mkdir(parents=True, exist_ok=True)
@@ -416,10 +444,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--grow", action="store_true", help="lengthen dur_f when the speech fits before the next line")
     ap.add_argument("--dry-run", action="store_true", help="list the lines to synthesise, change nothing")
     ap.add_argument("--max-tempo", type=float, default=MAX_TEMPO)
+    ap.add_argument("--worker-timeout", type=float, default=WORKER_TIMEOUT_S,
+                    help="seconds the worker may stay silent (load, one take) before it is killed")
     args = ap.parse_args(argv)
     try:
         return run(args.path, only=args.only.split(",") if args.only else None, grow=args.grow,
-                   dry_run=args.dry_run, max_tempo=args.max_tempo)
+                   dry_run=args.dry_run, max_tempo=args.max_tempo, worker_timeout=args.worker_timeout)
     except (VoError, schema.EpisodeError) as e:
         print(e)
         return 2
