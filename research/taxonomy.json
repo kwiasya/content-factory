@@ -433,6 +433,16 @@
             "note": "Two pictures at once: face and screen, before and after"
           }
         ]
+      },
+      {
+        "source": "Cartoon Format (ADR 0016)",
+        "values": [
+          {
+            "value": "animation",
+            "label": "Animation",
+            "note": "Drawn or animated characters and worlds carry the picture, no live footage"
+          }
+        ]
       }
     ]
   }

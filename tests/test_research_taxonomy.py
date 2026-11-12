@@ -39,7 +39,7 @@ class TaxonomySeedTest(unittest.TestCase):
             layouts = {v.value for v in tx.values(s, kind="visual_layout")}
             styles = {v.value for v in tx.values(s, kind="editing_style")}
         self.assertEqual(layouts, {"talking_head", "screencast", "broll_voiceover", "pov_walk",
-                                   "text_on_footage", "split"})
+                                   "text_on_footage", "split", "animation"})
         self.assertLessEqual({"vlog_pov", "vlog_music", "vlog_timelapse", "faceless"}, styles)
         self.assertLessEqual({"office_room_yap", "full_screen_hybrid", "faceless_visual_explainer",
                               "skit_solo", "stop_motion"}, styles)  # format-finder editing styles

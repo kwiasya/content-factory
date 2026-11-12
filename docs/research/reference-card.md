@@ -35,7 +35,7 @@ All keys are required; unknown keys are violations. "text" means a non-empty str
 | `storytelling_format.category` | taxonomy `storytelling_format` | Storytelling Format Category | |
 | `storytelling_format.description` | text | Description | How this video runs the format |
 | `storytelling_format.analysis` | text | Analysis | Why the format works for this idea |
-| `visual_layout.category` | taxonomy `visual_layout` | Visual Layout Category | What carries the picture: `talking_head`, `screencast`, `broll_voiceover`, `pov_walk`, `text_on_footage`, `split` |
+| `visual_layout.category` | taxonomy `visual_layout` | Visual Layout Category | What carries the picture: `talking_head`, `screencast`, `broll_voiceover`, `pov_walk`, `text_on_footage`, `split`, `animation` |
 | `visual_layout.sub_category` | taxonomy `editing_style` | Visual Layout Sub-category | The Sandcastles editing-style card (`vlog_pov`, `faceless_visual_explainer`, `office_room_yap`, …) |
 
 `sub_category` validates against `editing_style`, not `visual_layout`: the seed's editing styles are exactly the Sandcastles layout sub-types (their `note` names the Sandcastles group, e.g. "Studio/Set: …"), while our `visual_layout` values are the coarser categories of the research spec. The pair is not cross-checked; any approved editing style goes with any approved layout.
