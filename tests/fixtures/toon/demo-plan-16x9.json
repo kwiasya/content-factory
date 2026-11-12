@@ -1,0 +1,226 @@
+{
+  "aspect": "16x9",
+  "bins": {
+    "audio": "demo audio",
+    "captions": "demo captions",
+    "cards": "demo cards",
+    "picture": "demo picture",
+    "subtitles": "demo subtitles",
+    "timelines": "demo timelines",
+    "transitions": "demo transitions"
+  },
+  "canvas": {
+    "fps": 30,
+    "height": 1080,
+    "width": 1920
+  },
+  "episode": "demo",
+  "markers": [
+    {
+      "color": "Green",
+      "custom_data": "{\"notes\": \"Milo, deadpan, kitchen.\", \"scene\": \"sc01\", \"shot\": \"s01\"}",
+      "name": "s01",
+      "note": "I fixed the toaster.",
+      "offset_f": 0
+    },
+    {
+      "color": "Green",
+      "custom_data": "{\"notes\": \"The toaster on the counter, title card.\", \"scene\": \"sc01\", \"shot\": \"s02\"}",
+      "name": "s02",
+      "note": "The toaster on the counter, title card.",
+      "offset_f": 45
+    },
+    {
+      "color": "Green",
+      "custom_data": "{\"notes\": \"Vex steps out of the toaster, night tint, two-shot in 16x9.\", \"scene\": \"sc02\", \"shot\": \"s03\"}",
+      "name": "s03",
+      "note": "Wrong kitchen.",
+      "offset_f": 123
+    },
+    {
+      "color": "Green",
+      "custom_data": "{\"notes\": \"Snap zoom on Milo.\", \"scene\": \"sc02\", \"shot\": \"s04\"}",
+      "name": "s04",
+      "note": "Snap zoom on Milo.",
+      "offset_f": 159
+    },
+    {
+      "color": "Red",
+      "custom_data": "{\"notes\": \"Punchline, then the deadpan hold.\", \"scene\": \"sc02\", \"shot\": \"s05\"}",
+      "name": "s05",
+      "note": "It also makes toast.",
+      "offset_f": 183
+    }
+  ],
+  "placements": [
+    {
+      "duration": 45,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s01-picture-16x9-6e28e611.mov",
+      "id": "s01.picture",
+      "kind": "picture",
+      "media_type": 1,
+      "record_offset": 0,
+      "src_end": 60,
+      "src_start": 15,
+      "still": false,
+      "track_index": 1,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 78,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s02-picture-16x9-23ceb2ac.mov",
+      "id": "s02.picture",
+      "kind": "picture",
+      "media_type": 1,
+      "record_offset": 45,
+      "src_end": 93,
+      "src_start": 15,
+      "still": false,
+      "track_index": 1,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 36,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s03-picture-16x9-62a5fc6b.mov",
+      "id": "s03.picture",
+      "kind": "picture",
+      "media_type": 1,
+      "record_offset": 123,
+      "src_end": 51,
+      "src_start": 15,
+      "still": false,
+      "track_index": 1,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 24,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s04-picture-16x9-5086687c.mov",
+      "id": "s04.picture",
+      "kind": "picture",
+      "media_type": 1,
+      "record_offset": 159,
+      "src_end": 39,
+      "src_start": 15,
+      "still": false,
+      "track_index": 1,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 60,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s05-picture-16x9-69c57eab.mov",
+      "id": "s05.picture",
+      "kind": "picture",
+      "media_type": 1,
+      "record_offset": 183,
+      "src_end": 75,
+      "src_start": 15,
+      "still": false,
+      "track_index": 1,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 6,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/t-s03-16x9-fe300af1.mov",
+      "id": "t-s03",
+      "kind": "transition",
+      "media_type": 1,
+      "record_offset": 120,
+      "src_end": 6,
+      "src_start": 0,
+      "still": false,
+      "track_index": 2,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 78,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s02-cards-16x9-faabb934.mov",
+      "id": "s02.cards",
+      "kind": "cards",
+      "media_type": 1,
+      "record_offset": 45,
+      "src_end": 93,
+      "src_start": 15,
+      "still": false,
+      "track_index": 3,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 24,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s03-c1-16x9-2d00de79.png",
+      "id": "s03.c1",
+      "kind": "caption",
+      "media_type": 1,
+      "record_offset": 131,
+      "src_end": 24,
+      "src_start": 0,
+      "still": true,
+      "track_index": 4,
+      "track_type": "video",
+      "volume_db": null
+    },
+    {
+      "duration": 32,
+      "fades": null,
+      "file": "/videos/demo/toon/clips/s05-c1-16x9-e7581f0d.png",
+      "id": "s05.c1",
+      "kind": "caption",
+      "media_type": 1,
+      "record_offset": 187,
+      "src_end": 32,
+      "src_start": 0,
+      "still": true,
+      "track_index": 4,
+      "track_type": "video",
+      "volume_db": null
+    }
+  ],
+  "project": "cf-toon-demo",
+  "project_color_source": "caller",
+  "project_settings": {
+    "colorScienceMode": "davinciYRGB",
+    "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "timelineFrameRate": "30",
+    "timelineResolutionHeight": "1080",
+    "timelineResolutionWidth": "1920"
+  },
+  "render": {
+    "out": "/videos/demo/out/demo-16x9-b001.mp4",
+    "preset": "cf-toon-1920x1080",
+    "video_kbps": 22000
+  },
+  "schema": "cf-toon-plan/1",
+  "source_hash": "sha256:9a827f912e13d3ca7cc6490d4993ac1f3d8c364d2ace00c24a6533cfd4446d18",
+  "srt": {
+    "cues": 3,
+    "file": "/videos/demo/toon/demo-16x9.srt"
+  },
+  "timeline": "demo 16x9 b001",
+  "tracks": {
+    "audio": {
+      "1": "VO",
+      "2": "SFX",
+      "3": "MUSIC"
+    },
+    "video": {
+      "1": "PICTURE",
+      "2": "TRANSITIONS",
+      "3": "CARDS",
+      "4": "CAPTIONS"
+    }
+  }
+}

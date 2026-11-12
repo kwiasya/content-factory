@@ -1,0 +1,166 @@
+{
+  "schema": "cf-episode/1",
+  "id": "fixture",
+  "title": "A fixture",
+  "format": "cartoon",
+  "private": true,
+  "fps": 30,
+  "aspects": [
+    "9x16",
+    "16x9"
+  ],
+  "cast": {
+    "milo": {
+      "rig": "../../../../formats/cartoon/demo/rigs/milo.rig.json",
+      "name": "Milo",
+      "voice": null
+    },
+    "vex": {
+      "rig": "../../../../formats/cartoon/demo/rigs/vex.rig.json",
+      "name": "Vex",
+      "voice": null
+    }
+  },
+  "locations": {
+    "kitchen": {
+      "size": [
+        3200,
+        2400
+      ],
+      "planes": {
+        "sky": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 3200,
+            "h": 900,
+            "fill": "sky"
+          }
+        ],
+        "far": [],
+        "mid": [],
+        "stage": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 1500,
+            "w": 3200,
+            "h": 900,
+            "fill": "paper_shade"
+          }
+        ],
+        "fg": []
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "sc01",
+      "location": "kitchen",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s01",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 0.9,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [
+            {
+              "text": "FIXED IT",
+              "key": "FIXED",
+              "ink": "cobalt",
+              "at_f": 4,
+              "dur_f": 36
+            }
+          ],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot."
+        },
+        {
+          "id": "s02",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 0.9,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "vex",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot."
+        }
+      ]
+    }
+  ],
+  "music": [],
+  "record": null,
+  "slice": null
+}

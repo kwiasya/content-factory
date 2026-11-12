@@ -1,0 +1,211 @@
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from cf.toon import compile as tc
+from cf.toon import plan, tokens
+
+REPO = Path(__file__).resolve().parents[1]
+DEMO = REPO / "formats" / "cartoon" / "demo"
+FIX = REPO / "tests" / "fixtures" / "toon"
+COLOR = {"colorScienceMode": "davinciYRGB", "colorSpaceTimeline": "Rec.709 Gamma 2.4"}
+
+
+@pytest.fixture(scope="module")
+def style():
+    return tokens.load_style()
+
+
+@pytest.fixture
+def timeline():
+    return json.loads((DEMO / "timeline.json").read_text())
+
+
+def index(aspect: str) -> dict:
+    return json.loads((FIX / f"demo-render-index-{aspect}.json").read_text())
+
+
+def make(timeline, idx, aspect, style):
+    return plan.plan_aspect(timeline, idx, aspect, timeline_name=f"demo {aspect} b001", project="cf-toon-demo",
+                            project_color=COLOR, style=style)
+
+
+def by_id(p: dict) -> dict:
+    return {x["id"]: x for x in p["placements"]}
+
+
+def demo_variant(tmp_path: Path, edit) -> dict:
+    doc = json.loads((DEMO / "episode.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str(DEMO / entry["rig"])
+    edit(doc, tmp_path)
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(doc))
+    return tc.compile_episode(path)
+
+
+def rehash(idx: dict, timeline: dict) -> dict:
+    return dict(idx, source_hash=timeline["source_hash"])
+
+
+@pytest.mark.parametrize("aspect", ["9x16", "16x9"])
+def test_demo_plan_matches_golden(timeline, style, aspect):
+    got = make(timeline, index(aspect), aspect, style)
+    assert got == json.loads((FIX / f"demo-plan-{aspect}.json").read_text())
+
+
+def test_plan_header_canvas_settings_and_render(timeline, style):
+    p = make(timeline, index("16x9"), "16x9", style)
+    assert p["schema"] == "cf-toon-plan/1"
+    assert p["timeline"] == "demo 16x9 b001" and p["project"] == "cf-toon-demo"
+    assert p["source_hash"] == timeline["source_hash"]
+    assert p["canvas"] == {"width": 1920, "height": 1080, "fps": 30}
+    assert p["project_settings"] == {"colorScienceMode": "davinciYRGB", "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+                                     "timelineResolutionWidth": "1920", "timelineResolutionHeight": "1080",
+                                     "timelineFrameRate": "30"}
+    assert p["tracks"] == {"video": {"1": "PICTURE", "2": "TRANSITIONS", "3": "CARDS", "4": "CAPTIONS"},
+                           "audio": {"1": "VO", "2": "SFX", "3": "MUSIC"}}
+    assert p["bins"]["captions"] == "demo captions"
+    assert p["srt"] == {"file": "/videos/demo/toon/demo-16x9.srt", "cues": 3}
+    assert p["render"] == {"out": "/videos/demo/out/demo-16x9-b001.mp4", "preset": "cf-toon-1920x1080",
+                           "video_kbps": 22000}
+    assert p["markers"][4] == {"offset_f": 183, "color": "Red", "name": "s05", "note": "It also makes toast.",
+                               "custom_data": json.dumps({"notes": "Punchline, then the deadpan hold.",
+                                                          "scene": "sc02", "shot": "s05"}, sort_keys=True)}
+
+
+def test_picture_source_range_skips_the_handles(timeline, style):
+    p = by_id(make(timeline, index("9x16"), "9x16", style))
+    s01, s03 = p["s01.picture"], p["s03.picture"]
+    assert (s01["track_type"], s01["track_index"], s01["media_type"]) == ("video", 1, 1)
+    assert (s01["record_offset"], s01["duration"], s01["src_start"], s01["src_end"]) == (0, 45, 15, 60)
+    assert (s03["record_offset"], s03["duration"], s03["src_start"], s03["src_end"]) == (123, 36, 15, 51)
+    assert s01["file"].endswith(".mov") and s01["still"] is False
+    t = p["t-s03"]
+    assert (t["kind"], t["track_index"], t["record_offset"], t["duration"], t["src_start"], t["src_end"]) == (
+        "transition", 2, 120, 6, 0, 6)
+
+
+def test_caption_stills_only_in_their_aspects(timeline, style):
+    portrait = by_id(make(timeline, index("9x16"), "9x16", style))
+    landscape = by_id(make(timeline, index("16x9"), "16x9", style))
+    assert sorted(k for k, x in portrait.items() if x["kind"] == "caption") == ["s01.c1", "s03.c1", "s05.c1"]
+    assert sorted(k for k, x in landscape.items() if x["kind"] == "caption") == ["s03.c1", "s05.c1"]
+    c = portrait["s03.c1"]
+    assert (c["track_index"], c["record_offset"], c["duration"], c["src_start"], c["src_end"], c["still"]) == (
+        4, 131, 24, 0, 24, True)
+
+
+def test_cards_clip_only_for_shots_with_cards_and_never_faded(timeline, style):
+    p = make(timeline, index("9x16"), "9x16", style)
+    cards = [x for x in p["placements"] if x["kind"] == "cards"]
+    assert [x["id"] for x in cards] == ["s02.cards"]
+    assert (cards[0]["track_index"], cards[0]["record_offset"], cards[0]["src_start"], cards[0]["src_end"]) == (
+        3, 45, 15, 93)
+    assert cards[0]["fades"] is None
+
+
+def test_placements_sorted_by_track_and_record(timeline, style):
+    p = make(timeline, index("9x16"), "9x16", style)
+    keys = [(x["track_type"], x["track_index"], x["record_offset"]) for x in p["placements"]]
+    assert keys == sorted(keys)
+
+
+def test_out_of_slice_shot_has_no_placement(tmp_path, style):
+    def edit(doc, _):
+        doc["slice"] = ["s01", "s03"]
+    tl = demo_variant(tmp_path, edit)
+    idx = rehash(index("9x16"), tl)
+    idx["entries"] = [e for e in idx["entries"] if e["id"].split(".")[0] in ("s01", "s03", "preview")]
+    ids = set(by_id(make(tl, idx, "9x16", style)))
+    assert ids == {"s01.picture", "s03.picture", "s01.c1", "s03.c1"}
+
+
+def test_missing_index_entry_and_wrong_frame_count_raise_plan_error(timeline, style):
+    idx = index("9x16")
+    idx["entries"] = [e for e in idx["entries"] if e["id"] != "s04.picture.9x16"]
+    with pytest.raises(plan.PlanError, match=r"s04\.picture\.9x16"):
+        make(timeline, idx, "9x16", style)
+    idx = index("9x16")
+    next(e for e in idx["entries"] if e["id"] == "s02.cards.9x16")["frames"] = 92
+    with pytest.raises(plan.PlanError, match=r"s02\.cards\.9x16.*92.*108"):
+        make(timeline, idx, "9x16", style)
+    idx = index("9x16")
+    next(e for e in idx["entries"] if e["id"] == "t-s03.9x16")["width"] = 2160
+    with pytest.raises(plan.PlanError, match=r"t-s03\.9x16.*2160"):
+        make(timeline, idx, "9x16", style)
+
+
+def test_stale_render_index_raises_plan_error(timeline, style):
+    idx = dict(index("9x16"), source_hash="sha256:" + "1" * 64)
+    with pytest.raises(plan.PlanError, match="source_hash"):
+        make(timeline, idx, "9x16", style)
+
+
+def test_caption_longer_than_150_frames_raises_plan_error(timeline, style):
+    tl = copy.deepcopy(timeline)
+    tl["captions"][2]["dur_f"] = 151
+    with pytest.raises(plan.PlanError, match=r"s05\.c1.*150"):
+        make(tl, index("9x16"), "9x16", style)
+
+
+def test_srt_matches_golden(timeline):
+    text = plan.srt_text(timeline, "9x16")
+    assert text == (FIX / "demo-9x16.srt").read_text(encoding="utf-8")
+    assert text.startswith("1\n00:00:00,133 --> 00:00:01,333\nI fixed the toaster.\n\n2\n00:00:04,367 --> ")
+    assert text.endswith("It also makes toast.\n")
+
+
+def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
+    def edit(doc, root):
+        (root / "vo").mkdir()
+        for name in ("vo/s01.wav", "hit.wav", "bed.wav"):
+            (root / name).write_bytes(b"")
+        shot = doc["scenes"][0]["shots"][0]
+        shot["lines"][0]["vo"] = "vo/s01.wav"
+        shot["sfx"] = [{"file": "hit.wav", "at_f": 10, "db": -6}]
+        doc["music"] = [{"file": "bed.wav", "record_f": 0, "dur_f": 200, "db": -18, "fade_out_f": 30}]
+    tl = demo_variant(tmp_path, edit)
+    p = by_id(make(tl, rehash(index("9x16"), tl), "9x16", style))
+    vo, sfx, music = p["s01.l1"], p["s01.sfx1"], p["m1"]
+    assert (vo["kind"], vo["track_type"], vo["track_index"], vo["media_type"]) == ("vo", "audio", 1, 2)
+    assert (vo["file"], vo["record_offset"], vo["duration"], vo["src_start"], vo["src_end"]) == (
+        str(tmp_path / "vo" / "s01.wav"), 4, 36, 0, 36)
+    assert (vo["volume_db"], vo["fades"]) == (None, None)
+    assert (sfx["track_index"], sfx["record_offset"], sfx["duration"], sfx["src_end"], sfx["volume_db"]) == (
+        2, 10, None, None, -6)
+    assert (music["track_index"], music["record_offset"], music["duration"], music["volume_db"]) == (3, 0, 200, -18)
+    assert music["fades"] == {"FadeIn": 0, "FadeOut": 30}
+
+
+def test_cli_plan_writes_the_golden_plan_and_srt(tmp_path):
+    from cf.toon.__main__ import main
+
+    toon = tmp_path / "video" / "toon"
+    toon.mkdir(parents=True)
+    (toon / "timeline.json").write_bytes((DEMO / "timeline.json").read_bytes())
+    (toon / "render-index.json").write_bytes((FIX / "demo-render-index-9x16.json").read_bytes())
+    color = tmp_path / "color.json"
+    color.write_text(json.dumps(COLOR))
+    assert main(["plan", str(tmp_path / "video"), "--aspect", "9x16", "--timeline-name", "demo 9x16 b001",
+                 "--color-json", str(color)]) == 0
+    got = json.loads((toon / "plan-9x16.json").read_text())
+    assert got.pop("project_color_source") == str(color)
+    want = json.loads((FIX / "demo-plan-9x16.json").read_text())
+    want.pop("project_color_source")
+    assert got == want
+    assert (toon / "demo-9x16.srt").read_text(encoding="utf-8") == (FIX / "demo-9x16.srt").read_text(encoding="utf-8")
+
+
+def test_cli_plan_defaults_to_the_walk_reel_sdr_colour(tmp_path):
+    from cf.build import COLOR_SETTINGS
+    from cf.toon.__main__ import main
+
+    (tmp_path / "timeline.json").write_bytes((DEMO / "timeline.json").read_bytes())
+    (tmp_path / "render-index.json").write_bytes((FIX / "demo-render-index-16x9.json").read_bytes())
+    assert main(["plan", str(tmp_path), "--aspect", "16x9", "--timeline-name", "demo 16x9 b001"]) == 0
+    got = json.loads((tmp_path / "plan-16x9.json").read_text())
+    assert "Walk Reel" in got["project_color_source"]
+    assert all(got["project_settings"][k] == v for k, v in COLOR_SETTINGS.items())

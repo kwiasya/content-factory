@@ -1,0 +1,156 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from cf.toon import compile as tc
+
+REPO = Path(__file__).resolve().parents[1]
+DEMO = REPO / "formats" / "cartoon" / "demo"
+STYLE = REPO / "formats" / "cartoon" / "style.json"
+
+
+def demo_doc() -> dict:
+    doc = json.loads((DEMO / "episode.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str(DEMO / entry["rig"])
+    return doc
+
+
+def write_episode(tmp_path: Path, doc: dict) -> Path:
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
+def two_shot_episode(tmp_path: Path) -> Path:
+    doc = demo_doc()
+    first, second = doc["scenes"][0]["shots"][0], doc["scenes"][1]["shots"][0]
+    first["dur_f"] = 105
+    second["transition_in"] = {"kind": "ink_wipe"}
+    doc["scenes"][0]["shots"] = [first]
+    doc["scenes"][1]["shots"] = [second]
+    return write_episode(tmp_path, doc)
+
+
+def test_demo_compiles_to_the_committed_timeline():
+    doc = tc.compile_episode(DEMO / "episode.json")
+    assert tc.dumps(doc) == (DEMO / "timeline.json").read_text(encoding="utf-8")
+
+
+def test_demo_timeline_carries_record_times_inks_and_inlined_rigs():
+    doc = tc.compile_episode(DEMO)
+    assert doc["schema"] == "cf-toon-timeline/1"
+    assert doc["duration_f"] == 243
+    assert [(s["id"], s["record_f"], s["dur_f"]) for s in doc["shots"]] == [
+        ("s01", 0, 45), ("s02", 45, 78), ("s03", 123, 36), ("s04", 159, 24), ("s05", 183, 60)]
+    assert doc["aspects"]["16x9"] == {"width": 1920, "height": 1080, "reference_width": 1920, "preset": "landscape"}
+    cap = doc["captions"][0]
+    assert cap == {"id": "s01.c1", "shot": "s01", "text": "I FIXED THE TOASTER", "lines": ["I FIXED THE", "TOASTER"],
+                   "words": 4, "key": "TOASTER", "ink": "#FFD60A", "record_f": 4, "dur_f": 36, "aspects": ["9x16"]}
+    assert [c["aspects"] for c in doc["captions"][1:]] == [["9x16", "16x9"], ["9x16", "16x9"]]
+    s03 = doc["shots"][2]
+    assert s03["key"]["name"] == "night" and s03["key"]["sky"] == ["#232B4A", "#3A3554"]
+    assert {a["cast"]: a["cast_ink"] for a in s03["actors"]} == {"vex": "#2F5BFF", "milo": None}
+    body = next(p for p in doc["rigs"]["milo"]["views"]["front"]["parts"] if p["id"] == "body")
+    assert body["fill"] == "#8E9C6C"
+    assert doc["locations"]["kitchen"]["planes"]["sky"][0]["fill"] == "sky"
+    card = doc["shots"][1]["cards"][0]
+    assert card["ink"] == "#19C9A3" and card["words"] == 6 and card["at_f"] == 3
+    assert doc["shots"][1]["has_cards"] is True and doc["shots"][0]["has_cards"] is False
+    assert doc["lines"][0] == {"id": "s01.l1", "shot": "s01", "cast": "milo", "text": "I fixed the toaster.",
+                               "record_f": 4, "dur_f": 36, "vo": None}
+    assert doc["source_hash"].startswith("sha256:")
+
+
+def test_compile_is_deterministic_and_hash_covers_style(tmp_path):
+    a = tc.compile_episode(DEMO / "episode.json")
+    b = tc.compile_episode(DEMO / "episode.json")
+    assert tc.dumps(a) == tc.dumps(b)
+    style = json.loads(STYLE.read_text())
+    style["deadprint"]["type"]["caption"]["size"]["portrait"] = 90
+    other = tmp_path / "style.json"
+    other.write_text(json.dumps(style))
+    c = tc.compile_episode(DEMO / "episode.json", style_path=other)
+    assert c["source_hash"] != a["source_hash"]
+    assert c["shots"] == a["shots"]
+
+
+def test_render_range_includes_handles():
+    doc = tc.compile_episode(DEMO)
+    assert doc["handles_f"] == 15
+    assert doc["shots"][0]["render_f"] == [-15, 60]
+    assert doc["shots"][1]["render_f"] == [-15, 93]
+
+
+def test_transition_is_centred_on_the_cut_and_needs_handles(tmp_path):
+    path = two_shot_episode(tmp_path)
+    doc = tc.compile_episode(path)
+    assert doc["transitions"] == [{"id": "t-s03", "kind": "ink_wipe", "from": "s01", "to": "s03", "cut_f": 105,
+                                   "record_f": 102, "dur_f": 6, "from_f": [102, 105], "to_f": [105, 108]}]
+    with pytest.raises(tc.CompileError, match="handles"):
+        tc.compile_episode(path, handles_f=2)
+
+
+def test_compile_refuses_an_episode_with_problems(tmp_path):
+    doc = demo_doc()
+    doc["scenes"][0]["shots"][0]["captions"][0]["text"] = "I FIXED THE OLD TOASTER"
+    with pytest.raises(tc.CompileError, match="5 words"):
+        tc.compile_episode(write_episode(tmp_path, doc))
+
+
+def test_slice_keeps_record_times_and_drops_out_of_slice_items(tmp_path):
+    doc = demo_doc()
+    doc["slice"] = ["s01", "s03"]
+    doc["record"] = {"s03": 150}
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert [(s["id"], s["record_f"], s["in_slice"]) for s in out["shots"]] == [
+        ("s01", 0, True), ("s02", 45, False), ("s03", 150, True), ("s04", 186, False), ("s05", 210, False)]
+    assert out["duration_f"] == 270
+    assert [c["id"] for c in out["captions"]] == ["s01.c1", "s03.c1"]
+    assert [ln["id"] for ln in out["lines"]] == ["s01.l1", "s03.l1"]
+    assert out["captions"][1]["record_f"] == 158
+    assert out["transitions"] == []
+    assert len(out["markers"]) == 5
+
+
+def test_markers_one_per_shot_red_for_punchline():
+    doc = tc.compile_episode(DEMO)
+    assert [(m["offset_f"], m["color"], m["name"]) for m in doc["markers"]] == [
+        (0, "Green", "s01"), (45, "Green", "s02"), (123, "Green", "s03"), (159, "Green", "s04"), (183, "Red", "s05")]
+    assert doc["markers"][0]["note"] == "I fixed the toaster."
+    assert doc["markers"][1]["note"] == "The toaster on the counter, title card."
+    assert doc["markers"][0]["custom"] == {"shot": "s01", "scene": "sc01", "notes": "Milo, deadpan, kitchen."}
+
+
+def test_media_paths_are_absolute(tmp_path):
+    doc = demo_doc()
+    (tmp_path / "vo").mkdir()
+    (tmp_path / "vo" / "s01.wav").write_bytes(b"")
+    (tmp_path / "hit.wav").write_bytes(b"")
+    (tmp_path / "bed.wav").write_bytes(b"")
+    shot = doc["scenes"][0]["shots"][0]
+    shot["lines"][0]["vo"] = "vo/s01.wav"
+    shot["sfx"] = [{"file": "hit.wav", "at_f": 10, "db": -6}]
+    doc["music"] = [{"file": "bed.wav", "record_f": 0, "dur_f": 200, "db": -18, "fade_out_f": 30}]
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert out["lines"][0]["vo"] == str(tmp_path / "vo" / "s01.wav")
+    assert out["sfx"] == [{"id": "s01.sfx1", "shot": "s01", "file": str(tmp_path / "hit.wav"), "record_f": 10, "db": -6}]
+    assert out["music"] == [{"id": "m1", "file": str(tmp_path / "bed.wav"), "record_f": 0, "dur_f": 200, "db": -18,
+                             "fade_in_f": 0, "fade_out_f": 30}]
+
+
+def test_cli_validate_and_compile(tmp_path, capsys):
+    from cf.toon.__main__ import main
+
+    assert main(["validate", str(DEMO)]) == 0
+    assert "0 problems" in capsys.readouterr().out
+    bad = REPO / "tests" / "fixtures" / "toon" / "bad" / "caption_with_five_words.json"
+    assert main(["validate", str(bad)]) == 1
+    assert "5 words" in capsys.readouterr().out
+    out = tmp_path / "timeline.json"
+    assert main(["compile", str(DEMO), "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == (DEMO / "timeline.json").read_text(encoding="utf-8")
+    assert json.loads(out.read_text())["source_hash"] in capsys.readouterr().out
+    assert main(["compile", str(bad), "--out", str(tmp_path / "bad.json")]) == 1
+    assert not (tmp_path / "bad.json").exists()

@@ -1,0 +1,238 @@
+{
+  "schema": "cf-rig/1",
+  "id": "tall",
+  "kind": "civilian",
+  "height_H": 3.0,
+  "palette": {
+    "skin": "light",
+    "hair": "brown",
+    "costume": [
+      "olive",
+      "denim"
+    ],
+    "cast_ink": null
+  },
+  "views": {
+    "front": {
+      "parts": [
+        {
+          "id": "body",
+          "parent": null,
+          "pivot": [
+            0,
+            -60
+          ],
+          "z": 0,
+          "shape": {
+            "type": "capsule",
+            "w": 110,
+            "h": 108
+          },
+          "fill": "costume.olive",
+          "line": "outer"
+        },
+        {
+          "id": "leg_l",
+          "parent": "body",
+          "pivot": [
+            -24,
+            0
+          ],
+          "z": -1,
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 60
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "leg_r",
+          "parent": "body",
+          "pivot": [
+            24,
+            0
+          ],
+          "z": -1,
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 60
+          },
+          "fill": "costume.denim",
+          "line": "outer"
+        },
+        {
+          "id": "arm_l",
+          "parent": "body",
+          "pivot": [
+            -50,
+            -96
+          ],
+          "z": 1,
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 84
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "arm_r",
+          "parent": "body",
+          "pivot": [
+            50,
+            -96
+          ],
+          "z": 1,
+          "shape": {
+            "type": "capsule",
+            "w": 14,
+            "h": 84
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "head",
+          "parent": "body",
+          "pivot": [
+            0,
+            -108
+          ],
+          "z": 2,
+          "shape": {
+            "type": "bean",
+            "w": 100,
+            "h": 92
+          },
+          "fill": "skin",
+          "line": "outer"
+        },
+        {
+          "id": "nose",
+          "parent": "head",
+          "pivot": [
+            0,
+            -36
+          ],
+          "z": 3,
+          "shape": {
+            "type": "ellipse",
+            "w": 14,
+            "h": 10
+          },
+          "fill": "skin.shade",
+          "line": "none"
+        },
+        {
+          "id": "hair",
+          "parent": "head",
+          "pivot": [
+            0,
+            -70
+          ],
+          "z": 4,
+          "shape": {
+            "type": "path",
+            "d": "M -50 0 Q 0 -34 50 0 L 46 -14 Q 0 -40 -46 -14 Z"
+          },
+          "fill": "hair",
+          "line": "inner"
+        }
+      ],
+      "slots": {
+        "eyes": {
+          "part": "head",
+          "at": [
+            0,
+            -50
+          ],
+          "set": "lasers"
+        },
+        "brows": {
+          "part": "head",
+          "at": [
+            0,
+            -66
+          ],
+          "set": "brows"
+        },
+        "mouth": {
+          "part": "head",
+          "at": [
+            0,
+            -20
+          ],
+          "set": "mouths"
+        },
+        "hand_l": {
+          "part": "arm_l",
+          "at": [
+            0,
+            84
+          ],
+          "set": "hands"
+        },
+        "hand_r": {
+          "part": "arm_r",
+          "at": [
+            0,
+            84
+          ],
+          "set": "hands"
+        }
+      },
+      "face_box": [
+        -50,
+        -260,
+        100,
+        92
+      ]
+    }
+  },
+  "poses": {
+    "idle": {
+      "arm_l": {
+        "rot": 6
+      },
+      "arm_r": {
+        "rot": -6
+      },
+      "tail": {
+        "rot": 3
+      }
+    },
+    "shrug": {
+      "arm_l": {
+        "rot": -40,
+        "spin": 2
+      },
+      "arm_r": {
+        "rot": 40
+      },
+      "head": {
+        "dy": 4
+      }
+    },
+    "lean": {
+      "body": {
+        "rot": -4
+      },
+      "head": {
+        "rot": 3
+      }
+    }
+  },
+  "defaults": {
+    "view": "front",
+    "pose": "idle",
+    "eyes": "laser",
+    "brows": "neutral",
+    "mouth": "X",
+    "hands": "open"
+  },
+  "extra": 1
+}
