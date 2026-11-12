@@ -209,3 +209,18 @@ def test_cli_plan_defaults_to_the_walk_reel_sdr_colour(tmp_path):
     got = json.loads((tmp_path / "plan-16x9.json").read_text())
     assert "Walk Reel" in got["project_color_source"]
     assert all(got["project_settings"][k] == v for k, v in COLOR_SETTINGS.items())
+
+
+def test_cli_plan_without_a_render_index_exits_1_with_one_line(tmp_path, capsys):
+    from cf.toon.__main__ import main
+
+    (tmp_path / "timeline.json").write_bytes((DEMO / "timeline.json").read_bytes())
+    assert main(["plan", str(tmp_path), "--aspect", "9x16", "--timeline-name", "demo 9x16 b001"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert len(out) == 1 and "render-index.json" in out[0] and "not found" in out[0]
+
+
+def test_still_limit_is_shared_with_validation():
+    from cf.toon import schema
+
+    assert plan.STILL_MAX_F is schema.STILL_MAX_F

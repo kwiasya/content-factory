@@ -47,6 +47,7 @@ LEAD_FILLS = ("cast", "paper", "ink", "ink_soft", "skin", "skin.shade", "hair", 
 SLOT_SETS = ("eyes", "brows", "mouths", "hands")
 POSE_KEYS = ("rot", "scale", "dx", "dy")
 DEFAULT_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "hands": "hands"}
+STILL_MAX_F = 150
 
 
 class EpisodeError(ValueError):
@@ -85,7 +86,7 @@ def episode_path(path: Path | str) -> Path:
     return path
 
 
-def _read_json(path: Path) -> Any:
+def read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -96,7 +97,7 @@ def _read_json(path: Path) -> Any:
 
 def load(path: Path | str) -> Loaded:
     path = episode_path(path)
-    ep = _read_json(path)
+    ep = read_json(path)
     if not isinstance(ep, dict):
         raise EpisodeError(f"{path}: not a JSON object")
     rigs: dict[str, dict] = {}
@@ -109,7 +110,7 @@ def load(path: Path | str) -> Loaded:
                 problems.append(f"cast.{cid}: rig path missing")
                 continue
             try:
-                rig = _read_json(path.parent / rig_ref)
+                rig = read_json(path.parent / rig_ref)
             except EpisodeError as e:
                 problems.append(f"cast.{cid}: {e}")
                 continue
@@ -310,6 +311,27 @@ def caption_lines(text: str, max_chars: int) -> list[str]:
     return lines
 
 
+def key_span(text: str, key: str) -> tuple[int, int] | None:
+    if not key:
+        return None
+    for m in re.finditer(r"\S+", text):
+        word = m.group()
+        lead, end = 0, len(word)
+        while lead < end and not word[lead].isalnum():
+            lead += 1
+        while end > lead and not word[end - 1].isalnum():
+            end -= 1
+        if word[lead:end] == key:
+            return m.start() + lead, m.start() + end
+    return None
+
+
+def transition_gap(tid: str, prev_id: str, prev_end: int, cut: int) -> str | None:
+    if prev_end == cut:
+        return None
+    return f"{tid}: {prev_id} ends at {prev_end}, not at the cut {cut}; a transition needs adjacent shots"
+
+
 def caption_aspects(caption: dict, ep: dict) -> list[str]:
     return list(caption.get("aspects") or episode_aspects(ep))
 
@@ -458,11 +480,14 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
     caption_spans: dict[str, list[tuple[int, int, str]]] = {a: [] for a in aspects}
     card_spans: list[tuple[int, int, str]] = []
     flash_at: tuple[str, int] | None = None
+    prev: tuple[str, int] | None = None
     for index, (_, shot) in enumerate(iter_shots(d)):
         sid = shot["id"]
         start = starts.get(sid, 0)
+        live = not isinstance(sl, list) or not sl or sid in sl
         try:
-            v += _check_transition(shot, index, start, style, fps, flash_at)
+            v += _check_transition(shot, index, start, style, fps, flash_at, prev, live)
+            prev = (sid, start + shot["dur_f"]) if live else None
             t = shot.get("transition_in") or {}
             if t.get("kind") == "spot_flash":
                 flash_at = (sid, start)
@@ -538,7 +563,7 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
 
 
 def _check_transition(shot: dict, index: int, start: int, style: dict, fps: int,
-                      flash_at: tuple[str, int] | None) -> list[str]:
+                      flash_at: tuple[str, int] | None, prev: tuple[str, int] | None, live: bool) -> list[str]:
     v: list[str] = []
     sid = shot["id"]
     t = shot.get("transition_in") or {"kind": "cut"}
@@ -547,6 +572,10 @@ def _check_transition(shot: dict, index: int, start: int, style: dict, fps: int,
         return [f"{sid}: unknown transition {kind!r} (have {', '.join(TRANSITIONS)})"]
     if index == 0 and kind != "cut":
         v.append(f"{sid}: the first shot's transition_in must be cut, got {kind}")
+    if kind != "cut" and prev is not None and live:
+        gap = transition_gap(f"t-{sid}", prev[0], prev[1], start)
+        if gap:
+            v.append(gap)
     if kind in ("panel_slide", "halftone_dither") and "dur_f" not in t:
         v.append(f"{sid}: {kind} needs dur_f")
     if "dur_f" in t and not (_int(t["dur_f"]) and t["dur_f"] > 0):
@@ -743,7 +772,7 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
             v.append(f"{cid}: {len(lines)} lines (max {cap_tok['max_lines']})")
         if text != text.upper():
             v.append(f"{cid}: caption text must be all caps")
-        if c.get("key") not in [x.strip(".,;:?'\"") for x in words]:
+        if not isinstance(c.get("key"), str) or key_span(text, c["key"]) is None:
             v.append(f"{cid}: key {c.get('key')!r} is not one of its words")
         if c.get("ink") not in semantic:
             v.append(f"{cid}: ink {c.get('ink')!r} is not a semantic ink ({', '.join(semantic)})")
@@ -754,6 +783,9 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
         hold = tokens.caption_hold(style, len(words))
         if dur < hold:
             v.append(f"{cid}: dur_f {dur} below the caption hold {hold}")
+        if dur > STILL_MAX_F:
+            v.append(f"{cid}: dur_f {dur} over {STILL_MAX_F} frames, the most a PNG still lays "
+                     "(docs/resolve-rules.md)")
         if at >= shot["dur_f"]:
             v.append(f"{cid}: at_f {at} starts after the shot end ({shot['dur_f']})")
         if start + at + dur > duration:
@@ -763,6 +795,7 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
                 v.append(f"{cid}: aspect {a!r} is not an episode aspect")
             else:
                 caption_spans[a].append((start + at, start + at + dur, cid))
+    shot_cards: list[tuple[int, int, str]] = []
     for n, k in enumerate(shot.get("cards") or [], 1):
         kid = f"{sid}.k{n}"
         if k.get("kind") not in CARD_KINDS:
@@ -792,6 +825,11 @@ def _check_captions_and_cards(shot: dict, ep: dict, style: dict, start: int, dur
         if at + dur > shot["dur_f"]:
             v.append(f"{kid}: ends at {at + dur}, past the shot end ({shot['dur_f']})")
         card_spans.append((start + at, start + at + dur, kid))
+        shot_cards.append((at, at + dur, kid))
+    shot_cards.sort()
+    for (_, e0, k0), (s1, _, k1) in pairwise(shot_cards):
+        if s1 < e0:
+            v.append(f"{k0} and {k1} overlap")
     return v
 
 

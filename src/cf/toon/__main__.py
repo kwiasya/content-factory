@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -42,10 +41,14 @@ def _toon_dir(video: Path) -> Path:
 
 def _plan(args) -> int:
     toon = _toon_dir(Path(args.video))
-    timeline = json.loads((toon / "timeline.json").read_text(encoding="utf-8"))
-    index = json.loads((toon / "render-index.json").read_text(encoding="utf-8"))
-    if args.color_json:
-        color = json.loads(Path(args.color_json).read_text(encoding="utf-8"))
+    try:
+        timeline = schema.read_json(toon / "timeline.json")
+        index = schema.read_json(toon / "render-index.json")
+        color = schema.read_json(Path(args.color_json)) if args.color_json else None
+    except schema.EpisodeError as e:
+        print(e)
+        return 1
+    if color is not None:
         source = str(Path(args.color_json).absolute())
     else:
         from cf.build import COLOR_SETTINGS

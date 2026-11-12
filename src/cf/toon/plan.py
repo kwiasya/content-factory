@@ -11,8 +11,8 @@ from fractions import Fraction
 from pathlib import Path
 
 from cf.toon import SCHEMAS
+from cf.toon.schema import STILL_MAX_F
 
-STILL_MAX_F = 150
 VIDEO_TRACKS = {"1": "PICTURE", "2": "TRANSITIONS", "3": "CARDS", "4": "CAPTIONS"}
 AUDIO_TRACKS = {"1": "VO", "2": "SFX", "3": "MUSIC"}
 BINS = ("picture", "cards", "transitions", "captions", "audio", "subtitles", "timelines")

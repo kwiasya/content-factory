@@ -35,7 +35,7 @@ python -m cf.toon plan     <video dir> --aspect 9x16|16x9 --timeline-name NAME [
 
 - `validate` prints one problem per line and `- WARN …` warnings; exit 1 on any problem, 2 when the file cannot be read.
 - `compile` validates first (exit 1 with the problems, nothing written), then writes `timeline.json` next to `episode.json` (or `--out`) and prints its `source_hash`.
-- `plan` reads `timeline.json` and `render-index.json` from `<video>/toon/` (or from `<video>/` when there is no `toon/`), writes `plan-<aspect>.json` and `<id>-<aspect>.srt` there. `--project` defaults to `cf-toon-<id>`. `--color-json` is a JSON object of project colour settings; without it the plan uses Walk Reel's managed SDR strings (`cf.build.COLOR_SETTINGS`) until the Resolve assembler wires the S12 choice. The plan records the source in `project_color_source`. A `PlanError` (exit 1) names the index entry or caption at fault.
+- `plan` reads `timeline.json` and `render-index.json` from `<video>/toon/` (or from `<video>/` when there is no `toon/`), writes `plan-<aspect>.json` and `<id>-<aspect>.srt` there. `--project` defaults to `cf-toon-<id>`. `--color-json` is a JSON object of project colour settings; without it the plan uses Walk Reel's managed SDR strings (`cf.build.COLOR_SETTINGS`) until the Resolve assembler wires the S12 choice. The plan records the source in `project_color_source`. A missing or unreadable `timeline.json`, `render-index.json` or colour file, and a `PlanError` naming the index entry or caption at fault, print one line and exit 1.
 
 ## `cf-rig/1`
 
@@ -73,7 +73,7 @@ Top level: `schema`, `id`, `title`, `format` (`cartoon`), `private`, `fps`, `asp
 - `camera.<aspect>`: `x`, `y` (the stage point at the frame centre), `zoom`, `move`: null or one of `push` (`at_f`, `dur_f`, `to_zoom`; `to_zoom / zoom − 1` within `timing_f.push_pct` %), `pan` (`at_f`, `dur_f`, `to_x`, `to_y`), `whip`, `snap_zoom`, `shake` (`at_f`; length from `timing_f`). One move per Shot per aspect, inside the Shot.
 - `actors[]`: `cast`, `plane` (`stage`, or `mid`/`fg`), `x`, `y` (feet), `view`, `pose`, `scale`, `face` (`eyes`, `brows`, `mouth`), `keys` (`[{at_f, pose?, x?, y?, view?, face?}]`, sorted, inside the Shot).
 - `lines[]`: `cast`, `text` (verbatim into the `.srt`), `at_f`, `dur_f`, `vo` (path relative to `episode.json`, or null: a warning, nothing on A1).
-- `captions[]`: one chunk each: `text` (all caps), `key` (one of its words, on a slab), `ink` (a semantic ink), `at_f`, `dur_f`, `aspects` (default: all). A caption may run past its Shot, not past the episode end.
+- `captions[]`: one chunk each: `text` (all caps), `key` (one of its words, on a slab; a word is a run of non-space characters with the non-alphanumeric characters at both ends removed, so `TOAST.` and `«ТОСТ»` match `TOAST` and `ТОСТ`, and `TOASTER` does not match `TOAST`), `ink` (a semantic ink), `at_f`, `dur_f`, `aspects` (default: all). A caption may run past its Shot, not past the episode end.
 - `cards[]`: `kind` (`title | label | count | rule`), `header`, `body` (sentence case), `number`, `ink` (semantic; cobalt and violet are `fill_only`), `at_f`, `dur_f`, `out` (`cut | peel`), `anchor` (`world | screen`), `x`, `y`. A card ends inside its Shot.
 - `sfx[]`: `file`, `at_f`, `db`. `music[]`: `file`, `record_f`, `dur_f`, `db`, `fade_in_f`, `fade_out_f`.
 
@@ -85,11 +85,11 @@ Problems (`python -m cf.toon validate`; each has a fixture in `tests/fixtures/to
 4. a camera for every aspect, at most one move, move parameters inside the timing tokens;
 5. actors: known cast, view, pose and face values;
 6. cast inks: distinct per cast member; per Shot at most `spot_inks.cast_max_per_shot` cast inks, `print_max_per_shot` semantic inks across captions and cards, `total_max_per_shot` in all;
-7. captions: 1 to `type.caption.max_words` words, at most `max_chars_line` per line after the greedy break, at most `max_lines`; all caps; key is a word; semantic ink; `dur_f >= timing_f.caption_hold`; no two captions overlap in one aspect;
-8. cards: known kind, `out`, anchor; body not all caps; semantic, not fill-only, ink; `dur_f >= timing_f.card_hold` over header and body words; ends inside its Shot;
+7. captions: 1 to `type.caption.max_words` words, at most `max_chars_line` per line after the greedy break, at most `max_lines`; all caps; key is a word (`schema.key_span`, the same rule compile uses); semantic ink; `timing_f.caption_hold <= dur_f <= 150` (`schema.STILL_MAX_F`, the limit `plan` also enforces); no two captions overlap in one aspect;
+8. cards: known kind, `out`, anchor; body not all caps; semantic, not fill-only, ink; `dur_f >= timing_f.card_hold` over header and body words; ends inside its Shot; no two cards of one Shot overlap;
 9. one text source at a time: no caption overlaps a card in the same aspect;
 10. no `!` in any string; hype words (`tokens.HYPE_WORDS`, empty) are warnings;
-11. known transitions, first Shot cut, `spot_flash` at most once per `flash_min_gap_s`;
+11. known transitions, first Shot cut, `spot_flash` at most once per `flash_min_gap_s`; a transition between two in-slice Shots needs them adjacent in record time (no `record` gap);
 12. named `vo`, `sfx` and `music` files exist;
 13. a `punchline` Shot lasts at least `timing_f.deadpan_hold_min` frames after its last line, caption or card, with no camera move in that tail.
 
@@ -106,8 +106,8 @@ The only seam between Python and the engine; self-contained (Rigs and locations 
 - `rigs.<rig id>`: the Rig with every part `fill` in hex.
 - `locations.<id>`: shapes with hex fills; `sky` and `haze` stay as those tokens because one location serves several scene keys: the engine paints them from the Shot's `key.sky` (two stops, top to bottom) and `key.haze`.
 - `shots[]` in record order: `id`, `scene`, `index`, `in_slice`, `record_f`, `dur_f`, `render_f` (`[-handles_f, dur_f + handles_f]`: composition frame 0 is Shot frame `-handles_f`), `location`, `key` (the `scene_keys` entry plus `name`; `power` adds `tint_ink` in hex), `register`, `camera` (per aspect, as in the episode), `actors` (`cast`, `rig`, `plane`, `x`, `y`, `view`, `pose`, `scale`, `face` with Rig defaults filled in, `keys`, `cast_ink` hex or null), `cards` (`id`, `kind`, `header`, `body`, `number`, `ink` hex, `at_f`, `dur_f`, `out`, `anchor`, `x`, `y`, `words`), `has_cards`, `beat`, `notes`.
-- `transitions[]`: `id`, `kind`, `from`, `to`, `cut_f`, `record_f = cut_f − floor(dur_f / 2)`, `dur_f`, `from_f` `[record_f, cut_f]`, `to_f` `[cut_f, record_f + dur_f]`, `chip` (panel slide only). Compile fails when `handles_f < ceil(dur_f / 2)` or the two Shots are not adjacent in record time.
-- `captions[]`: `id`, `shot`, `text`, `lines`, `words`, `key`, `ink` hex, `record_f`, `dur_f`, `aspects`.
+- `transitions[]`: `id`, `kind`, `from`, `to`, `cut_f`, `record_f = cut_f − floor(dur_f / 2)`, `dur_f`, `from_f` `[record_f, cut_f]`, `to_f` `[cut_f, record_f + dur_f]`, `chip` (panel slide only). Compile fails when `handles_f < ceil(dur_f / 2)`; Shots that are not adjacent in record time already fail validation.
+- `captions[]`: `id`, `shot`, `text`, `lines`, `words`, `key`, `key_span`, `ink` hex, `record_f`, `dur_f`, `aspects`. `key_span` is `[start, end]`, code-point offsets into `text` (end exclusive) covering the key word without the punctuation around it: `text[start:end] == key`. The engine slices the slab by these offsets only.
 - `lines[]`: `id`, `shot`, `cast`, `text`, `record_f`, `dur_f`, `vo` (absolute path or null). `sfx[]`: `id`, `shot`, `file`, `record_f`, `db`. `music[]`: `id`, `file`, `record_f`, `dur_f`, `db`, `fade_in_f`, `fade_out_f`. Media paths are absolute.
 - `markers[]`: one per Shot: `offset_f`, `color` (`Red` for a punchline, else `Green`), `name`, `note` (the Shot's lines, else its notes), `custom` (`shot`, `scene`, `notes`).
 

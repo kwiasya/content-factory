@@ -223,3 +223,41 @@ def test_shot_length_outside_pacing_is_a_warning_not_a_problem(tmp_path):
     assert f.problems == []
     assert has(f.warnings, "s01", "9x16", "4.0 s")
     assert not has(f.warnings, "s01", "16x9")
+
+
+@pytest.mark.parametrize(("text", "key", "span"), [
+    ("IT ALSO MAKES TOAST.", "TOAST", (14, 19)),
+    ("WRONG KITCHEN, AGAIN", "KITCHEN", (6, 13)),
+    ("ЭТО ТОЖЕ «ТОСТ».", "ТОСТ", (10, 14)),
+    ("I FIXED THE TOASTER", "TOASTER", (12, 19)),
+])
+def test_key_span_covers_the_key_word_without_its_punctuation(text, key, span):
+    assert schema.key_span(text, key) == span
+    assert text[span[0]:span[1]] == key
+
+
+@pytest.mark.parametrize(("text", "key"), [("I FIXED THE TOASTER", "TOAST"), ("FIXED IT", "PORTAL"), ("FIXED IT", "")])
+def test_key_that_is_not_a_whole_word_has_no_span(text, key):
+    assert schema.key_span(text, key) is None
+
+
+def test_two_cards_overlap_in_one_shot():
+    assert has(problems("two_cards_overlap"), "s01.k1", "s01.k2", "overlap")
+
+
+def test_caption_longer_than_a_still_is_a_problem():
+    assert has(problems("caption_longer_than_a_still"), "s01.c1", "151", "150")
+
+
+def test_transition_across_a_record_gap_is_a_problem():
+    assert has(problems("transition_across_a_record_gap"), "t-s02", "not at the cut 80")
+
+
+def test_record_gap_into_a_shot_outside_the_slice_is_not_a_transition_problem(tmp_path):
+    doc = json.loads((BAD / "transition_across_a_record_gap.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str((BAD / entry["rig"]).resolve())
+    doc["slice"] = ["s02"]
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(doc))
+    assert schema.check_path(path).problems == []

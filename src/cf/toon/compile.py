@@ -164,6 +164,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
                 "lines": schema.caption_lines(c["text"], cap_tok["max_chars_line"]),
                 "words": len(c["text"].split()),
                 "key": c["key"],
+                "key_span": list(schema.key_span(c["text"], c["key"])),
                 "ink": tokens.semantic(style, c["ink"]),
                 "record_f": start + c["at_f"],
                 "dur_f": c["dur_f"],
@@ -231,15 +232,9 @@ def _transition(t: dict, prev: dict, shot: dict, style: dict, handles_f: int) ->
     tid = f"t-{shot['id']}"
     dur = schema.transition_dur(style, t)
     cut = shot["record_f"]
-    problems = []
-    if prev["record_f"] + prev["dur_f"] != cut:
-        problems.append(f"{tid}: {prev['id']} ends at {prev['record_f'] + prev['dur_f']}, "
-                        f"not at the cut {cut}; a transition needs adjacent shots")
     if math.ceil(dur / 2) > handles_f:
-        problems.append(f"{tid}: {t['kind']} of {dur} frames needs handles_f >= {math.ceil(dur / 2)}, "
-                        f"have {handles_f}")
-    if problems:
-        raise CompileError(problems)
+        need = math.ceil(dur / 2)
+        raise CompileError([f"{tid}: {t['kind']} of {dur} frames needs handles_f >= {need}, have {handles_f}"])
     record = cut - dur // 2
     out = {"id": tid, "kind": t["kind"], "from": prev["id"], "to": shot["id"], "cut_f": cut,
            "record_f": record, "dur_f": dur, "from_f": [record, cut], "to_f": [cut, record + dur]}

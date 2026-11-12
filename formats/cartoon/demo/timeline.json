@@ -22,6 +22,10 @@
       "id": "s01.c1",
       "ink": "#FFD60A",
       "key": "TOASTER",
+      "key_span": [
+        12,
+        19
+      ],
       "lines": [
         "I FIXED THE",
         "TOASTER"
@@ -40,6 +44,10 @@
       "id": "s03.c1",
       "ink": "#FF4B33",
       "key": "KITCHEN",
+      "key_span": [
+        6,
+        13
+      ],
       "lines": [
         "WRONG KITCHEN"
       ],
@@ -57,6 +65,10 @@
       "id": "s05.c1",
       "ink": "#FF4FA3",
       "key": "TOAST",
+      "key_span": [
+        14,
+        19
+      ],
       "lines": [
         "IT ALSO MAKES",
         "TOAST"
@@ -1151,7 +1163,7 @@
       "scene": "sc02"
     }
   ],
-  "source_hash": "sha256:9a827f912e13d3ca7cc6490d4993ac1f3d8c364d2ace00c24a6533cfd4446d18",
+  "source_hash": "sha256:fb61d083f50e2cde0948993af33c1330784bc4270c8117f5aa6a67437a825248",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "af6de38b3081d373318cd283f3b85f8846bc0b8fb614ded778010213f6c7e162",

@@ -47,7 +47,7 @@ def test_demo_timeline_carries_record_times_inks_and_inlined_rigs():
     assert doc["aspects"]["16x9"] == {"width": 1920, "height": 1080, "reference_width": 1920, "preset": "landscape"}
     cap = doc["captions"][0]
     assert cap == {"id": "s01.c1", "shot": "s01", "text": "I FIXED THE TOASTER", "lines": ["I FIXED THE", "TOASTER"],
-                   "words": 4, "key": "TOASTER", "ink": "#FFD60A", "record_f": 4, "dur_f": 36, "aspects": ["9x16"]}
+                   "words": 4, "key": "TOASTER", "key_span": [12, 19], "ink": "#FFD60A", "record_f": 4, "dur_f": 36, "aspects": ["9x16"]}
     assert [c["aspects"] for c in doc["captions"][1:]] == [["9x16", "16x9"], ["9x16", "16x9"]]
     s03 = doc["shots"][2]
     assert s03["key"]["name"] == "night" and s03["key"]["sky"] == ["#232B4A", "#3A3554"]
@@ -154,3 +154,24 @@ def test_cli_validate_and_compile(tmp_path, capsys):
     assert json.loads(out.read_text())["source_hash"] in capsys.readouterr().out
     assert main(["compile", str(bad), "--out", str(tmp_path / "bad.json")]) == 1
     assert not (tmp_path / "bad.json").exists()
+
+
+def test_captions_carry_the_key_span_in_code_points(tmp_path):
+    def caption(shot):
+        return shot["captions"][0]
+    doc = demo_doc()
+    caption(doc["scenes"][1]["shots"][0]).update(text="WRONG KITCHEN, AGAIN", key="KITCHEN")
+    caption(doc["scenes"][1]["shots"][2]).update(text="ЭТО ТОЖЕ «ТОСТ».", key="ТОСТ")
+    caption(doc["scenes"][0]["shots"][0]).update(text="I FIXED THE TOAST.", key="TOAST")
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert [(c["text"], c["key_span"]) for c in out["captions"]] == [
+        ("I FIXED THE TOAST.", [12, 17]), ("WRONG KITCHEN, AGAIN", [6, 13]), ("ЭТО ТОЖЕ «ТОСТ».", [10, 14])]
+    demo = tc.compile_episode(DEMO)
+    assert [c["key_span"] for c in demo["captions"]] == [[12, 19], [6, 13], [14, 19]]
+
+
+def test_transition_across_a_record_gap_fails_compile_with_the_validate_message(tmp_path):
+    doc = demo_doc()
+    doc["record"] = {"s03": 130}
+    with pytest.raises(tc.CompileError, match="t-s03: s02 ends at 123, not at the cut 130"):
+        tc.compile_episode(write_episode(tmp_path, doc))
