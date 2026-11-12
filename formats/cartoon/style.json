@@ -1,0 +1,274 @@
+{
+  "schema": "cf-style/1",
+  "name": "cartoon-deadprint-0.1",
+  "status": "deadprint-0.1 (2026-11-12): house style Deadprint approved by the author on the example page A1 (cast sheet, two 9:16 frames, a 16:9 two-shot, Splash to Flat); the full style-frame gate (9 stills and a 5 s motion test) comes before the pilot",
+  "audience": "YouTube viewers of deadpan superhero and apocalypse cartoons; the Shorts audience is baited into the long episodes",
+  "_doc": "Style profile of the Cartoon Format (ADR 0009, ADR 0016): one full profile, nothing inherited from the root style.json. Rules live in formats/cartoon/STYLE.md; every value lives here. The house style tokens are the `deadprint` section; canvas, canvases, safe_zone, pacing, transitions, audio and render hold the values the other Formats keep in the same places. typography, colors, overlay_positions and animation point to `deadprint` instead of repeating it, so each value has one home. upscale, reframe, assets and footage are null: the Format is code-drawn, with no Clips to upscale or reframe and no Library cues yet. Pixel numbers are reference px of the canvas preset: 1080 wide for portrait, 1920 wide for landscape (canvas pixels = reference px x width / reference_width). Frame counts are at canvas.fps. Character sizes are in u, where the head height H is 100 u. No code reads this file yet: the cf.toon compiler and the overlays Toon engine (planned, ADR 0016) are its readers.",
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "reference_width": 1080,
+    "note": "Active default canvas (= canvases.portrait). The art is vector, so a 2160x3840 render (--canvas 2160x3840) keeps the same reference space at scale 2."
+  },
+  "canvases": {
+    "_doc": "Each aspect is framed from the same scene layers with its own camera, never cropped from the other (STYLE.md, 9:16 and 16:9).",
+    "portrait": {
+      "width": 1080,
+      "height": 1920,
+      "fps": 30,
+      "reference_width": 1080,
+      "note": "9:16 YouTube Shorts; safe_zone is the top-level one."
+    },
+    "landscape": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "reference_width": 1920,
+      "note": "16:9 long episode on YouTube. Reference space 1920x1080; x2 at 3840x2160.",
+      "safe_zone": {
+        "top": 54,
+        "bottom": 130,
+        "left": 96,
+        "right": 96,
+        "source": "5 % margins all round (title-safe for 16:9); bottom 12 % keeps text clear of the YouTube progress bar and player controls (as in the Walk Reel profile's landscape preset)",
+        "units": "reference px (reference_width 1920)"
+      }
+    }
+  },
+  "safe_zone": {
+    "top": 288,
+    "bottom": 672,
+    "left": 130,
+    "right": 130,
+    "right_rail": {
+      "width": 230,
+      "from_y": 1150
+    },
+    "source": "Portrait: the union of the Reels and Shorts UI. Sides 130, bottom 672 and the right rail (230 px wide from y 1150, so x <= 850 below it) as in the Walk Reel and Meme cut profiles (docs/research/SYNTHESIS.md); top 288 instead of 269, the stricter Shorts top bar.",
+    "units": "reference px (canvas.reference_width = 1080)"
+  },
+  "typography": {
+    "preset": null,
+    "font": null,
+    "_see": "deadprint.type: caption, slam, card and number faces, sizes and case"
+  },
+  "colors": {
+    "_see": "deadprint.color and deadprint.scene_keys"
+  },
+  "overlay_positions": {
+    "_units": "reference px",
+    "_see": "deadprint.layout: caption band, card band, focus point, name chip; the 16:9 caption is placed against the face boxes, not at a fixed point"
+  },
+  "animation": {
+    "_see": "deadprint.timing_f and deadprint.steps"
+  },
+  "pacing": {
+    "shot_s": {
+      "portrait": {"median": 1.2, "min": 0.5, "max": 3.5},
+      "landscape": {"median": 3.0, "min": 0.8, "max": 8}
+    },
+    "note": "shot_s is descriptive, not a quota (research 07 and 11: no quota for cuts). Binding rules: every shot changes information, and the deadpan hold after a punchline (deadprint.timing_f.deadpan_hold_min).",
+    "target_length_s": {
+      "portrait": {"max": 60},
+      "landscape": null
+    }
+  },
+  "transitions": {
+    "default": "cut",
+    "scene_change": "ink_wipe",
+    "time_or_place_jump": "panel_slide",
+    "flashback": "halftone_dither",
+    "flash": "spot_flash",
+    "note": "Frame counts in deadprint.timing_f (ink_wipe, flash, flash_min_gap_s). Cross-dissolves only as the halftone dither of a flashback."
+  },
+  "color": {
+    "hdr_source": null,
+    "rule": "code-drawn SDR, Rec.709 gamma 2.4; no grade and no Look on top of the token palette"
+  },
+  "look": {
+    "drx": null,
+    "lut": null
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak_dbtp": -1,
+    "note": "Voices are Chatterbox stock voices, music is our own (ACE-Step 1.5), SFX our own or licence-checked in the asset manifest (ADR 0016)."
+  },
+  "assets": null,
+  "footage": null,
+  "speech": {
+    "on_camera_allowed": true,
+    "off_camera_allowed": true,
+    "note": "Characters speak on screen (lip-sync shapes A-H and X, deadprint.character); a narrator off screen is allowed."
+  },
+  "ending": {
+    "default": "deadpan_hold",
+    "note": "The last beat is a punchline and a deadpan hold; a Short ends pointing to its long episode."
+  },
+  "upscale": null,
+  "reframe": null,
+  "render": {
+    "format": "mp4",
+    "codec": "H264",
+    "bitrate_mbps": {
+      "1080x1920": 22,
+      "1920x1080": 22,
+      "2160x3840": 45,
+      "3840x2160": 45
+    },
+    "note": "Final assembly and render in DaVinci Resolve from per-shot clips (ADR 0016)."
+  },
+  "deadprint": {
+    "version": "deadprint-0.1",
+    "color": {
+      "paper": "#F4ECDD",
+      "paper_shade": "#E2D6C3",
+      "ink": "#1B1730",
+      "ink_soft": "#3A3554",
+      "semantic": {
+        "key": "#FFD60A",
+        "danger": "#FF4B33",
+        "gain": "#19C9A3",
+        "joke": "#FF4FA3"
+      },
+      "cast_inks": ["#2F5BFF", "#7A4DFF", "#FF8A3D", "#9BE22D"],
+      "cast_ink_names": ["cobalt", "violet", "orange", "lime"],
+      "fill_only": ["#2F5BFF", "#7A4DFF"],
+      "fill_only_note": "contrast against ink about 3.4: fills only, never a text slab",
+      "contrast_vs_ink": {"key": 12.3, "gain": 8.2, "joke": 5.7, "danger": 5.2, "paper": 14.8},
+      "world_chroma_max": 0.08,
+      "spot_chroma_min": 0.16,
+      "max_spot_inks_per_shot": 2,
+      "cast_hue_gap_deg": 40,
+      "semantic_hue_guard_deg": 20,
+      "face_bg_min_dL": 0.25
+    },
+    "scene_keys": {
+      "day_calm": {"sky": ["#BFD9DD", "#F0E6CF"], "haze": "#DCE6E0", "tint": ["#F4ECDD", 0.0], "key_deg": 315},
+      "golden": {"sky": ["#F2B880", "#F6E3BE"], "haze": "#F0D9B8", "tint": ["#FF8A3D", 0.12], "key_deg": 290},
+      "threat": {"sky": ["#8E9AA6", "#C9CEC9"], "haze": "#B8C0C2", "tint": ["#5B5A8C", 0.25], "key_deg": 0},
+      "night": {"sky": ["#232B4A", "#3A3554"], "haze": "#39406A", "tint": ["#232B4A", 0.45], "key_deg": 45},
+      "power": {"tint": ["<cast_ink>", 0.45], "halftone": true},
+      "tint_max": 0.45
+    },
+    "character": {
+      "unit": "H=100u",
+      "heights_H": {"civilian": 2.6, "hero": 3.4, "threat_min": 4.0},
+      "head_u": {"civilian": [100, 92], "hero": [100, 84]},
+      "hero_chest_u": {"shoulders": 150, "waist": 70},
+      "hero_block_w_u": 30,
+      "line_u": {"outer": 4, "inner": 2, "prop": 3},
+      "limb_u": {"civilian": 14, "hero": 18},
+      "mouth_max_w_u": 46,
+      "mouths": {
+        "lip_sync": ["A", "B", "C", "D", "E", "F", "G", "H", "X"],
+        "acting": ["grin", "frown", "grit", "smirk", "shock-o", "flat"]
+      },
+      "sets": {
+        "brows": ["neutral", "up", "angry", "sad", "one-up"],
+        "eyes": ["open", "half", "closed", "wide", "happy-squint", "pinpoint"],
+        "hands": ["open", "fist", "point", "grip", "thumb"]
+      },
+      "views": ["front", "three_quarter", "profile"],
+      "shadow": {"part_mult": 0.22, "contact_mult": 0.25},
+      "speaking_head_min": {"portrait": 0.20, "landscape": 0.28}
+    },
+    "planes": {
+      "sky": {"parallax": 0.05, "haze": 0.0, "blur": 0},
+      "far": {"parallax": 0.15, "haze": 0.6, "blur": 3},
+      "mid": {"parallax": 0.4, "haze": 0.3, "blur": 0},
+      "stage": {"parallax": 1.0, "haze": 0.0, "blur": 0},
+      "fg": {"parallax": 1.6, "haze": 0.0, "blur": 14, "darken": 0.25},
+      "overscan": 0.2
+    },
+    "splash": {"halftone_dot": 7, "halftone_angle": 30, "rim_u": 3, "misregister_px": 4},
+    "fx": {"grain": 0.06, "vignette": 0.12},
+    "text": {
+      "exclamation_marks": false,
+      "hype_words": false,
+      "numbers": "tied to a visible object",
+      "source": "author/how-i-talk.md"
+    },
+    "type": {
+      "caption": {
+        "family": "Sofia Sans Extra Condensed",
+        "weight": 900,
+        "case": "upper",
+        "fill": "paper",
+        "stroke_color": "ink",
+        "size": {"portrait": 92, "portrait_min": 72, "landscape": 68, "landscape_min": 56},
+        "stroke_px": 8,
+        "shadow": [5, 5, 0],
+        "line_height": 0.95,
+        "max_words": 4,
+        "max_chars_line": 18,
+        "max_lines": 2,
+        "slab": {"pad": [14, 6], "radius": 6, "tilt_deg": -2, "scale": 1.15, "text": "ink", "text_on_danger": "paper"}
+      },
+      "slam": {"family": "Dela Gothic One", "weight": 400, "case": "upper", "max_words": 2, "size": {"portrait": 150, "landscape": 170}},
+      "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 46, "landscape": 40}},
+      "number": {"family": "JetBrains Mono", "weight": 800}
+    },
+    "layout": {
+      "portrait": {
+        "card_band": [288, 560],
+        "focus_y": 760,
+        "focus_tol": 80,
+        "caption_band": [980, 1150],
+        "caption_max_w": 720,
+        "caption_ink_x": [130, 950],
+        "rail_ink_x_max": 850,
+        "rail_from_y": 1150,
+        "readable_max_y": 1248,
+        "note": "caption_band bounds the caption's text box; slab, stroke and shadow stay inside caption_ink_x, and any part of them at or below rail_from_y stays at x <= rail_ink_x_max. Auto-fit shrinks the caption down to type.caption.size.portrait_min before it breaks a bound."
+      },
+      "landscape": {
+        "caption_band": [720, 926],
+        "caption_max_w": 1100,
+        "caption_face_clear_px": 24,
+        "chip_x": 120,
+        "chip_bottom_y": 920,
+        "panel_gutter": 16,
+        "note": "The keyword caption sits in the lower third, bottom edge at most 926, centred by default, and keeps caption_face_clear_px away from every face box; when no position in the band clears the faces, the camera moves, not the caption."
+      }
+    },
+    "mg": {
+      "radius": {"card": 28, "chip": 16, "pill": 999},
+      "stroke": 5,
+      "shadow": [8, 8, 0],
+      "tilt_max_deg": 2,
+      "header_h": 44,
+      "ring_stroke": 4
+    },
+    "timing_f": {
+      "stamp_in": 5,
+      "stamp_from_scale": 1.18,
+      "stamp_ease": "out-back",
+      "peel_out": 4,
+      "slab_pop": 2,
+      "counter_tick": 2,
+      "ring_expand": 18,
+      "ink_wipe": 6,
+      "whip": 4,
+      "snap_zoom": 2,
+      "snap_zoom_scale": 1.35,
+      "push_pct": [4, 8],
+      "shake": 6,
+      "shake_px": 14,
+      "flash": 2,
+      "flash_min_gap_s": 20,
+      "anticipation": 3,
+      "overshoot": 2,
+      "pose_hold_min": 6,
+      "deadpan_hold_min": 18,
+      "smear": [1, 2],
+      "blink": 3,
+      "blink_gap": [75, 150],
+      "breath_pct": 1.5,
+      "caption_hold": "max(18, 8*words)",
+      "card_hold": "24 + 8*words"
+    },
+    "steps": {"character": 2, "bg_idle": 3, "camera": 1, "print": 1}
+  }
+}
