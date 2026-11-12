@@ -383,8 +383,9 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     changed = False
     fkey = fit_key(style)
     for ln in lines:
-        entry = {"key": ln.key, "fit_key": fkey, "file": None, "frames": None, "tempo": None, "lufs": None, "bus_lufs": None, "true_peak_dbtp": None,
-                 "limiter_gr_db": None, "speech_s": None, "grown_from": None, "status": "failed"}
+        entry = {"key": ln.key, "fit_key": fkey, "file": None, "frames": None, "tempo": None, "lufs": None,
+                 "bus_lufs": None, "true_peak_dbtp": None, "limiter_gr_db": None, "speech_s": None, "grown_from": None,
+                 "stale": None, "status": "failed"}
         try:
             if not ln.raw.is_file():
                 raise VoError(f"{ln.id}: no take ({worker_error or 'the worker made none'})")
@@ -423,7 +424,12 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
         except (VoError, OSError, wave.Error, EOFError, ValueError) as e:
             failed += 1
             msg = str(e)
-            out(msg if msg.startswith(f"{ln.id}:") else f"{ln.id}: {msg}")
+            msg = msg if msg.startswith(f"{ln.id}:") else f"{ln.id}: {msg}"
+            out(msg)
+            if ln.data.get("vo") is not None:
+                entry["stale"] = f"{ln.data['vo']} cleared: {msg}"
+                ln.data["vo"] = None
+                changed = True
         entries[ln.id] = entry
         lufs = "-" if entry["lufs"] is None else f"{entry['lufs']:.1f}"
         tempo = "-" if entry["tempo"] is None else f"{entry['tempo']:.3f}"

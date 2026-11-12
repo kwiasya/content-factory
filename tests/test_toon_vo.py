@@ -335,3 +335,35 @@ def test_worker_timeout_kills_and_names_the_line(tmp_path, worker_log, capsys):
     assert time.monotonic() - t0 < 10
     msg = str(e.value)
     assert "\n" not in msg and msg.startswith("s02.l1:") and "1 s" in msg
+
+
+def test_failed_fit_clears_vo_and_marks_stale(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s03": [line("Wrong kitchen.", 8, 30, "vex")]})
+    assert run(video) == 0
+    old = lines_of(video)["s03.l1"]["vo"]
+    ep = episode(video)
+    ep["scenes"][1]["shots"][0]["lines"][0]["dur_f"] = 22
+    (video / "toon" / "episode.json").write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+    assert lines_of(video)["s03.l1"]["dur_f"] == 22
+    out: list[str] = []
+    assert run(video, out) == 1
+    assert lines_of(video)["s03.l1"]["vo"] is None
+    entry = index(video)["s03.l1"]
+    assert entry["status"] == "failed" and entry["file"] is None
+    assert entry["stale"].startswith(f"{old} cleared: s03.l1: speech")
+    assert index(video)["s01.l1"]["stale"] is None
+    assert schema.check_path(video).problems == []
+
+
+def test_validate_rejects_a_take_whose_key_is_another_voice(tmp_path, worker_log):
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s02": [line("Other line.", 10, 30, "milo")]})
+    assert run(video) == 0
+    assert schema.check_path(video).problems == []
+    ep = episode(video)
+    ep["cast"]["narrator"]["voice"] = {"seed": 7}
+    (video / "toon" / "episode.json").write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+    (problem,) = schema.check_path(video).problems
+    assert problem.startswith("s01.l1 vo:") and "another text or voice" in problem
+    (video / "toon" / "vo" / "vo-index.json").unlink()
+    (problem,) = schema.check_path(video).problems
+    assert problem.startswith("s01.l1 vo:") and "another text or voice" in problem

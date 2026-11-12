@@ -1204,7 +1204,8 @@ def _check_voice(cid: str, voice: Any, base: Path | None) -> list[str]:
     return v
 
 
-def _check_vo(ref: str, where: str, dur_f: Any, fps: int, base: Path | None) -> list[str]:
+def _check_vo(ref: str, where: str, dur_f: Any, fps: int, base: Path | None, text: Any = None,
+              voice: Any = None) -> list[str]:
     if base is None or not _int(dur_f):
         return []
     try:
@@ -1217,6 +1218,24 @@ def _check_vo(ref: str, where: str, dur_f: Any, fps: int, base: Path | None) -> 
     want = dur_f * VO_RATE / fps
     if frames != want:
         return [f"{where}: {ref} has {frames} samples, dur_f {dur_f} needs {want:g} at {VO_RATE} Hz"]
+    if not isinstance(text, str):
+        return []
+    from cf.toon import vo
+
+    try:
+        key = vo.line_key(text, voice, base)
+    except (OSError, TypeError, AttributeError):
+        return []
+    try:
+        lines = read_json(base / "vo" / "vo-index.json").get("lines") or {}
+    except (EpisodeError, AttributeError):
+        lines = {}
+    took = next((e.get("key") for e in lines.values() if isinstance(e, dict) and e.get("file") == ref), None)
+    if took is None and (m := re.fullmatch(r"vo/[^/]+-([0-9a-f]{8})-\d+f(?:-[0-9a-f]{6})?\.wav", ref)):
+        took = m.group(1)
+    if isinstance(took, str) and not key.startswith(took):
+        return [f"{where}: {ref} was made from another text or voice (take key {took[:8]}, the line's is {key[:8]}): "
+                "run python -m cf.toon.vo again"]
     return []
 
 
@@ -1235,7 +1254,8 @@ def _check_lines(shot: dict, cast: dict, base: Path | None, fps: int, warnings: 
             warnings.append(f"{where}: no vo (nothing placed on the VO track)")
         else:
             found = _check_file(line["vo"], f"{where} vo", base)
-            v += found or _check_vo(line["vo"], f"{where} vo", line.get("dur_f"), fps, base)
+            voice = cast[line["cast"]].get("voice") if isinstance(cast.get(line.get("cast")), dict) else None
+            v += found or _check_vo(line["vo"], f"{where} vo", line.get("dur_f"), fps, base, line.get("text"), voice)
     return v
 
 
