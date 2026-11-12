@@ -7,12 +7,16 @@ import { loadFont as loadBodoniModa } from "@remotion/google-fonts/BodoniModa";
 import { loadFont as loadCaveat } from "@remotion/google-fonts/Caveat";
 import { loadFont as loadCormorantGaramond } from "@remotion/google-fonts/CormorantGaramond";
 import { loadFont as loadCormorantSC } from "@remotion/google-fonts/CormorantSC";
+import { loadFont as loadDelaGothicOne } from "@remotion/google-fonts/DelaGothicOne";
 import { loadFont as loadGreatVibes } from "@remotion/google-fonts/GreatVibes";
 import { loadFont as loadInter } from "@remotion/google-fonts/Inter";
 import { loadFont as loadInterTight } from "@remotion/google-fonts/InterTight";
+import { loadFont as loadJetBrainsMono } from "@remotion/google-fonts/JetBrainsMono";
 import { loadFont as loadMontserrat } from "@remotion/google-fonts/Montserrat";
 import { loadFont as loadNunito } from "@remotion/google-fonts/Nunito";
 import { loadFont as loadPlayfair } from "@remotion/google-fonts/PlayfairDisplay";
+import { loadFont as loadSofiaSansCondensed } from "@remotion/google-fonts/SofiaSansCondensed";
+import { loadFont as loadSofiaSansExtraCondensed } from "@remotion/google-fonts/SofiaSansExtraCondensed";
 import { loadFont as loadSpaceGrotesk } from "@remotion/google-fonts/SpaceGrotesk";
 import { loadFont as loadSpecialElite } from "@remotion/google-fonts/SpecialElite";
 import { loadFont as loadTikTokSans } from "@remotion/google-fonts/TikTokSans";
@@ -29,12 +33,16 @@ const LOADERS: Record<string, AnyLoader> = {
   caveat: loadCaveat as unknown as AnyLoader,
   "cormorant garamond": loadCormorantGaramond as unknown as AnyLoader,
   "cormorant sc": loadCormorantSC as unknown as AnyLoader,
+  "dela gothic one": loadDelaGothicOne as unknown as AnyLoader,
   "great vibes": loadGreatVibes as unknown as AnyLoader,
   inter: loadInter as unknown as AnyLoader,
   "inter tight": loadInterTight as unknown as AnyLoader,
+  "jetbrains mono": loadJetBrainsMono as unknown as AnyLoader,
   montserrat: loadMontserrat as unknown as AnyLoader,
   nunito: loadNunito as unknown as AnyLoader,
   "playfair display": loadPlayfair as unknown as AnyLoader,
+  "sofia sans condensed": loadSofiaSansCondensed as unknown as AnyLoader,
+  "sofia sans extra condensed": loadSofiaSansExtraCondensed as unknown as AnyLoader,
   "space grotesk": loadSpaceGrotesk as unknown as AnyLoader,
   "special elite": loadSpecialElite as unknown as AnyLoader,
   // TikTok Sans (OFL 1.1): the tiktok-list and tiktok-caption presets.
@@ -51,6 +59,15 @@ export type LoadedFont = {
   ready: Promise<unknown>;
 };
 
+const LATIN = ["latin", "latin-ext"];
+
+const SUBSETS: Record<string, string[]> = {
+  "dela gothic one": [...LATIN, "cyrillic"],
+  "jetbrains mono": [...LATIN, "cyrillic", "cyrillic-ext"],
+  "sofia sans condensed": [...LATIN, "cyrillic", "cyrillic-ext"],
+  "sofia sans extra condensed": [...LATIN, "cyrillic", "cyrillic-ext"],
+};
+
 const cache = new Map<string, LoadedFont>();
 
 /** Load one face of a known Google font. Unknown families fall back to the plain
@@ -65,7 +82,7 @@ export const loadFace = (family: string, weight: number, italic = false): Loaded
     ? (() => {
         const f = loader(italic ? "italic" : "normal", {
           weights: [String(weight)],
-          subsets: ["latin", "latin-ext"],
+          subsets: SUBSETS[id] ?? LATIN,
         });
         return { css: f.fontFamily, known: true, ready: f.waitUntilDone() };
       })()
