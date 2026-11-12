@@ -80,7 +80,8 @@ def test_next_version_counts_failed_and_is_shared_across_aspects(dirs):
                 "demo 16x9 b003"]
     assert rb.next_version(existing, "demo") == 5
     assert rb.next_version([], "demo") == 1
-    assert rb.next_version(["demo 9x16 b002"], "demo", reports=["build-demo-16x9-b006.json", "build-other-9x16-b9.json"]) == 7
+    reports = ["build-demo-16x9-b006.json", "build-other-9x16-b9.json"]
+    assert rb.next_version(["demo 9x16 b002"], "demo", reports=reports) == 7
     world, _ = build(dirs)
     for name in existing[1:]:
         world.projects["cf-toon-demo"].media_pool.CreateEmptyTimeline(name)
@@ -290,15 +291,16 @@ def render_setup(dirs, monkeypatch):
 def test_render_on_the_fake_checks_the_palette_and_restores_page_and_timeline(dirs, monkeypatch, capsys):
     world, project, cli = render_setup(dirs, monkeypatch)
     b001 = project.timelines[0]
-    b001.enabled[("video", 3)] = False
+    b001.enabled[("subtitle", 1)] = False
     assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 0
     assert (dirs.out / "demo-9x16-b001.mp4").is_file()
     assert world.page == "color" and project.current_timeline.name == "other"
-    assert b001.enabled == {("video", 2): True, ("video", 3): False, ("video", 4): True, ("subtitle", 1): True}
+    assert b001.enabled == {("video", 2): True, ("video", 3): True, ("video", 4): True, ("subtitle", 1): False}
     toggles = [c[2] for c in world.calls if c[1] == "SetTrackEnable"]
     assert toggles[:4] == [("video", 2, False), ("video", 3, False), ("video", 4, False), ("subtitle", 1, False)]
-    assert sorted(toggles[4:]) == [("subtitle", 1, True), ("video", 2, True), ("video", 3, False), ("video", 4, True)]
+    assert sorted(toggles[4:]) == [("subtitle", 1, False), ("video", 2, True), ("video", 3, True), ("video", 4, True)]
     report = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
+    assert report["check_only"] is False
     pal = report["palette"]
     assert (report["ok"], pal["status"], pal["skipped"]) == (True, "ok", [])
     assert [(s["shot"], s["offset"], s["src_frame"]) for s in pal["samples"]] == [
@@ -318,7 +320,8 @@ def test_a_failed_restore_does_not_hide_the_first_error(dirs, monkeypatch, capsy
     monkeypatch.setattr(cli.verify, "palette_diff", boom)
     assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 1
     (line,) = capsys.readouterr().out.strip().splitlines()
-    assert line.startswith("palette boom") and "could not return to the 'color' page" in line
+    assert line.startswith("render demo 9x16 b001: palette: ResolveError: palette boom")
+    assert "could not return to the 'color' page" in line
     assert project.timelines[0].enabled == {("video", 2): True, ("video", 3): True, ("video", 4): True,
                                             ("subtitle", 1): True}
 
@@ -427,3 +430,69 @@ def test_audio_track_not_stereo_is_a_mismatch(dirs):
     world, (report,) = build(dirs, first_audio="mono")
     assert report["ok"] is False
     assert report["mismatches"] == ["audio 1 sub-type: 'mono', plan 'stereo'"]
+
+
+def test_render_check_only_skips_render_timeline_and_records_check_only(dirs, monkeypatch, capsys):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    dirs.out.mkdir(parents=True, exist_ok=True)
+    (dirs.out / "demo-9x16-b001.mp4").write_bytes(b"made earlier")
+    checked = []
+    monkeypatch.setattr(cli.render_check, "run", lambda out, **k: checked.append(out) or 0)
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001", "--check-only"]) == 0
+    assert "AddRenderJob" not in world.methods() and "StartRendering" not in world.methods()
+    assert (dirs.out / "demo-9x16-b001.mp4").read_bytes() == b"made earlier"
+    assert checked == [dirs.out / "demo-9x16-b001.mp4"]
+    report = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
+    assert report["check_only"] is True and report["ok"] is True and report["job"] is None
+    assert report["frames"] == 243 and report["palette"]["status"] == "ok" and report["fidelity"]["ok"] is True
+    assert world.page == "color" and project.current_timeline.name == "other"
+
+
+def test_render_check_only_without_the_mp4_is_one_line_exit_1(dirs, monkeypatch, capsys):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    n = len(world.calls)
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001", "--check-only"]) == 1
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert "demo-9x16-b001.mp4" in line and "does not exist" in line
+    assert world.calls[n:] == []
+
+
+def test_keyboard_interrupt_in_palette_restores_tracks_and_page(dirs, monkeypatch):
+    world, project, cli = render_setup(dirs, monkeypatch)
+
+    def interrupt(png, clip, f):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.verify, "palette_diff", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"])
+    assert world.page == "color" and project.current_timeline.name == "other"
+    project.current_timeline = project.timelines[0]
+    assert all(project.timelines[0].GetIsTrackEnabled(*t) for t in (("video", 2), ("video", 3), ("video", 4),
+                                                                    ("subtitle", 1)))
+
+
+def test_render_refuses_a_disabled_planned_track(dirs, monkeypatch, capsys):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    project.timelines[0].enabled[("audio", 2)] = False
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 1
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert line.startswith("render demo 9x16 b001: render: ResolveError:") and "audio track 2 (SFX) is disabled" in line
+    assert "AddRenderJob" not in world.methods() and not (dirs.out / "demo-9x16-b001.mp4").exists()
+    assert world.page == "color" and project.current_timeline.name == "other"
+
+
+def test_ffmpeg_failure_in_fidelity_prints_one_line_exit_1(dirs, monkeypatch, capsys):
+    import subprocess
+
+    world, project, cli = render_setup(dirs, monkeypatch)
+
+    def ffmpeg_fails(a, b):
+        raise subprocess.CalledProcessError(1, ["ffmpeg", "-i", str(a)])
+
+    monkeypatch.setattr(cli.verify, "ssim_frames", ffmpeg_fails)
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 1
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert line.startswith("render demo 9x16 b001: fidelity: CalledProcessError: Command ")
+    with pytest.raises(subprocess.CalledProcessError):
+        cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001", "--debug", "--check-only"])

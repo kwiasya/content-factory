@@ -108,17 +108,29 @@ def _set_track(d: ResolveDriver, tl, track: tuple[str, int], on: bool) -> None:
 
 
 def _guarded(body, restore):
-    """``body()``, then ``restore()`` either way; a failed restore is reported with the error it followed."""
+    """``body()``, then ``restore()`` on any exit, KeyboardInterrupt too; the first error propagates, and a
+    failed restore is reported with it."""
     try:
         result = body()
-    except Exception as e:
+    except BaseException as e:
         try:
             restore()
         except Exception as r:
+            if not isinstance(e, Exception):
+                e.add_note(f"restore also failed: {r}")
+                raise e from None
             raise ResolveError(f"{e}; restore also failed: {r}") from e
         raise
     restore()
     return result
+
+
+def _require_enabled(d: ResolveDriver, tl, doc: dict) -> None:
+    """Every planned track (V1-V4, A1-A3) of the current timeline ``tl`` is enabled, else one ResolveError."""
+    off = [f"{kind} track {idx} ({name}) is disabled" for kind, names in doc["tracks"].items()
+           for idx, name in names.items() if not d.call(tl.GetIsTrackEnabled, kind, int(idx))]
+    if off:
+        raise ResolveError(f"{', '.join(off)}: enable it in Resolve, then render again")
 
 
 def _palette(d: ResolveDriver, tl, doc: dict, dirs: rb.ToonDirs) -> dict:
@@ -171,7 +183,8 @@ def _restore(d: ResolveDriver, page: str | None, timeline: str | None) -> None:
             raise ResolveError(f"could not return to the {page!r} page")
 
 
-def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -> dict:
+def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path, step: list[str],
+                    check_only: bool) -> dict:
     c = doc["canvas"]
     settings = (*preset_settings(Canvas(c["width"], c["height"], c["fps"]), doc["render"]["video_kbps"]),
                 ("ExportSubtitle", False))
@@ -180,9 +193,18 @@ def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -
     cur = d.call(d.project.GetCurrentTimeline)
     prev = d.call(cur.GetName) if cur else None
     def body():
-        result = d.render_timeline(doc["timeline"], out, fmt=fmt, codec=codec, settings=settings)
         tl = d.find_timeline(doc["timeline"])
+        if tl is None:
+            raise ResolveError(f"timeline {doc['timeline']!r} not found")
+        d.call(d.project.SetCurrentTimeline, tl)
+        now = d.call(d.project.GetCurrentTimeline)
+        if now is None or d.call(now.GetName) != doc["timeline"]:
+            raise ResolveError(f"could not make {doc['timeline']!r} the current timeline")
+        _require_enabled(d, tl, doc)
+        result = None if check_only else d.render_timeline(doc["timeline"], out, fmt=fmt, codec=codec,
+                                                            settings=settings)
         frames = int(d.call(tl.GetEndFrame)) - int(d.call(tl.GetStartFrame))
+        step[0] = "palette"
         stem = rb.dashed(doc["timeline"])
         palette = _palette(d, tl, doc, dirs)
         pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
@@ -193,8 +215,8 @@ def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -
         return result, frames, palette, sheet, thumbs
 
     result, frames, palette, sheet, thumbs = _guarded(body, lambda: _restore(d, page, prev))
-    return {"job": result["job"], "status": result["status"], "frames": frames,
-            "palette": palette, "sheet": str(sheet) if thumbs.get("success") else None}
+    return {"job": result["job"] if result else None, "status": result["status"] if result else None,
+            "frames": frames, "palette": palette, "sheet": str(sheet) if thumbs.get("success") else None}
 
 
 def _render(args) -> int:
@@ -211,6 +233,10 @@ def _render(args) -> int:
         print(f"timeline.json source_hash {timeline['source_hash']} differs from the plan's {doc['source_hash']}")
         return 1
     out = dirs.out / f"{stem}.mp4"
+    if args.check_only and not out.is_file():
+        print(f"{out} does not exist: --check-only checks a render made earlier; render without it first")
+        return 1
+    step = ["render"]
     try:
         with resolve_lock():
             d = _connect()
@@ -221,21 +247,27 @@ def _render(args) -> int:
                 print(f"project {doc['project']!r} not found: run python -m cf.toon build first")
                 return 1
             d.get_or_create_project(doc["project"])
-            report = _resolve_checks(d, doc, dirs, out)
-    except ResolveError as e:
-        print(e)
+            report = _resolve_checks(d, doc, dirs, out, step, args.check_only)
+        c = doc["canvas"]
+        canvas = Canvas(c["width"], c["height"], c["fps"])
+        step[0] = "render_check"
+        check = render_check.run(out, expect_duration=report["frames"] / c["fps"],
+                                 expected=render_check.expected_for(canvas),
+                                 silent=not any(p["media_type"] == 2 for p in doc["placements"]),
+                                 fix=args.fix_loudness)
+        step[0] = "fidelity"
+        preview = next(e["file"] for e in index["entries"] if e["id"] == f"preview.{doc['aspect']}")
+        fid = verify.fidelity(verify.ssim_frames(Path(preview), out),
+                              verify.inside_shot_frames(timeline, doc["aspect"]))
+    except Exception as e:
+        if args.debug:
+            raise
+        print(f"render {args.timeline}: {step[0]}: {type(e).__name__}: {e}")
         return 1
-    c = doc["canvas"]
-    canvas = Canvas(c["width"], c["height"], c["fps"])
-    check = render_check.run(out, expect_duration=report["frames"] / c["fps"],
-                             expected=render_check.expected_for(canvas),
-                             silent=not any(p["media_type"] == 2 for p in doc["placements"]),
-                             fix=args.fix_loudness)
-    preview = next(e["file"] for e in index["entries"] if e["id"] == f"preview.{doc['aspect']}")
-    fid = verify.fidelity(verify.ssim_frames(Path(preview), out), verify.inside_shot_frames(timeline, doc["aspect"]))
     pal = report["palette"]
     ok = check == 0 and fid["ok"] and pal["ok"]
-    doc_out = {"timeline": doc["timeline"], "out": str(out), "preview": preview, **report,
+    doc_out = {"timeline": doc["timeline"], "out": str(out), "check_only": args.check_only, "preview": preview,
+               **report,
                "render_check": {"pass": check == 0}, "fidelity": fid, "ok": ok}
     path = dirs.out / f"render-{stem}.json"
     tc.write(doc_out, path)
@@ -272,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("video", help="Video folder the timeline was built from")
     r.add_argument("--timeline", required=True, help='timeline name, e.g. "demo 9x16 b002"')
     r.add_argument("--fix-loudness", action="store_true")
+    r.add_argument("--check-only", action="store_true",
+                   help="check out/<timeline>.mp4 rendered earlier: render_check, fidelity, palette; no render")
+    r.add_argument("--debug", action="store_true", help="keep the traceback of a failed check step")
     r.set_defaults(func=_render)
     args = ap.parse_args(argv)
     try:

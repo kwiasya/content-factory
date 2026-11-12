@@ -1,8 +1,8 @@
 """Build one Toon episode in Resolve from its ``cf-toon-plan/1`` files: a new versioned timeline per aspect, read back.
 
 ``prepare`` compiles the episode and renders its clips (no Resolve); ``build_episode`` plans each aspect under
-the next free ``<episode> <aspect> b<NNN>`` name (one number for every aspect of a build), places it (``build_aspect``), reads it back (``read_back``) and
-writes ``build-<timeline>.json``. Rules: ``docs/toon.md``, ``docs/resolve-rules.md`` (Cartoon assembly).
+the next free ``<episode> <aspect> b<NNN>`` name (one number for every aspect of a build), places it
+(``build_aspect``), reads it back (``read_back``) and writes ``build-<timeline>.json``. Rules: ``docs/toon.md``, ``docs/resolve-rules.md`` (Cartoon assembly).
 """
 
 from __future__ import annotations
