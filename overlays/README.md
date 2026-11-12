@@ -67,7 +67,7 @@ node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video
   caption and aspect: one RGBA PNG at the canvas size; with `--preview`: an H.264 mp4 of the whole episode per aspect.
 - File names carry a hash of the job's inputs and of the engine sources, so a second run renders nothing
   (`status: cached`); `--force` renders again.
-- `<video>/toon/render-index.json` lists every file (`cf-toon-render-index/1`). The last stdout line is a JSON summary
+- `<video>/toon/render-index.json` lists every file (`cf-toon-render-index/1`); a partial run (`--only`, one `--aspect`) merges into it. A timeline compiled against another `style.json` exits 2. The last stdout line is a JSON summary
   `{rendered, cached, failed, seconds, index}`; exit 0 ok, 1 render failed, 2 bad input.
 - `npm test` runs the engine's pure-module tests with `node --test`.
 

@@ -106,6 +106,7 @@ export type Caption = {
   lines: string[];
   words: number;
   key: string;
+  key_span: [number, number];
   ink: string;
   record_f: number;
   dur_f: number;
@@ -292,6 +293,8 @@ export const assertTimeline = (x: unknown): ToonTimeline => {
     if (!ids.has(str(c, "shot", p))) fail(`${p}.shot`, "unknown shot");
     arr(c.lines, `${p}.lines`).forEach((l, j) => typeof l === "string" || fail(`${p}.lines[${j}]`, "must be a string"));
     str(c, "key", p);
+    const span = arr(c.key_span, `${p}.key_span`);
+    if (span.length !== 2 || !span.every(Number.isInteger)) fail(`${p}.key_span`, "must be [start, end] code-point offsets");
     str(c, "ink", p);
     int(c, "record_f", p);
     int(c, "dur_f", p);

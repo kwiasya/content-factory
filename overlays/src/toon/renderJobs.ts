@@ -1,5 +1,6 @@
 import { fileName, jobHash } from "./hash.ts";
-import type { Aspect, EntryKind, Shot, ToonTimeline } from "./timeline.ts";
+import type { Aspect, Caption, EntryKind, Shot, ToonTimeline, Transition } from "./timeline.ts";
+import { transitionSpan } from "./transitionsMath.ts";
 
 export type Codec = "prores_4444" | "png" | "h264";
 
@@ -25,10 +26,42 @@ export type JobOptions = { outDir: string; preview: boolean; engineHash: string;
 
 const EXT: Record<Codec, string> = { prores_4444: "mov", png: "png", h264: "mp4" };
 
-const shotWorld = (t: ToonTimeline, s: Shot) => ({
-  shot: s,
+const pictureSlice = (t: ToonTimeline, s: Shot, aspect: Aspect) => ({
+  id: s.id,
+  dur_f: s.dur_f,
+  key: s.key,
+  register: s.register,
+  camera: s.camera[aspect],
+  actors: s.actors,
   rigs: Object.fromEntries([...new Set(s.actors.map((a) => a.rig))].sort().map((r) => [r, t.rigs[r]])),
   location: t.locations[s.location],
+});
+
+const cardsSlice = (t: ToonTimeline, s: Shot, aspect: Aspect) => {
+  const world = s.cards.some((c) => c.anchor === "world");
+  return {
+    dur_f: s.dur_f,
+    cards: s.cards,
+    camera: world ? s.camera[aspect] : null,
+    location: world ? t.locations[s.location].size : null,
+  };
+};
+
+const captionSlice = (c: Caption) => ({ text: c.text, lines: c.lines, key_span: c.key_span, ink: c.ink });
+
+const transitionSlice = (t: ToonTimeline, tr: Transition, from: Shot, to: Shot, aspect: Aspect) => ({
+  kind: tr.kind,
+  chip: tr.chip ?? null,
+  span: transitionSpan(tr, t.shots),
+  from: pictureSlice(t, from, aspect),
+  to: pictureSlice(t, to, aspect),
+});
+
+const previewSlice = (t: ToonTimeline, aspect: Aspect) => ({
+  duration_f: t.duration_f,
+  shots: t.shots.map((s) => ({ picture: pictureSlice(t, s, aspect), cards: cardsSlice(t, s, aspect), in_slice: s.in_slice, record_f: s.record_f })),
+  transitions: t.transitions,
+  captions: t.captions.filter((c) => c.aspects.includes(aspect)).map((c) => ({ ...captionSlice(c), shot: c.shot, record_f: c.record_f, dur_f: c.dur_f })),
 });
 
 export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions): Job[] => {
@@ -69,22 +102,22 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
     };
     const span = (s: Shot) => s.dur_f + 2 * t.handles_f;
     for (const s of shots.filter((x) => wanted(x.id)))
-      add(`${s.id}.picture.${aspect}`, "picture", "ToonShot", { shotId: s.id, pass: "picture" }, span(s), "prores_4444", shotWorld(t, s), { shot: s.id });
+      add(`${s.id}.picture.${aspect}`, "picture", "ToonShot", { shotId: s.id, pass: "picture" }, span(s), "prores_4444", pictureSlice(t, s, aspect), { shot: s.id });
     for (const s of shots.filter((x) => x.has_cards && wanted(x.id)))
-      add(`${s.id}.cards.${aspect}`, "cards", "ToonShot", { shotId: s.id, pass: "cards" }, span(s), "prores_4444", s, { shot: s.id });
+      add(`${s.id}.cards.${aspect}`, "cards", "ToonShot", { shotId: s.id, pass: "cards" }, span(s), "prores_4444", cardsSlice(t, s, aspect), { shot: s.id });
     for (const tr of t.transitions) {
       const from = byId.get(tr.from);
       const to = byId.get(tr.to);
       if (!from || !to || !(wanted(tr.from) || wanted(tr.to))) continue;
       add(`${tr.id}.${aspect}`, "transition", "ToonTransition", { transitionId: tr.id }, tr.dur_f, "prores_4444",
-        { tr, from: shotWorld(t, from), to: shotWorld(t, to) }, { transitionId: tr.id });
+        transitionSlice(t, tr, from, to, aspect), { transitionId: tr.id });
     }
     for (const c of t.captions) {
       if (!c.aspects.includes(aspect) || !byId.has(c.shot) || !wanted(c.shot)) continue;
-      add(`${c.id}.${aspect}`, "caption", "ToonCaption", { captionId: c.id }, 1, "png", c, { caption: c.id });
+      add(`${c.id}.${aspect}`, "caption", "ToonCaption", { captionId: c.id }, 1, "png", captionSlice(c), { caption: c.id });
     }
     if (opts.preview)
-      add(`preview.${aspect}`, "preview", `Toon-${aspect}`, {}, t.duration_f, "h264", t, {});
+      add(`preview.${aspect}`, "preview", `Toon-${aspect}`, {}, t.duration_f, "h264", previewSlice(t, aspect), {});
   }
   return jobs;
 };

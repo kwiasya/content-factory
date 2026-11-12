@@ -74,3 +74,54 @@ test("jobHash is canonical over key order and fileName swaps dots for dashes", (
   assert.equal(jobHash({ a: 1, b: [1, { c: 2, d: 3 }] }, "e"), jobHash({ b: [1, { d: 3, c: 2 }], a: 1 }, "e"));
   assert.equal(fileName("s01.c1.9x16", "0123456789abcdef", "png"), "s01-c1-9x16-01234567.png");
 });
+
+const hashes = (t: ReturnType<typeof load>, aspects: ("9x16" | "16x9")[] = ["9x16", "16x9"]) =>
+  Object.fromEntries(renderJobs(t, aspects, opts).map((j) => [j.id, j.hash]));
+const changedIds = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).filter((k) => a[k] !== b[k]);
+
+test("shifting every record frame by 30 keeps every clip hash", () => {
+  const t = load();
+  for (const s of t.shots) s.record_f += 30;
+  for (const tr of t.transitions) {
+    tr.record_f += 30;
+    tr.cut_f += 30;
+    tr.from_f = tr.from_f.map((f: number) => f + 30);
+    tr.to_f = tr.to_f.map((f: number) => f + 30);
+  }
+  for (const c of t.captions) c.record_f += 30;
+  t.duration_f += 30;
+  assert.deepEqual(changedIds(hashes(load()), hashes(t)), ["preview.9x16", "preview.16x9"]);
+});
+
+test("editing shot notes and shot indexes changes no hash", () => {
+  const t = load();
+  for (const s of t.shots) {
+    s.notes = "rewritten";
+    s.index += 10;
+  }
+  assert.deepEqual(changedIds(hashes(load()), hashes(t)), []);
+});
+
+test("a 16x9 camera edit leaves every 9x16 hash alone", () => {
+  const t = load();
+  t.shots[0].camera["16x9"].x += 50;
+  assert.deepEqual(changedIds(hashes(load()), hashes(t)), ["s01.picture.16x9", "preview.16x9"]);
+});
+
+test("a card edit re-renders the cards pass only", () => {
+  const t = load();
+  t.shots[1].cards[0].body = "Now with two portals.";
+  assert.deepEqual(changedIds(hashes(load()), hashes(t)), ["s02.cards.9x16", "preview.9x16", "s02.cards.16x9", "preview.16x9"]);
+});
+
+test("a caption ink edit re-renders that caption only", () => {
+  const t = load();
+  t.captions[1].ink = "#FFD60A";
+  assert.deepEqual(changedIds(hashes(load()), hashes(t)), ["s03.c1.9x16", "preview.9x16", "s03.c1.16x9", "preview.16x9"]);
+});
+
+test("an actor edit in the to-shot re-renders its picture and the transition into it", () => {
+  const t = load();
+  t.shots[2].actors[0].x += 40;
+  assert.deepEqual(changedIds(hashes(load(), ["9x16"]), hashes(t, ["9x16"])), ["s03.picture.9x16", "t-s03.9x16", "preview.9x16"]);
+});

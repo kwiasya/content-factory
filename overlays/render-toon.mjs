@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { jobEntry, mergeEntries } from "./src/toon/renderIndex.ts";
 import { renderJobs } from "./src/toon/renderJobs.ts";
 import { assertTimeline } from "./src/toon/timeline.ts";
 
@@ -54,6 +55,10 @@ try {
 } catch (e) {
   die(2, `bad timeline ${timelinePath}: ${e.message}`);
 }
+const stylePath = path.join(REPO, "formats/cartoon/style.json");
+const styleSha = createHash("sha256").update(fs.readFileSync(stylePath)).digest("hex");
+if (timeline.style.sha256 !== styleSha)
+  die(2, `${timelinePath} was compiled against another ${path.relative(REPO, stylePath)} (sha256 ${timeline.style.sha256}, now ${styleSha}); recompile it with python -m cf.toon compile`);
 const aspects = args.aspect === "both" ? Object.keys(timeline.aspects) : [args.aspect];
 for (const a of aspects) if (!timeline.aspects[a]) die(2, `aspect ${a} is not in the timeline`);
 if (args.only) {
@@ -68,7 +73,7 @@ const files = (dir) =>
 
 const engineHash = (() => {
   const h = createHash("sha256");
-  const list = [...files(path.join(HERE, "src/toon")), path.join(HERE, "src/fonts.ts"), path.join(REPO, "formats/cartoon/style.json")]
+  const list = [...files(path.join(HERE, "src/toon")), path.join(HERE, "src/fonts.ts"), path.join(HERE, "package-lock.json"), stylePath]
     .map((f) => [path.relative(REPO, f), f])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [rel, f] of list) {
@@ -81,6 +86,7 @@ const engineHash = (() => {
 })();
 
 const jobs = renderJobs(timeline, aspects, { outDir, preview: args.preview, only: args.only ?? undefined, engineHash });
+const current = new Map(renderJobs(timeline, Object.keys(timeline.aspects), { outDir, preview: true, engineHash }).map((j) => [j.id, j.hash]));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const acquireLock = async () => {
@@ -191,22 +197,7 @@ try {
       probe(job);
       if (fresh) summary.rendered++;
       else summary.cached++;
-      entries.push({
-        id: job.id,
-        kind: job.kind,
-        aspect: job.aspect,
-        ...(job.shot ? { shot: job.shot } : {}),
-        ...(job.transitionId ? { transition: job.transitionId } : {}),
-        ...(job.caption ? { caption: job.caption } : {}),
-        file: job.out,
-        frames: job.frames,
-        width: job.width,
-        height: job.height,
-        codec: job.codec,
-        alpha: job.alpha,
-        hash: job.hash,
-        status: fresh ? "rendered" : "cached",
-      });
+      entries.push(jobEntry(job, fresh ? "rendered" : "cached"));
     } catch (e) {
       summary.failed++;
       exitCode = 1;
@@ -214,8 +205,13 @@ try {
     }
   }
   if (!exitCode) {
-    entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const index = { schema: "cf-toon-render-index/1", timeline: timelinePath, source_hash: timeline.source_hash, engine_hash: engineHash, entries };
+    let previous = [];
+    try {
+      const old = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+      if (old.schema === "cf-toon-render-index/1" && old.timeline === timelinePath && Array.isArray(old.entries)) previous = old.entries;
+    } catch {}
+    const merged = mergeEntries(previous, entries, current, (f) => fs.existsSync(f));
+    const index = { schema: "cf-toon-render-index/1", timeline: timelinePath, source_hash: timeline.source_hash, engine_hash: engineHash, entries: merged };
     fs.writeFileSync(indexPath, JSON.stringify(index, null, 2) + "\n");
   }
 } catch (e) {

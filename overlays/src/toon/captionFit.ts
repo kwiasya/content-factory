@@ -37,21 +37,41 @@ export const captionBand = (tokens: ToonTokens, aspect: Aspect, width: number): 
   return { width, band: layout.caption_band, maxW: layout.caption_max_w, inkX: [safe.left, width - safe.right], rail: null };
 };
 
-const splitKey = (line: string, key: string): { text: string; key: boolean }[] => {
-  const m = new RegExp(`(^|\\s)(${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=\\s|$)`).exec(line);
-  if (!m) return [{ text: line, key: false }];
-  const start = m.index + m[1].length;
-  const end = start + key.length;
-  return [
-    { text: line.slice(0, start), key: false },
-    { text: line.slice(start, end), key: true },
-    { text: line.slice(end), key: false },
-  ].filter((p) => p.text.length > 0);
+export type Piece = { text: string; key: boolean };
+
+export type KeyedCaption = { id: string; text: string; lines: string[]; key_span: [number, number] };
+
+export const captionPieces = (c: KeyedCaption): Piece[][] => {
+  const chars = Array.from(c.text);
+  const span = c.key_span;
+  if (!Array.isArray(span) || span.length !== 2 || !span.every(Number.isInteger))
+    throw new Error(`caption ${c.id}: key_span must be [start, end]`);
+  const [ks, ke] = span;
+  if (ks < 0 || ke > chars.length || ks >= ke) throw new Error(`caption ${c.id}: key_span [${ks}, ${ke}] is empty or outside its ${chars.length} characters`);
+  let cursor = 0;
+  let placed = false;
+  const out = c.lines.map((line) => {
+    const lc = Array.from(line);
+    while (cursor < chars.length && chars.slice(cursor, cursor + lc.length).join("") !== line) cursor++;
+    if (cursor >= chars.length) throw new Error(`caption ${c.id}: line ${JSON.stringify(line)} is not in its text`);
+    const ls = cursor;
+    const le = ls + lc.length;
+    cursor = le;
+    if (ke <= ls || ks >= le) return [{ text: line, key: false }];
+    if (ks < ls || ke > le) throw new Error(`caption ${c.id}: key_span [${ks}, ${ke}] crosses a line break`);
+    placed = true;
+    return [
+      { text: lc.slice(0, ks - ls).join(""), key: false },
+      { text: lc.slice(ks - ls, ke - ls).join(""), key: true },
+      { text: lc.slice(ke - ls).join(""), key: false },
+    ].filter((p) => p.text.length > 0);
+  });
+  if (!placed) throw new Error(`caption ${c.id}: key_span [${ks}, ${ke}] falls between its lines`);
+  return out;
 };
 
 const layoutAt = (
-  lines: string[],
-  key: string,
+  lines: Piece[][],
   measure: Measure,
   b: CaptionBand,
   t: CaptionType,
@@ -67,12 +87,10 @@ const layoutAt = (
   const [sx, sy] = t.shadow;
   const tilt = (Math.abs(t.slab.tilt_deg) * Math.PI) / 180;
   const y0 = (b.band[0] + b.band[1]) / 2 - textH / 2;
-  let keyUsed = false;
   const out: CaptionLine[] = [];
   const ink: InkBox[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const pieces = keyUsed ? [{ text: lines[i], key: false }] : splitKey(lines[i], key);
-    if (pieces.some((p) => p.key)) keyUsed = true;
+    const pieces = lines[i];
     const widths = pieces.map((p) => (p.key ? measure(p.text, keySize) + 2 * padX : measure(p.text, size)));
     const lineW = widths.reduce((a, w) => a + w, 0);
     if (lineW > b.maxW) return null;
@@ -104,8 +122,7 @@ const layoutAt = (
 };
 
 export const fitCaption = (
-  lines: string[],
-  key: string,
+  lines: Piece[][],
   measure: Measure,
   band: CaptionBand,
   t: CaptionType,
@@ -114,7 +131,7 @@ export const fitCaption = (
   const max = aspect === "9x16" ? t.size.portrait : t.size.landscape;
   const min = aspect === "9x16" ? t.size.portrait_min : t.size.landscape_min;
   for (let size = max; size >= min; size -= 2) {
-    const fit = layoutAt(lines, key, measure, band, t, size);
+    const fit = layoutAt(lines, measure, band, t, size);
     if (fit) return fit;
   }
   return null;

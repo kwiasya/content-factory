@@ -22,6 +22,12 @@ test("assertTimeline names the path of a missing nested field", () => {
   assert.throws(() => assertTimeline(t), /shots\[2\]\.dur_f/);
 });
 
+test("assertTimeline requires each caption's key span", () => {
+  const t = load();
+  delete t.captions[1].key_span;
+  assert.throws(() => assertTimeline(t), /captions\[1\]\.key_span/);
+});
+
 test("assertTimeline rejects a shot whose camera lacks an aspect", () => {
   const t = load();
   delete t.shots[0].camera["16x9"];
