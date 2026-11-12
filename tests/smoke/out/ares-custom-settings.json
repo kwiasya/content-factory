@@ -1,0 +1,101 @@
+{
+  "resolve": "21.2.0.6",
+  "project": "smoke-2026-11-13-ares-probe",
+  "user_project_before": "cf-toon-bench-last-farm",
+  "custom_settings": {
+    "before": {
+      "custom": {
+        "useCustomSettings": "1",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "plain": {
+        "useCustomSettings": null,
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      }
+    },
+    "project_1920x1080": {
+      "custom": {
+        "useCustomSettings": "1",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "plain": {
+        "useCustomSettings": null,
+        "timelineResolutionWidth": "1920",
+        "timelineResolutionHeight": "1080",
+        "timelineFrameRate": 30.0
+      }
+    },
+    "project_back_1080x1920": {
+      "custom": {
+        "useCustomSettings": "1",
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      },
+      "plain": {
+        "useCustomSettings": null,
+        "timelineResolutionWidth": "1080",
+        "timelineResolutionHeight": "1920",
+        "timelineFrameRate": 30.0
+      }
+    },
+    "custom_keeps_size": true,
+    "plain_follows_project": true
+  },
+  "export_frame_disabled_track": {
+    "on": [
+      {
+        "enabled_reads": true,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "rgb_mean": [
+          0.0,
+          14.0,
+          255.0
+        ]
+      },
+      {
+        "enabled_reads": true,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "rgb_mean": [
+          0.0,
+          14.0,
+          255.0
+        ]
+      }
+    ],
+    "off": [
+      {
+        "enabled_reads": false,
+        "result": {
+          "success": true,
+          "width": 1080,
+          "height": 1920
+        },
+        "rgb_mean": [
+          255.0,
+          24.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  "export_frame_omits_disabled": true,
+  "subtypes": {
+    "audio_1_new_timeline": "stereo"
+  },
+  "user_project_restored": true
+}
