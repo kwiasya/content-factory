@@ -552,3 +552,58 @@ def test_location_file_and_item_errors():
     assert has(found, "location kitchen.stage[0]", "r -4")
     assert has(found, "location kitchen", "palette.tan", "#RRGGBB")
     assert has(found, "location kitchen", "unknown key lights")
+
+
+def demo_with(tmp_path: Path, edit) -> Path:
+    doc = json.loads((DEMO / "episode.json").read_text())
+    for entry in doc["cast"].values():
+        entry["rig"] = str(DEMO / entry["rig"])
+    doc["cast"]["walker"] = {"rig": str(FULL / "rigs" / "walker.rig.json"), "name": "Walker", "voice": None}
+    edit({s["id"]: s for sc in doc["scenes"] for s in sc["shots"]})
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
+def walking(shots: dict, keys: list) -> None:
+    actor = shots["s01"]["actors"][0]
+    actor.update(cast="walker", x=900, keys=keys, cycles=[{"name": "walk", "at_f": 8, "dur_f": 32}])
+    shots["s01"]["lines"][0]["cast"] = "walker"
+
+
+def test_a_linear_walk_at_stride_speed_gives_no_foot_slide(tmp_path):
+    path = demo_with(tmp_path, lambda shots: walking(shots, [{"at_f": 8, "x": 900}, {"at_f": 40, "x": 1260}]))
+    f = schema.check_path(path)
+    assert f.problems == []
+    assert not has(f.warnings, "foot slide")
+
+
+def test_a_jump_then_standing_walk_is_a_foot_slide(tmp_path):
+    path = demo_with(tmp_path, lambda shots: walking(shots, [{"at_f": 8, "x": 1080}, {"at_f": 24, "x": 1260}]))
+    assert has(schema.check_path(path).warnings, "s01.actors[0].cycles[0]", "foot slide", "0.00", "24", "40")
+
+
+def test_tail_counts_an_x_key_by_its_linear_span_and_a_pose_key_by_its_blend(tmp_path):
+    def inside(shots):
+        shots["s05"]["actors"][1]["keys"] = [{"at_f": 30, "x": 1800}, {"at_f": 34, "x": 1700}]
+        shots["s05"]["actors"][0]["keys"] = [{"at_f": 34, "face": {"mouth": "flat"}}]
+    assert schema.check_path(demo_with(tmp_path, inside)).problems == []
+
+    def past(shots):
+        shots["s05"]["actors"][1]["keys"] = [{"at_f": 30, "x": 1800}, {"at_f": 40, "x": 1700}]
+        shots["s05"]["actors"][0]["keys"] = [{"at_f": 30, "pose": "lean"}]
+    found = schema.check_path(demo_with(tmp_path, past)).problems
+    assert has(found, "s05.actors[1].keys[1]", "x moves from 30 to 40", "deadpan")
+    assert not has(found, "s05.actors[1].keys[0]")
+    assert has(found, "s05.actors[0].keys[0]", "pose moves from 30 to 39", "deadpan")
+
+
+def test_hands_are_a_face_value_on_actors_and_keys(tmp_path):
+    def edit(shots):
+        actor = shots["s01"]["actors"][0]
+        actor["face"]["hands"] = "claw"
+        actor["keys"] = [{"at_f": 10, "face": {"hands": "talons"}}, {"at_f": 20, "face": {"hands": "point"}}]
+    found = schema.check_path(demo_with(tmp_path, edit)).problems
+    assert has(found, "s01.actors[0]", "hands", "claw")
+    assert has(found, "s01.actors[0].keys[0]", "hands", "talons")
+    assert not has(found, "keys[1]")

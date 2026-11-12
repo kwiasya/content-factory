@@ -48,7 +48,7 @@ CARD_KINDS = ("title", "label", "count", "rule")
 CARD_OUT = ("cut", "peel")
 CARD_ANCHORS = ("world", "screen")
 BEATS = (None, "punchline")
-FACE_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "gaze": "gaze"}
+FACE_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "gaze": "gaze", "hands": "hands"}
 
 RIG_KEYS = {"schema", "id", "kind", "height_H", "palette", "views", "poses", "defaults", "contact", "cycles"}
 RIG_KINDS = ("civilian", "hero", "threat", "animal", "prop")
@@ -1024,12 +1024,32 @@ def _check_face(face: Any, where: str, style: dict) -> list[str]:
     return v
 
 
-def _x_at(actor: dict, f: int) -> float:
-    x = actor["x"]
-    for key in actor.get("keys") or []:
-        if key.get("at_f", 0) <= f and _num(key.get("x")):
-            x = key["x"]
-    return x
+def _track_keys(actor: dict, field_: str) -> list[dict]:
+    return [k for k in actor.get("keys") or [] if _int(k.get("at_f")) and _num(k.get(field_))]
+
+
+def track(actor: dict, field_: str, f: float) -> float:
+    """The engine's ``track`` (``steps.ts``): the base value until the first key, linear between keys, then the last."""
+    pts = _track_keys(actor, field_)
+    if not pts or f < pts[0]["at_f"]:
+        return actor[field_]
+    for a, b in zip(pts[::-1], [None, *pts[::-1]][:-1], strict=True):
+        if f < a["at_f"]:
+            continue
+        if b is None:
+            return a[field_]
+        return a[field_] + (b[field_] - a[field_]) * (f - a["at_f"]) / (b["at_f"] - a["at_f"])
+    return actor[field_]
+
+
+def _worst_speed(actor: dict, start: int, end: int, want: float) -> tuple[float, int, int]:
+    cuts = sorted({start, end, *(k["at_f"] for k in _track_keys(actor, "x") if start < k["at_f"] < end)})
+    worst = None
+    for a, b in pairwise(cuts):
+        speed = abs(track(actor, "x", b - 1e-6) - track(actor, "x", a)) / (b - a)
+        if worst is None or abs(speed - want) > abs(worst[0] - want):
+            worst = (speed, a, b)
+    return worst
 
 
 def _check_cycles(where: str, actor: dict, rig: dict, shot: dict, style: dict, warnings: list[str]) -> list[str]:
@@ -1060,10 +1080,10 @@ def _check_cycles(where: str, actor: dict, rig: dict, shot: dict, style: dict, w
             if not (_int(spec.get("period_f")) and spec["period_f"] > 0 and _num(spec.get("stride_u"))):
                 continue
             want = spec["stride_u"] * actor.get("scale", 1.0) / spec["period_f"]
-            got = abs(_x_at(actor, at + dur - 1) - _x_at(actor, at - 1)) / dur
-            if (want == 0 and got > 0) or (want > 0 and abs(got - want) > 0.2 * want):
-                warnings.append(f"{cw}: foot slide: x moves {got:.2f} px/frame, cycle {name} walks {want:.2f} "
-                                "(stride_u x scale / period_f, +-20%)")
+            got, a, b = _worst_speed(actor, at, at + dur, want)
+            if (want == 0 and got > 1e-9) or (want > 0 and abs(got - want) > 0.2 * want):
+                warnings.append(f"{cw}: foot slide: x moves {got:.2f} px/frame from {a} to {b}, cycle {name} walks "
+                                f"{want:.2f} (stride_u x scale / period_f, +-20%)")
     return v
 
 
@@ -1408,13 +1428,28 @@ def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
     timing = style["deadprint"]["timing_f"]
     hold = f"inside the deadpan hold [{tail}, {shot['dur_f']})"
     for i, actor in enumerate(shot.get("actors") or []):
-        for k, key in enumerate(actor.get("keys") or []):
+        keys = actor.get("keys") or []
+        for k, key in enumerate(keys):
             if not _int(key.get("at_f")):
                 continue
-            moves = 0 if key.get("snap") is True else (
-                timing["anticipation"] + key.get("move_f", timing["pose_move"]) + timing["overshoot"])
-            if key["at_f"] >= tail or key["at_f"] + moves > tail:
-                v.append(f"{sid}.actors[{i}].keys[{k}]: moves from {key['at_f']} to {key['at_f'] + moves}, {hold}")
+            at = key["at_f"]
+            where = f"{sid}.actors[{i}].keys[{k}]"
+            if key.get("pose") is not None:
+                moves = 0 if key.get("snap") is True else (
+                    timing["anticipation"] + key.get("move_f", timing["pose_move"]) + timing["overshoot"])
+                if at >= tail or at + moves > tail:
+                    v.append(f"{where}: pose moves from {at} to {at + moves}, {hold}")
+            if any(f in key for f in ("view", "flip", "face")) and at >= tail:
+                v.append(f"{where}: changes view, flip or face at {at}, {hold}")
+            for f in ("x", "y"):
+                if not _num(key.get(f)) or not _num(actor.get(f)):
+                    continue
+                earlier = [x for x in _track_keys(actor, f) if x["at_f"] < at]
+                if not earlier:
+                    if key[f] != actor[f] and at >= tail:
+                        v.append(f"{where}: {f} jumps at {at}, {hold}")
+                elif earlier[-1][f] != key[f] and at > tail:
+                    v.append(f"{where}: {f} moves from {earlier[-1]['at_f']} to {at}, {hold}")
         for c, cyc in enumerate(actor.get("cycles") or []):
             if _int(cyc.get("at_f")) and _int(cyc.get("dur_f")) and cyc["at_f"] + cyc["dur_f"] > tail:
                 v.append(f"{sid}.actors[{i}].cycles[{c}]: cycle runs to {cyc['at_f'] + cyc['dur_f']}, {hold}")

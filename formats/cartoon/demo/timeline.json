@@ -861,6 +861,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1000,6 +1001,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "fist",
             "mouth": "flat"
           },
           "flip": false,
@@ -1025,6 +1027,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1093,6 +1096,7 @@
             "brows": "up",
             "eyes": "wide",
             "gaze": "center",
+            "hands": "open",
             "mouth": "flat"
           },
           "flip": false,
@@ -1167,6 +1171,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1187,6 +1192,7 @@
             "brows": "one-up",
             "eyes": "half",
             "gaze": "center",
+            "hands": "fist",
             "mouth": "flat"
           },
           "flip": false,
@@ -1246,7 +1252,7 @@
       "scene": "sc02"
     }
   ],
-  "source_hash": "sha256:b2e0f1a7aef1d052714aeff37ac523490ec2937c67357deda80f81a8c1e94220",
+  "source_hash": "sha256:b20ce178085304db774f049ff41f342abedec2471a73dea367910eab18fb2ef5",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "9026a683bc64ddbccfd3d2429f350fe1c911f1b321636421f160a3b5aa86ab36",

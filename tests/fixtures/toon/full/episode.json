@@ -70,27 +70,29 @@
                 "eyes": "half",
                 "brows": "neutral",
                 "mouth": "X",
-                "gaze": "right"
+                "gaze": "right",
+                "hands": "point"
               },
               "keys": [
                 {
                   "at_f": 8,
-                  "x": 880,
+                  "x": 700,
                   "move_f": 0
                 },
                 {
                   "at_f": 24,
-                  "x": 1060,
                   "pose": "lean",
                   "move_f": 6
                 },
                 {
                   "at_f": 40,
+                  "x": 1060,
                   "snap": true,
                   "flip": false,
                   "face": {
                     "gaze": "center",
-                    "mouth": "flat"
+                    "mouth": "flat",
+                    "hands": "fist"
                   }
                 }
               ],

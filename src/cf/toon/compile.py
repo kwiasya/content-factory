@@ -90,7 +90,7 @@ def _flash_ink(t: dict, ep: dict, rigs: dict, style: dict) -> str | None:
 def _actor(actor: dict, rigs: dict, style: dict) -> dict:
     rig = rigs[actor["cast"]]
     defaults = rig["defaults"]
-    face = {k: defaults[k] for k in ("eyes", "brows", "mouth")}
+    face = {k: defaults[k] for k in ("eyes", "brows", "mouth", "hands")}
     face["gaze"] = defaults.get("gaze", style["deadprint"]["character"]["sets"]["gaze"][0])
     face.update(actor.get("face") or {})
     ink = rig["palette"].get("cast_ink")

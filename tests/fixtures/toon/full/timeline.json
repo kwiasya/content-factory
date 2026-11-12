@@ -1033,6 +1033,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "right",
+            "hands": "point",
             "mouth": "X"
           },
           "flip": true,
@@ -1040,22 +1041,23 @@
             {
               "at_f": 8,
               "move_f": 0,
-              "x": 880
+              "x": 700
             },
             {
               "at_f": 24,
               "move_f": 6,
-              "pose": "lean",
-              "x": 1060
+              "pose": "lean"
             },
             {
               "at_f": 40,
               "face": {
                 "gaze": "center",
+                "hands": "fist",
                 "mouth": "flat"
               },
               "flip": false,
-              "snap": true
+              "snap": true,
+              "x": 1060
             }
           ],
           "plane": "stage",
@@ -1074,6 +1076,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1274,6 +1277,7 @@
             "brows": "angry",
             "eyes": "wide",
             "gaze": "center",
+            "hands": "fist",
             "mouth": "grit"
           },
           "flip": false,
@@ -1359,6 +1363,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1446,6 +1451,7 @@
             "brows": "neutral",
             "eyes": "half",
             "gaze": "center",
+            "hands": "open",
             "mouth": "X"
           },
           "flip": false,
@@ -1505,7 +1511,7 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:8bbec1c305d10aa2c953c6596c4d8272a748b07500a8a0cdc9e5f8e36ef893a9",
+  "source_hash": "sha256:b6a9cd5aeba32ca62a67d097428e32100e1ec6c1669676d9fbf86777b7f2a3d1",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "9026a683bc64ddbccfd3d2429f350fe1c911f1b321636421f160a3b5aa86ab36",

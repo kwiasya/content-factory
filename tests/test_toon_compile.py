@@ -255,8 +255,9 @@ def test_actors_carry_flip_cycles_keys_and_a_full_face(full):
     walker = shot(full, "s01")["actors"][0]
     assert walker["flip"] is True
     assert walker["cycles"] == [{"name": "walk", "at_f": 8, "dur_f": 32}]
-    assert walker["face"] == {"eyes": "half", "brows": "neutral", "mouth": "X", "gaze": "right"}
-    assert walker["keys"][2] == {"at_f": 40, "snap": True, "flip": False, "face": {"gaze": "center", "mouth": "flat"}}
+    assert walker["face"] == {"eyes": "half", "brows": "neutral", "mouth": "X", "gaze": "right", "hands": "point"}
+    assert walker["keys"][2] == {"at_f": 40, "x": 1060, "snap": True, "flip": False,
+                                 "face": {"gaze": "center", "mouth": "flat", "hands": "fist"}}
     mug = shot(full, "s01")["actors"][1]
     assert mug["flip"] is False and mug["cycles"] == [] and mug["face"]["gaze"] == "center"
 
@@ -308,3 +309,14 @@ def test_every_compiled_key_is_classified_for_hashing(full):
             seen["Transition"] |= set(t)
     missing = {kind: sorted(keys - set(fields.get(kind) or {})) for kind, keys in seen.items()}
     assert missing == {kind: [] for kind in seen}
+
+
+def test_actor_face_carries_one_hands_value_from_the_rig_default(full, tmp_path):
+    demo = tc.compile_episode(DEMO)
+    faces = {a["cast"]: a["face"]["hands"] for s in demo["shots"] for a in s["actors"]}
+    assert faces == {"milo": "open", "vex": "fist"}
+    doc = demo_doc()
+    doc["scenes"][0]["shots"][0]["actors"][0]["face"]["hands"] = "point"
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert out["shots"][0]["actors"][0]["face"]["hands"] == "point"
+    assert all("hands" in a["face"] for s in full["shots"] for a in s["actors"])
