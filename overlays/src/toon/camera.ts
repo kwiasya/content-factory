@@ -1,5 +1,5 @@
 import { clamp01, inOut } from "./ease.ts";
-import type { AspectCamera } from "./timeline.ts";
+import type { Aspect, AspectCamera, AspectInfo, Shot } from "./timeline.ts";
 import type { PlaneTokens } from "./tokens.ts";
 
 export type CameraState = { x: number; y: number; zoom: number };
@@ -50,6 +50,18 @@ export const cameraAt = (cam: AspectCamera, f: number, ctx: CameraContext): Came
       return { ...base, x: cam.x + amp * rand(ctx.seed, f, 0), y: cam.y + amp * rand(ctx.seed, f, 1) };
     }
   }
+};
+
+export const cameraContext = (shot: Pick<Shot, "id">, info: Pick<AspectInfo, "reference_width">, dp: { timing_f: CameraTiming }): CameraContext => ({
+  timing: dp.timing_f,
+  seed: shot.id,
+  width: info.reference_width,
+});
+
+export const shotCameraAt = (shot: Shot, aspect: Aspect, info: AspectInfo, f: number, dp: { timing_f: CameraTiming }): CameraState => {
+  const cam = shot.camera[aspect];
+  if (!cam) throw new Error(`shot ${shot.id} has no camera for ${aspect}`);
+  return cameraAt(cam, Math.min(Math.max(f, 0), shot.dur_f), cameraContext(shot, info, dp));
 };
 
 export const planeTransform = (

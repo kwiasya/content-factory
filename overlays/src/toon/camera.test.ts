@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cameraAt, planeTransform, screenToPlane } from "./camera.ts";
+import { cameraAt, planeTransform, screenToPlane, shotCameraAt } from "./camera.ts";
+import { contractTimeline } from "./fixtures/contract.ts";
 import type { AspectCamera } from "./timeline.ts";
 
 const timing = { whip: 4, snap_zoom: 2, snap_zoom_scale: 1.35, shake: 6, shake_px: 14 };
@@ -86,4 +87,19 @@ test("each aspect of the demo s01 is framed by its own camera", () => {
   };
   assert.deepEqual(at("9x16").map(Math.round), [900, 1400]);
   assert.deepEqual(at("16x9").map(Math.round), [1300, 1450]);
+});
+
+test("shotCameraAt is cameraAt with the shot's seed, the reference width and the style timing, clamped to the shot", () => {
+  const dp = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
+  const t = contractTimeline();
+  const s = t.shots[0];
+  const cam: AspectCamera = { x: 1600, y: 1400, zoom: 1.4, move: { kind: "shake", at_f: 10 } };
+  s.camera["16x9"] = cam;
+  const info = t.aspects["16x9"]!;
+  const ctx16 = { timing: dp.timing_f, seed: "s01", width: 1920 };
+  assert.deepEqual(shotCameraAt(s, "16x9", info, 12, dp), cameraAt(cam, 12, ctx16));
+  assert.deepEqual(shotCameraAt(s, "16x9", info, -5, dp), cameraAt(cam, 0, ctx16));
+  assert.deepEqual(shotCameraAt(s, "16x9", info, 99, dp), cameraAt(cam, s.dur_f, ctx16));
+  delete s.camera["16x9"];
+  assert.throws(() => shotCameraAt(s, "16x9", info, 0, dp), /s01 has no camera for 16x9/);
 });

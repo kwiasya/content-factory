@@ -1,8 +1,9 @@
-import { cameraAt, planeTransform } from "./camera.ts";
+import { planeTransform, shotCameraAt } from "./camera.ts";
 import { applyM, mul, scaleM, translate, worldMatrices } from "./rig.ts";
 import { actorAt } from "./steps.ts";
 import type { Deadprint } from "./tokens.ts";
 import type { Aspect, Shot, ToonTimeline } from "./timeline.ts";
+import { isSilhouette } from "./world.ts";
 
 export type Box4 = [number, number, number, number];
 export type FaceBox = { shot: string; cast: string; box: Box4 };
@@ -22,13 +23,12 @@ export const faceBoxes = (t: ToonTimeline, aspect: Aspect, record_f: number, dur
   for (let r = record_f; r < record_f + dur_f; r++) {
     const shot = shotAt(t.shots, r);
     if (!shot) continue;
-    const cam = shot.camera[aspect];
-    if (!cam) throw new Error(`shot ${shot.id} has no camera for ${aspect}`);
     const f = r - shot.record_f;
-    const cs = cameraAt(cam, Math.min(Math.max(f, 0), shot.dur_f), { timing: dp.timing_f, seed: shot.id, width: info.reference_width });
+    const cs = shotCameraAt(shot, aspect, info, f, dp);
     const loc = shot.location === null ? null : t.locations[shot.location];
     const center: [number, number] = loc ? [loc.size[0] / 2, loc.size[1] / 2] : [0, 0];
     shot.actors.forEach((a, i) => {
+      if (isSilhouette(a, shot)) return;
       const rig = t.rigs[a.rig];
       if (!rig) throw new Error(`shot ${shot.id}: unknown rig ${a.rig}`);
       const st = actorAt(a, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);

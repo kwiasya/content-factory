@@ -3,15 +3,7 @@ import { mul, partBox, translate, worldMatrices, type M } from "../rig.ts";
 import type { ActorState } from "../steps.ts";
 import type { PartDir, Rig, Shape } from "../timeline.ts";
 import { tokens } from "../theme.ts";
-
-export type ActorEnv = {
-  tint: [string, number];
-  keyDeg: number;
-  register: "flat" | "splash";
-  rim: string | null;
-  silhouette: string | null;
-  deadpanFrom: number | null;
-};
+import type { ActorEnv } from "../world.ts";
 
 const matrix = (m: M) => `matrix(${m.join(" ")})`;
 

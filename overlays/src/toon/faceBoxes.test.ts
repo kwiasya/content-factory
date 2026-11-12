@@ -45,3 +45,13 @@ test("an actor off screen over the whole span has no face box", () => {
 test("a Splash shot without a location still gives its actors' faces", () => {
   assert.deepEqual(faceBoxes(contractTimeline(), "16x9", 80, 4, dp).map((b) => b.shot), ["s03"]);
 });
+
+test("an fg silhouette in a Flat shot has no face box, even under a card", () => {
+  const t = contractTimeline();
+  const s = t.shots[1];
+  s.actors[0].plane = "fg";
+  s.cards = [{ id: "s02.k1", kind: "rule", header: "MUG NOTICE", body: null, number: null, ink: "#FF4B33", at_f: 0, dur_f: 20, out: "cut", anchor: "screen", x: null, y: null, words: 2, icon: null, chip: null, foot: null }];
+  assert.deepEqual(faceBoxes(t, "9x16", s.record_f, 20, dp), []);
+  s.actors[0].plane = "stage";
+  assert.equal(faceBoxes(t, "9x16", s.record_f, 20, dp).length, 1);
+});

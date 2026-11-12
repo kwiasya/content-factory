@@ -1,15 +1,15 @@
 import React from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
-import { cameraAt, type CameraState } from "./camera.ts";
+import { shotCameraAt, type CameraState } from "./camera.ts";
 import { CARDS } from "./cards/index.ts";
 import { faceBoxes } from "./faceBoxes.ts";
-import { Actor, type ActorEnv } from "./layers/Actor";
+import { Actor } from "./layers/Actor";
 import { Fx } from "./layers/Fx";
 import { Plate } from "./layers/Plate";
 import { actorAt } from "./steps.ts";
 import { tokens } from "./theme.ts";
 import type { Aspect, AspectInfo, Location, PlaneName, Shot, ToonTimeline } from "./timeline.ts";
-import { worldColor } from "./world.ts";
+import { actorEnv } from "./world.ts";
 
 export type ToonShotProps = { timeline: ToonTimeline; shotId: string; aspect: Aspect; pass: "picture" | "cards" };
 
@@ -39,12 +39,8 @@ export const RefCanvas: React.FC<{ info: AspectInfo; children: React.ReactNode }
   );
 };
 
-export const shotCamera = (t: ToonTimeline, shot: Shot, aspect: Aspect, f: number): CameraState => {
-  const cam = shot.camera[aspect];
-  if (!cam) throw new Error(`shot ${shot.id} has no camera for ${aspect}`);
-  const fc = Math.min(Math.max(f, 0), shot.dur_f);
-  return cameraAt(cam, fc, { timing: tokens.dp.timing_f, seed: shot.id, width: aspectInfo(t, aspect).reference_width });
-};
+export const shotCamera = (t: ToonTimeline, shot: Shot, aspect: Aspect, f: number): CameraState =>
+  shotCameraAt(shot, aspect, aspectInfo(t, aspect), f, tokens.dp);
 
 const NO_PLATE: Location = { size: [0, 0], planes: {} };
 
@@ -62,14 +58,7 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
     const rig = timeline.rigs[a.rig];
     const state = actorAt(a, rig, f, shot.dur_f, tokens.dp.steps.character, tokens.dp.timing_f);
     const plane = splash ? "stage" : a.plane;
-    const env: ActorEnv = {
-      tint: shot.key.tint,
-      keyDeg: shot.key.key_deg,
-      register: shot.register,
-      rim: shot.key.rim ?? null,
-      silhouette: plane === "fg" ? worldColor(tokens.color("ink_soft"), "fg", shot.key, tokens.dp) : null,
-      deadpanFrom: shot.deadpan_from_f,
-    };
+    const env = actorEnv(shot, a, i, f, tokens.dp);
     (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
   });
   return (
