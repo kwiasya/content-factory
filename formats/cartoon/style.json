@@ -208,6 +208,7 @@
       },
       "slam": {"family": "Dela Gothic One", "weight": 400, "case": "upper", "max_words": 2, "size": {"portrait": 150, "landscape": 170}},
       "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 46, "landscape": 40}},
+      "card_header": {"family": "Sofia Sans Extra Condensed", "weight": 900, "case": "upper"},
       "number": {"family": "JetBrains Mono", "weight": 800}
     },
     "layout": {

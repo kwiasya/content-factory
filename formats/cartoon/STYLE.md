@@ -46,8 +46,8 @@ A generated plate is always processed before use: quantized to the scene palette
 - Caption: Sofia Sans Extra Condensed 900, all caps, Paper fill, Ink stroke, hard offset shadow with zero blur. One to four words, at most 18 characters per line, two lines (`type.caption`).
 - Key word: one per caption, on a slab of a semantic ink tilted −2°, text in Ink (Paper on danger red).
 - Slam words and titles: Dela Gothic One, all caps, one or two words.
-- Card header and body: Sofia Sans Condensed 700 in sentence case. Numbers: JetBrains Mono 800.
-- All caps belongs to captions and slam words only; every other line of text is sentence case.
+- Card header strip: Sofia Sans Extra Condensed 900, all caps. Card body: Sofia Sans Condensed 700, sentence case. Numbers: JetBrains Mono 800.
+- All caps belongs to captions, slam words and card header strips only; every other line of text, card body included, is sentence case.
 - Text ends on a full stop or no mark. Exclamation marks and hype words are never used; a number is tied to a visible object (`text`, from `author/how-i-talk.md`).
 - Display type is condensed or slab-heavy, never rounded. Text shadows are hard, never soft.
 - Text never overlaps a face box. Move the camera, not the text.
@@ -85,4 +85,4 @@ Each aspect is framed from the same layers with its own camera, never cropped fr
 - The first frame of a 9:16 cut holds a face or the key object and a caption that reads without sound.
 
 ## Forbidden
-Gradients, glow or blur on characters. Pure #000 or #FFF. Soft drop shadows. More than two spot inks in a shot. Text over a face. Caption and card together. Fades in the print layer. Exclamation marks. All caps outside captions and slam words. Any element of the bench reference's look: ball-head stick figures, an olive-tan-barn base palette, white shadowed captions at 64% height, cream cards with an orange tab, white icon pills.
+Gradients, glow or blur on characters. Pure #000 or #FFF. Soft drop shadows. More than two spot inks in a shot. Text over a face. Caption and card together. Fades in the print layer. Exclamation marks. All caps outside captions, slam words and card header strips. Any element of the bench reference's look: ball-head stick figures, an olive-tan-barn base palette, white shadowed captions at 64% height, cream cards with an orange tab, white icon pills.
