@@ -255,3 +255,52 @@ def test_prepare_names_the_renderer_failure(dirs, tmp_path):
                     "file=sys.stderr)\nsys.exit(3)\n")
     with pytest.raises(rb.ToonBuildError, match=r"render-toon\.mjs exit 3: render-toon\.mjs: s02 failed"):
         rb.prepare(dirs, DEMO / "episode.json", ["9x16"], node=sys.executable, renderer=stub)
+
+
+def render_setup(dirs, monkeypatch):
+    from contextlib import nullcontext
+
+    from cf.toon import __main__ as cli
+
+    world, _ = build(dirs)
+    timeline = demo_timeline()
+    tc.write(timeline, dirs.toon / "timeline.json")
+    tc.write(stand_in_index(dirs, timeline), dirs.toon / "render-index.json")
+    project = world.projects["cf-toon-demo"]
+    project.media_pool.CreateEmptyTimeline("other")
+    world.page = "color"
+    monkeypatch.setattr(cli, "_connect", lambda: driver(world))
+    monkeypatch.setattr(cli, "resolve_lock", lambda: nullcontext())
+    monkeypatch.setattr(cli.render_check, "run", lambda *a, **k: 0)
+    monkeypatch.setattr(cli.verify, "ssim_frames", lambda a, b: [1.0] * 243)
+    monkeypatch.setattr(cli.verify, "palette_diff", lambda png, clip, f: {"max": 1, "mean": 0.1, "ok": True})
+    return world, project, cli
+
+
+def test_render_on_the_fake_checks_the_palette_and_restores_page_and_timeline(dirs, monkeypatch, capsys):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 0
+    assert (dirs.out / "demo-9x16-b001.mp4").is_file()
+    assert world.page == "color" and project.current_timeline.name == "other"
+    b001 = project.timelines[0]
+    assert b001.enabled == {("subtitle", 1): True}
+    assert [c[2] for c in world.calls if c[1] == "SetTrackEnable"] == [("subtitle", 1, False), ("subtitle", 1, True)]
+    report = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
+    pal = report["palette"]
+    assert (report["ok"], pal["status"], pal["skipped"], pal["calibration"]["trusted"]) == (True, "ok", [], True)
+    assert [(s["shot"], s["mode"], s["offset"]) for s in pal["samples"]] == [
+        ("s01", "composite", 40), ("s02", "item", 84), ("s03", "composite", 130), ("s04", "composite", 171),
+        ("s05", "composite", 219)]
+    assert ("item:s02-picture-9x16-cee22c6f.mov", "ExportFrame", (39,)) in world.calls
+    assert "palette ok max 1" in capsys.readouterr().out
+
+
+def test_palette_without_the_v1_item_exits_1_with_one_line(dirs, monkeypatch, capsys):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    v1 = project.timelines[0].tracks["video"][0]
+    v1[:] = [it for it in v1 if "s02-picture" not in it.clip.path]
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 1
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out == ["demo 9x16 b001: no V1 item starts at 45 for s02"]
+    assert world.page == "color" and project.current_timeline.name == "other"
+    assert project.timelines[0].enabled == {("subtitle", 1): True}

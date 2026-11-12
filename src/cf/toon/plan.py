@@ -1,12 +1,14 @@
 """``cf-toon-plan/1``: where every rendered clip, still and sound of one aspect goes on the Resolve timeline.
 
-A pure function of the timeline (``cf-toon-timeline/1``) and the engine's render index
-(``cf-toon-render-index/1``); the assembler only executes it. ``srt_text`` writes the verbatim lines.
+A function of the timeline (``cf-toon-timeline/1``), the engine's render index (``cf-toon-render-index/1``)
+and the channel count of each audio file; the assembler only executes it. ``srt_text`` writes the verbatim lines.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
+import wave
 from fractions import Fraction
 from pathlib import Path
 
@@ -24,7 +26,7 @@ PROJECT_SETTINGS_ORDER = ("timelineResolutionWidth", "timelineResolutionHeight",
 TIMELINE_SETTINGS_ORDER = ("useCustomSettings", "timelineResolutionWidth", "timelineResolutionHeight",
                            "timelineFrameRate")
 PROJECT_ASPECT = "9x16"
-VO_STEREO_DB = -3.01
+MONO_ON_STEREO_DB = -3.01
 
 
 class PlanError(ValueError):
@@ -34,11 +36,30 @@ class PlanError(ValueError):
 def _placement(id_: str, kind: str, file: str, track_type: str, track_index: int, record_offset: int,
                duration: int | None, src_start: int, src_end: int | None, *, still: bool = False,
                volume_db: float | None = None, fades: dict | None = None) -> dict:
+    channel_db = None
+    if track_type == "audio":
+        channel_db = MONO_ON_STEREO_DB if _channels(id_, file) == 1 else 0.0
+        if volume_db is not None or channel_db:
+            volume_db = round((volume_db or 0) + channel_db, 2)
     return {
         "id": id_, "kind": kind, "file": file, "track_type": track_type, "track_index": track_index,
         "media_type": 1 if track_type == "video" else 2, "record_offset": record_offset, "duration": duration,
-        "src_start": src_start, "src_end": src_end, "still": still, "volume_db": volume_db, "fades": fades,
+        "src_start": src_start, "src_end": src_end, "still": still, "volume_db": volume_db, "channel_db": channel_db,
+        "fades": fades,
     }
+
+
+def _channels(id_: str, file: str) -> int:
+    """Channel count of an audio file: the WAV header, else ffprobe."""
+    try:
+        if file.lower().endswith(".wav"):
+            with wave.open(file, "rb") as w:
+                return w.getnchannels()
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels",
+                              "-of", "csv=p=0", file], capture_output=True, text=True, check=True).stdout
+        return int(out.strip())
+    except (OSError, EOFError, wave.Error, ValueError, subprocess.CalledProcessError) as e:
+        raise PlanError(f"{id_}: cannot read the channels of {file} ({type(e).__name__}: {e})") from None
 
 
 def _entry(entries: dict, entry_id: str, frames: int, canvas: dict) -> dict:
@@ -110,8 +131,7 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
                               still=True))
     for ln in timeline["lines"]:
         if ln["vo"] is not None:
-            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"],
-                                  volume_db=VO_STEREO_DB))
+            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"]))
     for x in timeline["sfx"]:
         out.append(_placement(x["id"], "sfx", x["file"], "audio", 2, x["record_f"], None, 0, None, volume_db=x["db"]))
     for m in timeline["music"]:

@@ -2,7 +2,8 @@
 
 Behaviour follows ``docs/resolve-rules.md``: a png still lays ``still_frames`` whatever ``endFrame`` says, a
 subtitle clip lays its cues at the timeline start + round(t x fps) and only when the timeline is empty,
-``GetSourceEndFrame`` reads the exclusive end but at most the clip's last frame (live, 21.2), frame
+``GetSourceEndFrame`` reads the exclusive end but at most the clip's last frame (live, 21.2), track enable
+works only on the current timeline and reads False on any other (live, 21.2), frame
 arguments on a subtitle clip raise, timeline markers take an offset from the start, a project's
 ``timelineFrameRate`` reads back as a float and is locked once the project has a timeline. Every call lands
 in one shared ``calls`` log as ``(object label, method, args)``.
@@ -352,6 +353,7 @@ class FakeTimeline(Fake):
         self.track_names: dict[tuple[str, int], str] = {}
         self.markers: dict[int, dict] = {}
         self.exported: list[tuple[int, str]] = []
+        self.enabled: dict[tuple[str, int], bool] = {}
 
     def GetName(self):
         return self.name
@@ -397,6 +399,18 @@ class FakeTimeline(Fake):
 
     def GetIsTrackLocked(self, kind, idx):
         return False
+
+    def SetTrackEnable(self, kind, idx, on):
+        self._log("SetTrackEnable", kind, idx, on)
+        if self.project.current_timeline is not self:
+            return False
+        self.enabled[(kind, idx)] = bool(on)
+        return True
+
+    def GetIsTrackEnabled(self, kind, idx):
+        if self.project.current_timeline is not self:
+            return False
+        return self.enabled.get((kind, idx), True)
 
     def GetItemListInTrack(self, kind, idx):
         lane = self.tracks[kind]
@@ -523,6 +537,13 @@ class FakeTimelineItem(Fake):
 
     def GetMediaPoolItem(self):
         return self.clip
+
+    def ExportFrame(self, offset, opts):
+        self._log("ExportFrame", offset)
+        s = self.clip._w.current.current_timeline.GetSettings()
+        w, h = int(s["timelineResolutionWidth"]), int(s["timelineResolutionHeight"])
+        cv2.imwrite(opts["filePath"], np.zeros((h, w, 3), np.uint8))
+        return {"success": True, "width": w, "height": h}
 
 
 def driver(world: World, timeout: float = 5.0):

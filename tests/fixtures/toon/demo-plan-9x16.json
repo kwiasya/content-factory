@@ -54,6 +54,7 @@
   ],
   "placements": [
     {
+      "channel_db": null,
       "duration": 45,
       "fades": null,
       "file": "/videos/demo/toon/clips/s01-picture-9x16-141ff8c2.mov",
@@ -69,6 +70,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 78,
       "fades": null,
       "file": "/videos/demo/toon/clips/s02-picture-9x16-cee22c6f.mov",
@@ -84,6 +86,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 36,
       "fades": null,
       "file": "/videos/demo/toon/clips/s03-picture-9x16-cc14504e.mov",
@@ -99,6 +102,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 24,
       "fades": null,
       "file": "/videos/demo/toon/clips/s04-picture-9x16-297a4084.mov",
@@ -114,6 +118,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 60,
       "fades": null,
       "file": "/videos/demo/toon/clips/s05-picture-9x16-2d45e09f.mov",
@@ -129,6 +134,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 6,
       "fades": null,
       "file": "/videos/demo/toon/clips/t-s03-9x16-f2cd2468.mov",
@@ -144,6 +150,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 78,
       "fades": null,
       "file": "/videos/demo/toon/clips/s02-cards-9x16-7eefe78a.mov",
@@ -159,6 +166,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 36,
       "fades": null,
       "file": "/videos/demo/toon/clips/s01-c1-9x16-4085728c.png",
@@ -174,6 +182,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 24,
       "fades": null,
       "file": "/videos/demo/toon/clips/s03-c1-9x16-a2acc0a0.png",
@@ -189,6 +198,7 @@
       "volume_db": null
     },
     {
+      "channel_db": null,
       "duration": 32,
       "fades": null,
       "file": "/videos/demo/toon/clips/s05-c1-9x16-c463d869.png",

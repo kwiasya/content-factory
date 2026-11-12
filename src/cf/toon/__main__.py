@@ -114,6 +114,12 @@ def _palette(d: ResolveDriver, tl, doc: dict, dirs: rb.ToonDirs) -> dict:
     samples = verify.palette_samples(doc)
     pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
     v1 = {int(d.call(it.GetStart)): it for it in d.call(tl.GetItemListInTrack, "video", 1) or []}
+
+    def item(shot: str):
+        r = pictures[shot]["record_offset"]
+        if start + r not in v1:
+            raise ResolveError(f"{doc['timeline']}: no V1 item starts at {r} for {shot}")
+        return v1[start + r]
     d.call(d.resolve.OpenPage, "edit")
     if d.call(d.resolve.GetCurrentPage) != "edit":
         raise ResolveError("could not open the Edit page for the frame exports")
@@ -132,14 +138,14 @@ def _palette(d: ResolveDriver, tl, doc: dict, dirs: rb.ToonDirs) -> dict:
         if items and rows:
             ref = rows[0]
             r = pictures[ref["shot"]]["record_offset"]
-            png = _export(d, v1[start + r], ref["offset"] - r, dirs.out / f"{stem}-item-{ref['offset']}.png")
+            png = _export(d, item(ref["shot"]), ref["offset"] - r, dirs.out / f"{stem}-item-{ref['offset']}.png")
             diff = verify.image_diff(png, Path(ref["png"]))
             calibration = {"shot": ref["shot"], "offset": ref["offset"], **diff, "trusted": diff["max"] <= 1}
         for s in items:
             if not (calibration and calibration["trusted"]):
                 skipped.append(s["shot"])
                 continue
-            png = _export(d, v1[start + s["record_offset"]], s["item_offset"], dirs.out / f"{stem}-item-{s['offset']}.png")
+            png = _export(d, item(s["shot"]), s["item_offset"], dirs.out / f"{stem}-item-{s['offset']}.png")
             rows.append({**s, "png": str(png), **verify.palette_diff(png, Path(s["file"]), s["src_frame"])})
     finally:
         if subs:
@@ -148,20 +154,41 @@ def _palette(d: ResolveDriver, tl, doc: dict, dirs: rb.ToonDirs) -> dict:
             **verify.palette_verdict(rows, skipped)}
 
 
+def _restore(d: ResolveDriver, page: str | None, timeline: str | None) -> None:
+    if timeline is not None:
+        tl = d.find_timeline(timeline)
+        if tl is not None:
+            d.call(d.project.SetCurrentTimeline, tl)
+            cur = d.call(d.project.GetCurrentTimeline)
+            if cur is None or d.call(cur.GetName) != timeline:
+                raise ResolveError(f"could not make {timeline!r} the current timeline again")
+    if page and d.call(d.resolve.GetCurrentPage) != page:
+        d.call(d.resolve.OpenPage, page)
+        if d.call(d.resolve.GetCurrentPage) != page:
+            raise ResolveError(f"could not return to the {page!r} page")
+
+
 def _resolve_checks(d: ResolveDriver, doc: dict, dirs: rb.ToonDirs, out: Path) -> dict:
     c = doc["canvas"]
     settings = (*preset_settings(Canvas(c["width"], c["height"], c["fps"]), doc["render"]["video_kbps"]),
                 ("ExportSubtitle", False))
     fmt, codec = render_codec(tokens.load_style())
-    result = d.render_timeline(doc["timeline"], out, fmt=fmt, codec=codec, settings=settings)
-    tl = d.find_timeline(doc["timeline"])
-    frames = int(d.call(tl.GetEndFrame)) - int(d.call(tl.GetStartFrame))
-    stem = rb.dashed(doc["timeline"])
-    palette = _palette(d, tl, doc, dirs)
-    pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
-    sheet = dirs.out / f"{stem}-sheet.png"
-    marks = [{"frameOffset": p["record_offset"] + p["duration"] // 2, "label": shot} for shot, p in pictures.items()]
-    thumbs = d.call(tl.ExportThumbnails, marks, {"outputType": "file", "filePath": str(sheet)}) or {}
+    page = d.call(d.resolve.GetCurrentPage)
+    cur = d.call(d.project.GetCurrentTimeline)
+    prev = d.call(cur.GetName) if cur else None
+    try:
+        result = d.render_timeline(doc["timeline"], out, fmt=fmt, codec=codec, settings=settings)
+        tl = d.find_timeline(doc["timeline"])
+        frames = int(d.call(tl.GetEndFrame)) - int(d.call(tl.GetStartFrame))
+        stem = rb.dashed(doc["timeline"])
+        palette = _palette(d, tl, doc, dirs)
+        pictures = {p["id"].split(".")[0]: p for p in doc["placements"] if p["kind"] == "picture"}
+        sheet = dirs.out / f"{stem}-sheet.png"
+        marks = [{"frameOffset": p["record_offset"] + p["duration"] // 2, "label": shot}
+                 for shot, p in pictures.items()]
+        thumbs = d.call(tl.ExportThumbnails, marks, {"outputType": "file", "filePath": str(sheet)}) or {}
+    finally:
+        _restore(d, page, prev)
     return {"job": result["job"], "status": result["status"], "frames": frames,
             "palette": palette, "sheet": str(sheet) if thumbs.get("success") else None}
 

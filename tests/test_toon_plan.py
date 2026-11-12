@@ -47,14 +47,14 @@ def demo_variant(tmp_path: Path, edit) -> dict:
     return tc.compile_episode(path)
 
 
-def write_wav(path: Path, dur_f: int, fps: int, rate: int = 48000) -> Path:
+def write_wav(path: Path, dur_f: int, fps: int, rate: int = 48000, channels: int = 1) -> Path:
     import wave
 
     with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(channels)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(b"\0\0" * (dur_f * rate // fps))
+        w.writeframes(b"\0\0" * channels * (dur_f * rate // fps))
     return path
 
 
@@ -176,8 +176,8 @@ def test_srt_matches_golden(timeline):
 def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     def edit(doc, root):
         (root / "vo").mkdir()
-        for name in ("hit.wav", "bed.wav"):
-            (root / name).write_bytes(b"")
+        write_wav(root / "hit.wav", 9, doc["fps"])
+        write_wav(root / "bed.wav", 200, doc["fps"], channels=2)
         shot = doc["scenes"][0]["shots"][0]
         write_wav(root / "vo" / "s01.wav", shot["lines"][0]["dur_f"], doc["fps"])
         shot["lines"][0]["vo"] = "vo/s01.wav"
@@ -189,12 +189,23 @@ def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     assert (vo["kind"], vo["track_type"], vo["track_index"], vo["media_type"]) == ("vo", "audio", 1, 2)
     assert (vo["file"], vo["record_offset"], vo["duration"], vo["src_start"], vo["src_end"]) == (
         str(tmp_path / "vo" / "s01.wav"), 4, 36, 0, 36)
-    assert (vo["volume_db"], vo["fades"]) == (-3.01, None)
-    assert plan.VO_STEREO_DB == -3.01
-    assert (sfx["track_index"], sfx["record_offset"], sfx["duration"], sfx["src_end"], sfx["volume_db"]) == (
-        2, 10, None, None, -6)
-    assert (music["track_index"], music["record_offset"], music["duration"], music["volume_db"]) == (3, 0, 200, -18)
+    assert (vo["volume_db"], vo["channel_db"], vo["fades"]) == (-3.01, -3.01, None)
+    assert plan.MONO_ON_STEREO_DB == -3.01
+    assert (sfx["track_index"], sfx["record_offset"], sfx["duration"], sfx["src_end"]) == (2, 10, None, None)
+    assert (sfx["channel_db"], sfx["volume_db"]) == (-3.01, -9.01)
+    assert (music["track_index"], music["record_offset"], music["duration"]) == (3, 0, 200)
+    assert (music["channel_db"], music["volume_db"]) == (0.0, -18)
+    assert all(x["channel_db"] is None for x in p.values() if x["track_type"] == "video")
     assert music["fades"] == {"FadeIn": 0, "FadeOut": 30}
+
+
+def test_unreadable_audio_file_raises_plan_error(tmp_path, style):
+    def edit(doc, root):
+        (root / "hit.wav").write_bytes(b"")
+        doc["scenes"][0]["shots"][0]["sfx"] = [{"file": "hit.wav", "at_f": 10, "db": -6}]
+    tl = demo_variant(tmp_path, edit)
+    with pytest.raises(plan.PlanError, match=r"s01\.sfx1: cannot read the channels of .*hit\.wav"):
+        make(tl, rehash(index("9x16"), tl), "9x16", style)
 
 
 def test_cli_plan_writes_the_golden_plan_and_srt(tmp_path):
