@@ -9,10 +9,14 @@ single-key ``GetSetting``/``SetSetting``/``SetProperty`` forms are deprecated).
 
 from __future__ import annotations
 
+import fcntl
 import os
 import sys
+import tempfile
 import threading
 import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -37,6 +41,33 @@ def same_value(written: Any, read: Any) -> bool:
 
 def is_allowed_project(name: str) -> bool:
     return any(name.startswith(p) for p in ALLOWED_PREFIXES)
+
+
+@contextmanager
+def resolve_lock(timeout_s: float = 600, path: Path | None = None) -> Iterator[Path]:
+    """Advisory lock that keeps two cf processes from driving Resolve at once (flock, released on exit)."""
+    path = Path(path) if path else Path(tempfile.gettempdir()) / "cf-resolve.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    holder = path.read_text().strip() or "?"
+                    raise ResolveError(f"another Resolve job holds {path} (pid {holder})") from None
+                time.sleep(0.5)
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        try:
+            yield path
+        finally:
+            os.ftruncate(fd, 0)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 class ResolveDriver:
@@ -243,20 +274,30 @@ class ResolveDriver:
         return None
 
     def create_timeline(self, name: str, width: int, height: int, fps: float | str,
-                        custom: bool = True) -> Any:
+                        custom: bool = True, replace: bool = True, folder: Any = None) -> Any:
         """Delete any timeline with this name, create it empty, check res/fps, read back.
 
         ``custom=True`` sets ``useCustomSettings='1'`` plus res/fps on the timeline. That
         snapshots the project color settings (S3), so pass ``custom=False`` when the
         project already has the right res/fps; the read-back runs either way.
+        ``replace=False`` refuses an existing name and deletes nothing (versions, S13).
+        ``folder``: the bin the timeline is created in (``SetCurrentFolder`` first, read back).
         """
         self._require_safe_project()
         mp = self.media_pool()
         old = self.find_timeline(name)
+        if old is not None and not replace:
+            raise ResolveError(f"timeline {name!r} exists")
         if old is not None and not self.call(mp.DeleteTimelines, [old]):
             raise ResolveError(f"could not delete old timeline {name!r}")
         if self.find_timeline(name) is not None:
             raise ResolveError(f"timeline {name!r} still exists after DeleteTimelines")
+        if folder is not None:
+            want = self.call(folder.GetUniqueId)
+            self.call(mp.SetCurrentFolder, folder)
+            cur = self.call(mp.GetCurrentFolder)
+            if cur is None or self.call(cur.GetUniqueId) != want:
+                raise ResolveError(f"SetCurrentFolder({self.call(folder.GetName)!r}) did not read back")
         tl = self.call(mp.CreateEmptyTimeline, name)
         if tl is None:
             raise ResolveError(f"CreateEmptyTimeline({name!r}) returned None")
@@ -347,3 +388,65 @@ class ResolveDriver:
         if status.get("JobStatus") != "Complete":
             raise ResolveError(f"render {job} ended with {status}")
         return status
+
+    def render_timeline(self, name: str, out_path: str | Path, *, fmt: str, codec: str,
+                        settings: Sequence[tuple[str, Any]], poll: float = 1.0, max_wait: float = 1800.0) -> dict:
+        """Render the timeline called ``name`` to ``out_path`` (never over an existing file); restore the page.
+
+        The named timeline is made current and read back; format/codec read back; ``settings`` go one key
+        per call (a False names the key), then the whole timeline, target and name; the queued job must
+        belong to ``name``. Earlier jobs of that timeline are removed first.
+        """
+        self._require_safe_project()
+        p = self.project
+        out = Path(out_path).expanduser()
+        if out.exists():
+            raise ResolveError(f"{out} exists: a version is never rendered over")
+        tl = self.find_timeline(name)
+        if tl is None:
+            raise ResolveError(f"timeline {name!r} not found")
+        page = self.call(self.resolve.GetCurrentPage)
+        try:
+            self.call(p.SetCurrentTimeline, tl)
+            cur = self.call(p.GetCurrentTimeline)
+            if cur is None or self.call(cur.GetName) != name:
+                raise ResolveError(f"current timeline is not {name!r} after SetCurrentTimeline")
+            for job in self.call(p.GetRenderJobList) or []:
+                if job.get("TimelineName") == name and not self.call(p.DeleteRenderJob, job["JobId"]):
+                    raise ResolveError(f"DeleteRenderJob({job['JobId']}) returned False")
+            self.call(p.SetCurrentRenderMode, 1)
+            ok = self.call(p.SetCurrentRenderFormatAndCodec, fmt, codec)
+            got = self.call(p.GetCurrentRenderFormatAndCodec) or {}
+            if (got.get("format"), got.get("codec")) != (fmt, codec):
+                raise ResolveError(f"SetCurrentRenderFormatAndCodec({fmt!r}, {codec!r}) -> {ok}, reads {got}")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            for key, value in (*settings, ("SelectAllFrames", True), ("TargetDir", str(out.parent)),
+                               ("CustomName", out.stem), ("UseUniqueFilenames", False)):
+                if not self.call(p.SetRenderSettings, {key: value}):
+                    raise ResolveError(f"SetRenderSettings({{{key!r}: {value!r}}}) returned False")
+            job_id = self.call(p.AddRenderJob)
+            if not job_id:
+                raise ResolveError("AddRenderJob returned no job id")
+            job = next((j for j in self.call(p.GetRenderJobList) or [] if j.get("JobId") == job_id), None)
+            if job is None or job.get("TimelineName") != name:
+                raise ResolveError(f"job {job_id} is {job!r}, not a job of timeline {name!r}")
+            if not self.call(p.StartRendering, [job_id]):
+                raise ResolveError(f"StartRendering([{job_id}]) returned False")
+            deadline = time.monotonic() + max_wait
+            status: dict = {}
+            while time.monotonic() < deadline:
+                status = self.call(p.GetRenderJobStatus, job_id) or {}
+                if status.get("JobStatus") in ("Complete", "Failed", "Cancelled"):
+                    break
+                time.sleep(poll)
+            else:
+                self.call(p.StopRendering)
+                raise ResolveError(f"render {job_id} did not finish in {max_wait}s: {status}")
+            if status.get("JobStatus") != "Complete":
+                raise ResolveError(f"render {job_id} ended with {status}")
+            if not out.is_file():
+                raise ResolveError(f"render {job_id} reported Complete but {out} does not exist")
+            return {"status": status, "job": job}
+        finally:
+            if page and self.call(self.resolve.GetCurrentPage) != page:
+                self.call(self.resolve.OpenPage, page)

@@ -16,6 +16,14 @@ from cf.toon.schema import STILL_MAX_F
 VIDEO_TRACKS = {"1": "PICTURE", "2": "TRANSITIONS", "3": "CARDS", "4": "CAPTIONS"}
 AUDIO_TRACKS = {"1": "VO", "2": "SFX", "3": "MUSIC"}
 BINS = ("picture", "cards", "transitions", "captions", "audio", "subtitles", "timelines")
+PROJECT_COLOR = {"colorScienceMode": "davinciYRGB", "separateColorSpaceAndGamma": "0",
+                 "colorSpaceTimeline": "Rec.709 Gamma 2.4", "colorSpaceOutput": "Rec.709 Gamma 2.4"}
+PROJECT_COLOR_SOURCE = "S12 chosen yrgb (tests/smoke/out/S12_toon_color_alpha.json)"
+PROJECT_SETTINGS_ORDER = ("timelineResolutionWidth", "timelineResolutionHeight", "timelineFrameRate",
+                          "colorScienceMode", "separateColorSpaceAndGamma", "colorSpaceTimeline", "colorSpaceOutput")
+TIMELINE_SETTINGS_ORDER = ("useCustomSettings", "timelineResolutionWidth", "timelineResolutionHeight",
+                           "timelineFrameRate")
+PROJECT_ASPECT = "9x16"
 
 
 class PlanError(ValueError):
@@ -115,10 +123,15 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
     bitrate = style["render"]["bitrate_mbps"]
     if size not in bitrate:
         raise PlanError(f"style.json render.bitrate_mbps has no entry for {size}")
+    project_aspect = PROJECT_ASPECT if PROJECT_ASPECT in timeline["aspects"] else next(iter(timeline["aspects"]))
+    project_canvas = timeline["aspects"][project_aspect]
     settings = dict(project_color)
-    settings.update({"timelineResolutionWidth": str(canvas["width"]),
-                     "timelineResolutionHeight": str(canvas["height"]),
+    settings.update({"timelineResolutionWidth": str(project_canvas["width"]),
+                     "timelineResolutionHeight": str(project_canvas["height"]),
                      "timelineFrameRate": str(fps)})
+    timeline_settings = {} if aspect == project_aspect else {
+        "useCustomSettings": "1", "timelineResolutionWidth": str(canvas["width"]),
+        "timelineResolutionHeight": str(canvas["height"]), "timelineFrameRate": str(fps)}
     return {
         "schema": SCHEMAS["plan"],
         "episode": episode,
@@ -129,6 +142,7 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
         "canvas": {"width": canvas["width"], "height": canvas["height"], "fps": fps},
         "project_settings": settings,
         "project_color_source": color_source,
+        "timeline_settings": timeline_settings,
         "tracks": {"video": dict(VIDEO_TRACKS), "audio": dict(AUDIO_TRACKS)},
         "bins": {b: f"{episode} {b}" for b in BINS},
         "placements": out,

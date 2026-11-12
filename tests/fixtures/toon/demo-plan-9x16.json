@@ -205,10 +205,12 @@
     }
   ],
   "project": "cf-toon-demo",
-  "project_color_source": "caller",
+  "project_color_source": "S12 chosen yrgb (tests/smoke/out/S12_toon_color_alpha.json)",
   "project_settings": {
     "colorScienceMode": "davinciYRGB",
+    "colorSpaceOutput": "Rec.709 Gamma 2.4",
     "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "separateColorSpaceAndGamma": "0",
     "timelineFrameRate": "30",
     "timelineResolutionHeight": "1920",
     "timelineResolutionWidth": "1080"
@@ -225,6 +227,7 @@
     "file": "/videos/demo/toon/demo-9x16.srt"
   },
   "timeline": "demo 9x16 b001",
+  "timeline_settings": {},
   "tracks": {
     "audio": {
       "1": "VO",

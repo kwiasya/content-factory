@@ -1,6 +1,6 @@
 # cf.toon: Cartoon episode schema, compiler and placement plan
 
-`cf.toon` turns a Cartoon Script (`episode.json`, `cf-episode/1`) and its Rigs (`*.rig.json`, `cf-rig/1`) into the one file the Toon engine renders (`timeline.json`, `cf-toon-timeline/1`), and turns the engine's render index (`render-index.json`, `cf-toon-render-index/1`) into a Resolve placement plan per aspect (`plan-<aspect>.json`, `cf-toon-plan/1`) plus a `.srt`. Rules live in `formats/cartoon/STYLE.md`, values in `formats/cartoon/style.json` (`deadprint`, `canvases`, `pacing`, `render`); the code holds no colour, size or timing of its own. ADR 0016 has the architecture.
+`cf.toon` turns a Cartoon Script (`episode.json`, `cf-episode/1`) and its Rigs (`*.rig.json`, `cf-rig/1`) into the one file the Toon engine renders (`timeline.json`, `cf-toon-timeline/1`), and turns the engine's render index (`render-index.json`, `cf-toon-render-index/1`) into a Resolve placement plan per aspect (`plan-<aspect>.json`, `cf-toon-plan/1`) plus a `.srt`. Rules live in `formats/cartoon/STYLE.md`, values in `formats/cartoon/style.json` (`deadprint`, `canvases`, `pacing`, `render`); the code holds no colour, size or timing of its own. ADR 0016 has the architecture. `cf.toon.resolve_build` builds the plans in Resolve as versioned timelines and `cf.toon.verify` checks the render. Voice-over (`python -m cf.toon.vo`): `docs/toon-vo.md`.
 
 ## Conventions
 
@@ -20,8 +20,14 @@
 <video>/toon/render-index.json     render-toon.mjs
 <video>/toon/plan-<aspect>.json    python -m cf.toon plan
 <video>/toon/<id>-<aspect>.srt     python -m cf.toon plan
-<video>/out/<timeline name>.mp4    the Resolve render named in the plan
+<video>/toon/plan-<timeline>.json  python -m cf.toon build, one per timeline version
+<video>/toon/build-<timeline>.json python -m cf.toon build: settings, placements, read-back mismatches
+<video>/toon/subtitles/<timeline>.srt  the .srt imported for that version
+<video>/out/<timeline>.mp4         python -m cf.toon render
+<video>/out/render-<timeline>.json python -m cf.toon render: job, render_check, fidelity, palette
 ```
+
+`<timeline>` is the timeline name with dashes (`demo-9x16-b002`). `build` and `render` take the Video folder and refuse one inside the repo (`ToonDirs.of`), so no clip, plan or render lands in the repo; the repo demo is built with `--episode formats/cartoon/demo/episode.json` into `~/Movies/content-factory/videos/toon-demo/`.
 
 The repo demo, `formats/cartoon/demo/`, uses the same layout without the `toon/` level; its `timeline.json` is committed and must equal a fresh compile (`tests/test_toon_compile.py`). Any change to `style.json` changes its `source_hash`: compile it again.
 
@@ -31,11 +37,16 @@ The repo demo, `formats/cartoon/demo/`, uses the same layout without the `toon/`
 python -m cf.toon validate <episode.json | video dir>
 python -m cf.toon compile  <episode.json | video dir> [--out timeline.json]
 python -m cf.toon plan     <video dir> --aspect 9x16|16x9 --timeline-name NAME [--project NAME] [--color-json FILE]
+python -m cf.toon build    <video dir> [--episode PATH] [--aspect 9x16|16x9|both]
+python -m cf.toon render   <video dir> --timeline NAME [--fix-loudness]
 ```
 
 - `validate` prints one problem per line and `- WARN …` warnings; exit 1 on any problem, 2 when the file cannot be read.
 - `compile` validates first (exit 1 with the problems, nothing written), then writes `timeline.json` next to `episode.json` (or `--out`) and prints its `source_hash`.
-- `plan` reads `timeline.json` and `render-index.json` from `<video>/toon/` (or from `<video>/` when there is no `toon/`), writes `plan-<aspect>.json` and `<id>-<aspect>.srt` there. `--project` defaults to `cf-toon-<id>`. `--color-json` is a JSON object of project colour settings; without it the plan uses Walk Reel's managed SDR strings (`cf.build.COLOR_SETTINGS`) until the Resolve assembler wires the S12 choice. The plan records the source in `project_color_source`. A missing or unreadable `timeline.json`, `render-index.json` or colour file, and a `PlanError` naming the index entry or caption at fault, print one line and exit 1.
+- `plan` reads `timeline.json` and `render-index.json` from `<video>/toon/` (or from `<video>/` when there is no `toon/`), writes `plan-<aspect>.json` and `<id>-<aspect>.srt` there. `--project` defaults to `cf-toon-<id>`. `--color-json` is a JSON object of project colour settings; without it the plan uses `plan.PROJECT_COLOR`, the S12 choice (non-managed YRGB, Rec.709 Gamma 2.4). The plan records the source in `project_color_source`. A missing or unreadable `timeline.json`, `render-index.json` or colour file, and a `PlanError` naming the index entry or caption at fault, print one line and exit 1.
+
+- `build` compiles the episode (default `<video>/toon/episode.json`) to `<video>/toon/timeline.json`, runs `node overlays/render-toon.mjs --timeline … --out <video>/toon/clips --aspect <a|both> --preview`, then, holding the Resolve lock (`resolve_driver.resolve_lock()`, one Resolve job at a time), plans each aspect under the next free name `<id> <aspect> b<NNN>` in project `cf-toon-<id>`, places it and reads it back. It never deletes or changes an existing timeline: a rebuild makes the next version. The order: project settings one key per call in `PROJECT_SETTINGS_ORDER`, read back (fps as a number); bins `<id> <bin>`; media into their bins; the timeline in `<id> timelines` with `timeline_settings` one key per call; tracks named; the version's own `.srt` appended first and alone; V1, V2 and V3 as one batch each; each caption still alone, trimmed to its duration; audio on A1–A3 (`mediaType 2`) with `AudioVolume` and fades read back; markers with custom data; the project saved. The read-back compares item counts per track, each placement's start, end, source range (video clips) and file, track names, markers and subtitle cues with the plan; each difference names its placement. Exit 1 on a mismatch, or with one line when compile, the engine render or Resolve fails.
+- `render` renders a built timeline (`ResolveDriver.render_timeline`: `cf.render.preset_settings` plus `ExportSubtitle False`, never over an existing file) to `<video>/out/<timeline>.mp4`, then runs `cf.render_check` (silent when the plan has no audio), the SSIM fidelity against the engine preview on frames inside Shots (no transition, no frame next to a cut; mean ≥ 0.97 and 5th percentile ≥ 0.93) and the palette check: `Timeline.ExportFrame` at each Shot's middle frame left bare on V1 against ffmpeg's decode of the picture clip (max ≤ 2). It also writes a thumbnail sheet of the Shot middles, `<video>/out/<timeline>-sheet.png`. Exit 1 when a check fails.
 
 ## `cf-rig/1`
 
@@ -115,13 +126,13 @@ With `slice`, every Shot stays with its record time; Shots outside it have `in_s
 
 ## `cf-toon-render-index/1`
 
-Written by `overlays/render-toon.mjs` next to the timeline: `timeline` (absolute path), `source_hash` (the timeline's), `engine_hash`, `entries[]` sorted by id. Entry ids: `<shot>.picture.<aspect>` and `<shot>.cards.<aspect>` (`frames` = the `render_f` span), `<transition>.<aspect>` (`frames` = `dur_f`), `<caption>.<aspect>` (a PNG, `frames` 1), `preview.<aspect>`. Each has `kind`, `file`, `frames`, `width`, `height`, `codec`, `alpha`, `hash`, `status` (`rendered | cached`).
+Written by `overlays/render-toon.mjs` to the parent of its `--out` folder (`<video>/toon/render-index.json`); a partial run (`--only`, one aspect) merges its entries into the index already there for the same timeline: `timeline` (absolute path), `source_hash` (the timeline's), `engine_hash`, `entries[]` sorted by id. Entry ids: `<shot>.picture.<aspect>` and `<shot>.cards.<aspect>` (`frames` = the `render_f` span), `<transition>.<aspect>` (`frames` = `dur_f`), `<caption>.<aspect>` (a PNG, `frames` 1), `preview.<aspect>`. Each has `kind`, `file`, `frames`, `width`, `height`, `codec`, `alpha`, `hash`, `status` (`rendered | cached`).
 
 ## `cf-toon-plan/1`
 
 `plan.plan_aspect(timeline, index, aspect, *, timeline_name, project, project_color, style, color_source)` is pure; `plan.srt_text(timeline, aspect)` gives the `.srt`.
 
-- Header: `episode`, `aspect`, `project`, `timeline`, `source_hash`, `canvas` (`width`, `height`, `fps`), `project_settings` (`project_color` plus `timelineResolutionWidth`, `timelineResolutionHeight`, `timelineFrameRate` as strings), `project_color_source`, `tracks` (V1 PICTURE, V2 TRANSITIONS, V3 CARDS, V4 CAPTIONS; A1 VO, A2 SFX, A3 MUSIC), `bins` (`<id> picture|cards|transitions|captions|audio|subtitles|timelines`).
+- Header: `episode`, `aspect`, `project`, `timeline`, `source_hash`, `canvas` (`width`, `height`, `fps`), `project_settings` (`project_color` plus `timelineResolutionWidth`, `timelineResolutionHeight`, `timelineFrameRate` as strings, written in `plan.PROJECT_SETTINGS_ORDER`): the project canvas is the 9x16 one whenever the timeline has it, else its only aspect, in every aspect's plan, because a 16:9 plan must not move the project size under the 9:16 timelines; `timeline_settings` (`{}` when the aspect is the project canvas, else `useCustomSettings '1'` and the aspect's width, height and fps, in `plan.TIMELINE_SETTINGS_ORDER`); `project_color_source`, `tracks` (V1 PICTURE, V2 TRANSITIONS, V3 CARDS, V4 CAPTIONS; A1 VO, A2 SFX, A3 MUSIC), `bins` (`<id> picture|cards|transitions|captions|audio|subtitles|timelines`).
 - `placements[]`, sorted by track type, track index and record offset: `id`, `kind` (`picture | transition | cards | caption | vo | sfx | music`), `file`, `track_type`, `track_index`, `media_type` (1 video, 2 audio), `record_offset` (frames from the timeline start), `duration`, `src_start`, `src_end`, `still`, `volume_db`, `fades`.
   - Picture on V1 for every in-slice Shot, `src_start = handles_f`, `src_end = handles_f + dur_f`; the cards clip on V3 with the same range, only for Shots with cards, never faded.
   - Transition clip on V2 at its `record_f` for `dur_f`, over the hard cut.

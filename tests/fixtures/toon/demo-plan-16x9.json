@@ -190,13 +190,15 @@
     }
   ],
   "project": "cf-toon-demo",
-  "project_color_source": "caller",
+  "project_color_source": "S12 chosen yrgb (tests/smoke/out/S12_toon_color_alpha.json)",
   "project_settings": {
     "colorScienceMode": "davinciYRGB",
+    "colorSpaceOutput": "Rec.709 Gamma 2.4",
     "colorSpaceTimeline": "Rec.709 Gamma 2.4",
+    "separateColorSpaceAndGamma": "0",
     "timelineFrameRate": "30",
-    "timelineResolutionHeight": "1080",
-    "timelineResolutionWidth": "1920"
+    "timelineResolutionHeight": "1920",
+    "timelineResolutionWidth": "1080"
   },
   "render": {
     "out": "/videos/demo/out/demo-16x9-b001.mp4",
@@ -210,6 +212,12 @@
     "file": "/videos/demo/toon/demo-16x9.srt"
   },
   "timeline": "demo 16x9 b001",
+  "timeline_settings": {
+    "timelineFrameRate": "30",
+    "timelineResolutionHeight": "1080",
+    "timelineResolutionWidth": "1920",
+    "useCustomSettings": "1"
+  },
   "tracks": {
     "audio": {
       "1": "VO",

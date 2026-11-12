@@ -10,7 +10,8 @@ from cf.toon import plan, tokens
 REPO = Path(__file__).resolve().parents[1]
 DEMO = REPO / "formats" / "cartoon" / "demo"
 FIX = REPO / "tests" / "fixtures" / "toon"
-COLOR = {"colorScienceMode": "davinciYRGB", "colorSpaceTimeline": "Rec.709 Gamma 2.4"}
+S12 = REPO / "tests" / "smoke" / "out" / "S12_toon_color_alpha.json"
+CANVAS_KEYS = ("timelineResolutionWidth", "timelineResolutionHeight", "timelineFrameRate")
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +30,7 @@ def index(aspect: str) -> dict:
 
 def make(timeline, idx, aspect, style):
     return plan.plan_aspect(timeline, idx, aspect, timeline_name=f"demo {aspect} b001", project="cf-toon-demo",
-                            project_color=COLOR, style=style)
+                            project_color=plan.PROJECT_COLOR, style=style, color_source=plan.PROJECT_COLOR_SOURCE)
 
 
 def by_id(p: dict) -> dict:
@@ -44,6 +45,17 @@ def demo_variant(tmp_path: Path, edit) -> dict:
     path = tmp_path / "episode.json"
     path.write_text(json.dumps(doc))
     return tc.compile_episode(path)
+
+
+def write_wav(path: Path, dur_f: int, fps: int, rate: int = 48000) -> Path:
+    import wave
+
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\0\0" * (dur_f * rate // fps))
+    return path
 
 
 def rehash(idx: dict, timeline: dict) -> dict:
@@ -62,9 +74,12 @@ def test_plan_header_canvas_settings_and_render(timeline, style):
     assert p["timeline"] == "demo 16x9 b001" and p["project"] == "cf-toon-demo"
     assert p["source_hash"] == timeline["source_hash"]
     assert p["canvas"] == {"width": 1920, "height": 1080, "fps": 30}
-    assert p["project_settings"] == {"colorScienceMode": "davinciYRGB", "colorSpaceTimeline": "Rec.709 Gamma 2.4",
-                                     "timelineResolutionWidth": "1920", "timelineResolutionHeight": "1080",
+    assert p["project_settings"] == {"colorScienceMode": "davinciYRGB", "separateColorSpaceAndGamma": "0",
+                                     "colorSpaceTimeline": "Rec.709 Gamma 2.4", "colorSpaceOutput": "Rec.709 Gamma 2.4",
+                                     "timelineResolutionWidth": "1080", "timelineResolutionHeight": "1920",
                                      "timelineFrameRate": "30"}
+    assert p["timeline_settings"] == {"useCustomSettings": "1", "timelineResolutionWidth": "1920",
+                                      "timelineResolutionHeight": "1080", "timelineFrameRate": "30"}
     assert p["tracks"] == {"video": {"1": "PICTURE", "2": "TRANSITIONS", "3": "CARDS", "4": "CAPTIONS"},
                            "audio": {"1": "VO", "2": "SFX", "3": "MUSIC"}}
     assert p["bins"]["captions"] == "demo captions"
@@ -161,9 +176,10 @@ def test_srt_matches_golden(timeline):
 def test_audio_placements_on_vo_sfx_music_tracks_with_fades(tmp_path, style):
     def edit(doc, root):
         (root / "vo").mkdir()
-        for name in ("vo/s01.wav", "hit.wav", "bed.wav"):
+        for name in ("hit.wav", "bed.wav"):
             (root / name).write_bytes(b"")
         shot = doc["scenes"][0]["shots"][0]
+        write_wav(root / "vo" / "s01.wav", shot["lines"][0]["dur_f"], doc["fps"])
         shot["lines"][0]["vo"] = "vo/s01.wav"
         shot["sfx"] = [{"file": "hit.wav", "at_f": 10, "db": -6}]
         doc["music"] = [{"file": "bed.wav", "record_f": 0, "dur_f": 200, "db": -18, "fade_out_f": 30}]
@@ -188,7 +204,7 @@ def test_cli_plan_writes_the_golden_plan_and_srt(tmp_path):
     (toon / "timeline.json").write_bytes((DEMO / "timeline.json").read_bytes())
     (toon / "render-index.json").write_bytes((FIX / "demo-render-index-9x16.json").read_bytes())
     color = tmp_path / "color.json"
-    color.write_text(json.dumps(COLOR))
+    color.write_text(json.dumps(plan.PROJECT_COLOR))
     assert main(["plan", str(tmp_path / "video"), "--aspect", "9x16", "--timeline-name", "demo 9x16 b001",
                  "--color-json", str(color)]) == 0
     got = json.loads((toon / "plan-9x16.json").read_text())
@@ -199,16 +215,59 @@ def test_cli_plan_writes_the_golden_plan_and_srt(tmp_path):
     assert (toon / "demo-9x16.srt").read_text(encoding="utf-8") == (FIX / "demo-9x16.srt").read_text(encoding="utf-8")
 
 
-def test_cli_plan_defaults_to_the_walk_reel_sdr_colour(tmp_path):
-    from cf.build import COLOR_SETTINGS
+def test_cli_plan_defaults_to_the_s12_colour(tmp_path):
     from cf.toon.__main__ import main
 
     (tmp_path / "timeline.json").write_bytes((DEMO / "timeline.json").read_bytes())
     (tmp_path / "render-index.json").write_bytes((FIX / "demo-render-index-16x9.json").read_bytes())
     assert main(["plan", str(tmp_path), "--aspect", "16x9", "--timeline-name", "demo 16x9 b001"]) == 0
     got = json.loads((tmp_path / "plan-16x9.json").read_text())
-    assert "Walk Reel" in got["project_color_source"]
-    assert all(got["project_settings"][k] == v for k, v in COLOR_SETTINGS.items())
+    assert got["project_color_source"] == "S12 chosen yrgb (tests/smoke/out/S12_toon_color_alpha.json)"
+    assert {k: got["project_settings"][k] for k in plan.PROJECT_COLOR} == {
+        "colorScienceMode": "davinciYRGB", "separateColorSpaceAndGamma": "0",
+        "colorSpaceTimeline": "Rec.709 Gamma 2.4", "colorSpaceOutput": "Rec.709 Gamma 2.4"}
+
+
+def test_cf_toon_never_imports_cf_build():
+    import subprocess
+    import sys
+
+    code = "import sys, cf.toon.__main__, cf.toon.resolve_build, cf.toon.verify; print('cf.build' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         env={"PYTHONPATH": str(REPO / "src")})
+    assert out.stdout.strip() == "False"
+
+
+def test_project_color_is_the_s12_choice():
+    chosen = json.loads(S12.read_text())["chosen"]
+    assert chosen["id"] == "yrgb"
+    want = {k: v for k, v in chosen["project_settings"].items() if k not in CANVAS_KEYS}
+    assert plan.PROJECT_COLOR == want
+    assert plan.PROJECT_SETTINGS_ORDER == tuple(chosen["project_settings"])
+    assert float(chosen["project_settings"]["timelineFrameRate"]) == 30
+
+
+@pytest.mark.parametrize("aspect", ["9x16", "16x9"])
+def test_project_settings_use_the_portrait_canvas_in_both_aspects(timeline, style, aspect):
+    p = make(timeline, index(aspect), aspect, style)
+    assert {k: p["project_settings"][k] for k in CANVAS_KEYS} == {
+        "timelineResolutionWidth": "1080", "timelineResolutionHeight": "1920", "timelineFrameRate": "30"}
+    assert set(p["project_settings"]) == set(plan.PROJECT_SETTINGS_ORDER)
+
+
+def test_project_canvas_is_the_only_aspect_without_portrait(timeline, style):
+    tl = copy.deepcopy(timeline)
+    del tl["aspects"]["9x16"]
+    p = make(tl, index("16x9"), "16x9", style)
+    assert (p["project_settings"]["timelineResolutionWidth"], p["timeline_settings"]) == ("1920", {})
+
+
+def test_timeline_settings_custom_only_for_16x9(timeline, style):
+    assert make(timeline, index("9x16"), "9x16", style)["timeline_settings"] == {}
+    landscape = make(timeline, index("16x9"), "16x9", style)["timeline_settings"]
+    assert list(landscape) == list(plan.TIMELINE_SETTINGS_ORDER)
+    assert landscape == {"useCustomSettings": "1", "timelineResolutionWidth": "1920",
+                         "timelineResolutionHeight": "1080", "timelineFrameRate": "30"}
 
 
 def test_cli_plan_without_a_render_index_exits_1_with_one_line(tmp_path, capsys):
