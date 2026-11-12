@@ -1,7 +1,7 @@
 """Stands in for ``tools/chatterbox_say.py``: same stdin and stdout protocol, a sine instead of speech.
 
-Each job writes a 24 kHz mono PCM16 WAV of 0.2 s silence and then 0.06 s of 220 Hz sine per character
-of text, and appends the job and the worker's ``HF_HUB_OFFLINE`` to the JSON-lines file in
+Each job writes a 24 kHz mono PCM16 WAV of 0.2 s silence, 0.06 s of 220 Hz sine per character of
+text and 0.2 s silence, and appends the job and the worker's ``HF_HUB_OFFLINE`` to the JSON-lines file in
 ``FAKE_CHATTERBOX_LOG``. A job whose text contains ``FAIL`` fails the run.
 """
 
@@ -29,7 +29,8 @@ def main() -> int:
             return 1
         lead = int(0.2 * SR)
         n = int(0.06 * len(job["text"]) * SR)
-        samples = [0] * lead + [int(0.3 * 32767 * math.sin(2 * math.pi * 220 * i / SR)) for i in range(n)]
+        tone = [int(0.3 * 32767 * math.sin(2 * math.pi * 220 * i / SR)) for i in range(n)]
+        samples = [0] * lead + tone + [0] * lead
         with wave.open(job["out"], "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)

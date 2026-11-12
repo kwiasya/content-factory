@@ -115,7 +115,7 @@ def test_short_line_is_padded_long_line_is_tempo_fitted(tmp_path, worker_log):
     assert run(video) == 0
     idx = index(video)
     assert idx["s02.l1"]["tempo"] == 1.0
-    assert 1.02 < idx["s01.l1"]["tempo"] < 1.05
+    assert 1.05 < idx["s01.l1"]["tempo"] < 1.08
     assert idx["s01.l1"]["frames"] == 36 * 1600
 
 
@@ -124,7 +124,7 @@ def test_overflow_beyond_max_tempo_fails_with_the_needed_frames(tmp_path, worker
     out: list[str] = []
     assert run(video, out) == 1
     msg = next(x for x in out if "s03.l1:" in x)
-    assert "slot 0.73 s" in msg and "tempo 1.12" in msg and "dur_f to >= 27" in msg
+    assert "slot 0.73 s" in msg and "tempo 1.12" in msg and "dur_f to >= 28" in msg
     idx = index(video)
     assert idx["s03.l1"]["status"] == "failed" and idx["s01.l1"]["status"] == "new"
     lines = lines_of(video)
@@ -135,8 +135,8 @@ def test_grow_lengthens_dur_f_only_up_to_the_next_line(tmp_path, worker_log):
     video = make_video(tmp_path, {"s03": [line("Wrong kitchen.", 8, 22, "vex")], "s05": [line("Hi there.", 4, 30)]})
     assert run(video, grow=True) == 0
     lines = lines_of(video)
-    assert lines["s03.l1"]["dur_f"] == 27
-    assert lines["s03.l1"]["vo"].endswith("-27f.wav")
+    assert lines["s03.l1"]["dur_f"] == 28
+    assert lines["s03.l1"]["vo"].endswith("-28f.wav")
     assert index(video)["s03.l1"]["grown_from"] == 22
     assert schema.check_path(video).problems == []
 
@@ -196,3 +196,17 @@ def test_worker_env_is_offline(tmp_path, worker_log, monkeypatch):
     assert job["HF_HUB_OFFLINE"] == "1"
     assert job["model"] == "chatterbox" and job["device"] == "auto"
     assert set(job["job"]) == {"text", "out", "seed", "exaggeration", "cfg_weight", "temperature", "prompt"}
+
+
+def test_grow_keeps_the_punchline_deadpan_hold(tmp_path, worker_log):
+    fits = make_video(tmp_path / "a", {"s05": [line("Wrong kitchen.", 14, 22, "vex")]})
+    assert run(fits, grow=True) == 0
+    assert lines_of(fits)["s05.l1"]["dur_f"] == 28
+    assert schema.check_path(fits).problems == []
+
+    out: list[str] = []
+    tight = make_video(tmp_path / "b", {"s05": [line("Wrong kitchen.", 20, 22, "vex")]})
+    assert run(tight, out, grow=True) == 1
+    assert lines_of(tight)["s05.l1"]["dur_f"] == 22
+    assert index(tight)["s05.l1"]["status"] == "failed"
+    assert any("s05.l1:" in x and "dur_f to >= 28" in x for x in out)

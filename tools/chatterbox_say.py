@@ -7,14 +7,25 @@ as a 24 kHz mono 16-bit WAV at ``out``. stdout: one JSON line ``{"load_s", "devi
 """
 
 import copy
+import importlib.resources
+import importlib.util
 import json
 import sys
 import time
+import types
 import wave
 
 import numpy as np
 import torch
-from chatterbox.tts import ChatterboxTTS
+
+
+def _pkg_resources_shim() -> None:
+    """Perth's PerthNet locates its weights through ``pkg_resources``, which setuptools 81+ no longer ships."""
+    if importlib.util.find_spec("pkg_resources") is not None:
+        return
+    shim = types.ModuleType("pkg_resources")
+    shim.resource_filename = lambda package, name: str(importlib.resources.files(package) / name)
+    sys.modules["pkg_resources"] = shim
 
 
 def pick_device(name: str) -> str:
@@ -39,6 +50,9 @@ def main() -> int:
     if req.get("model") != "chatterbox":
         print(f"unknown model {req.get('model')!r} (only chatterbox)", file=sys.stderr)
         return 1
+    _pkg_resources_shim()
+    from chatterbox.tts import ChatterboxTTS
+
     device = pick_device(req.get("device", "auto"))
     t0 = time.monotonic()
     tts = ChatterboxTTS.from_pretrained(device=device)

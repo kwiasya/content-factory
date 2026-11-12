@@ -34,6 +34,7 @@ SILENCE_DBFS = -50
 PAD_MS = 40
 PEAK_ONLY_S = 0.4
 LRA = 11
+LOUDNORM_RATE = 192000
 RATE = schema.VO_RATE
 VOICE_DEFAULTS = {"engine": "chatterbox", "prompt": None, "exaggeration": 0.5, "cfg_weight": 0.5,
                   "temperature": 0.8, "seed": 0}
@@ -60,6 +61,7 @@ class Line:
     voice: dict
     key: str
     raw: Path
+    end_f: int | None
 
 
 def resolve_voice(voice: dict | None) -> dict:
@@ -130,20 +132,24 @@ def true_peak(y: np.ndarray) -> float:
 
 
 def normalise(y: np.ndarray, style: dict) -> tuple[np.ndarray, float | None]:
-    """One linear gain to the style loudness, capped by its true peak; lines under 0.4 s get the peak gain."""
+    """Two-pass ffmpeg loudnorm (linear when the true peak allows) to the style loudness, back to 48 kHz with soxr.
+
+    Lines under 0.4 s get only the true-peak gain.
+    """
     target, tp = style["audio"]["target_lufs"], style["audio"]["true_peak_dbtp"]
     if len(y) / RATE < PEAK_ONLY_S:
         peak = true_peak(y)
         return (y * (10 ** (tp / 20) / peak) if peak > 0 else y), None
     _, err = _ffmpeg(y, RATE, f"loudnorm=I={target}:TP={tp}:LRA={LRA}:print_format=json")
     m = parse_loudnorm(err)
-    if not _finite(m, "input_i"):
+    if not _finite(m, "input_i", "input_tp", "input_lra", "input_thresh", "target_offset"):
         raise VoError(f"loudness not measurable (input_i {m.get('input_i')})")
-    peak = true_peak(y)
-    gain_db = target - m["input_i"]
-    if peak > 0:
-        gain_db = min(gain_db, tp - 20 * math.log10(peak))
-    return y * 10 ** (gain_db / 20), round(m["input_i"] + gain_db, 2)
+    second = (f"loudnorm=I={target}:TP={tp}:LRA={LRA}:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
+              f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}"
+              f":linear=true:print_format=json,aformat=sample_rates={LOUDNORM_RATE}")
+    z, err = _ffmpeg(y, RATE, second)
+    out = parse_loudnorm(err)
+    return resample(z, LOUDNORM_RATE, RATE), (round(out["output_i"], 2) if _finite(out, "output_i") else None)
 
 
 def _overflow(lid: str, n: int, slot: int, spf: int, max_tempo: float) -> str:
@@ -166,11 +172,13 @@ def fit(lid: str, y: np.ndarray, slot: int, max_tempo: float, spf: int) -> tuple
     return np.pad(z, (0, slot - len(z))), round(tempo, 4)
 
 
-def collect(ep: dict, toon: Path) -> list[Line]:
+def collect(ep: dict, toon: Path, style: dict) -> list[Line]:
     starts = schema.record_frames(ep)
+    hold = tokens.timing(style, "deadpan_hold_min")
     cast = ep.get("cast") or {}
     out: list[Line] = []
     for _, shot in schema.iter_shots(ep):
+        end_f = starts[shot["id"]] + shot["dur_f"] - hold if shot.get("beat") == "punchline" else None
         for n, data in enumerate(shot.get("lines") or [], 1):
             lid = f"{shot['id']}.l{n}"
             entry = cast.get(data.get("cast"))
@@ -179,7 +187,7 @@ def collect(ep: dict, toon: Path) -> list[Line]:
             voice = resolve_voice(entry.get("voice"))
             key = line_key(data["text"], entry.get("voice"), toon)
             out.append(Line(lid, data, starts[shot["id"]] + data["at_f"], voice, key,
-                            toon / "vo" / "raw" / f"{key[:16]}.wav"))
+                            toon / "vo" / "raw" / f"{key[:16]}.wav", end_f))
     return out
 
 
@@ -255,7 +263,7 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
     if RATE % fps:
         raise VoError(f"fps {fps} does not divide {RATE}: no whole samples per frame")
     spf = RATE // fps
-    lines = collect(ep, toon)
+    lines = collect(ep, toon, style)
     starts = [ln.record_f for ln in lines]
     shot_f = schema.record_frames(ep)
     duration = max(shot_f[shot["id"]] + shot["dur_f"] for _, shot in schema.iter_shots(ep))
@@ -300,7 +308,7 @@ def run(path: Path | str, *, only: list[str] | None = None, grow: bool = False, 
             except FitError:
                 need = math.ceil(len(y) / spf)
                 later = [s for s in starts if s > ln.record_f]
-                limit = min([duration, *later])
+                limit = min([duration, *later] + ([ln.end_f] if ln.end_f is not None else []))
                 if not grow or need <= dur_f or ln.record_f + need > limit:
                     raise
                 entry["grown_from"] = dur_f

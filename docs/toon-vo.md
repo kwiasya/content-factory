@@ -9,7 +9,7 @@ python -m cf.toon.vo <video dir | episode.json> [--only s01.l1,..] [--grow] [--d
 ```
 
 - `--only`: comma-separated Line ids (`<shot>.l<n>`); an unknown id stops the run.
-- `--grow`: a take too long even at `--max-tempo` lengthens the Line's `dur_f` to `ceil(samples / 1600)` frames, when that still ends before the next Line starts (any cast, record time) and inside the episode; the take is then fitted at tempo 1.
+- `--grow`: a take too long even at `--max-tempo` lengthens the Line's `dur_f` to `ceil(samples / 1600)` frames, when that still ends before the next Line starts (any cast, record time), inside the episode and, in a punchline Shot, `deadpan_hold_min` frames before the Shot ends; the take is then fitted at tempo 1.
 - `--dry-run`: lists each Line as `new` or `cached`, synthesises and writes nothing.
 - `--max-tempo`: the most a take is sped up to fit (default `MAX_TEMPO`, 1.12).
 
@@ -28,8 +28,8 @@ Exit 0 when every Line is fitted, 1 when any Line failed (the Lines that passed 
 3. Fit, per Line, into its slot of `S = dur_f × 1600` samples:
    - trim leading and trailing silence below `SILENCE_DBFS` (−50 dBFS), keeping `PAD_MS` (40 ms) on each side;
    - resample to 48 kHz with soxr (VHQ);
-   - loudness: ffmpeg `loudnorm` measures the integrated loudness, then one linear gain brings it to `style.audio.target_lufs`, capped so the true peak (4× oversampled) stays at or below `style.audio.true_peak_dbtp`. When the cap binds the Line comes out quieter than the target; the index records the loudness it got. Takes under 0.4 s get only the true-peak gain (`lufs` null);
-   - `n <= S`: pad trailing silence to S; `S < n <= S × max_tempo`: ffmpeg `atempo = n / S`, then pad or trim to S, where the trim may drop only trailing samples below −50 dBFS; longer: `--grow` (above), or the Line fails with the frames it needs, e.g. `s03.l1: speech 0.88 s, slot 0.73 s (tempo 1.12 reaches 0.82 s); lengthen dur_f to >= 27 or shorten the text`.
+   - loudness: two-pass ffmpeg `loudnorm` to `style.audio.target_lufs` with true peak at or below `style.audio.true_peak_dbtp`, `linear=true`; its 192 kHz output goes back to 48 kHz with soxr. Linear mode lowers the gain rather than exceed the true peak, so a peaky take comes out quieter than the target; the index records the loudness it got. Takes under 0.4 s get only a true-peak gain (4× oversampled, `lufs` null);
+   - `n <= S`: pad trailing silence to S; `S < n <= S × max_tempo`: ffmpeg `atempo = n / S`, then pad or trim to S, where the trim may drop only trailing samples below −50 dBFS; longer: `--grow` (above), or the Line fails with the frames it needs, e.g. `s03.l1: speech 0.92 s, slot 0.73 s (tempo 1.12 reaches 0.82 s); lengthen dur_f to >= 28 or shorten the text`.
 4. Write `<toon>/vo/<line id>-<key[:8]>-<dur_f>f.wav` (48 kHz mono 24-bit PCM) and set the Line's `vo` (and a grown `dur_f`) in episode.json. The rewrite keeps every other field and the key order, `indent=2`, `ensure_ascii=False`, trailing newline, and is atomic (temp file, rename). It reformats a hand-wrapped episode.json once.
 5. Write `<toon>/vo/vo-index.json` (`cf-toon-vo/1`): `{schema, episode, engine, lines: {<line id>: {key, file, frames, tempo, lufs, grown_from, status}}}`, `status` `new|cached|failed`. Entries of Lines outside `--only` are kept.
 
@@ -43,8 +43,8 @@ Constants `MAX_TEMPO`, `SILENCE_DBFS`, `PAD_MS` and `PEAK_ONLY_S` live in `src/c
   ```
   .venv-chatterbox/bin/hf download ResembleAI/chatterbox ve.safetensors t3_cfg.safetensors s3gen.safetensors tokenizer.json conds.pt
   ```
-- Output carries Chatterbox's Perth watermark (always on).
+- Output carries Chatterbox's Perth watermark (always on). Perth 1.0.1 finds its weights through `pkg_resources`, which setuptools 81+ dropped; the worker installs a one-function stand-in when `pkg_resources` is missing.
 
 ## Tests
 
-`tests/test_toon_vo.py` runs `vo.run(..., python=sys.executable, worker=tests/fixtures/toon/fake_chatterbox.py)`: the fake speaks the worker protocol, writes a 24 kHz sine (0.2 s silence + 0.06 s per character) and logs each job and its `HF_HUB_OFFLINE` to `FAKE_CHATTERBOX_LOG`. Needs ffmpeg and the `soxr` Python package.
+`tests/test_toon_vo.py` runs `vo.run(..., python=sys.executable, worker=tests/fixtures/toon/fake_chatterbox.py)`: the fake speaks the worker protocol, writes a 24 kHz sine (0.2 s silence, 0.06 s per character, 0.2 s silence) and logs each job and its `HF_HUB_OFFLINE` to `FAKE_CHATTERBOX_LOG`. Needs ffmpeg and the `soxr` Python package.
