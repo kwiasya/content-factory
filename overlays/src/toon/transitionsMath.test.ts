@@ -9,7 +9,7 @@ test("an ink wipe shows the from-shot until the cut and the to-shot after it", (
   const span = transitionSpan(t.transitions[0], t.shots);
   assert.deepEqual(
     span.map((s) => [s.shot, s.f]),
-    [["s02", 72], ["s02", 73], ["s02", 74], ["s03", 0], ["s03", 1], ["s03", 2]],
+    [["s02", 75], ["s02", 76], ["s02", 77], ["s03", 0], ["s03", 1], ["s03", 2]],
   );
 });
 

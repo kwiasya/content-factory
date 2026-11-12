@@ -84,6 +84,6 @@ test("each aspect of the demo s01 is framed by its own camera", () => {
     const tr = planeTransform(cam, stage, info, center);
     return screenToPlane(tr, [info.width / 2, info.height / 2]);
   };
-  assert.deepEqual(at("9x16").map(Math.round), [900, 1620]);
-  assert.deepEqual(at("16x9").map(Math.round), [1200, 1500]);
+  assert.deepEqual(at("9x16").map(Math.round), [900, 1400]);
+  assert.deepEqual(at("16x9").map(Math.round), [1300, 1450]);
 });

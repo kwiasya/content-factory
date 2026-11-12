@@ -51,10 +51,10 @@ export type Deadprint = {
     semantic: Record<string, string>;
     character_palette: { eye_white: string; tongue: string };
   };
-  character: { line_u: Record<string, number> };
+  character: { line_u: Record<string, number>; shadow: { part_mult: number; contact_mult: number } };
   planes: Record<"sky" | "far" | "mid" | "stage" | "fg", PlaneTokens>;
   fx: { grain: number; vignette: number };
-  type: { caption: CaptionType; card: FaceType; card_header: FaceType; number: FaceType };
+  type: { caption: CaptionType; card: Required<FaceType>; card_header: FaceType; number: FaceType };
   layout: { portrait: Layout; landscape: Layout };
   mg: { radius: { card: number; chip: number }; stroke: number; shadow: [number, number]; tilt_max_deg: number; header_h: number };
   timing_f: Timing;

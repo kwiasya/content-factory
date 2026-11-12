@@ -1,0 +1,20 @@
+import React from "react";
+import { AbsoluteFill } from "remotion";
+import { tokens } from "../theme.ts";
+
+export const Fx: React.FC<{ id: string; seed: number }> = ({ id, seed }) => {
+  const fx = tokens.dp.fx;
+  const ink = tokens.color("ink");
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <svg width="100%" height="100%" style={{ position: "absolute", opacity: fx.grain, mixBlendMode: "multiply" }}>
+        <filter id={`grain-${id}`}>
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={2} seed={seed} />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+        <rect width="100%" height="100%" filter={`url(#grain-${id})`} />
+      </svg>
+      <AbsoluteFill style={{ opacity: fx.vignette, background: `radial-gradient(ellipse at center, transparent 55%, ${ink} 100%)` }} />
+    </AbsoluteFill>
+  );
+};

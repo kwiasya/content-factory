@@ -52,6 +52,24 @@ npx --no-install remotion render src/index.ts Overlay <out> --props=<tmp> \
   --image-format=png --concurrency=2 --color-space=bt709 --overwrite --log=verbose
 ```
 
+## Toon engine (Cartoon Format)
+
+`src/toon/` renders Cartoon episodes from a `cf-toon-timeline/1` document (see `docs/toon.md`
+and the Toon section of `CLAUDE.md`). One call renders every clip an episode needs:
+
+```sh
+node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips --aspect both --preview
+```
+
+- Per in-slice shot and aspect: a picture clip (ProRes 422 HQ, `yuv422p10le`, `dur_f + 2 * handles_f` frames) and,
+  for shots with cards, a cards clip (ProRes 4444, alpha); per transition: a ProRes 422 HQ clip of `dur_f` frames; per
+  caption and aspect: one RGBA PNG at the canvas size; with `--preview`: an H.264 mp4 of the whole episode per aspect.
+- File names carry a hash of the job's inputs and of the engine sources, so a second run renders nothing
+  (`status: cached`); `--force` renders again.
+- `<video>/toon/render-index.json` lists every file (`cf-toon-render-index/1`). The last stdout line is a JSON summary
+  `{rendered, cached, failed, seconds, index}`; exit 0 ok, 1 render failed, 2 bad input.
+- `npm test` runs the engine's pure-module tests with `node --test`.
+
 ## Spec format
 
 ```json

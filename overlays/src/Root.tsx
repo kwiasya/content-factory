@@ -2,6 +2,7 @@ import { Composition } from "remotion";
 import styleJson from "../../style.json";
 import { calculateOverlayMetadata, Overlay } from "./Overlay";
 import { OverlayProps, Style } from "./style";
+import { ToonCompositions } from "./toon/Compositions";
 
 const style = styleJson as unknown as Style;
 
@@ -15,14 +16,17 @@ const defaultProps: OverlayProps = {
 };
 
 export const RemotionRoot: React.FC = () => (
-  <Composition
-    id="Overlay"
-    component={Overlay}
-    width={style.canvas.width}
-    height={style.canvas.height}
-    fps={style.canvas.fps}
-    durationInFrames={defaultProps.durationInFrames}
-    defaultProps={defaultProps}
-    calculateMetadata={calculateOverlayMetadata}
-  />
+  <>
+    <Composition
+      id="Overlay"
+      component={Overlay}
+      width={style.canvas.width}
+      height={style.canvas.height}
+      fps={style.canvas.fps}
+      durationInFrames={defaultProps.durationInFrames}
+      defaultProps={defaultProps}
+      calculateMetadata={calculateOverlayMetadata}
+    />
+    <ToonCompositions />
+  </>
 );

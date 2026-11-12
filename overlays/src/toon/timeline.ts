@@ -3,7 +3,7 @@ export const ASPECTS: readonly Aspect[] = ["9x16", "16x9"];
 
 export type AspectInfo = { width: number; height: number; reference_width: number; preset: "portrait" | "landscape" };
 
-export type Shape = { type: "capsule" | "bean" | "rect" | "ellipse" | "wedge" | "path"; w?: number; h?: number; w2?: number; d?: string; dir?: "up" | "down" };
+export type Shape = { type: "capsule" | "bean" | "rect" | "ellipse" | "wedge" | "path"; w?: number; h?: number; w2?: number; d?: string };
 
 export type RigPart = { id: string; parent: string | null; pivot: [number, number]; z: number; shape: Shape; fill: string; line: "outer" | "inner" | "prop" | "none" };
 export type RigSlot = { part: string; at: [number, number]; set: string };
@@ -21,10 +21,10 @@ export type Rig = {
 
 export type PlaneName = "sky" | "far" | "mid" | "stage" | "fg";
 export const PLANES: readonly PlaneName[] = ["sky", "far", "mid", "stage", "fg"];
-export type PlaneItem = { type: "rect" | "ellipse" | "path"; x?: number; y?: number; w?: number; h?: number; d?: string; fill: string; fill2?: string };
+export type PlaneItem = { type: "rect" | "ellipse" | "path"; x?: number; y?: number; w?: number; h?: number; d?: string; fill: string };
 export type Location = { size: [number, number]; planes: Partial<Record<PlaneName, PlaneItem[]>> };
 
-export type SceneKey = { name: string; sky: [string, string]; haze: string; tint: [string, number]; key_deg: number };
+export type SceneKey = { name: string; sky: [string, string]; haze: string; tint: [string, number]; key_deg: number; tint_ink?: string };
 
 export type CameraMove =
   | { kind: "push"; at_f: number; dur_f: number; to_zoom: number }
@@ -51,17 +51,18 @@ export type Actor = {
 };
 
 export type Card = {
+  id: string;
   kind: "title" | "label" | "count" | "rule";
   header: string;
-  body?: string;
-  number?: number | string;
+  body: string | null;
+  number: number | string | null;
   ink: string;
   at_f: number;
   dur_f: number;
   out: "cut" | "peel";
   anchor: "world" | "screen";
-  x?: number;
-  y?: number;
+  x: number | null;
+  y: number | null;
   words: number;
 };
 
@@ -118,7 +119,7 @@ export type ToonTimeline = {
   fps: number;
   handles_f: number;
   duration_f: number;
-  style: { version: string; path: string };
+  style: { version: string; path: string; sha256: string };
   source_hash: string;
   aspects: Partial<Record<Aspect, AspectInfo>>;
   rigs: Record<string, Rig>;
@@ -237,6 +238,7 @@ const checkShot = (v: unknown, path: string, aspects: string[], t: Obj): void =>
   arr(s.cards, `${path}.cards`).forEach((cv, i) => {
     const cp = `${path}.cards[${i}]`;
     const c = obj(cv, cp);
+    str(c, "id", cp);
     oneOf(c, "kind", ["title", "label", "count", "rule"] as const, cp);
     str(c, "header", cp);
     str(c, "ink", cp);
@@ -256,7 +258,9 @@ export const assertTimeline = (x: unknown): ToonTimeline => {
   int(t, "handles_f", "timeline");
   int(t, "duration_f", "timeline");
   str(t, "source_hash", "timeline");
-  str(obj(t.style, "style"), "version", "style");
+  const style = obj(t.style, "style");
+  str(style, "version", "style");
+  str(style, "sha256", "style");
   const aspects = Object.keys(obj(t.aspects, "aspects"));
   for (const a of aspects) {
     if (!ASPECTS.includes(a as Aspect)) fail(`aspects.${a}`, "unknown aspect");

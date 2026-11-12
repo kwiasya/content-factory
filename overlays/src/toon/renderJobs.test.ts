@@ -12,16 +12,16 @@ test("the demo gives pictures, cards, transitions, captions and previews per asp
   const byAspect = (a: string) => jobs.filter((j) => j.aspect === a).map((j) => [j.id, j.kind, j.frames]);
   assert.deepEqual(byAspect("9x16"), [
     ["s01.picture.9x16", "picture", 75],
-    ["s02.picture.9x16", "picture", 105],
-    ["s03.picture.9x16", "picture", 90],
-    ["s04.picture.9x16", "picture", 60],
+    ["s02.picture.9x16", "picture", 108],
+    ["s03.picture.9x16", "picture", 66],
+    ["s04.picture.9x16", "picture", 54],
     ["s05.picture.9x16", "picture", 90],
-    ["s02.cards.9x16", "cards", 105],
+    ["s02.cards.9x16", "cards", 108],
     ["t-s03.9x16", "transition", 6],
     ["s01.c1.9x16", "caption", 1],
     ["s03.c1.9x16", "caption", 1],
     ["s05.c1.9x16", "caption", 1],
-    ["preview.9x16", "preview", 270],
+    ["preview.9x16", "preview", 243],
   ]);
   const landscape = byAspect("16x9").map((j) => j[0]);
   assert.ok(!landscape.includes("s01.c1.16x9"));
