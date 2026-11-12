@@ -80,7 +80,7 @@
     "time_or_place_jump": "panel_slide",
     "flashback": "halftone_dither",
     "flash": "spot_flash",
-    "note": "Frame counts in deadprint.timing_f (ink_wipe, flash, flash_min_gap_s). Cross-dissolves only as the halftone dither of a flashback."
+    "note": "Frame counts in deadprint.timing_f (ink_wipe, flash, flash_min_gap_s). Every transition but the cut is a clip the Toon engine renders from both Shots' layers, laid on a transitions track above a hard cut; Resolve's own transitions are not used (ADR 0016). Dissolves only as the halftone dither of a flashback."
   },
   "color": {
     "hdr_source": null,
@@ -137,12 +137,43 @@
       "fill_only": ["#2F5BFF", "#7A4DFF"],
       "fill_only_note": "contrast against ink about 3.4: fills only, never a text slab",
       "contrast_vs_ink": {"key": 12.3, "gain": 8.2, "joke": 5.7, "danger": 5.2, "paper": 14.8},
+      "contrast_note": "slab text is ink on every semantic ink; paper on danger is only 2.84:1",
       "world_chroma_max": 0.08,
-      "spot_chroma_min": 0.16,
-      "max_spot_inks_per_shot": 2,
-      "cast_hue_gap_deg": 40,
+      "sky_chroma_max": 0.10,
+      "spot_chroma_min": 0.14,
+      "spot_inks": {"print_max_per_shot": 2, "cast_max_per_shot": 2, "total_max_per_shot": 3},
+      "cast_hue_gap_deg": 20,
+      "cast_alt_dL": 0.15,
       "semantic_hue_guard_deg": 20,
-      "face_bg_min_dL": 0.25
+      "semantic_guard_exempt": [["orange", "danger"]],
+      "semantic_guard_exempt_note": "orange (cast) and danger (print) are 19.6 deg apart: allowed because danger lives only in the print layer and orange only on its cast member",
+      "face_bg_min_dL": 0.25,
+      "character_palette": {
+        "skin": [
+          {"name": "light", "base": "#EDC1A0", "shade": "#E5A98A"},
+          {"name": "light_warm", "base": "#EAB894", "shade": "#DE9F7C"},
+          {"name": "medium", "base": "#C98E66", "shade": "#B87B55", "status": "proposed"},
+          {"name": "tan", "base": "#A86E4A", "shade": "#935C3C", "status": "proposed"},
+          {"name": "deep", "base": "#7A4A32", "shade": "#683D29", "status": "proposed"}
+        ],
+        "skin_chroma_max": 0.10,
+        "skin_note": "light and light_warm are the approved page A1 (civilian, hero); proposed tones are proven at the style-frame gate. shade is the nose and the tone under the shadow shape.",
+        "hair": {"brown": "#6B4A35", "dark": "#3B2E2A", "blond": "#C9A26B", "auburn": "#93503A"},
+        "civilian_costume": {
+          "olive": "#8E9C6C",
+          "denim": "#5B7398",
+          "brick": "#B65146",
+          "rust": "#B8613E",
+          "rust_dark": "#93503A",
+          "cord": "#7A5A43",
+          "boot": "#6A4B37",
+          "plum_grey": "#4A4560"
+        },
+        "eye_white": "#FAF5EA",
+        "mouth_interior": "ink",
+        "tongue": "#D9625E",
+        "teeth": "paper"
+      }
     },
     "scene_keys": {
       "day_calm": {"sky": ["#BFD9DD", "#F0E6CF"], "haze": "#DCE6E0", "tint": ["#F4ECDD", 0.0], "key_deg": 315},
@@ -204,9 +235,21 @@
         "max_words": 4,
         "max_chars_line": 18,
         "max_lines": 2,
-        "slab": {"pad": [14, 6], "radius": 6, "tilt_deg": -2, "scale": 1.15, "text": "ink", "text_on_danger": "paper"}
+        "slab": {"pad": [14, 6], "radius": 6, "tilt_deg": -2, "scale": 1.15, "text": "ink"}
       },
-      "slam": {"family": "Dela Gothic One", "weight": 400, "case": "upper", "max_words": 2, "size": {"portrait": 150, "landscape": 170}},
+      "slam": {
+        "family": "Dela Gothic One",
+        "weight": 400,
+        "case": "upper",
+        "max_words": 2,
+        "max_lines": 2,
+        "max_chars_line": {"portrait": 9, "landscape": 14},
+        "size": {"portrait": 150, "portrait_min": 90, "landscape": 170, "landscape_min": 110},
+        "stroke_px": 14,
+        "shadow": [10, 10, 0],
+        "fit_width": {"portrait": 820, "landscape": 1728},
+        "fit_note": "auto-fit: the size drops from size to *_min until every line, stroke and shadow included, fits fit_width (portrait: layout.portrait.caption_ink_x; landscape: the safe width); a line that does not fit at *_min is not a slam word"
+      },
       "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 46, "landscape": 40}},
       "card_header": {"family": "Sofia Sans Extra Condensed", "weight": 900, "case": "upper"},
       "number": {"family": "JetBrains Mono", "weight": 800}
