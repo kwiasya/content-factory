@@ -1,3 +1,5 @@
+import { hitFaces } from "./cardLayout.ts";
+import type { FaceBox } from "./faceBoxes.ts";
 import type { Aspect } from "./timeline.ts";
 import type { CaptionType, ToonTokens } from "./tokens.ts";
 
@@ -9,6 +11,8 @@ export type CaptionBand = {
   maxW: number;
   inkX: [number, number];
   rail: { fromY: number; xMax: number } | null;
+  clear: number;
+  focus: [number, number] | null;
 };
 
 export type CaptionPart = { text: string; key: boolean; x: number; w: number; size: number };
@@ -24,6 +28,7 @@ export type CaptionFit = {
 
 export const captionBand = (tokens: ToonTokens, aspect: Aspect, width: number): CaptionBand => {
   const layout = tokens.layout(aspect);
+  const clear = tokens.dp.layout.caption_face_clear_px;
   if (aspect === "9x16") {
     return {
       width,
@@ -31,10 +36,12 @@ export const captionBand = (tokens: ToonTokens, aspect: Aspect, width: number): 
       maxW: layout.caption_max_w,
       inkX: layout.caption_ink_x as [number, number],
       rail: { fromY: layout.rail_from_y as number, xMax: layout.rail_ink_x_max as number },
+      clear,
+      focus: [layout.focus_y as number, layout.focus_tol as number],
     };
   }
   const safe = tokens.safeZone(aspect);
-  return { width, band: layout.caption_band, maxW: layout.caption_max_w, inkX: [safe.left, width - safe.right], rail: null };
+  return { width, band: layout.caption_band, maxW: layout.caption_max_w, inkX: [safe.left, width - safe.right], rail: null, clear, focus: null };
 };
 
 export type Piece = { text: string; key: boolean };
@@ -114,12 +121,24 @@ const layoutAt = (
       }
     }
   }
-  for (const box of ink) {
-    if (box.x0 < b.inkX[0] || box.x1 > b.inkX[1]) return null;
-    if (b.rail && box.y1 >= b.rail.fromY && box.x1 > b.rail.xMax) return null;
-  }
   return { size, lineHeight: lh, lines: out, slab: { padX, padY, h: slabH }, ink };
 };
+
+const inBounds = (fit: CaptionFit, b: CaptionBand): boolean =>
+  fit.ink.every((box) => box.x0 >= b.inkX[0] && box.x1 <= b.inkX[1] && !(b.rail && box.y1 >= b.rail.fromY && box.x1 > b.rail.xMax));
+
+const faceHits = (fit: CaptionFit, faces: FaceBox[], clear: number): FaceBox[] =>
+  fit.ink.flatMap((box) => hitFaces({ x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 }, faces, clear));
+
+const shifted = (fit: CaptionFit, dx: number): CaptionFit => ({
+  ...fit,
+  lines: fit.lines.map((l) => ({ ...l, parts: l.parts.map((p) => ({ ...p, x: p.x + dx })) })),
+  ink: fit.ink.map((box) => ({ ...box, x0: box.x0 + dx, x1: box.x1 + dx })),
+});
+
+const names = (faces: FaceBox[]) => [...new Set(faces.map((f) => f.cast))].join(", ");
+
+const SLIDE_PX = 8;
 
 export const fitCaption = (
   lines: Piece[][],
@@ -127,12 +146,35 @@ export const fitCaption = (
   band: CaptionBand,
   t: CaptionType,
   aspect: Aspect,
-): CaptionFit | null => {
+  faces: FaceBox[] = [],
+  id = "caption",
+): CaptionFit => {
   const max = aspect === "9x16" ? t.size.portrait : t.size.landscape;
   const min = aspect === "9x16" ? t.size.portrait_min : t.size.landscape_min;
+  const blocked: FaceBox[] = [];
   for (let size = max; size >= min; size -= 2) {
     const fit = layoutAt(lines, measure, band, t, size);
-    if (fit) return fit;
+    if (!fit || !inBounds(fit, band)) continue;
+    const hits = faceHits(fit, faces, band.clear);
+    if (!hits.length) return fit;
+    if (band.focus) {
+      const shots = [...new Set(hits.map((f) => f.shot))].join(", ");
+      throw new Error(`caption ${id} (${aspect}): covers the face of ${names(hits)} in ${shots}; reframe (focus_y ${band.focus[0]} ± ${band.focus[1]})`);
+    }
+    blocked.push(...hits);
+    const near = [...new Set(hits)];
+    const mean = near.reduce((a, f) => a + f.box[0] + f.box[2] / 2, 0) / near.length;
+    const away = mean > band.width / 2 ? -1 : 1;
+    for (const dir of [away, -away]) {
+      for (let dx = dir * SLIDE_PX; ; dx += dir * SLIDE_PX) {
+        const moved = shifted(fit, dx);
+        if (!inBounds(moved, band)) break;
+        const again = faceHits(moved, faces, band.clear);
+        if (!again.length) return moved;
+        blocked.push(...again);
+      }
+    }
   }
-  return null;
+  if (blocked.length) throw new Error(`caption ${id} (${aspect}): no place in the band clears ${names(blocked)}; move the camera so the faces sit higher`);
+  throw new Error(`caption ${id} does not fit the ${aspect} caption band at the minimum size`);
 };

@@ -1,5 +1,5 @@
 import type React from "react";
 import type { CardProps } from "./index.ts";
-import { TitleCard } from "./TitleCard";
+import { RuleCard } from "./Rule";
 
-export const CountCard: React.FC<CardProps> = TitleCard;
+export const CountCard: React.FC<CardProps> = RuleCard;

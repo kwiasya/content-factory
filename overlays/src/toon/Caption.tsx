@@ -1,19 +1,18 @@
 import React, { useMemo } from "react";
 import { captionBand, captionPieces, fitCaption } from "./captionFit.ts";
+import type { FaceBox } from "./faceBoxes.ts";
 import { tokens } from "./theme.ts";
 import type { Aspect, Caption as CaptionT } from "./timeline.ts";
 import { canvasMeasure, useFaces } from "./useFonts.ts";
 
-export const Caption: React.FC<{ caption: CaptionT; aspect: Aspect; width: number }> = ({ caption, aspect, width }) => {
+export const Caption: React.FC<{ caption: CaptionT; aspect: Aspect; width: number; faces: FaceBox[] }> = ({ caption, aspect, width, faces }) => {
   const t = tokens.dp.type.caption;
   const { fonts, ready } = useFaces([t]);
   const font = fonts[0];
   const fit = useMemo(() => {
     if (!ready) return null;
-    const result = fitCaption(captionPieces(caption), canvasMeasure(font, t.weight), captionBand(tokens, aspect, width), t, aspect);
-    if (!result) throw new Error(`caption ${caption.id} does not fit the ${aspect} caption band at the minimum size`);
-    return result;
-  }, [ready, caption, aspect, width, font, t]);
+    return fitCaption(captionPieces(caption), canvasMeasure(font, t.weight), captionBand(tokens, aspect, width), t, aspect, faces, caption.id);
+  }, [ready, caption, aspect, width, font, t, faces]);
   if (!fit) return null;
   const ink = tokens.color(t.stroke_color);
   const fill = tokens.color(t.fill);

@@ -1,90 +1,42 @@
 import React from "react";
-import { planeTransform } from "../camera.ts";
-import { stampScale } from "../ease.ts";
 import { tokens } from "../theme.ts";
-import { canvasMeasure, useFaces } from "../useFonts.ts";
+import { CardFrame, Run, usePlacedCard } from "./CardFrame";
 import type { CardProps } from "./index.ts";
 
-const peelClip = (p: number): string => {
-  const k = 1 - 2 * p;
-  if (k >= 0) return `polygon(0% 0%, ${k * 100}% 0%, 100% ${(1 - k) * 100}%, 100% 100%, 0% 100%)`;
-  return `polygon(0% ${-k * 100}%, ${(1 + k) * 100}% 100%, 0% 100%)`;
-};
-
-export const TitleCard: React.FC<CardProps> = ({ card, f, aspect, size, cam, location }) => {
+export const TitleCard: React.FC<CardProps> = (props) => {
+  const { card, f, size } = props;
+  const got = usePlacedCard(props);
+  if (!got) return null;
+  const { placed, fonts } = got;
   const dp = tokens.dp;
   const ink = tokens.color("ink");
-  const headerFace = dp.type.card_header;
-  const bodyFace = dp.type.card;
-  const { fonts, ready } = useFaces([headerFace, bodyFace]);
-  const layout = tokens.layout(aspect);
-  const safe = tokens.safeZone(aspect);
-  const preset = tokens.preset(aspect);
-  const bodySize = bodyFace.size[preset];
-  const pad = dp.mg.header_h / 2;
-  const width = layout.caption_max_w;
-  let left = size.width / 2 - width / 2;
-  let top = layout.card_band ? layout.card_band[0] : safe.top;
-  if (card.anchor === "world" && card.x !== null && card.y !== null) {
-    const tr = planeTransform(cam, dp.planes.stage, size, [location.size[0] / 2, location.size[1] / 2]);
-    left = card.x * tr.scale + tr.tx - width / 2;
-    top = card.y * tr.scale + tr.ty;
-  }
-  const t = dp.timing_f;
-  const peeling = card.out === "peel" && f >= card.dur_f - t.peel_out;
-  const p = peeling ? (f - (card.dur_f - t.peel_out) + 1) / t.peel_out : 0;
-  const [sx, sy] = dp.mg.shadow;
-  if (!ready) return null;
-  const header = card.header.toUpperCase();
-  const headerMax = dp.mg.header_h * 0.72;
-  const headerW = canvasMeasure(fonts[0], headerFace.weight)(header, headerMax);
-  const headerSize = Math.min(headerMax, (headerMax * (width - 2 * pad)) / headerW);
+  const paper = tokens.color("paper");
+  const slam = dp.type.slam;
+  const hf = dp.type.card_header;
+  const [sx, sy] = slam.shadow;
+  const mis = dp.splash.misregister_px;
+  const inkStroke = { color: ink, width: slam.stroke_px };
+  const chip = placed.chip;
+  const cl = dp.mg.card[tokens.preset(props.aspect)];
   return (
-    <div
-      style={{
-        position: "absolute",
-        left,
-        top,
-        width,
-        scale: String(stampScale(f, t)),
-        transformOrigin: "50% 50%",
-        clipPath: peeling ? peelClip(Math.min(p, 1)) : undefined,
-      }}
-    >
-      <div
-        style={{
-          backgroundColor: tokens.color("paper"),
-          border: `${dp.mg.stroke}px solid ${ink}`,
-          borderRadius: dp.mg.radius.card,
-          boxShadow: `${sx}px ${sy}px 0 ${ink}`,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            height: dp.mg.header_h,
-            backgroundColor: card.ink,
-            borderBottom: `${dp.mg.stroke}px solid ${ink}`,
-            display: "flex",
-            alignItems: "center",
-            paddingLeft: pad,
-            paddingRight: pad,
-            fontFamily: fonts[0].css,
-            fontWeight: headerFace.weight,
-            fontSize: headerSize,
-            whiteSpace: "pre",
-            color: ink,
-            lineHeight: 1,
-          }}
-        >
-          {header}
-        </div>
-        {card.body ? (
-          <div style={{ padding: pad, fontFamily: fonts[1].css, fontWeight: bodyFace.weight, fontSize: bodySize, lineHeight: 1.1, color: ink }}>
-            {card.body}
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <CardFrame placed={placed} f={f} card={card} size={size} shadow={[sx, sy]}>
+      {chip ? (
+        <g>
+          <rect x={dp.mg.shadow[0]} y={dp.mg.shadow[1]} width={chip.w + cl.pad} height={chip.size * 1.6} rx={dp.mg.radius.chip} fill={ink} />
+          <rect width={chip.w + cl.pad} height={chip.size * 1.6} rx={dp.mg.radius.chip} fill={paper} stroke={ink} strokeWidth={dp.mg.stroke} />
+          <Run run={chip} font={fonts.mono} weight={dp.type.number.weight} fill={ink} />
+        </g>
+      ) : null}
+      {placed.header.map((r, i) => (
+        <g key={`s${i}`}>
+          <Run run={r} font={fonts.slam} weight={slam.weight} fill={ink} stroke={inkStroke} dx={sx} dy={sy} />
+          <Run run={r} font={fonts.slam} weight={slam.weight} fill={ink} stroke={inkStroke} />
+          <Run run={r} font={fonts.slam} weight={slam.weight} fill={paper} dx={mis} dy={-mis} />
+        </g>
+      ))}
+      {placed.body.map((r, i) => (
+        <Run key={`b${i}`} run={r} font={fonts.body} weight={dp.type.card.weight} fill={tokens.color(hf.fill ?? "paper")} stroke={{ color: tokens.color(hf.stroke_color ?? "ink"), width: hf.stroke_px ?? 0 }} />
+      ))}
+    </CardFrame>
   );
 };
