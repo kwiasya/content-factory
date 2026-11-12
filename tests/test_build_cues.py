@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from cf import assets as ca
-from cf.build import (BuildError, cue_append_infos, cue_plan_from_report, cue_tracks, default_footage_dir, plan_cues, plan_shots,
+from cf.build import (BuildError, cue_append_batches, cue_append_infos, cue_plan_from_report, cue_tracks, default_footage_dir, plan_cues, plan_shots,
                       reference_level, source_end, sfx_volume)
 from cf.canvas import resolve
 from cf.script_schema import check, from_dict
@@ -46,10 +46,10 @@ class CuePlanTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def plan(self, sc, cuts=None, reference=-14.0, file_fps=None):
+    def plan(self, sc, cuts=None, reference=-14.0, file_fps=None, mismatch="scaleToFit"):
         shots, _ = plan_shots(sc, MANIFEST, START, 30, cuts)
         return plan_cues(sc, shots, self.lib, fps=30, canvas=CANVAS, style=STYLE, reference_lufs=reference,
-                         reference_source="test", file_fps=file_fps)
+                         reference_source="test", mismatch=mismatch, file_fps=file_fps)
 
     def one(self, ref, **cue):
         cues, _ = self.plan(script([[{"ref": ref, "at_s": 0.0, **cue}], []]))
@@ -77,16 +77,20 @@ class CuePlanTest(unittest.TestCase):
         self.assertEqual((face.path, face.variant), (str(self.pack / "face-resolve/1750738_sticker.mov"), "alpha"))
         self.assertEqual((face.lane, face.track_index, face.media_type), ("V4", 4, 1))
         self.assertEqual((face.duration, face.src_end), (63, 63))
+        self.assertFalse(face.still)
         (emoji,) = self.one("@emoji/в-шоке")
         self.assertEqual((emoji.path, emoji.variant),
                          (str(self.footage / "library" / PACK / "keyed" / f"{IDS['emoji']}.mov"), "keyed"))
+        self.assertFalse(emoji.still)
         (img,) = self.one("@img/фон-1")
         self.assertEqual((img.path, img.variant), (str(self.footage / f"library/{PACK}/png/{IDS['img']}.png"), "png"))
         self.assertEqual((img.duration, img.src_end), (45, 45))
+        self.assertTrue(img.still)
         cues, notes = self.plan(script([[{"ref": "@face/1750770-sticker", "at_s": 0.0}], []]))
         self.assertEqual((cues[0].variant, cues[0].path),
                          ("still", str(self.pack / "face-resolve/still — улыбка — 1750770_sticker.png")))
         self.assertTrue(any("placing the still png" in n for n in notes), notes)
+        self.assertTrue(cues[0].still)
         (silent,) = self.one("@meme/silent")
         self.assertEqual((silent.path, silent.variant), (str(self.pack / "memes/silent.mp4"), "original"))
 
@@ -124,18 +128,42 @@ class CuePlanTest(unittest.TestCase):
         self.assertEqual(v.transform["pos"], "center")
         self.assertIsNone(a.transform)
 
+    def test_pan_and_tilt_are_in_units_of_the_fitted_source_not_pixels(self):
+        cases = [((2160, 3840), (512, 512), (1560, 1650), 0.1852, 480.0, 480.0),
+                 ((2160, 3840), (512, 1024), (1560, 1440), 0.1042, 540.0, 480.0),
+                 ((2160, 3840), (1024, 512), (1560, 1785), 0.1852, 480.0, 480.0),
+                 ((3840, 2160), (512, 512), (2190, 600), 0.1852, 480.0, 480.0),
+                 ((3840, 2160), (1024, 512), (2400, 600), 0.1042, 480.0, 540.0)]
+        for (cw, ch), (w, h), (cx, cy), zoom, pan, tilt in cases:
+            with self.subTest(canvas=(cw, ch), source=(w, h)):
+                got = ca.transform(w, h, ca.Box(cx - 200, cy - 200, 400, 400), cw, ch)
+                self.assertEqual(got, {"ZoomX": zoom, "ZoomY": zoom, "Pan": pan, "Tilt": tilt})
+
+    def test_offset_units_refuses_unmeasured_input_scaling(self):
+        for mode in ("scaleToCrop", "centerCrop"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, mode):
+                ca.offset_units(0, 0, 512, 512, 2160, 3840, mode)
+        with self.assertRaises(BuildError) as err:
+            self.plan(script([[{"ref": "@face/шок", "at_s": 0.0}], []]), mismatch="scaleToCrop")
+        self.assertIn("cue s01.1", str(err.exception))
+        self.assertIn("scaleToCrop", str(err.exception))
+        (c,), _ = self.plan(script([[{"ref": "@sfx/вуш-2", "at_s": 0.0}], []]), mismatch="scaleToCrop")
+        self.assertEqual(c.lane, "A3")
+
     def test_transform_for_pos_presets(self):
         box = ca.pos_box(STYLE, CANVAS, "center")
         self.assertEqual(ca.transform(512, 512, box, 2160, 3840), {"ZoomX": 0.4444, "ZoomY": 0.4444, "Pan": 0.0,
-                                                                  "Tilt": 120.0})
+                                                                  "Tilt": 213.3})
+        self.assertEqual(ca.transform(1280, 720, box, 2160, 3840), {"ZoomX": 0.463, "ZoomY": 0.463, "Pan": 0.0,
+                                                                   "Tilt": 379.3})
         self.assertEqual(ca.transform(1920, 1080, "cover", 2160, 3840),
                          {"ZoomX": 3.1605, "ZoomY": 3.1605, "Pan": 0.0, "Tilt": 0.0})
         land = resolve(STYLE, "landscape")
         got = ca.transform(512, 512, ca.pos_box(STYLE, land, "bottom-left"), 3840, 2160)
-        self.assertEqual(got, {"ZoomX": 0.3704, "ZoomY": 0.3704, "Pan": -1300.0, "Tilt": -400.0})
+        self.assertEqual(got, {"ZoomX": 0.3704, "ZoomY": 0.3704, "Pan": -2311.1, "Tilt": -400.0})
         (face,) = self.one("@face/шок")
         self.assertEqual(face.transform, {"pos": "bottom-left", "ZoomX": 0.3704, "ZoomY": 0.3704, "Pan": -420.0,
-                                          "Tilt": -160.0})
+                                          "Tilt": -284.4})
 
     def test_overlapping_cues_get_the_second_lane_and_a_third_fails(self):
         cues, _ = self.plan(script([[{"ref": "@sfx/own-hit", "at_s": 0.0}, {"ref": "@sfx/вуш-2", "at_s": 0.2},
@@ -200,6 +228,17 @@ class CuePlanTest(unittest.TestCase):
         self.assertEqual(cue_plan_from_report(report), cues)
         self.assertEqual(cue_plan_from_report({}), [])
         self.assertEqual(cue_plan_from_report({"cue_plan": [{"cue": "x"}]}), [])
+        old = [{k: v for k, v in asdict(c).items() if k != "still"} for c in cues]
+        self.assertEqual([c.still for c in cue_plan_from_report({"cue_plan": old})], [False, False])
+
+    def test_video_cues_append_one_at_a_time_in_record_order_per_lane(self):
+        sc = script([[{"ref": "@img/фон-1", "at_s": 0.0}, {"ref": "@meme/chipi", "at_s": 1.0, "dur_s": 1.0}],
+                     [{"ref": "@face/шок", "at_s": 0.0}, {"ref": "@sfx/вуш-2", "at_s": 0.5}]])
+        cues, _ = self.plan(sc)
+        got = [[(c.ref, c.lane, c.record_offset) for c in batch] for batch in cue_append_batches(cues)]
+        self.assertEqual(got, [[("@img/фон-1", "V4", 0)], [("@face/шок", "V4", 90)], [("@meme/chipi", "V5", 30)],
+                               [("@meme/chipi", "A3", 30), ("@sfx/вуш-2", "A3", 105)]])
+        self.assertEqual(cue_append_batches([]), [])
 
     def test_cue_append_infos(self):
         cues, _ = self.plan(script([[{"ref": "@meme/chipi", "at_s": 0.0, "dur_s": 1.0}], []]))

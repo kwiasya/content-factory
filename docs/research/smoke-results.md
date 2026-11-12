@@ -31,13 +31,43 @@ All eleven tests PASS on 21.2.
 | Assumption in `docs/resolve-rules.md` | Holds? | What the API does |
 |---|---|---|
 | Positive `Tilt` moves the image up (`cf.assets.TILT_SIGN = 1`) | Yes | `tilt_up_positive = True`. |
-| `Tilt` is in timeline pixels like `Pan` | **No** (probe on the S11 timeline, 21.2) | On the 2160x3840 timeline Pan ±480 moves the disc exactly ±480 px, but Tilt 120 / 480 / −480 moves it 67.5 / 270 / −270 px up: **one Tilt unit is W/H = 0.5625 px** on 9:16. To move a picture by `dy` px, write `Tilt = dy × H / W`. `cf.assets.transform` writes `Tilt = canvas_h/2 − cy`, so a picture cue lands at 56 % of its planned vertical offset from the centre. |
+| `Tilt` is in timeline pixels like `Pan` | **No, and neither is `Pan`** (probe on the S11 timeline, 21.2; general rule from the rerun below) | On the 2160x3840 timeline Pan ±480 moves the 512x512 disc exactly ±480 px, but Tilt 120 / 480 / −480 moves it 67.5 / 270 / −270 px up. The rerun with tall and wide sources and a 3840x2160 timeline gives the general rule: **one Pan unit is fitted_w / W px and one Tilt unit fitted_h / H px**, where fitted = the file size × the scaleToFit base scale; zoom does not change the Tilt unit (Pan measured at one zoom). `cf.assets.transform` now converts through `cf.assets.offset_units`. |
 | scaleToFit scales a small item up like a large one (`cf.reframe.base_scale`) | Yes | The 512x512 disc at `ZoomX 0.4444` measures 960 px (expected 959.9 if upscaled), base scale 4.2192 = 2160/512. |
-| A still appended with `endFrame` N lasts N frames | **No** | A png has `Frames 1`, `Duration 00:00:00:01`; appended with `endFrame` 45 it lasted **150 frames** (5 s, the default still duration), ignoring `endFrame`. The 200-frame append at +150 overlapped the first and read back 250..300. A still cue needs a trim after the append (e.g. the 21.1.2 `SetRightOffset`) or a short video file instead of a png. |
+| A still appended with `endFrame` N lasts N frames | **No** | A png has `Frames 1`, `Duration 00:00:00:01`; appended with `endFrame` 45 it lasted **150 frames** (5 s, the default still duration), ignoring `endFrame`. The 200-frame append at +150 overlapped the first and read back 250..300. Fixed in `cf.build`: each picture cue is appended alone and a still is trimmed right after with `ResolveDriver.trim_item_end_verified` (rerun below). |
 | An mp3 reads at the project frame rate like a WAV | Yes | mp3 clip `FPS 30.0`, `Frames ''`, `Duration 00:00:00:13`; appended with `endFrame` 12 on A3 at +15 it reads 108015..108027. |
 | `AudioVolume` range −100…+30 dB | Yes | −7.3, +12, +20 read back exactly; +31 returns `True` and reads **30.0** (clamped silently). |
 | A VP9 `.webm` with alpha is never placed | Yes, keep it | It imports (`Video Codec 'VP9'`, `Alpha mode 'Premultiplied'`, 60 frames), but the alpha is lost: the still shows a full 2160x2160 red square and the transparent corner reads `[255, 0, 0]`. |
 | A meme mp4 with sound as a picture + sound append | Yes | Video 60 frames on V4, audio on A3 only; the audio track count stays 3 (no spill). |
+
+### S11 rerun after the Pan/Tilt and still fixes (21.2.0.6, 2026-11-12)
+
+PASS with holds 1, 2, 3, `4_png_trim`, 6 and `7_transform_lands`. Raw values: `units_portrait`, `units_landscape`, `png_offsets`, `png_trim_render`, `transform_lands` in `tests/smoke/out/S11_library_assets.json`.
+
+Px moved per unit (Pan 480 / Tilt 480 from a reference shot; the same at ZoomX 0.4444 and 1.0, Pan measured at 0.4444):
+
+| Timeline | Source | Fitted at ZoomX 1 | Tilt px/unit (fitted_h / H) | Pan px/unit (fitted_w / W) |
+|---|---|---|---|---|
+| 2160x3840 | 512x512 disc | 2160x2160 | 0.5625 | 1.0 |
+| 2160x3840 | 512x1024 ellipse | 1920x3840 | 1.0 | 0.8896 (0.8889) |
+| 2160x3840 | 1024x512 ellipse | 2160x1080 | 0.2812 (0.28125) | 1.0 |
+| 3840x2160 | 512x512 disc | 2160x2160 | 1.0 | 0.5625 |
+| 3840x2160 | 1024x512 ellipse | 3840x1920 | 0.8896 (0.8889) | 1.0 |
+| 3840x2160 | 512x1024 ellipse | 1080x2160 | 1.0 | 0.2812 (0.28125) |
+
+`7_transform_lands`: each source placed with the `cf.assets.transform` values of a `style.json` pos box (ZoomGang, ZoomX, ZoomY, Pan, Tilt read back), centroid of the red pixels in a fresh still:
+
+| Timeline | Source | pos | ZoomX | Pan | Tilt | Expected centroid | Measured | Size (expected) |
+|---|---|---|---|---|---|---|---|---|
+| 2160x3840 | 512x512 | center | 0.4444 | 0.0 | 213.3 | 1079.5, 1799.5 | 1079.5, 1799.5 | 960x960 (960x960) |
+| 2160x3840 | 512x1024 | bottom-left | 0.2083 | −472.5 | −160.0 | 659.5, 2079.5 | 659.5, 2079.5 | 400x800 (400x800) |
+| 2160x3840 | 512x1024 | top-right | 0.2083 | 472.5 | 940.0 | 1499.5, 979.5 | 1499.5, 979.5 | 400x800 (400x800) |
+| 2160x3840 | 1024x512 | top | 0.463 | 0.0 | 3342.2 | 1079.5, 979.5 | 1079.5, 979.5 | 1000x500 (1000x500) |
+| 2160x3840 | 1280x720 | center | 0.463 | 0.0 | 379.3 | 1079.5, 1799.5 | 1079.5, 1799.5 | 1000x562 (1000x562.5) |
+| 3840x2160 | 512x512 | bottom-left | 0.3704 | −2311.1 | −400.0 | 619.5, 1479.5 | 619.5, 1479.5 | 800x800 (800x800) |
+| 3840x2160 | 512x1024 | top-right | 0.3704 | 4622.2 | 540.0 | 3219.5, 539.5 | 3219.5, 539.5 | 400x800 (400x800) |
+| 3840x2160 | 1024x512 | top | 0.2604 | 0.0 | 607.5 | 1919.5, 539.5 | 1919.5, 539.5 | 1000x500 (1000x500) |
+
+Still trim (`4_png_trim`): a png appended with `endFrame` 45 at +100 reads 108100..108250 (duration 150, left offset 108000, right offset 1691851); `ResolveDriver.trim_item_end_verified(item, 108145)` calls `SetRightOffset(1691956)` and reads 108100..108145, duration 45. The render shows the png on frame 108144 and not on 108145. A png appended with `endFrame` 200 also lasts 150 frames. `Tilt 213.3` reads back `213.3`. No project setting holds the still duration (keys with `still` or `duration`: only gallery-still naming, caption and playout keys).
 
 ## 21.2 scripting API changes (CHANGELOG, "Last Updated: 4 Nov 2026")
 
@@ -103,16 +133,16 @@ Nothing is listed as removed or changed in behaviour. The one behaviour change t
 11. Marker frame bases differ: timeline markers use offsets from the timeline start, item markers use source frames, and neither validates range.
 12. `timelineWorkingLuminanceMode='SDR 100'` leaves `timelineWorkingLuminance` reading `'1000'`.
 13. `SetSettings` returns a plain `False` on a bad key or value. The "error message listing the keys" from the README never reaches the Python caller.
-14. (21.1.2 / 21.2) `Tilt` is not in pixels: one unit moves the image W/H px (0.5625 on 9:16), while `Pan` is 1 px.
+14. (21.1.2 / 21.2) `Pan` and `Tilt` are not in timeline pixels: one Pan unit moves the image fitted_w / W px and one Tilt unit fitted_h / H px (fitted = file size × the scaleToFit base scale), so a square file on 9:16 moves 1 px per Pan unit and 0.5625 px per Tilt unit, and the unit depends on the source shape and the canvas; the Tilt unit is the same at ZoomX 0.4444 and 1.0 (Pan measured at 0.4444 only).
 15. (21.1.2 / 21.2) A png still appended with `endFrame` N lasts the default 150 frames, not N.
 16. (21.2) `Timeline.SetTrackEnable` on the Deliver page returns `True` and changes nothing; `TimelineItem.SetClipEnabled` works on any page.
 
 ## Impact on build-reel
 
-Nothing changes for the main timeline on 21.2. Asset cues need two fixes in code before picture cues are placed as planned (S11):
+Nothing changes for the main timeline on 21.2. Asset cues needed two fixes, both done (S11 rerun above):
 
-- `cf.assets.transform`: write `Tilt = TILT_SIGN × (canvas_h/2 − cy) × canvas_h / canvas_w`.
-- Picture cues from a png: trim the item to the planned duration after the append (or place a video file), and read the length back; the current append gives every png 5 s.
+- Done: `cf.assets.transform` converts the pos box offset through `cf.assets.offset_units` (Pan and Tilt both change: one unit is fitted_w / W and fitted_h / H px); a picture cue on a timeline that is not `scaleToFit` fails the build.
+- Done: each picture cue is appended alone, and a png still is trimmed to its planned duration right after its append with `ResolveDriver.trim_item_end_verified`, read back; `laid_end` and `trimmed` go into the build report.
 
 The rest still holds:
 

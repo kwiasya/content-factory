@@ -95,7 +95,13 @@ S11_library_assets: PASS
       1852.0
     ],
     "diameter_x": 960,
-    "diameter_y": 961
+    "diameter_y": 961,
+    "box": [
+      600,
+      1372,
+      1559,
+      2332
+    ]
   },
   "disc_expected_diameter_if_upscaled": 959.9,
   "tilt_up_positive": true,
@@ -107,19 +113,37 @@ S11_library_assets: PASS
     "FPS": 30.0,
     "Alpha mode": "Straight"
   },
-  "png_items": {
-    "45": {
-      "name": "disc.png",
-      "start": 108100,
-      "end": 108250,
-      "duration": 150
+  "png_offsets": {
+    "appended_45": {
+      "GetStart": 108100,
+      "GetEnd": 108250,
+      "GetDuration": 150,
+      "GetLeftOffset": 108000,
+      "GetRightOffset": 1691851
     },
-    "200": {
-      "name": "disc.png",
-      "start": 108250,
-      "end": 108300,
-      "duration": 50
+    "trim_item_end_verified": {
+      "ok": true,
+      "end": 108145,
+      "error": null
+    },
+    "trimmed": {
+      "GetStart": 108100,
+      "GetEnd": 108145,
+      "GetDuration": 45,
+      "GetLeftOffset": 108000,
+      "GetRightOffset": 1691956
+    },
+    "appended_200": {
+      "GetStart": 108500,
+      "GetEnd": 108650,
+      "GetDuration": 150,
+      "GetLeftOffset": 108000,
+      "GetRightOffset": 1691851
     }
+  },
+  "png_trim_render": {
+    "last": 3665868,
+    "after": 0
   },
   "webm_import": {
     "ok": true,
@@ -160,7 +184,13 @@ S11_library_assets: PASS
       1919.5
     ],
     "diameter_x": 2160,
-    "diameter_y": 2160
+    "diameter_y": 2160,
+    "box": [
+      0,
+      840,
+      2159,
+      2999
+    ]
   },
   "webm_alpha_kept": false,
   "meme_video": {
@@ -187,10 +217,622 @@ S11_library_assets: PASS
     "before": 3,
     "after": 3
   },
+  "project_still_keys": [
+    "colorGalleryStillsLocation",
+    "colorGalleryStillsNamingCustomPattern",
+    "colorGalleryStillsNamingEnabled",
+    "colorGalleryStillsNamingPattern",
+    "colorGalleryStillsNamingWithStillNumber",
+    "limitSubtitleCaptionDurationSec",
+    "videoPlayoutBatchHeadDuration",
+    "videoPlayoutBatchTailDuration"
+  ],
+  "units_portrait": {
+    "canvas": [
+      2160,
+      3840
+    ],
+    "mismatch": "scaleToFit",
+    "disc@0.4444": {
+      "ref_box": [
+        600,
+        1440,
+        1559,
+        2399
+      ],
+      "tilt_box": [
+        600,
+        1170,
+        1559,
+        2129
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1649.5
+      ],
+      "dy_px": 270,
+      "tilt_px_per_unit": 0.5625,
+      "pan_box": [
+        1080,
+        1440,
+        2039,
+        2399
+      ],
+      "dx_px": 480,
+      "pan_px_per_unit": 1.0
+    },
+    "disc@1.0": {
+      "ref_box": [
+        0,
+        840,
+        2159,
+        2999
+      ],
+      "tilt_box": [
+        0,
+        570,
+        2159,
+        2729
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1649.5
+      ],
+      "dy_px": 270,
+      "tilt_px_per_unit": 0.5625
+    },
+    "tall@0.4444": {
+      "ref_box": [
+        653,
+        1067,
+        1506,
+        2772
+      ],
+      "tilt_box": [
+        653,
+        587,
+        1506,
+        2292
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1439.5
+      ],
+      "dy_px": 480,
+      "tilt_px_per_unit": 1.0,
+      "pan_box": [
+        1080,
+        1067,
+        1932,
+        2772
+      ],
+      "dx_px": 427,
+      "pan_px_per_unit": 0.8896
+    },
+    "tall@1.0": {
+      "ref_box": [
+        120,
+        0,
+        2039,
+        3839
+      ],
+      "tilt_box": [
+        120,
+        0,
+        2039,
+        3359
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1566.6
+      ],
+      "dy_px": 480,
+      "tilt_px_per_unit": 1.0
+    },
+    "wide@0.4444": {
+      "ref_box": [
+        600,
+        1680,
+        1559,
+        2159
+      ],
+      "tilt_box": [
+        600,
+        1545,
+        1559,
+        2024
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1784.5
+      ],
+      "dy_px": 135,
+      "tilt_px_per_unit": 0.2812,
+      "pan_box": [
+        1080,
+        1680,
+        2039,
+        2159
+      ],
+      "dx_px": 480,
+      "pan_px_per_unit": 1.0
+    },
+    "wide@1.0": {
+      "ref_box": [
+        0,
+        1380,
+        2159,
+        2459
+      ],
+      "tilt_box": [
+        0,
+        1245,
+        2159,
+        2324
+      ],
+      "ref_centroid": [
+        1079.5,
+        1919.5
+      ],
+      "tilt_centroid": [
+        1079.5,
+        1784.5
+      ],
+      "dy_px": 135,
+      "tilt_px_per_unit": 0.2812
+    }
+  },
+  "units_landscape": {
+    "canvas": [
+      3840,
+      2160
+    ],
+    "mismatch": "scaleToFit",
+    "disc@0.4444": {
+      "ref_box": [
+        1440,
+        600,
+        2399,
+        1559
+      ],
+      "tilt_box": [
+        1440,
+        120,
+        2399,
+        1079
+      ],
+      "ref_centroid": [
+        1919.5,
+        1079.5
+      ],
+      "tilt_centroid": [
+        1919.5,
+        599.5
+      ],
+      "dy_px": 480,
+      "tilt_px_per_unit": 1.0,
+      "pan_box": [
+        1710,
+        600,
+        2669,
+        1559
+      ],
+      "dx_px": 270,
+      "pan_px_per_unit": 0.5625
+    },
+    "disc@1.0": {
+      "ref_box": [
+        840,
+        0,
+        2999,
+        2159
+      ],
+      "tilt_box": [
+        840,
+        0,
+        2999,
+        1679
+      ],
+      "ref_centroid": [
+        1919.5,
+        1079.5
+      ],
+      "tilt_centroid": [
+        1919.5,
+        757.5
+      ],
+      "dy_px": 480,
+      "tilt_px_per_unit": 1.0
+    },
+    "wide@0.4444": {
+      "ref_box": [
+        1067,
+        653,
+        2772,
+        1506
+      ],
+      "tilt_box": [
+        1067,
+        227,
+        2772,
+        1079
+      ],
+      "ref_centroid": [
+        1919.5,
+        1079.5
+      ],
+      "tilt_centroid": [
+        1919.5,
+        652.8
+      ],
+      "dy_px": 427,
+      "tilt_px_per_unit": 0.8896,
+      "pan_box": [
+        1547,
+        653,
+        3252,
+        1506
+      ],
+      "dx_px": 480,
+      "pan_px_per_unit": 1.0
+    },
+    "tall@0.4444": {
+      "ref_box": [
+        1680,
+        600,
+        2159,
+        1559
+      ],
+      "tilt_box": [
+        1680,
+        120,
+        2159,
+        1079
+      ],
+      "ref_centroid": [
+        1919.5,
+        1079.5
+      ],
+      "tilt_centroid": [
+        1919.5,
+        599.5
+      ],
+      "dy_px": 480,
+      "tilt_px_per_unit": 1.0,
+      "pan_box": [
+        1815,
+        600,
+        2294,
+        1559
+      ],
+      "dx_px": 135,
+      "pan_px_per_unit": 0.2812
+    }
+  },
+  "transform_lands": {
+    "portrait": {
+      "canvas": [
+        2160,
+        3840
+      ],
+      "disc@center": {
+        "source": [
+          512,
+          512
+        ],
+        "pos": "center",
+        "transform": {
+          "ZoomX": 0.4444,
+          "ZoomY": 0.4444,
+          "Pan": 0.0,
+          "Tilt": 213.3
+        },
+        "expected_centroid": [
+          1079.5,
+          1799.5
+        ],
+        "expected_size": [
+          960.0,
+          960.0
+        ],
+        "centroid": [
+          1079.5,
+          1799.5
+        ],
+        "size": [
+          960,
+          960
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "tall@bottom-left": {
+        "source": [
+          512,
+          1024
+        ],
+        "pos": "bottom-left",
+        "transform": {
+          "ZoomX": 0.2083,
+          "ZoomY": 0.2083,
+          "Pan": -472.5,
+          "Tilt": -160.0
+        },
+        "expected_centroid": [
+          659.5,
+          2079.5
+        ],
+        "expected_size": [
+          400.0,
+          800.0
+        ],
+        "centroid": [
+          659.5,
+          2079.5
+        ],
+        "size": [
+          400,
+          800
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "tall@top-right": {
+        "source": [
+          512,
+          1024
+        ],
+        "pos": "top-right",
+        "transform": {
+          "ZoomX": 0.2083,
+          "ZoomY": 0.2083,
+          "Pan": 472.5,
+          "Tilt": 940.0
+        },
+        "expected_centroid": [
+          1499.5,
+          979.5
+        ],
+        "expected_size": [
+          400.0,
+          800.0
+        ],
+        "centroid": [
+          1499.5,
+          979.5
+        ],
+        "size": [
+          400,
+          800
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "wide@top": {
+        "source": [
+          1024,
+          512
+        ],
+        "pos": "top",
+        "transform": {
+          "ZoomX": 0.463,
+          "ZoomY": 0.463,
+          "Pan": 0.0,
+          "Tilt": 3342.2
+        },
+        "expected_centroid": [
+          1079.5,
+          979.5
+        ],
+        "expected_size": [
+          1000.0,
+          500.0
+        ],
+        "centroid": [
+          1079.5,
+          979.5
+        ],
+        "size": [
+          1000,
+          500
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "meme_ellipse@center": {
+        "source": [
+          1280,
+          720
+        ],
+        "pos": "center",
+        "transform": {
+          "ZoomX": 0.463,
+          "ZoomY": 0.463,
+          "Pan": 0.0,
+          "Tilt": 379.3
+        },
+        "expected_centroid": [
+          1079.5,
+          1799.5
+        ],
+        "expected_size": [
+          1000.0,
+          562.5
+        ],
+        "centroid": [
+          1079.5,
+          1799.5
+        ],
+        "size": [
+          1000,
+          562
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      }
+    },
+    "landscape": {
+      "canvas": [
+        3840,
+        2160
+      ],
+      "disc@bottom-left": {
+        "source": [
+          512,
+          512
+        ],
+        "pos": "bottom-left",
+        "transform": {
+          "ZoomX": 0.3704,
+          "ZoomY": 0.3704,
+          "Pan": -2311.1,
+          "Tilt": -400.0
+        },
+        "expected_centroid": [
+          619.5,
+          1479.5
+        ],
+        "expected_size": [
+          800.0,
+          800.0
+        ],
+        "centroid": [
+          619.5,
+          1479.5
+        ],
+        "size": [
+          800,
+          800
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "tall@top-right": {
+        "source": [
+          512,
+          1024
+        ],
+        "pos": "top-right",
+        "transform": {
+          "ZoomX": 0.3704,
+          "ZoomY": 0.3704,
+          "Pan": 4622.2,
+          "Tilt": 540.0
+        },
+        "expected_centroid": [
+          3219.5,
+          539.5
+        ],
+        "expected_size": [
+          400.0,
+          800.0
+        ],
+        "centroid": [
+          3219.5,
+          539.5
+        ],
+        "size": [
+          400,
+          800
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      },
+      "wide@top": {
+        "source": [
+          1024,
+          512
+        ],
+        "pos": "top",
+        "transform": {
+          "ZoomX": 0.2604,
+          "ZoomY": 0.2604,
+          "Pan": 0.0,
+          "Tilt": 607.5
+        },
+        "expected_centroid": [
+          1919.5,
+          539.5
+        ],
+        "expected_size": [
+          1000.0,
+          500.0
+        ],
+        "centroid": [
+          1919.5,
+          539.5
+        ],
+        "size": [
+          1000,
+          500
+        ],
+        "off_px": [
+          0.0,
+          0.0
+        ],
+        "lands": true,
+        "size_within_1pct": true
+      }
+    }
+  },
+  "tilt_fractional_readback": {
+    "returned": true,
+    "read": 213.3
+  },
   "holds": {
     "1_tracks": true,
     "2_mp3": true,
     "3_disc": true,
-    "6_meme": true
+    "4_png_trim": true,
+    "6_meme": true,
+    "7_transform_lands": true
   }
 }

@@ -142,6 +142,28 @@ class ResolveDriver:
             raise ResolveError(f"item property {key}: wrote {value!r}, read {got!r} (returned {ok})")
         return got
 
+    def trim_item_end_verified(self, item: Any, end: int) -> int:
+        """Shorten a TimelineItem (a still laid at Resolve's default length) to ``end``, then read back.
+
+        ``SetRightOffset(GetRightOffset() + (GetEnd() - end))`` moves the end edit left by that many frames
+        (S11 ``png_offsets``). Only shortens: a still shorter than planned means Resolve's still duration
+        preference is below ``still_max_s``.
+        """
+        self._require_safe_project()
+        cur = int(self.call(item.GetEnd))
+        if cur == end:
+            return cur
+        if end > cur:
+            raise ResolveError(f"trim to {end}: still shorter than planned (ends {cur}): Resolve's still "
+                               "duration preference is below still_max_s")
+        if end <= int(self.call(item.GetStart)):
+            raise ResolveError(f"trim to {end}: at or before the item's start")
+        ok = self.call(item.SetRightOffset, int(self.call(item.GetRightOffset)) + (cur - end))
+        got = int(self.call(item.GetEnd))
+        if got != end:
+            raise ResolveError(f"trim to {end}: returned {ok}, end reads {got}")
+        return got
+
     # -- media and timelines -----------------------------------------------
     def media_pool(self) -> Any:
         return self.call(self.project.GetMediaPool)

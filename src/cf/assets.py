@@ -25,6 +25,7 @@ from typing import Any
 from cf import library as lib
 from cf.library import refs as librefs
 from cf.library.errors import LibraryError, RefError
+from cf.reframe import base_scale
 from cf.research.store import default_db_path, shared_root
 
 LANE_OF = {"sfx": "audio", "meme": "video", "img": "video", "emoji": "video", "face": "video",
@@ -302,12 +303,28 @@ def pos_box(style: dict, canvas: Any, pos: str) -> Box | str:
     return Box(b["x"] * s, b["y"] * s, b["w"] * s, b["h"] * s)
 
 
+def offset_units(dx_px: float, dy_px: float, w: float, h: float, canvas_w: float, canvas_h: float,
+                 mismatch: str = "scaleToFit") -> tuple[float, float]:
+    """Unrounded Inspector (Pan, Tilt) that move a ``w×h`` file's centre ``dx_px`` right and ``dy_px`` up.
+
+    One Pan unit moves the picture fitted_w / canvas_w px and one Tilt unit fitted_h / canvas_h px, where
+    fitted is the file size times the scaleToFit base scale; Zoom does not change the Tilt unit, and Pan was
+    measured at one zoom only (S11 ``units_portrait`` / ``units_landscape``, Resolve 21.2.0.6, 2160×3840 and
+    3840×2160, square, tall and wide sources). Other input-scaling modes are not measured and refused.
+    """
+    if mismatch != "scaleToFit":
+        raise ValueError(f"Pan/Tilt units measured under scaleToFit only (S11); "
+                         f"timelineInputResMismatchBehavior is {mismatch!r}")
+    base = base_scale(w, h, canvas_w, canvas_h, mismatch)
+    return dx_px * canvas_w / (w * base), TILT_SIGN * dy_px * canvas_h / (h * base)
+
+
 def transform(w: float, h: float, box: Box | str, canvas_w: float, canvas_h: float,
               mismatch: str = "scaleToFit") -> dict:
-    """Inspector ZoomX/ZoomY (ganged), Pan and Tilt that fit a ``w×h`` file inside ``box``."""
-    from cf.reframe import base_scale  # noqa: PLC0415
+    """Inspector ZoomX/ZoomY (ganged), Pan and Tilt that fit a ``w×h`` file inside ``box``.
 
-    base = base_scale(w, h, canvas_w, canvas_h, mismatch)
+    Pan and Tilt are Resolve units from :func:`offset_units`, not px.
+    """
     if box == "cover":
         s, cx, cy = max(canvas_w / w, canvas_h / h), canvas_w / 2, canvas_h / 2
     elif box == "contain":
@@ -315,9 +332,9 @@ def transform(w: float, h: float, box: Box | str, canvas_w: float, canvas_h: flo
     else:
         s = min(box.w / w, box.h / h)
         cx, cy = box.x + box.w / 2, box.y + box.h / 2
-    zoom = round(s / base, 4)
-    return {"ZoomX": zoom, "ZoomY": zoom, "Pan": round(cx - canvas_w / 2, 1) + 0.0,
-            "Tilt": round(TILT_SIGN * (canvas_h / 2 - cy), 1) + 0.0}
+    pan, tilt = offset_units(cx - canvas_w / 2, canvas_h / 2 - cy, w, h, canvas_w, canvas_h, mismatch)
+    zoom = round(s / base_scale(w, h, canvas_w, canvas_h, mismatch), 4)
+    return {"ZoomX": zoom, "ZoomY": zoom, "Pan": round(pan, 1) + 0.0, "Tilt": round(tilt, 1) + 0.0}
 
 
 # -- overlay font ------------------------------------------------------------------------

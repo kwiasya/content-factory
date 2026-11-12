@@ -79,8 +79,10 @@ Asset cues (``shots[].assets``, ``docs/script-schema.md`` Assets): the Library i
 (``cf.assets.context``; ``--shared-root`` / ``--db``) only for a Script with cues. Sounds go on A3
 "sfx" (A4 when two overlap) at the level of ``plan_cues`` (6 LU under the Track's measured loudness
 over the part used, else under the target loudness), pictures on V4 "assets" (V5) from the file
-``cf.assets.placement`` picks, with the ``pos`` transform (ZoomX ganged, Pan, Tilt); a meme's sound
-shares its cue on an A lane. Every item and value is read back, and each picture cue gets a still
+``cf.assets.placement`` picks, with the ``pos`` transform (ZoomX ganged; Pan and Tilt in fitted-source units
+from ``cf.assets.offset_units``, so a picture cue on a timeline whose input scaling is not scaleToFit fails);
+a meme's sound shares its cue on an A lane. Each picture cue is appended alone, and a still (png) is trimmed
+to its planned length right after its own append. Every item and value is read back, and each picture cue gets a still
 ``stills/cue-<cue>.png`` (``--stills-only`` takes the cue plan from the last build-report.json).
 ``--no-assets`` builds without them (their rules skipped, no Library opened). A cue-less Script
 creates the same tracks as before and never opens factory.db. The Pack is only read (Resolve imports by path).
@@ -111,6 +113,7 @@ from cf import hdr as hdr_mod
 from cf import mezz as mezz_mod
 from cf import reframe as rf
 from cf.canvas import Canvas, for_reel, scaled_safe_zone, spec_of, upscale_plan
+from cf.resolve_driver import ResolveError
 from cf.script_schema import Overlay, Script, check, has_cues, load, load_json, manifest_clips, validate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -587,6 +590,7 @@ class PlannedCue:
     volume_db: float | None = None
     level: dict | None = None
     transform: dict | None = None
+    still: bool = False
 
     @property
     def record_end(self) -> int:
@@ -672,10 +676,13 @@ def plan_cues(script: Script, shots: list[PlannedShot], library: Any, *, fps: fl
             pos = c.pos or cfg["default_pos"].get(a.category) or "center"
             if not (place.width and place.height):
                 raise BuildError(f"cue {cue} ({c.ref}): the placed file's size is unknown")
-            tr = ca.transform(place.width, place.height, ca.pos_box(style, canvas, pos), canvas.width,
-                              canvas.height, mismatch)
+            box = ca.pos_box(style, canvas, pos)
+            try:
+                tr = ca.transform(place.width, place.height, box, canvas.width, canvas.height, mismatch)
+            except ValueError as exc:
+                raise BuildError(f"cue {cue} ({c.ref}): {exc}") from exc
             out.append(PlannedCue(lane="", track_type="video", track_index=0, media_type=1, src_end=src_end,
-                                  transform={"pos": pos, **tr}, **common))
+                                  transform={"pos": pos, **tr}, still=place.still, **common))
             if script.ending == "loop_seamless" and start + offset + duration > end - clear:
                 notes.append(f"cue {cue} ({c.ref}): on screen within {clear} frames of the loop seam "
                              f"(ends at +{offset + duration} of +{end - start})")
@@ -716,6 +723,14 @@ def cue_tracks(cues: list[PlannedCue], base_audio: int = 1) -> dict[str, int]:
     v = max([len(VIDEO_TRACK_NAMES), *(c.track_index for c in cues if c.track_type == "video")])
     a = max([base_audio, *(c.track_index for c in cues if c.track_type == "audio")])
     return {"video": v, "audio": a}
+
+
+def cue_append_batches(cues: list[PlannedCue]) -> list[list[PlannedCue]]:
+    """AppendToTimeline calls for the cues: each picture cue alone, by lane then record frame, so a still can be
+    trimmed before the next item on its lane lands; then all sound cues in one call, in plan order."""
+    video = sorted((c for c in cues if c.track_type == "video"), key=lambda c: (c.track_index, c.record_frame))
+    audio = [c for c in cues if c.track_type == "audio"]
+    return [[c] for c in video] + ([audio] if audio else [])
 
 
 def cue_append_infos(cues: list[PlannedCue], items: dict[str, Any]) -> list[dict]:
@@ -1581,20 +1596,31 @@ class Builder:
         r.check("tracks for the Asset cues (video, audio)", [want["video"], want["audio"] if has_audio else got_a],
                 [got_v, got_a])
         placed: dict[int, Any] = {}
-        for kind in ("video", "audio"):
-            group = [c for c in cues if c.track_type == kind]
-            if not group:
-                continue
-            got = d.append(cue_append_infos(group, items))
-            r.check(f"Asset cue {kind} items returned by AppendToTimeline", len(group), len(got))
-            for c, it in zip(group, got):
+        trims: dict[int, dict] = {}
+        returned = {"video": 0, "audio": 0}
+        for batch in cue_append_batches(cues):
+            got = d.append(cue_append_infos(batch, items))
+            returned[batch[0].track_type] += len(got)
+            for c, it in zip(batch, got):
                 placed[id(c)] = it
+                if c.still:
+                    laid = int(d.call(it.GetEnd))
+                    try:
+                        end = d.trim_item_end_verified(it, c.record_end)
+                        trims[id(c)] = {"laid_end": laid, "trimmed": laid - end}
+                    except ResolveError as exc:
+                        trims[id(c)] = {"laid_end": laid, "error": str(exc)}
+                        r.mismatches.append(f"cue {c.cue} {c.lane}: {exc}")
+        for kind in ("video", "audio"):
+            n = sum(c.track_type == kind for c in cues)
+            if n:
+                r.check(f"Asset cue {kind} items returned by AppendToTimeline", n, returned[kind])
         if has_audio:
             self._remove_cue_audio_spill(tl, want["audio"])
         rows = []
         for c in cues:
             it = placed.get(id(c))
-            row = {**asdict(c), "start": None, "end": None}
+            row = {**asdict(c), "start": None, "end": None, **trims.get(id(c), {})}
             if it is not None:
                 row.update(start=int(d.call(it.GetStart)), end=int(d.call(it.GetEnd)))
                 try:
