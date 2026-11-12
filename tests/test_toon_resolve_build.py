@@ -75,11 +75,20 @@ def test_toon_dirs_refuse_a_video_dir_inside_the_repo(tmp_path):
         tmp_path.resolve() / "v" / "out", tmp_path.resolve() / "v" / "toon" / "subtitles")
 
 
-def test_next_timeline_name_counts_per_episode_and_aspect():
-    existing = ["demo 9x16 b001", "demo 9x16 b002", "demo 16x9 b007", "other 9x16 b009", "demo 9x16 draft"]
-    assert rb.next_timeline_name(existing, "demo", "9x16") == "demo 9x16 b003"
-    assert rb.next_timeline_name(existing, "demo", "16x9") == "demo 16x9 b008"
-    assert rb.next_timeline_name([], "demo", "16x9") == "demo 16x9 b001"
+def test_next_version_counts_failed_and_is_shared_across_aspects(dirs):
+    existing = ["demo 9x16 b001", "demo 9x16 b002", "demo 16x9 b004 FAILED", "other 9x16 b009", "demo 9x16 draft",
+                "demo 16x9 b003"]
+    assert rb.next_version(existing, "demo") == 5
+    assert rb.next_version([], "demo") == 1
+    assert rb.next_version(["demo 9x16 b002"], "demo", reports=["build-demo-16x9-b006.json", "build-other-9x16-b9.json"]) == 7
+    world, _ = build(dirs)
+    for name in existing[1:]:
+        world.projects["cf-toon-demo"].media_pool.CreateEmptyTimeline(name)
+    world, reports = build(dirs, world=world, aspects=("9x16", "16x9"))
+    assert [r["timeline"] for r in reports] == ["demo 9x16 b005", "demo 16x9 b005"]
+    assert [r["ok"] for r in reports] == [True, True]
+    world, reports = build(dirs, world=world, aspects=("16x9",))
+    assert [r["timeline"] for r in reports] == ["demo 16x9 b006"]
 
 
 def test_build_demo_on_the_fake_has_zero_mismatches(dirs):
@@ -356,3 +365,65 @@ def test_adding_9x16_keeps_an_older_16x9_version_at_its_size(dirs):
     assert old.name == "demo 16x9 b001"
     got = old.GetSettings()
     assert (got["timelineResolutionWidth"], got["timelineResolutionHeight"]) == ("1920", "1080")
+
+
+def test_other_version_item_moved_is_a_mismatch(dirs):
+    world, _ = build(dirs)
+    b001 = world.projects["cf-toon-demo"].timelines[0]
+
+    def nudge(proj, infos):
+        item = b001.tracks["video"][0][1]
+        item.start, item.end = item.start + 1, item.end + 1
+        b001.markers[45]["color"] = "Blue"
+
+    world.after_append = {world.appends + 2: nudge}
+    world, (report,) = build(dirs, world=world)
+    assert report["ok"] is False
+    moved = [m for m in report["mismatches"] if m.startswith("demo 9x16 b001 changed during the build: video 1 item 2")]
+    assert len(moved) == 1 and "45..123" in moved[0] and "46..124" in moved[0]
+    assert any(m.startswith("demo 9x16 b001 changed during the build: marker at 45") and "Blue" in m
+               for m in report["mismatches"])
+
+
+def test_failed_build_renames_timeline_failed_and_writes_report(dirs, monkeypatch):
+    monkeypatch.setenv("CF_TOON_FAIL_AFTER", "tracks")
+    world = World()
+    with pytest.raises(rb.ToonBuildError) as e:
+        build(dirs, world=world)
+    msg = str(e.value)
+    assert "\n" not in msg and "demo 9x16 b001" in msg and "CF_TOON_FAIL_AFTER=tracks" in msg
+    project = world.projects["cf-toon-demo"]
+    assert [t.name for t in project.timelines] == ["demo 9x16 b001 FAILED"]
+    saved = json.loads((dirs.toon / "build-demo-9x16-b001.json").read_text())
+    assert saved["ok"] is False and saved["timeline"] == "demo 9x16 b001"
+    assert saved["failed_timeline"] == "demo 9x16 b001 FAILED"
+    assert "CF_TOON_FAIL_AFTER=tracks" in saved["error"]
+    assert saved["steps"][-1] == "tracks" and "timeline" in saved["steps"] and "video" not in saved["steps"]
+    monkeypatch.delenv("CF_TOON_FAIL_AFTER")
+    world, (report,) = build(dirs, world=world)
+    assert report["timeline"] == "demo 9x16 b002" and report["ok"] is True
+
+
+def test_other_versions_checked_when_the_current_guard_fails(dirs):
+    world, _ = build(dirs)
+    project = world.projects["cf-toon-demo"]
+    b001 = project.timelines[0]
+
+    def hijack(proj, infos):
+        proj.current_timeline = b001
+        b001.markers[999] = {"color": "Blue", "duration": 1, "note": "", "name": "x", "customData": ""}
+
+    world.after_append = {world.appends + 2: hijack}
+    with pytest.raises(rb.ToonBuildError, match=r"current timeline is 'demo 9x16 b001', not 'demo 9x16 b002'"):
+        build(dirs, world=world)
+    saved = json.loads((dirs.toon / "build-demo-9x16-b002.json").read_text())
+    assert saved["ok"] is False
+    assert "demo 9x16 b001 changed during the build: markers 5 -> 6" in saved["mismatches"]
+    assert not [m for m in saved["mismatches"] if "b002" in m]
+    assert [t.name for t in project.timelines] == ["demo 9x16 b001", "demo 9x16 b002 FAILED"]
+
+
+def test_audio_track_not_stereo_is_a_mismatch(dirs):
+    world, (report,) = build(dirs, first_audio="mono")
+    assert report["ok"] is False
+    assert report["mismatches"] == ["audio 1 sub-type: 'mono', plan 'stereo'"]

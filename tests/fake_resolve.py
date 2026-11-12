@@ -11,7 +11,8 @@ in one shared ``calls`` log as ``(object label, method, args)``.
 Knobs: ``still_frames``, ``late={file path: frames}``, ``reject_setting={key}`` (project, timeline and render
 settings return False and keep the old value), ``existing_timelines`` (names created in the project first),
 ``clip_frames={file path: frames}``, ``after_append={n: hook(project, infos)}`` (runs after the nth
-AppendToTimeline), ``stuck_page`` (OpenPage does nothing).
+AppendToTimeline), ``stuck_page`` (OpenPage does nothing), ``first_audio`` (the sub-type of a new timeline's A1;
+``AddTrack('audio')`` without one adds a mono track).
 """
 
 from __future__ import annotations
@@ -51,7 +52,9 @@ class Fake:
 class World:
     def __init__(self, *, still_frames: int = 150, late: dict | None = None, reject_setting: set | None = None,
                  existing_timelines: list[str] | None = None, clip_frames: dict | None = None,
-                 project: str | None = None, after_append: dict | None = None, stuck_page: bool = False):
+                 project: str | None = None, after_append: dict | None = None, stuck_page: bool = False,
+                 first_audio: str = "stereo"):
+        self.first_audio = first_audio
         self.calls: list[tuple[str, str, tuple]] = []
         self.after_append = dict(after_append or {})
         self.appends = 0
@@ -362,12 +365,20 @@ class FakeTimeline(Fake):
         self.own: dict[str, Any] = {"useCustomSettings": "0"}
         self.tracks: dict[str, list[list[FakeTimelineItem]]] = {"video": [[]], "audio": [[]], "subtitle": []}
         self.track_names: dict[tuple[str, int], str] = {}
+        self.sub_types: dict[tuple[str, int], str] = {("audio", 1): world.first_audio}
         self.markers: dict[int, dict] = {}
         self.exported: list[tuple[int, str]] = []
         self.enabled: dict[tuple[str, int], bool] = {}
 
     def GetName(self):
         return self.name
+
+    def SetName(self, name):
+        self._log("SetName", name)
+        if any(t.name == name for t in self.project.timelines if t is not self):
+            return False
+        self.name = name
+        return True
 
     def GetStartFrame(self):
         return START
@@ -398,7 +409,12 @@ class FakeTimeline(Fake):
     def AddTrack(self, kind, sub_type=None):
         self._log("AddTrack", kind)
         self.tracks[kind].append([])
+        if kind == "audio":
+            self.sub_types[(kind, len(self.tracks[kind]))] = sub_type or "mono"
         return True
+
+    def GetTrackSubType(self, kind, idx):
+        return self.sub_types.get((kind, idx), "") if kind == "audio" and idx <= len(self.tracks[kind]) else ""
 
     def SetTrackName(self, kind, idx, name):
         self._log("SetTrackName", kind, idx, name)

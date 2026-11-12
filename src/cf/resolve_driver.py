@@ -348,6 +348,10 @@ class ResolveDriver:
                 raise ResolveError(f"track {track_type}{idx} name: wrote {name!r}, read {got!r}")
         return int(self.call(timeline.GetTrackCount, track_type))
 
+    def track_sub_type(self, timeline: Any, track_type: str, idx: int) -> str | None:
+        """``GetTrackSubType`` of one track (``'stereo'``, ``'mono'``, … for audio; read only)."""
+        return self.call(timeline.GetTrackSubType, track_type, idx)
+
     def append(self, clip_infos: list[dict]) -> list[Any]:
         """AppendToTimeline on the current timeline; one returned item per info or raise."""
         self._require_safe_project()
