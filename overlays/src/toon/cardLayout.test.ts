@@ -122,9 +122,20 @@ test("a 9:16 title too tall at 90 px throws with the card id", () => {
         [],
         null,
       ),
-    /card s02\.k1 \(9x16\): title too tall for 9:16; shorten to one line/,
+    /card s02\.k1 \(9x16\): title too tall for 9:16; shorten the slam or the sub-line/,
   );
 });
+
+for (const key of ["focus_y", "focus_tol"] as const) {
+  test(`a 9:16 title with no layout.portrait.${key} token throws naming the token`, () => {
+    const bare = JSON.parse(JSON.stringify(style));
+    delete bare.deadprint.layout.portrait[key];
+    assert.throws(
+      () => layoutCard(card({ kind: "title", header: "TOASTER V2", body: null, icon: null, chip: null, foot: null }), "9x16", PORTRAIT, toonTokens(bare), m, [], null),
+      new RegExp(`cf-toon: no layout\\.portrait\\.${key} for 9x16`),
+    );
+  });
+}
 
 test("a card keeps caption_face_clear_px from every face: 10 px away throws, 30 px away does not", () => {
   const free = layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [], null);

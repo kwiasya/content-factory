@@ -131,6 +131,11 @@ const screenPositions = (c: Ctx, w: number): number[] => {
 const anchored = (c: Ctx, w: number, h: number): Rect | null =>
   c.card.anchor === "world" && c.anchor ? { x: c.anchor[0] - w / 2, y: c.anchor[1] - h / 2, w, h } : null;
 
+const need = (v: number | undefined, key: string, aspect: Aspect): number => {
+  if (v === undefined) throw new Error(`cf-toon: no layout.portrait.${key} for ${aspect}`);
+  return v;
+};
+
 const band = (c: Ctx): [number, number] => {
   const b = c.tokens.layout(c.aspect).card_band;
   if (!b) throw new Error(`cf-toon: no card_band for ${c.aspect}`);
@@ -254,7 +259,7 @@ const titleCard = (c: Ctx): PlacedCard => {
   const world = c.card.anchor === "world" && c.anchor !== null;
   const portrait = !world && c.aspect === "9x16";
   const layout = c.tokens.layout(c.aspect);
-  const regionEnd = (layout.focus_y ?? 0) - (layout.focus_tol ?? 0);
+  const regionEnd = portrait ? need(layout.focus_y, "focus_y", c.aspect) - need(layout.focus_tol, "focus_tol", c.aspect) : Infinity;
   let widthFits = false;
   for (const size of range(max, min)) {
     if (Math.max(...lines.map((l) => c.m.slam(l, size))) + slam.stroke_px + sx > fit) continue;
@@ -294,7 +299,7 @@ const titleCard = (c: Ctx): PlacedCard => {
     if (hits.length) throw new Error(`card ${c.card.id}: covers the face of ${casts(hits)}; reframe`);
     return { kind: "title", box, bounds, tilt, strip: 0, header, lineH: lh, icon: null, chip, body, bodyLineH, foot: null, number: null };
   }
-  if (widthFits) throw new Error(`card ${c.card.id} (${c.aspect}): title too tall for 9:16; shorten to one line`);
+  if (widthFits) throw new Error(`card ${c.card.id} (${c.aspect}): title too tall for 9:16; shorten the slam or the sub-line`);
   throw new Error(`card ${c.card.id} (${c.aspect}): slam words do not fit ${fit} px at ${min} px`);
 };
 
