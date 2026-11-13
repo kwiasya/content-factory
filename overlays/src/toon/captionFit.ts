@@ -88,10 +88,11 @@ const layoutAt = (
   b: CaptionBand,
   t: CaptionType,
   size: number,
+  loose = false,
 ): CaptionFit | null => {
   const lh = size * t.line_height;
   const textH = lines.length * lh;
-  if (textH > b.band[1] - b.band[0]) return null;
+  if (!loose && textH > b.band[1] - b.band[0]) return null;
   const keySize = size * t.slab.scale;
   const [padX, padY] = t.slab.pad;
   const slabH = keySize * t.line_height + 2 * padY;
@@ -105,7 +106,7 @@ const layoutAt = (
     const pieces = lines[i];
     const widths = pieces.map((p) => (p.key ? measure(p.text, keySize) + 2 * padX : measure(p.text, size)));
     const lineW = widths.reduce((a, w) => a + w, 0);
-    if (lineW > b.maxW) return null;
+    if (!loose && lineW > b.maxW) return null;
     const top = y0 + i * lh;
     let x = b.width / 2 - lineW / 2;
     const parts: CaptionPart[] = pieces.map((p, j) => {
@@ -144,6 +145,33 @@ const shifted = (fit: CaptionFit, dx: number): CaptionFit => ({
 const names = (faces: FaceBox[]) => [...new Set(faces.map((f) => f.cast))].join(", ");
 
 const SLIDE_PX = 8;
+
+export const layoutCaption = (
+  lines: Piece[][],
+  measure: Measure,
+  band: CaptionBand,
+  t: CaptionType,
+  size: number,
+  loose = false,
+): CaptionFit | null => layoutAt(lines, measure, band, t, size, loose);
+
+export const placeInBand = (fit: CaptionFit, band: CaptionBand, faces: FaceBox[]): CaptionFit | null => {
+  if (!inBounds(fit, band)) return null;
+  const hits = faceHits(fit, faces, band.clear);
+  if (!hits.length) return fit;
+  if (band.focus) return null;
+  const near = [...new Set(hits)];
+  const mean = near.reduce((a, f) => a + f.box[0] + f.box[2] / 2, 0) / near.length;
+  const away = mean > band.width / 2 ? -1 : 1;
+  for (const dir of [away, -away]) {
+    for (let dx = dir * SLIDE_PX; ; dx += dir * SLIDE_PX) {
+      const moved = shifted(fit, dx);
+      if (!inBounds(moved, band)) break;
+      if (!faceHits(moved, faces, band.clear).length) return moved;
+    }
+  }
+  return null;
+};
 
 export const fitCaption = (
   lines: Piece[][],

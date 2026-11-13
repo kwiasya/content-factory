@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { Caption } from "./Caption";
+import { LineSub } from "./LineSub";
 import { episodeLayers, type EpisodeLayers } from "./episodeLayers.ts";
 import { faceBoxes } from "./faceBoxes.ts";
 import { aspectInfo, RefCanvas, refSize, ShotCards, ShotPicture, type ShotDebug } from "./ToonShot";
@@ -59,6 +60,15 @@ export const ToonEpisode: React.FC<ToonEpisodeProps & { aspect: Aspect }> = ({ t
           <Sequence key={`k-${c.id}`} name={c.id} from={c.record_f} durationInFrames={c.dur_f} premountFor={fps}>
             <RefCanvas info={info}>
               <Caption caption={c} aspect={aspect} width={refSize(info).width} faces={faceBoxes(timeline, aspect, c.record_f, c.dur_f, tokens.dp)} />
+            </RefCanvas>
+          </Sequence>
+        ))}
+      {(timeline.subs ?? [])
+        .filter((s) => plan.captions && inSlice.has(s.shot))
+        .map((s) => (
+          <Sequence key={`s-${s.id}`} name={s.id} from={s.record_f} durationInFrames={s.dur_f} premountFor={fps}>
+            <RefCanvas info={info}>
+              <LineSub sub={s} aspect={aspect} width={refSize(info).width} faces={faceBoxes(timeline, aspect, s.record_f, s.dur_f, tokens.dp)} />
             </RefCanvas>
           </Sequence>
         ))}

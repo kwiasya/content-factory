@@ -194,6 +194,9 @@ export type Caption = {
   aspects: Aspect[];
 };
 
+export type SubWord = { w: string; at_f: number; end_f: number };
+export type Sub = { id: string; shot: string; record_f: number; dur_f: number; words: SubWord[] };
+
 export type ToonTimeline = {
   schema: "cf-toon-timeline/1";
   episode: string;
@@ -209,6 +212,7 @@ export type ToonTimeline = {
   shots: Shot[];
   transitions: Transition[];
   captions: Caption[];
+  subs?: Sub[];
   lines: unknown[];
   sfx: unknown[];
   music: unknown[];
@@ -584,6 +588,23 @@ export const assertTimeline = (x: unknown): ToonTimeline => {
     int(c, "dur_f", p);
     arr(c.aspects, `${p}.aspects`).forEach((a, j) => aspects.includes(a as string) || fail(`${p}.aspects[${j}]`, "unknown aspect"));
   });
+  if ("subs" in t && t.subs !== undefined) {
+    arr(t.subs, "subs").forEach((v, i) => {
+      const p = `subs[${i}]`;
+      const s = obj(v, p);
+      str(s, "id", p);
+      if (!ids.has(str(s, "shot", p))) fail(`${p}.shot`, "unknown shot");
+      int(s, "record_f", p);
+      int(s, "dur_f", p);
+      arr(s.words, `${p}.words`).forEach((w, j) => {
+        const wp = `${p}.words[${j}]`;
+        const word = obj(w, wp);
+        str(word, "w", wp);
+        int(word, "at_f", wp);
+        int(word, "end_f", wp);
+      });
+    });
+  }
   for (const k of ["lines", "sfx", "music", "markers"]) arr(t[k], k);
   return t as unknown as ToonTimeline;
 };

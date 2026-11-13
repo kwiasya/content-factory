@@ -92,6 +92,7 @@ const previewSlice = (t: ToonTimeline, aspect: Aspect, dp: Deadprint) => ({
   captions: t.captions
     .filter((c) => c.aspects.includes(aspect))
     .map((c) => ({ ...captionSlice(t, c, aspect, dp), shot: c.shot, record_f: c.record_f, dur_f: c.dur_f })),
+  ...(t.subs !== undefined ? { subs: t.subs } : {}),
 });
 
 export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions): Job[] => {

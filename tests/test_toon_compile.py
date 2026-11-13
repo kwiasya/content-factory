@@ -426,3 +426,74 @@ def test_actors_carry_idle_ease_and_add_and_rigs_their_idles(full):
 def test_why_never_reaches_the_timeline(full):
     assert '"why"' not in tc.dumps(full) and '"idle_why"' not in tc.dumps(full)
     assert "the kettle on the counter boils" in (FULL / "locations" / "kitchen.json").read_text()
+
+
+def _three_words(doc: dict) -> dict:
+    line = doc["scenes"][0]["shots"][0]["lines"][0]
+    line["text"] = "One two three."
+    line["dur_f"] = 30
+    line["vo"] = None
+    return doc
+
+
+def test_even_split_schedules_three_words_across_the_line(tmp_path):
+    doc = _three_words(demo_doc())
+    doc["line_subs"] = "build"
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    sub = next(s for s in out["subs"] if s["id"] == "s01.l1")
+    words = sub["words"]
+    assert [w["w"] for w in words] == ["ONE", "TWO", "THREE."]
+    assert words[0]["at_f"] == 0
+    assert all(words[i]["at_f"] < words[i + 1]["at_f"] for i in range(2))
+    assert words[-1]["end_f"] == 30
+    assert sub["dur_f"] == 30 and sub["record_f"] == 4 and sub["shot"] == "s01"
+
+
+def test_a_fresh_words_json_entry_wins_over_the_even_split(tmp_path):
+    from cf.toon import schema
+
+    doc = _three_words(demo_doc())
+    doc["line_subs"] = "build"
+    path = write_episode(tmp_path, doc)
+    plain = tc.compile_episode(path)
+    (tmp_path / "vo").mkdir()
+    entry = {
+        "file": None,
+        "text_sha": schema.text_sha("One two three."),
+        "words": [
+            {"w": "nope", "at_f": -3, "end_f": 4},
+            {"w": "two", "at_f": 9, "end_f": 14},
+            {"w": "THREE", "at_f": 20, "end_f": 99},
+        ],
+    }
+    (tmp_path / "vo" / "words.json").write_text(json.dumps({
+        "schema": "cf-toon-words/1", "episode": doc["id"], "fps": 30, "aligner": "test",
+        "lines": {"s01.l1": entry},
+    }))
+    out = tc.compile_episode(path)
+    sub = next(s for s in out["subs"] if s["id"] == "s01.l1")
+    assert sub["words"] == [
+        {"w": "ONE", "at_f": 0, "end_f": 4},
+        {"w": "TWO", "at_f": 9, "end_f": 14},
+        {"w": "THREE.", "at_f": 20, "end_f": 30},
+    ]
+    assert sub["words"] != next(s for s in plain["subs"] if s["id"] == "s01.l1")["words"]
+    entry["words"] = entry["words"][:2]
+    (tmp_path / "vo" / "words.json").write_text(json.dumps({
+        "schema": "cf-toon-words/1", "episode": doc["id"], "fps": 30, "aligner": "test",
+        "lines": {"s01.l1": entry},
+    }))
+    short = tc.compile_episode(path)
+    assert next(s for s in short["subs"] if s["id"] == "s01.l1")["words"] == next(
+        s for s in plain["subs"] if s["id"] == "s01.l1")["words"]
+
+
+def test_compile_omits_subs_without_the_flag_and_adds_one_per_line_with_it(tmp_path):
+    assert "subs" not in tc.compile_episode(DEMO)
+    doc = demo_doc()
+    doc["line_subs"] = "off"
+    assert "subs" not in tc.compile_episode(write_episode(tmp_path, doc))
+    doc["line_subs"] = "build"
+    out = tc.compile_episode(write_episode(tmp_path, doc))
+    assert [s["id"] for s in out["subs"]] == [ln["id"] for ln in out["lines"]]
+    assert len(out["subs"]) == len(out["lines"]) > 0

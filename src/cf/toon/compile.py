@@ -181,6 +181,84 @@ def _card(sid: str, n: int, card: dict, style: dict) -> dict:
     }
 
 
+def _is_int(x: object) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _clamp_frame(n: int, dur: int) -> int:
+    return 0 if n < 0 else dur if n > dur else n
+
+
+def _word_entries(base: Path) -> dict:
+    try:
+        doc = schema.read_json(base / "vo" / "words.json")
+    except schema.EpisodeError:
+        return {}
+    lines = doc.get("lines") if isinstance(doc, dict) else None
+    return lines if isinstance(lines, dict) else {}
+
+
+def _spans(weights: list[int], dur: int) -> list[int]:
+    n = len(weights)
+    total = sum(weights)
+    if dur <= 0 or total <= 0:
+        return [0] * n
+    spans = [(dur * w) // total for w in weights]
+    left = dur - sum(spans)
+    order = sorted(range(n), key=lambda i: ((dur * weights[i]) % total, -i), reverse=True)
+    for k in range(left):
+        spans[order[k]] += 1
+    if dur >= n:
+        while min(spans) < 1:
+            i = spans.index(0)
+            donor = max(range(n), key=lambda j: (spans[j], -j))
+            if spans[donor] <= 1:
+                break
+            spans[donor] -= 1
+            spans[i] += 1
+    return spans
+
+
+def _even_words(words: list[str], dur: int) -> list[dict]:
+    spans = _spans([max(1, len(w)) for w in words], dur)
+    at = 0
+    out = []
+    last = len(words) - 1
+    for i, (w, span) in enumerate(zip(words, spans)):
+        end = dur if i == last else at + span
+        out.append({"w": w, "at_f": at, "end_f": end})
+        at = end
+    return out
+
+
+def _aligned_words(words: list[str], dur: int, entry: object, vo: object, text: str) -> list[dict] | None:
+    if not isinstance(entry, dict) or entry.get("file") != vo or entry.get("text_sha") != schema.text_sha(text):
+        return None
+    raw = entry.get("words")
+    if not isinstance(raw, list) or len(raw) != len(words):
+        return None
+    out = []
+    for w, item in zip(words, raw):
+        if not isinstance(item, dict) or not _is_int(item.get("at_f")) or not _is_int(item.get("end_f")):
+            return None
+        out.append({"w": w, "at_f": _clamp_frame(item["at_f"], dur), "end_f": _clamp_frame(item["end_f"], dur)})
+    return out
+
+
+def _line_sub(sid: str, n: int, line: dict, start: int, entries: dict) -> dict:
+    dur = line["dur_f"]
+    text = str(line.get("text") or "")
+    words = [w.upper() for w in text.split()]
+    timed = _aligned_words(words, dur, entries.get(f"{sid}.l{n}"), line.get("vo"), text)
+    return {
+        "id": f"{sid}.l{n}",
+        "shot": sid,
+        "record_f": start + line["at_f"],
+        "dur_f": dur,
+        "words": timed if timed is not None else _even_words(words, dur),
+    }
+
+
 def compile_episode(path: Path | str, *, style_path: Path | None = None, handles_f: int = HANDLES_F) -> dict:
     style_path = Path(style_path or tokens.DEFAULT_STYLE)
     style = tokens.load_style(style_path)
@@ -197,7 +275,10 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
     in_slice = set(ep["slice"]) if ep.get("slice") else None
     cap_tok = style["deadprint"]["type"]["caption"]
 
+    subs_on = ep.get("line_subs") == "build"
+    word_entries = _word_entries(base) if subs_on else {}
     shots, transitions, captions, lines, sfx, markers = [], [], [], [], [], []
+    subs: list[dict] = []
     prev: dict | None = None
     for index, (scene, shot) in enumerate(schema.iter_shots(ep)):
         sid = shot["id"]
@@ -263,6 +344,8 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
                 "dur_f": ln["dur_f"],
                 "vo": _abs(base, ln.get("vo")),
             })
+            if subs_on:
+                subs.append(_line_sub(sid, n, ln, start, word_entries))
         for n, x in enumerate(shot.get("sfx") or [], 1):
             sfx.append({"id": f"{sid}.sfx{n}", "shot": sid, "file": _abs(base, x["file"]),
                         "record_f": start + x["at_f"], "db": x["db"]})
@@ -303,6 +386,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
         "transitions": transitions,
         "captions": captions,
         "lines": lines,
+        **({"subs": subs} if subs_on else {}),
         "sfx": sfx,
         "music": music,
         "markers": markers,
