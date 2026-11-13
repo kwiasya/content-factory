@@ -1,4 +1,5 @@
-import { clamp01, inOut } from "./ease.ts";
+import { easeBy } from "./ease.ts";
+import { rng } from "./seed.ts";
 import { stepFrame } from "./steps.ts";
 import type { Ease, PlaneName } from "./timeline.ts";
 import { mixHex, type Deadprint } from "./tokens.ts";
@@ -17,32 +18,9 @@ export type MotionTokens = { steps: Pick<Deadprint["steps"], "bg_idle">; ambient
 
 const TAU = 2 * Math.PI;
 
-const hash = (s: string): number => {
-  let h = 2166136261;
-  for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619);
-  return h >>> 0;
-};
-
-const rng = (seed: string) => {
-  let a = hash(seed);
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-
 const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
 
 const entrySeed = (seed: string, entry: number, i: number | string): string => `${seed}|m${entry}|${i}`;
-
-const EASES: Record<Ease, (u: number) => number> = {
-  linear: (u) => u,
-  in: (u) => u * u * u,
-  out: (u) => 1 - Math.pow(1 - u, 3),
-  inOut,
-};
 
 type KeyState = { opacity: number; dx: number; dy: number; rot: number; sx: number; sy: number; fill: string | null };
 
@@ -81,7 +59,7 @@ const keySegment = (m: KeyMotion, t: number): { a: KeyState; b: KeyState; p: num
   if (k < 0) return null;
   if (k === m.keys.length - 1) return { a: states[k], b: states[k], p: 0 };
   const next = m.keys[k + 1];
-  return { a: states[k], b: states[k + 1], p: EASES[next.ease](clamp01((t - m.keys[k].at_f) / (next.at_f - m.keys[k].at_f))) };
+  return { a: states[k], b: states[k + 1], p: easeBy(next.ease, (t - m.keys[k].at_f) / (next.at_f - m.keys[k].at_f)) };
 };
 
 const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
@@ -239,7 +217,7 @@ const fail = (path: string, msg: string): never => {
 
 const PLANES = ["sky", "far", "mid", "stage", "fg"] as const;
 const KINDS = ["sway", "key", "smoke", "flock", "drift", "flow"] as const;
-const EASE_NAMES = Object.keys(EASES);
+const EASE_NAMES: readonly Ease[] = ["linear", "in", "out", "inOut"];
 
 const obj = (v: unknown, path: string): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : fail(path, "must be an object"));
 const list = (v: unknown, path: string): unknown[] => (Array.isArray(v) ? v : fail(path, "must be a list"));
