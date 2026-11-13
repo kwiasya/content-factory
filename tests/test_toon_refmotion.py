@@ -117,7 +117,26 @@ def test_static_fails_a_held_shot_and_passes_a_moving_one(tmp_path):
     by = {r["shot"]: r for r in rows}
     assert by["s01"]["status"] == "pass" and by["s01"]["static"] <= 2
     assert by["s02"]["status"] == "fail" and by["s02"]["static"] == N - 1
-    assert by["s02"]["allowed"] == 2
+    assert by["s02"]["longest"] == N - 1 and by["s02"]["longest_f"] == [1, N - 1]
+    assert by["s02"]["run_max"] == 24
+
+
+def held_for(tex, n_static: int) -> list[np.ndarray]:
+    moving = [view(tex, 1.0, 0.0, 0.8 * k) for k in range(20)]
+    after = [view(tex, 1.0, 0.0, 0.8 * (19 + k)) for k in range(1, 21)]
+    return moving + [moving[-1]] * n_static + after
+
+
+def test_a_short_hold_passes_and_a_long_one_fails(tmp_path):
+    tex = texture()
+    short, long = held_for(tex, 10), held_for(tex, 40)
+    mp4 = write_mp4(short + long, tmp_path / "ours.mp4")
+    rows = refmotion.static(mp4, timeline([("s01", len(short), None), ("s02", len(long), None)]))
+    by = {r["shot"]: r for r in rows}
+    assert by["s01"]["longest"] == 10 and by["s01"]["longest_f"] == [20, 29]
+    assert by["s01"]["status"] == "pass"
+    assert by["s02"]["longest"] == 40 and by["s02"]["status"] == "fail"
+    assert by["s01"]["allowed"] is None
 
 
 def test_static_leaves_out_the_deadpan_tail_and_allowed_shots(tmp_path):
@@ -134,7 +153,8 @@ def test_static_allows_ten_percent_of_frames(tmp_path):
     long = [view(tex, 1.0, 0.0, 30.0 * k / 59) for k in range(60)]
     held = long[:54] + [long[53]] * 6
     mp4 = write_mp4(held, tmp_path / "ours.mp4")
-    row = refmotion.static(mp4, timeline([("s01", 60, None)]))[0]
+    assert refmotion.static(mp4, timeline([("s01", 60, None)]))[0]["status"] == "pass"
+    row = refmotion.static(mp4, timeline([("s01", 60, None)]), policy=refmotion.StaticPolicy(share=0.1))[0]
     assert row["allowed"] == 5
     assert row["static"] == 6 and row["status"] == "fail"
 
@@ -231,11 +251,14 @@ def test_the_static_policy_comes_from_flags_and_reference_json(tmp_path):
     tl.write_text(json.dumps(timeline([("s01", N, None), ("s02", N, None)])))
     base = ["static", str(video), "--ours", str(mp4), "--timeline", str(tl)]
     assert refmotion.main(base) == 1
-    assert refmotion.main(base + ["--static-min-allowed", str(N)]) == 0
+    assert refmotion.main(base + ["--static-run-max-s", "1.0"]) == 0
     (video / "reference").mkdir()
-    (video / "reference" / "reference.json").write_text(json.dumps({"static": {"share": 1.0}}))
+    (video / "reference" / "reference.json").write_text(json.dumps({"static": {"run_max_s": 1.0}}))
     assert refmotion.main(base) == 0
-    assert refmotion.main(base + ["--static-share", "0.1"]) == 1
+    assert refmotion.main(base + ["--static-run-max-s", "0.5"]) == 1
+    loose = base + ["--static-run-max-s", "1.0"]
+    assert refmotion.main(loose + ["--static-share", "0.1"]) == 1
+    assert refmotion.main(loose + ["--static-share", "0.1", "--static-min-allowed", str(N)]) == 0
 
 
 def test_compare_reads_deviations_from_the_given_path(analysed, tmp_path):

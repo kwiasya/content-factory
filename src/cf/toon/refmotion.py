@@ -67,9 +67,27 @@ class MotionError(Exception):
 
 @dataclass(frozen=True)
 class StaticPolicy:
-    """The no-static rule: a Shot fails with more than ``max(min_allowed, floor(share x frames))`` static frames."""
-    share: float = 0.10
+    """The no-static rule: a Shot fails when its longest run of consecutive static frames is longer than
+    ``run_max_s`` (in frames at the Shot's fps). With ``share`` set it also fails with more than
+    ``max(min_allowed, floor(share x frames))`` static frames in all."""
+    run_max_s: float = 0.8
+    share: float | None = None
     min_allowed: int = 2
+
+
+def longest_static(rows: list[dict]) -> tuple[int, list[int] | None]:
+    """The longest run of consecutive static rows and its first and last ``f``."""
+    best, span, start, prev = 0, None, None, None
+    for r in rows:
+        if not r["static"]:
+            start = None
+            continue
+        if start is None or prev is None or r["f"] != prev + 1:
+            start = r["f"]
+        prev = r["f"]
+        if r["f"] - start + 1 > best:
+            best, span = r["f"] - start + 1, [start, r["f"]]
+    return best, span
 
 
 def frames_of(seconds: float, fps: int) -> int:
@@ -226,6 +244,7 @@ def analyse_shot(frames: np.ndarray, mask: np.ndarray, fps: int, guards: list[in
             del r[key]
     return {"dur_f": n, "zoom_end": round(last["cum_zoom"], 4), "pan_px": [round(last["cum_x"]), round(last["cum_y"])],
             "still_frames": sum(r["static"] for r in rows),
+            "still_run": dict(zip(("frames", "f"), longest_static(rows))),
             "inlier_mean": round(float(np.mean([r["inlier"] for r in rows])), 3) if rows else 0.0,
             "confidence": confidence, "activity": cells, "path": path, "segments": segments, "frames": rows}
 
@@ -313,17 +332,21 @@ def analyse_ours(mp4: Path, timeline: dict, frames: np.ndarray | None = None) ->
 
 def static(mp4: Path, timeline: dict, allow: list[str] | None = None, ours: dict | None = None,
            policy: StaticPolicy = StaticPolicy()) -> list[dict]:
-    """Per Shot: static frames (pairs inside the Shot, before ``deadpan_from_f``) against the ``policy``
-    allowance; ``allow``ed Shots are ``allowed``."""
+    """Per Shot: static frames (pairs inside the Shot, before ``deadpan_from_f``), the longest run of them and
+    its frames, judged by ``policy``; ``allow``ed Shots are ``allowed``."""
     ours = ours or analyse_ours(mp4, timeline)
+    run_max = frames_of(policy.run_max_s, timeline["fps"])
     rows = []
     for s in ours["shots"]:
         dp = s.get("deadpan_from_f")
         counted = [r for r in s["frames"] if dp is None or r["f"] < dp]
         n_static = sum(r["static"] for r in counted)
-        allowed = max(policy.min_allowed, math.floor(policy.share * len(counted)))
-        status = "allowed" if s["id"] in (allow or []) else "pass" if n_static <= allowed else "fail"
-        rows.append({"shot": s["id"], "frames": len(counted), "static": n_static, "allowed": allowed, "status": status,
+        longest, span = longest_static(counted)
+        allowed = None if policy.share is None else max(policy.min_allowed, math.floor(policy.share * len(counted)))
+        bad = longest > run_max or (allowed is not None and n_static > allowed)
+        status = "allowed" if s["id"] in (allow or []) else "fail" if bad else "pass"
+        rows.append({"shot": s["id"], "frames": len(counted), "static": n_static, "longest": longest,
+                     "longest_f": span, "run_max": run_max, "allowed": allowed, "status": status,
                      "static_f": [r["f"] for r in counted if r["static"]]})
     return rows
 
@@ -388,7 +411,7 @@ def compare_rows(ref_motion: dict, ours: dict, deviations: dict | None = None,
         add(sid, n, "amplitude", "info",
             f"zoom ref {r['zoom_end']:.3f} ours {o['zoom_end']:.3f}; pan ref {r['pan_px']} ours {o['pan_px']}")
     for s in static_rows or []:
-        add(s["shot"], None, "static", s["status"], f"{s['static']} static of {s['frames']}, {s['allowed']} allowed")
+        add(s["shot"], None, "static", s["status"], _static_note(s))
     return rows
 
 
@@ -431,7 +454,9 @@ def gap_md(timeline: dict, rows: list[dict], side: Path | None, policy: StaticPo
             f"- zoom direction where the reference changes {ZOOM_DIR_MIN:.0%} or more; pan direction where it moves "
             f"{PAN_DIR_MIN_SHARE:.2%} of the short side or more; each reference `fast` start within "
             f"±{frames_of(FAST_TOL_S, timeline['fps'])} frames; amplitude is info",
-            f"- static: more than {policy.share:.0%} static frames fail a Shot ({policy.min_allowed} always allowed)",
+            f"- static: a run of more than {frames_of(policy.run_max_s, timeline['fps'])} static frames fails a Shot"
+            + ("" if policy.share is None else
+               f"; so do more than {policy.share:.0%} static frames in all ({policy.min_allowed} always allowed)"),
             *([f"- side-by-side: `{side}`"] if side else []), f"- failed rows: {len(bad)}", "",
             "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     body = ["| " + " | ".join("" if r[c] is None else str(r[c]).replace("|", "\\|") for c in COLUMNS) + " |"
@@ -448,20 +473,28 @@ def _timeline(video: Path, path: str | None) -> dict:
     raise MotionError(f"{video}: no toon/preview/timeline.json or toon/timeline.json")
 
 
+def _static_note(r: dict) -> str:
+    span = f" (f{r['longest_f'][0]}-{r['longest_f'][1]})" if r["longest_f"] else ""
+    share = "" if r["allowed"] is None else f", {r['allowed']} allowed in all"
+    return f"{r['static']} static of {r['frames']}, longest run {r['longest']}{span}, max {r['run_max']}{share}"
+
+
 def _static_table(rows: list[dict]) -> str:
-    return "\n".join(f"{r['shot']:6} {r['static']:3} static of {r['frames']:3} (allowed {r['allowed']}) {r['status']}"
-                     for r in rows)
+    return "\n".join(f"{r['shot']:6} {_static_note(r)}: {r['status']}" for r in rows)
 
 
-def static_policy(video: Path, share: float | None = None, min_allowed: int | None = None) -> StaticPolicy:
-    """Defaults, then ``reference/reference.json`` ``static: {share, min_allowed}`` when present, then the flags."""
+def static_policy(video: Path, share: float | None = None, min_allowed: int | None = None,
+                  run_max_s: float | None = None) -> StaticPolicy:
+    """Defaults, then ``reference/reference.json`` ``static: {run_max_s, share, min_allowed}`` when present, then
+    the flags."""
     try:
         ref = schema.read_json(video / "reference" / "reference.json")
     except schema.EpisodeError:
         ref = {}
     conf = (ref.get("static") if isinstance(ref, dict) else None) or {}
     base = StaticPolicy()
-    return StaticPolicy(share=share if share is not None else conf.get("share", base.share),
+    return StaticPolicy(run_max_s=run_max_s if run_max_s is not None else conf.get("run_max_s", base.run_max_s),
+                        share=share if share is not None else conf.get("share", base.share),
                         min_allowed=min_allowed if min_allowed is not None else conf.get("min_allowed",
                                                                                          base.min_allowed))
 
@@ -477,8 +510,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--ours", required=True, help="full picture-only preview mp4")
         p.add_argument("--timeline", help="timeline.json (default: toon/preview/, else toon/)")
         p.add_argument("--allow", nargs="*", default=[], help="Shots exempt from the static rule")
-        p.add_argument("--static-share", type=float, help="share of a Shot's frames that may be static")
-        p.add_argument("--static-min-allowed", type=int, help="static frames always allowed per Shot")
+        p.add_argument("--static-run-max-s", type=float, help="longest static run a Shot may have, seconds")
+        p.add_argument("--static-share", type=float, help="also fail over this share of static frames (off by default)")
+        p.add_argument("--static-min-allowed", type=int, help="with --static-share: static frames always allowed")
     sub.choices["compare"].add_argument("--deviations", help="deviations file (default: <video>/notes/deviations.md)")
     args = ap.parse_args(argv)
     video = Path(args.video)
@@ -487,12 +521,12 @@ def main(argv: list[str] | None = None) -> int:
             doc = analyse(video)
             for s in doc["shots"]:
                 print(f"{s['n']:3} {s['from_f']:4}-{s['to_f']:<4} zoom {s['zoom_end']:.3f} pan {s['pan_px']} "
-                      f"still {s['still_frames']}/{s['dur_f'] - 1} {s['confidence']} "
+                      f"still {s['still_frames']}/{s['dur_f'] - 1} run {s['still_run']['frames']} {s['confidence']} "
                       + " ".join(f"{g['kind']}@{g['from_f']}" for g in s["segments"]))
             return 0
         timeline = _timeline(video, args.timeline)
         ours = analyse_ours(Path(args.ours), timeline)
-        policy = static_policy(video, args.static_share, args.static_min_allowed)
+        policy = static_policy(video, args.static_share, args.static_min_allowed, args.static_run_max_s)
         st = static(Path(args.ours), timeline, args.allow, ours, policy)
         if args.cmd == "static":
             print(_static_table(st))
