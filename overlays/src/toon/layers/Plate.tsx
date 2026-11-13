@@ -1,8 +1,10 @@
 import React from "react";
 import { planeTransform, type CameraState } from "../camera.ts";
+import { ambientPrims, itemPaint, itemTransform, motionFrame, type Motion } from "../motion.ts";
 import { PLANES, type Location, type PlaneItem, type PlaneName, type SceneKey } from "../timeline.ts";
 import { tokens } from "../theme.ts";
 import { worldColor } from "../world.ts";
+import { AmbientPrims } from "./Ambient";
 
 export type PlateProps = {
   id: string;
@@ -11,18 +13,24 @@ export type PlateProps = {
   cam: CameraState;
   size: { width: number; height: number };
   actors: Partial<Record<PlaneName, React.ReactNode>>;
+  f: number;
+  durF: number;
+  motion: Motion[];
+  seed: string;
+  deadpanFrom: number | null;
 };
 
-const Item: React.FC<{ item: PlaneItem; fill: string; gradient: string | null; blur: string | null }> = ({ item, fill, gradient, blur }) => {
-  const paint = { fill: gradient ? `url(#${gradient})` : fill, opacity: item.opacity, filter: blur ? `url(#${blur})` : undefined };
+const Item: React.FC<{ item: PlaneItem; fill: string; opacity: number | undefined; gradient: string | null; blur: string | null }> = ({ item, fill, opacity, gradient, blur }) => {
+  const paint = { fill: gradient ? `url(#${gradient})` : fill, opacity, filter: blur ? `url(#${blur})` : undefined };
   if (item.type === "ellipse")
     return <ellipse cx={(item.x ?? 0) + (item.w ?? 0) / 2} cy={(item.y ?? 0) + (item.h ?? 0) / 2} rx={(item.w ?? 0) / 2} ry={(item.h ?? 0) / 2} {...paint} />;
   if (item.type === "path") return <path d={item.d} {...paint} />;
   return <rect x={item.x ?? 0} y={item.y ?? 0} width={item.w ?? 0} height={item.h ?? 0} rx={item.r} {...paint} />;
 };
 
-export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size, actors }) => {
+export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size, actors, f, durF, motion, seed, deadpanFrom }) => {
   const dp = tokens.dp;
+  const fm = motionFrame(f, durF, deadpanFrom);
   const center: [number, number] = [location.size[0] / 2, location.size[1] / 2];
   const world = (hex: string, plane: PlaneName) => worldColor(hex, plane, sceneKey, dp);
   const keyed = (v: string | undefined, what: string): string => {
@@ -61,15 +69,30 @@ export const Plate: React.FC<PlateProps> = ({ id, location, sceneKey, cam, size,
               )}
             </defs>
             <g transform={`translate(${tr.tx + m} ${tr.ty + m}) scale(${tr.scale})`}>
-              {items.map((item, i) => (
-                <Item
-                  key={i}
-                  item={item}
-                  fill={world(item.fill === "haze" ? keyed(sceneKey.haze, "haze") : item.fill, plane)}
-                  gradient={item.fill === "sky" ? `sky-${id}-${plane}-${i}` : null}
-                  blur={item.blur ? `blur-${id}-${plane}-${i}` : null}
-                />
-              ))}
+              {items.map((item, i) => {
+                const base = world(item.fill === "haze" ? keyed(sceneKey.haze, "haze") : item.fill, plane);
+                const paint = itemPaint(motion, plane, i, base, fm, (hex) => world(hex, plane), dp);
+                const opacity = paint.opacity === undefined ? item.opacity : (item.opacity ?? 1) * paint.opacity;
+                const drawn = (
+                  <Item
+                    key={i}
+                    item={item}
+                    fill={paint.fill}
+                    opacity={opacity}
+                    gradient={item.fill === "sky" ? `sky-${id}-${plane}-${i}` : null}
+                    blur={item.blur ? `blur-${id}-${plane}-${i}` : null}
+                  />
+                );
+                const transform = itemTransform(motion, plane, i, fm, seed, dp);
+                return transform ? (
+                  <g key={i} transform={transform}>
+                    {drawn}
+                  </g>
+                ) : (
+                  drawn
+                );
+              })}
+              <AmbientPrims prims={ambientPrims(motion, plane, fm, seed, dp)} world={(hex) => world(hex, plane)} id={`${id}-${plane}-m`} />
               {actors[plane]}
             </g>
           </svg>
