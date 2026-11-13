@@ -396,3 +396,28 @@ def test_refit_with_only_after_a_voice_change_keeps_grown_from(tmp_path, worker_
     (video / "toon" / "episode.json").write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
     assert run(video, only=["s03.l1"]) == 0
     assert index(video)["s03.l1"]["grown_from"] is None
+
+
+HANGS_ON_EXIT = """
+import json, sys, time, wave
+req = json.load(sys.stdin)
+print(json.dumps({"load_s": 0.0, "device": "fake"}), flush=True)
+for job in req["jobs"]:
+    with wave.open(job["out"], "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(b"\\x00\\x10" * 12000)
+    print(json.dumps({"out": job["out"], "seconds": 0.5}), flush=True)
+time.sleep(60)
+"""
+
+
+def test_worker_timeout_after_the_last_take_says_it_hung_on_exit(tmp_path, worker_log):
+    hang = tmp_path / "hang_on_exit.py"
+    hang.write_text(HANGS_ON_EXIT)
+    video = make_video(tmp_path, {"s01": [line("Hi there.", 4, 30)], "s02": [line("Second line.", 10, 30)]})
+    with pytest.raises(vo.VoError) as e:
+        vo.run(video, python=sys.executable, worker=hang, out=[].append, worker_timeout=1)
+    msg = str(e.value)
+    assert "\n" not in msg and "every line was made" in msg and "hung on exit" in msg and "1 s" in msg

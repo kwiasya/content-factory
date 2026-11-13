@@ -320,7 +320,10 @@ def synthesise(todo: list[Line], toon: Path, python: Path, worker: Path, out: Ca
             timer.cancel()
             code = proc.wait()
             if timed_out.is_set():
-                pending = next(ln for ln in todo if ln.key not in made)
+                pending = next((ln for ln in todo if ln.key not in made), None)
+                if pending is None:
+                    raise VoError(f"every line was made, but the worker hung on exit for {timeout_s:g} s and was "
+                                  "killed (--worker-timeout)")
                 raise VoError(f"{pending.id}: the worker gave no output for {timeout_s:g} s and was killed "
                               "(--worker-timeout)")
             errf.seek(0)
