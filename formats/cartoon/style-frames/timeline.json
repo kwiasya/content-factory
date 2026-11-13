@@ -5497,10 +5497,10 @@
       "scene": "farm-walk"
     }
   ],
-  "source_hash": "sha256:251b2c9a731f9ffe18a72f93eef10065e6bd5e27101953fa61511c52d15bad65",
+  "source_hash": "sha256:656ec548dc2678c0f4f5f331e1d0223a38c08d066a1572a5a41180b34f79ee1f",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "bcbf3c19fd11dd39ed74b801625f6b7994970baae397d24911ad3017a15f8258",
+    "sha256": "402e5c0c887cd4daaec7b37519df8ac028091fcf18c0ec4fac255d71030aa8ae",
     "version": "deadprint-0.1"
   },
   "title": "Deadprint style frames",

@@ -137,6 +137,25 @@ for (const key of ["focus_y", "focus_tol"] as const) {
   });
 }
 
+test("card and slam line heights, the count scale, the icon box and the title chip line come from the type and mg.card tokens", () => {
+  const s = JSON.parse(JSON.stringify(style));
+  s.deadprint.type.card.line_height = 1.5;
+  s.deadprint.type.slam.line_height = 1.25;
+  s.deadprint.type.number.body_scale = 1;
+  s.deadprint.mg.card.icon_box = { w: 0.5, h: 0.25 };
+  s.deadprint.mg.card.chip_line_height = 2;
+  const t = toonTokens(s);
+  const rule = layoutCard(card({}), "9x16", PORTRAIT, t, m, [], null);
+  assert.equal(rule.bodyLineH, rule.body[0].size * 1.5);
+  assert.deepEqual([rule.icon?.w, rule.icon?.h], [39, 20]);
+  const count = layoutCard(card({ kind: "count", number: 42, body: null, icon: null, chip: null, foot: null }), "9x16", PORTRAIT, t, m, [], null);
+  assert.equal(count.number?.size, 50);
+  const title = layoutCard(card({ kind: "title", header: "TOASTER V2", body: null, icon: null, chip: "11:05", foot: null }), "16x9", LANDSCAPE, t, m, [], null);
+  assert.equal(title.lineH, title.header[0].size * 1.25);
+  assert.equal(title.chip?.y, 26);
+  assert.equal(title.header[0].y, 52 + 16 + title.lineH / 2);
+});
+
 test("a card keeps caption_face_clear_px from every face: 10 px away throws, 30 px away does not", () => {
   const free = layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [], null);
   const below = (gap: number) => face("milo", [440, Math.ceil(free.bounds.y + free.bounds.h) + gap, 200, 200]);

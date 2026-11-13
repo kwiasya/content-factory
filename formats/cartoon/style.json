@@ -213,7 +213,7 @@
         "gaze": ["center", "left", "right", "up", "down"]
       },
       "views": ["front", "three_quarter", "profile"],
-      "shadow": {"part_mult": 0.22, "contact_mult": 0.25, "offset_u": 16},
+      "shadow": {"part_mult": 0.22, "contact_mult": 0.25, "offset_u": 16, "contact_u": [60, 9], "contact_note": "contact_u is the contact shadow [rx, ry] in u for a rig with no contact of its own"},
       "face_margin_u": 4,
       "hand_styles": ["round", "block"],
       "speaking_head_min": {"portrait": 0.20, "landscape": 0.28}
@@ -226,12 +226,12 @@
       "fg": {"parallax": 1.6, "haze": 0.0, "blur": 14, "darken": 0.25},
       "overscan": 0.2
     },
-    "splash": {"halftone_dot": 7, "halftone_angle": 30, "rim_u": 3, "misregister_px": 4, "rim_ink": "key"},
+    "splash": {"halftone_dot": 7, "halftone_angle": 30, "halftone_dot_ratio": 0.27, "halftone_opacity": 0.14, "halftone_ink_mix": 0.45, "rim_u": 3, "misregister_px": 4, "rim_ink": "key", "note": "a Splash character's part shadows are ink at halftone_opacity plus a halftone of halftone_dot px cells, dots of halftone_dot_ratio of the cell, in mix(splash ink, ink, halftone_ink_mix)"},
     "fx": {"grain": 0.06, "vignette": 0.12, "grain_freq": 0.9, "grain_octaves": 2, "vignette_inner": 0.55},
     "wipe": {"waves": 5, "amp_w": 0.04, "ink": "ink"},
-    "whip": {"travel_w": 1.0, "streaks": 14, "streak_ink": "ink_soft", "streak_opacity": 0.35},
+    "whip": {"travel_w": 1.0, "streaks": 14, "streak_ink": "ink_soft", "streak_opacity": 0.35, "streak_h_px": [3, 7]},
     "panel": {"ease": "in-out", "note": "the gutter is layout.landscape.panel_gutter; the halftone dither reuses splash.halftone_dot and splash.halftone_angle"},
-    "burst": {"rays": 22, "rings": [[0.30, 0.48, 3], [0.48, 0.70, 5.4], [0.70, 2.2, 8]], "speed_lines": 40, "speed_opacity": 0.55, "sparkles": 3, "note": "rings: [inner, outer, dot radius px], radii as fractions of the canvas short side; the dot radius is px at a 1080 px short side and scales with it"},
+    "burst": {"rays": 22, "rings": [[0.30, 0.48, 3], [0.48, 0.70, 5.4], [0.70, 2.2, 8]], "speed_lines": 40, "speed_opacity": 0.55, "sparkles": 3, "core_r": 300, "speed_r": {"from": 640, "jitter": 220, "to": 2000}, "ray_tint": 0.5454545454545454, "core_tint": 0.2545454545454546, "ring_opacity": 0.9, "note": "rings: [inner, outer, dot radius px], radii as fractions of the canvas short side; the dot radius is px at a 1080 px short side and scales with it, as do core_r and speed_r (speed lines start at from plus up to jitter and reach to). The background is mix(paper, tint ink, tint); the rays and the core take ray_tint and core_tint of that tint (0.3 and 0.14 of A1's 0.55). The halftone rings show at ring_opacity"},
     "text": {
       "exclamation_marks": false,
       "hype_words": false,
@@ -267,11 +267,12 @@
         "shadow": [10, 10, 0],
         "fit_width": {"portrait": 820, "landscape": 1728},
         "tilt_deg": -6,
+        "line_height": 1.05,
         "fit_note": "auto-fit: the size drops from size to *_min until every line, stroke and shadow included, fits fit_width (portrait: layout.portrait.caption_ink_x; landscape: the safe width); a line that does not fit at *_min is not a slam word"
       },
-      "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 50, "portrait_min": 40, "landscape": 40, "landscape_min": 32}},
+      "card": {"family": "Sofia Sans Condensed", "weight": 700, "case": "sentence", "size": {"portrait": 50, "portrait_min": 40, "landscape": 40, "landscape_min": 32}, "line_height": 1.2},
       "card_header": {"family": "Sofia Sans Extra Condensed", "weight": 900, "case": "upper", "size": {"portrait": 50, "portrait_min": 38, "landscape": 40, "landscape_min": 30}, "fill": "paper", "stroke_color": "ink", "stroke_px": 7},
-      "number": {"family": "JetBrains Mono", "weight": 800}
+      "number": {"family": "JetBrains Mono", "weight": 800, "body_scale": 2, "note": "a count card's number shrinks from body_scale times type.card.size to body_scale times its *_min, at type.card.line_height"}
     },
     "layout": {
       "caption_face_clear_px": 24,
@@ -309,7 +310,9 @@
         "chip_max_chars": 14,
         "label_max_words": 3,
         "icons": ["alert"],
-        "note": "The card box sits in layout.<preset>.card_band. x lists the positions tried in order; left is layout.landscape.chip_x, right the box's left edge at x_right, center centred. Header and body sizes shrink from type.card_header.size and type.card.size to their *_min. header_h is the strip height."
+        "icon_box": {"w": 0.62, "h": 0.54},
+        "chip_line_height": 1.6,
+        "note": "The card box sits in layout.<preset>.card_band. x lists the positions tried in order; left is layout.landscape.chip_x, right the box's left edge at x_right, center centred. Header and body sizes shrink from type.card_header.size and type.card.size to their *_min. header_h is the strip height; the icon box is icon_box of header_h wide and high. A title's chip line is chip_line_height times chip_size."
       }
     },
     "timing_f": {

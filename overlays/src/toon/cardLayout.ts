@@ -22,10 +22,6 @@ export type PlacedCard = {
   bounds: Rect;
 };
 
-const BODY_LH = 1.2;
-const SLAM_LH = 1.05;
-const NUMBER_SCALE = 2;
-
 type Frame = { width: number; height: number };
 type Ctx = { card: Card; aspect: Aspect; frame: Frame; tokens: ToonTokens; m: CardMeasures; faces: FaceBox[]; anchor: [number, number] | null };
 
@@ -153,8 +149,8 @@ const ruleCard = (c: Ctx): PlacedCard => {
   const cl = cardTokens(c);
   const { w, pad, header_h: strip } = cl;
   const gap = pad / 2;
-  const iconH = Math.round(strip * 0.54);
-  const iconW = Math.round(strip * 0.62);
+  const iconH = Math.round(strip * dp.mg.card.icon_box.h);
+  const iconW = Math.round(strip * dp.mg.card.icon_box.w);
   const icon = c.card.icon ? { x: pad, y: (strip - iconH) / 2, w: iconW, h: iconH } : null;
   const chipW = c.card.chip ? c.m.mono(c.card.chip, cl.chip_size) : 0;
   const chip: TextRun | null = c.card.chip ? { text: c.card.chip, x: w - pad, y: strip / 2, w: chipW, size: cl.chip_size, anchor: "end" } : null;
@@ -166,9 +162,10 @@ const ruleCard = (c: Ctx): PlacedCard => {
   if (c.card.kind === "count") {
     const text = String(c.card.number ?? 0);
     const [bmax, bmin] = sizes(dp.type.card, c.aspect);
-    const size = range(bmax * NUMBER_SCALE, bmin * NUMBER_SCALE).find((s) => c.m.mono(text, s) <= inner);
-    if (size === undefined) throw new Error(`card ${c.card.id} (${c.aspect}): number does not fit at ${bmin * NUMBER_SCALE} px`);
-    const lh = size * BODY_LH;
+    const scale = dp.type.number.body_scale;
+    const size = range(bmax * scale, bmin * scale).find((s) => c.m.mono(text, s) <= inner);
+    if (size === undefined) throw new Error(`card ${c.card.id} (${c.aspect}): number does not fit at ${bmin * scale} px`);
+    const lh = size * dp.type.card.line_height;
     number = { text, x: pad, y: cursor + lh / 2, w: c.m.mono(text, size), size, anchor: "start" };
     cursor += lh;
   }
@@ -182,7 +179,7 @@ const ruleCard = (c: Ctx): PlacedCard => {
     for (const size of range(max, min)) {
       const lines = wrap(c.card.body, inner, c.m.body, size);
       if (!lines || lines.length > cl.body_max_lines) continue;
-      const lh = size * BODY_LH;
+      const lh = size * dp.type.card.line_height;
       if (cursor + lines.length * lh + footH + pad / 2 > maxH) continue;
       body = lines.map((text, i) => ({ text, x: pad, y: cursor + lh * (i + 0.5), w: c.m.body(text, size), size, anchor: "start" }));
       bodyLineH = lh;
@@ -241,7 +238,7 @@ const titleCard = (c: Ctx): PlacedCard => {
   let top = 0;
   let chip: TextRun | null = null;
   if (c.card.chip) {
-    const ch = cl.chip_size * 1.6;
+    const ch = cl.chip_size * dp.mg.card.chip_line_height;
     chip = { text: c.card.chip, x: cl.pad / 2, y: ch / 2, w: c.m.mono(c.card.chip, cl.chip_size), size: cl.chip_size, anchor: "start" };
     top += ch + cl.pad / 2;
   }
@@ -255,7 +252,7 @@ const titleCard = (c: Ctx): PlacedCard => {
     if (!found || !found.ls) throw new Error(`card ${c.card.id} (${c.aspect}): body does not fit ${cl.body_max_lines} lines at ${bmin} px`);
     sub = { s: found.s, ls: found.ls };
   }
-  const bodyLineH = sub ? sub.s * BODY_LH : 0;
+  const bodyLineH = sub ? sub.s * dp.type.card.line_height : 0;
   const world = c.card.anchor === "world" && c.anchor !== null;
   const portrait = !world && c.aspect === "9x16";
   const layout = c.tokens.layout(c.aspect);
@@ -264,7 +261,7 @@ const titleCard = (c: Ctx): PlacedCard => {
   for (const size of range(max, min)) {
     if (Math.max(...lines.map((l) => c.m.slam(l, size))) + slam.stroke_px + sx > fit) continue;
     widthFits = true;
-    const lh = size * SLAM_LH;
+    const lh = size * slam.line_height;
     const header = lines.map((text, i) => ({ text, x: slam.stroke_px / 2, y: top + lh * (i + 0.5), w: c.m.slam(text, size), size, anchor: "start" as const }));
     let cursor = top + lines.length * lh;
     let body: TextRun[] = [];

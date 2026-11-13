@@ -84,3 +84,12 @@ test("whip streaks appear only while the camera moves, whip.streaks of them, as 
   assert.deepEqual(whipStreaks(still, moved, size, dp.whip, "s04|5"), lines);
   assert.notDeepEqual(whipStreaks(still, moved, size, dp.whip, "s04|6"), lines);
 });
+
+test("whip streaks are whip.streak_h_px high", () => {
+  const size = { width: 1920, height: 1080 };
+  const still = { x: 100, y: 0, zoom: 1 };
+  const moved = { x: 300, y: 0, zoom: 1 };
+  for (const l of whipStreaks(still, moved, size, dp.whip, "s04|5")) assert.ok(l.h >= 3 && l.h <= 7);
+  const flat = whipStreaks(still, moved, size, { ...dp.whip, streak_h_px: [5, 5] }, "s04|5");
+  assert.deepEqual([...new Set(flat.map((l) => l.h))], [5]);
+});

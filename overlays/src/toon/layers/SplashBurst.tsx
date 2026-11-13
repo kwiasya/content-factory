@@ -6,14 +6,7 @@ import { mixHex } from "../tokens.ts";
 import { splashInk } from "../world.ts";
 
 const A1 = 1080;
-const RAY_TINT = 0.3 / 0.55;
-const CORE_TINT = 0.14 / 0.55;
-const CORE_R = 300 / A1;
 const RING_CELL = 22 / A1;
-const RING_OPACITY = 0.9;
-const SPEED_FROM = 640 / A1;
-const SPEED_JITTER = 220 / A1;
-const SPEED_TO = 2000 / A1;
 const SPARKLES: [number, number, number][] = [
   [178 / A1, -328 / A1, 1],
   [-180 / A1, -323 / A1, 0.64],
@@ -27,13 +20,16 @@ const polar = (cx: number, cy: number, a: number, r: number) => `${f2(cx + Math.
 
 export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [number, number]; size: Size }> = ({ id, sceneKey, center, size }) => {
   const dp = tokens.dp;
+  const b = dp.burst;
+  const speedFrom = b.speed_r.from / A1;
+  const speedJitter = b.speed_r.jitter / A1;
   const paper = tokens.color("paper");
   const ink = tokens.color("ink");
   const [tintInk, tintAmt] = sceneKey.tint;
   const g = burstGeometry(dp.burst, size);
   const [cx, cy] = center;
   const u = g.unit;
-  const reach = Math.max(g.reach, SPEED_TO * u);
+  const reach = Math.max(g.reach, (b.speed_r.to / A1) * u);
   const dotInk = splashInk(sceneKey, dp);
   const rim = sceneKey.rim ?? tokens.color(dp.splash.rim_ink);
   const mis = dp.splash.misregister_px;
@@ -41,7 +37,7 @@ export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [nu
   const n = dp.burst.speed_lines;
   const speed = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * 2 * Math.PI + 0.07;
-    const r0 = (SPEED_FROM + (((i * 53) % 220) / 220) * SPEED_JITTER) * u;
+    const r0 = (speedFrom + (((i * 53) % 220) / 220) * speedJitter) * u;
     const w = 0.012 + ((i * 7) % 5) * 0.004;
     return `M${polar(cx, cy, a, r0)}L${polar(cx, cy, a - w, reach)}L${polar(cx, cy, a + w, reach)}Z`;
   }).join("");
@@ -64,11 +60,11 @@ export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [nu
       </defs>
       <rect width={size.width} height={size.height} fill={mixHex(paper, tintInk, tintAmt)} />
       <g transform={`translate(${mis} ${mis * 0.75})`}>
-        <path d={rays} fill={mixHex(paper, tintInk, tintAmt * RAY_TINT)} />
-        <circle cx={cx} cy={cy} r={CORE_R * u} fill={mixHex(paper, tintInk, tintAmt * CORE_TINT)} />
+        <path d={rays} fill={mixHex(paper, tintInk, tintAmt * b.ray_tint)} />
+        <circle cx={cx} cy={cy} r={(b.core_r / A1) * u} fill={mixHex(paper, tintInk, tintAmt * b.core_tint)} />
         {halftone
           ? g.rings.map((r, i) => (
-              <path key={i} d={`${circle(cx, cy, r.r1)}${circle(cx, cy, r.r0)}`} fillRule="evenodd" fill={`url(#burst-${id}-${i})`} fillOpacity={RING_OPACITY} />
+              <path key={i} d={`${circle(cx, cy, r.r1)}${circle(cx, cy, r.r0)}`} fillRule="evenodd" fill={`url(#burst-${id}-${i})`} fillOpacity={b.ring_opacity} />
             ))
           : null}
       </g>

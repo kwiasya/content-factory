@@ -54,8 +54,6 @@ export const burstCenter = (shot: Pick<Shot, "actors" | "dur_f">, rigs: Record<s
 
 export type Streak = { x: number; y: number; len: number; h: number };
 
-const STREAK_H: [number, number] = [3, 7];
-
 export const whipStreaks = (prev: CameraState, cur: CameraState, size: Size, whip: Deadprint["whip"], seed: string): Streak[] => {
   const len = Math.abs(cur.x - prev.x) * cur.zoom;
   if (len === 0) return [];
@@ -64,6 +62,6 @@ export const whipStreaks = (prev: CameraState, cur: CameraState, size: Size, whi
     x: -len + u(i, 0) * (size.width + len),
     y: u(i, 1) * size.height,
     len,
-    h: STREAK_H[0] + u(i, 2) * (STREAK_H[1] - STREAK_H[0]),
+    h: whip.streak_h_px[0] + u(i, 2) * (whip.streak_h_px[1] - whip.streak_h_px[0]),
   }));
 };

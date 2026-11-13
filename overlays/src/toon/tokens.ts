@@ -29,6 +29,7 @@ export type SlamType = {
   shadow: [number, number, number];
   fit_width: { portrait: number; landscape: number };
   tilt_deg: number;
+  line_height: number;
 };
 
 export type PlaneTokens = { parallax: number; haze: number; blur: number; darken?: number };
@@ -100,7 +101,7 @@ export type Deadprint = {
   };
   character: {
     line_u: Record<string, number>;
-    shadow: { part_mult: number; contact_mult: number; offset_u: number };
+    shadow: { part_mult: number; contact_mult: number; offset_u: number; contact_u: [number, number] };
     face_margin_u: number;
     mouth_max_w_u: number;
     mouths: { lip_sync: string[]; acting: string[] };
@@ -108,13 +109,39 @@ export type Deadprint = {
     hand_styles: string[];
   };
   planes: Record<"sky" | "far" | "mid" | "stage" | "fg", PlaneTokens>;
-  splash: { halftone_dot: number; halftone_angle: number; rim_u: number; misregister_px: number; rim_ink: string };
+  splash: {
+    halftone_dot: number;
+    halftone_angle: number;
+    halftone_dot_ratio: number;
+    halftone_opacity: number;
+    halftone_ink_mix: number;
+    rim_u: number;
+    misregister_px: number;
+    rim_ink: string;
+  };
   fx: { grain: number; vignette: number; grain_freq: number; grain_octaves: number; vignette_inner: number };
   wipe: { waves: number; amp_w: number; ink: string };
-  whip: { travel_w: number; streaks: number; streak_ink: string; streak_opacity: number };
+  whip: { travel_w: number; streaks: number; streak_ink: string; streak_opacity: number; streak_h_px: [number, number] };
   panel: { ease: string };
-  burst: { rays: number; rings: [number, number, number][]; speed_lines: number; speed_opacity: number; sparkles: number };
-  type: { caption: CaptionType; slam: SlamType; card: Required<FaceType>; card_header: HeaderType; number: FaceType };
+  burst: {
+    rays: number;
+    rings: [number, number, number][];
+    speed_lines: number;
+    speed_opacity: number;
+    sparkles: number;
+    core_r: number;
+    speed_r: { from: number; jitter: number; to: number };
+    ray_tint: number;
+    core_tint: number;
+    ring_opacity: number;
+  };
+  type: {
+    caption: CaptionType;
+    slam: SlamType;
+    card: Required<FaceType> & { line_height: number };
+    card_header: HeaderType;
+    number: FaceType & { body_scale: number };
+  };
   layout: { portrait: Layout; landscape: Layout; caption_face_clear_px: number };
   mg: {
     radius: { card: number; chip: number; pill: number };
@@ -122,7 +149,14 @@ export type Deadprint = {
     shadow: [number, number];
     tilt_max_deg: number;
     ring_stroke: number;
-    card: { portrait: CardLayout; landscape: CardLayout; chip_max_chars: number; label_max_words: number };
+    card: {
+      portrait: CardLayout;
+      landscape: CardLayout;
+      chip_max_chars: number;
+      label_max_words: number;
+      icon_box: { w: number; h: number };
+      chip_line_height: number;
+    };
   };
   timing_f: Timing;
   steps: { character: number; bg_idle: number; camera: number; print: number };

@@ -146,7 +146,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
   );
   const look = splash ? splashLook(env, dp, scale, flip) : null;
   const ht = look ? `${uid}ht` : "";
-  const contact = contactShadow(rig);
+  const contact = contactShadow(rig, dp);
   const shadowOpacity = splash ? (look?.halftone.opacity ?? 0) : ch.shadow.part_mult;
 
   const faceEl = () => {
@@ -171,7 +171,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
       {look ? (
         <defs>
           <pattern id={ht} width={look.halftone.dot / scale} height={look.halftone.dot / scale} patternUnits="userSpaceOnUse" patternTransform={`rotate(${look.halftone.angle})`}>
-            <circle cx={look.halftone.dot / scale / 2} cy={look.halftone.dot / scale / 2} r={(look.halftone.dot * 0.27) / scale} fill={look.halftone.color} />
+            <circle cx={look.halftone.dot / scale / 2} cy={look.halftone.dot / scale / 2} r={(look.halftone.dot * look.halftone.ratio) / scale} fill={look.halftone.color} />
           </pattern>
         </defs>
       ) : null}

@@ -73,8 +73,18 @@ test("Splash halftone is mix(env.splashInk, ink, 0.45), not the tint colour; rim
   near(c.misregister, [2, 1.5]);
 });
 
-test("the contact shadow is the rig's contact, [60, 9] when it is missing, and none when it is null", () => {
-  assert.deepEqual(contactShadow({ contact: [82.5, 13.2] }), [82.5, 13.2]);
-  assert.deepEqual(contactShadow({}), [60, 9]);
-  assert.equal(contactShadow({ contact: null }), null);
+test("the contact shadow is the rig's contact, character.shadow.contact_u when it is missing, and none when it is null", () => {
+  assert.deepEqual(contactShadow({ contact: [82.5, 13.2] }, dp), [82.5, 13.2]);
+  assert.deepEqual(contactShadow({}, dp), [60, 9]);
+  assert.equal(contactShadow({ contact: null }, dp), null);
+  const wide = { ...dp, character: { ...dp.character, shadow: { ...dp.character.shadow, contact_u: [70, 12] } } };
+  assert.deepEqual(contactShadow({}, wide), [70, 12]);
+});
+
+test("the Splash halftone takes its opacity, ink mix and dot ratio from the splash tokens", () => {
+  const env = { tint: ["#FF4FA3", 0.5] as [string, number], splashInk: "#2F5BFF", keyDeg: 0, register: "splash" as const };
+  const a = splashLook(env, dp, 2, false);
+  assert.deepEqual([a.halftone.opacity, a.halftone.ratio], [0.14, 0.27]);
+  const b = splashLook(env, { ...dp, splash: { ...dp.splash, halftone_opacity: 0.3, halftone_ink_mix: 0, halftone_dot_ratio: 0.4 } }, 2, false);
+  assert.deepEqual([b.halftone.opacity, b.halftone.color, b.halftone.ratio], [0.3, "#2F5BFF", 0.4]);
 });
