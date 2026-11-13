@@ -229,63 +229,73 @@ const titleCard = (c: Ctx): PlacedCard => {
   const cl = cardTokens(c);
   const fit = slam.fit_width[preset];
   const [sx, sy] = slam.shadow;
+  const shadow: [number, number] = [sx, sy];
+  const tilt = slam.tilt_deg;
   const lines = breakChars(c.card.header, slam.max_chars_line[preset]);
   const [max, min] = sizes(slam, c.aspect);
-  const size = range(max, min).find((s) => Math.max(...lines.map((l) => c.m.slam(l, s))) + slam.stroke_px + sx <= fit);
-  if (size === undefined) throw new Error(`card ${c.card.id} (${c.aspect}): slam words do not fit ${fit} px at ${min} px`);
-  const lh = size * SLAM_LH;
-  let cursor = 0;
+  let top = 0;
   let chip: TextRun | null = null;
   if (c.card.chip) {
     const ch = cl.chip_size * 1.6;
     chip = { text: c.card.chip, x: cl.pad / 2, y: ch / 2, w: c.m.mono(c.card.chip, cl.chip_size), size: cl.chip_size, anchor: "start" };
-    cursor += ch + cl.pad / 2;
+    top += ch + cl.pad / 2;
   }
-  const header = lines.map((text, i) => ({ text, x: slam.stroke_px / 2, y: cursor + lh * (i + 0.5), w: c.m.slam(text, size), size, anchor: "start" as const }));
-  cursor += lines.length * lh;
-  let body: TextRun[] = [];
-  let bodyLineH = 0;
+  let sub: { s: number; ls: string[] } | null = null;
+  const stroke = dp.type.card_header.stroke_px ?? 0;
   if (c.card.body) {
     const [bmax, bmin] = sizes(dp.type.card, c.aspect);
-    const stroke = dp.type.card_header.stroke_px ?? 0;
     const found = range(bmax, bmin)
       .map((s) => ({ s, ls: wrap(c.card.body as string, fit - stroke, c.m.body, s) }))
       .find((x) => x.ls && x.ls.length <= cl.body_max_lines);
     if (!found || !found.ls) throw new Error(`card ${c.card.id} (${c.aspect}): body does not fit ${cl.body_max_lines} lines at ${bmin} px`);
-    cursor += cl.pad / 2;
-    bodyLineH = found.s * BODY_LH;
-    body = found.ls.map((text, i) => ({ text, x: stroke / 2, y: cursor + bodyLineH * (i + 0.5), w: c.m.body(text, found.s), size: found.s, anchor: "start" }));
-    cursor += found.ls.length * bodyLineH;
+    sub = { s: found.s, ls: found.ls };
   }
-  const w = Math.max(...header.map((r) => r.w + slam.stroke_px), ...body.map((r) => r.w), chip ? chip.w + cl.pad : 0);
-  const h = cursor;
-  const tilt = slam.tilt_deg;
-  const shadow: [number, number] = [sx, sy];
-  const probe = rotatedBounds({ x: 0, y: 0, w, h }, tilt, shadow);
-  let x: number;
-  let y: number;
-  const world = anchored(c, w, h);
-  if (world) {
-    x = world.x;
-    y = world.y;
-  } else if (c.aspect === "9x16") {
-    const [b0, b1] = band(c);
-    x = c.frame.width / 2 - w / 2;
-    y = Math.max(b0 - probe.y, (b0 + b1) / 2 - h / 2);
-  } else {
-    const safe = c.tokens.safeZone(c.aspect);
-    x = safe.left - probe.x;
-    y = safe.top - probe.y;
+  const bodyLineH = sub ? sub.s * BODY_LH : 0;
+  const world = c.card.anchor === "world" && c.anchor !== null;
+  const portrait = !world && c.aspect === "9x16";
+  const layout = c.tokens.layout(c.aspect);
+  const regionEnd = (layout.focus_y ?? 0) - (layout.focus_tol ?? 0);
+  let widthFits = false;
+  for (const size of range(max, min)) {
+    if (Math.max(...lines.map((l) => c.m.slam(l, size))) + slam.stroke_px + sx > fit) continue;
+    widthFits = true;
+    const lh = size * SLAM_LH;
+    const header = lines.map((text, i) => ({ text, x: slam.stroke_px / 2, y: top + lh * (i + 0.5), w: c.m.slam(text, size), size, anchor: "start" as const }));
+    let cursor = top + lines.length * lh;
+    let body: TextRun[] = [];
+    if (sub) {
+      cursor += cl.pad / 2;
+      const at = cursor;
+      body = sub.ls.map((text, i) => ({ text, x: stroke / 2, y: at + bodyLineH * (i + 0.5), w: c.m.body(text, sub.s), size: sub.s, anchor: "start" }));
+      cursor += sub.ls.length * bodyLineH;
+    }
+    const w = Math.max(...header.map((r) => r.w + slam.stroke_px), ...body.map((r) => r.w), chip ? chip.w + cl.pad : 0);
+    const h = cursor;
+    const probe = rotatedBounds({ x: 0, y: 0, w, h }, tilt, shadow);
+    const anchoredBox = anchored(c, w, h);
+    let x: number;
+    let y: number;
+    if (anchoredBox) {
+      x = anchoredBox.x;
+      y = anchoredBox.y;
+    } else if (c.aspect === "9x16") {
+      const [b0, b1] = band(c);
+      x = c.frame.width / 2 - w / 2;
+      y = Math.max(b0 - probe.y, (b0 + b1) / 2 - h / 2);
+    } else {
+      const safe = c.tokens.safeZone(c.aspect);
+      x = safe.left - probe.x;
+      y = safe.top - probe.y;
+    }
+    const box = { x, y, w, h };
+    const bounds = rotatedBounds(box, tilt, shadow);
+    if (portrait && bounds.y + bounds.h > regionEnd) continue;
+    const hits = hitFaces(bounds, c.faces, dp.layout.caption_face_clear_px);
+    if (hits.length) throw new Error(`card ${c.card.id}: covers the face of ${casts(hits)}; reframe`);
+    return { kind: "title", box, bounds, tilt, strip: 0, header, lineH: lh, icon: null, chip, body, bodyLineH, foot: null, number: null };
   }
-  const box = { x, y, w, h };
-  const bounds = rotatedBounds(box, tilt, shadow);
-  if (!world && c.aspect === "9x16") {
-    const over = bounds.y + bounds.h - band(c)[1];
-    if (over > 0) throw new Error(`card ${c.card.id} (${c.aspect}): the title runs ${Math.ceil(over)} px below the card band`);
-  }
-  const hits = hitFaces(bounds, c.faces, c.tokens.dp.layout.caption_face_clear_px);
-  if (hits.length) throw new Error(`card ${c.card.id}: covers the face of ${casts(hits)}; reframe`);
-  return { kind: "title", box, bounds, tilt, strip: 0, header, lineH: lh, icon: null, chip, body, bodyLineH, foot: null, number: null };
+  if (widthFits) throw new Error(`card ${c.card.id} (${c.aspect}): title too tall for 9:16; shorten to one line`);
+  throw new Error(`card ${c.card.id} (${c.aspect}): slam words do not fit ${fit} px at ${min} px`);
 };
 
 export const layoutCard = (

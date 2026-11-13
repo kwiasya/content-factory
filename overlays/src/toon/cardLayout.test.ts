@@ -102,10 +102,27 @@ test("a title's slam words break at max_chars_line and keep a body sub-line", ()
   assert.equal(p.body[0].text, "Now with a portal.");
 });
 
-test("a 9:16 title that runs below the card band throws with the card id", () => {
+test("a 9:16 title shrinks until its tilted box with shadow and sub-line fits y 288 to focus_y - focus_tol", () => {
+  const p = layoutCard(card({ kind: "title", header: "TOASTER V2", body: "Now with a portal.", icon: null, chip: null, foot: null }), "9x16", PORTRAIT, tokens, m, [], null);
+  assert.deepEqual(p.header.map((r) => r.text), ["TOASTER", "V2"]);
+  assert.ok(p.header[0].size < 142 && p.header[0].size >= 90 && p.header[0].size % 2 === 0);
+  assert.ok(p.bounds.y >= 288 && p.bounds.y + p.bounds.h <= 680);
+  assert.ok(p.bounds.y + p.bounds.h > 560);
+});
+
+test("a 9:16 title too tall at 90 px throws with the card id", () => {
   assert.throws(
-    () => layoutCard(card({ kind: "title", header: "TOASTER V2", body: "Now with a portal.", icon: null, chip: null, foot: null }), "9x16", PORTRAIT, tokens, m, [], null),
-    /card s02\.k1 \(9x16\): the title runs \d+ px below the card band/,
+    () =>
+      layoutCard(
+        card({ kind: "title", header: "TOASTER V2", body: "Now with a portal, a timer, two slots and a crumb tray that empties itself.", icon: null, chip: null, foot: null }),
+        "9x16",
+        PORTRAIT,
+        tokens,
+        m,
+        [],
+        null,
+      ),
+    /card s02\.k1 \(9x16\): title too tall for 9:16; shorten to one line/,
   );
 });
 
