@@ -16,8 +16,8 @@ const LANDSCAPE = { width: 1920, height: 1080 };
 const card = (over: Partial<Card>): Card => ({
   id: "s02.k1",
   kind: "rule",
-  header: "EMERGENCY ALERT",
-  body: "Shelter in place. Avoid populated areas.",
+  header: "TOASTER WARNING",
+  body: "Toaster is angry. Stand carefully aside.",
   number: null,
   ink: "#FF4B33",
   at_f: 0,
@@ -40,7 +40,7 @@ test("the SF1 rule card sits at x 180-900, top 288, with a 78 px strip and 50 px
   assert.deepEqual([p.box.x, p.box.y, p.box.w], [180, 288, 720]);
   assert.equal(p.strip, 78);
   assert.equal(p.header[0].size, 50);
-  assert.deepEqual(p.body.map((r) => [r.text, r.size]), [["Shelter in place. Avoid", 50], ["populated areas.", 50]]);
+  assert.deepEqual(p.body.map((r) => [r.text, r.size]), [["Toaster is angry. Stand", 50], ["carefully aside.", 50]]);
   assert.equal(p.tilt, -1.5);
   assert.ok(p.icon && p.icon.x >= 42 && p.icon.y >= 0 && p.icon.y + p.icon.h <= 78);
   assert.ok(p.chip && p.chip.anchor === "end" && p.chip.x === 720 - 42 && p.chip.y === 39);
@@ -49,21 +49,21 @@ test("the SF1 rule card sits at x 180-900, top 288, with a 78 px strip and 50 px
 });
 
 test("a long header shrinks in 2 px steps to fit its strip and throws below the minimum with the card id", () => {
-  const fits = layoutCard(card({ header: "EMERGENCY ALERT FOR ALL" }), "9x16", PORTRAIT, tokens, m, [], null);
+  const fits = layoutCard(card({ header: "TOASTER WARNING FOR ALL" }), "9x16", PORTRAIT, tokens, m, [], null);
   assert.equal(fits.header[0].size, 48);
   assert.throws(
-    () => layoutCard(card({ header: "EMERGENCY ALERT FOR EVERY TOWN" }), "9x16", PORTRAIT, tokens, m, [], null),
+    () => layoutCard(card({ header: "TOASTER WARNING FOR EVERY TOWN" }), "9x16", PORTRAIT, tokens, m, [], null),
     /card s02\.k1 \(9x16\): header does not fit its strip at 38 px/,
   );
 });
 
 test("the body breaks into at most 3 lines, shrinks to fit the band, then throws with the card id", () => {
-  const three = layoutCard(card({ body: "Shelter in place. Avoid populated areas. Keep the radio on all night.", foot: null }), "9x16", PORTRAIT, tokens, m, [], null);
+  const three = layoutCard(card({ body: "Toaster is angry. Stand carefully aside. Keep the toast on the plate.", foot: null }), "9x16", PORTRAIT, tokens, m, [], null);
   assert.equal(three.body.length, 3);
   assert.ok(three.body[0].size < 50 && three.body[0].size >= 40);
   assert.ok(three.box.y + three.box.h + 8 <= 560);
   assert.throws(
-    () => layoutCard(card({ body: "Shelter in place. Avoid populated areas. Keep the radio on all night and stay away from every window." }), "9x16", PORTRAIT, tokens, m, [], null),
+    () => layoutCard(card({ body: "Toaster is angry. Stand carefully aside. Keep the toast on the plate and step back from every kettle." }), "9x16", PORTRAIT, tokens, m, [], null),
     /card s02\.k1 \(9x16\): body does not fit/,
   );
 });
