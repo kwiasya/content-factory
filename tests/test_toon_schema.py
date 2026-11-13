@@ -770,7 +770,7 @@ def test_motion_over_the_node_or_entry_limit():
 def test_punchline_tail_has_no_timed_motion():
     found = problems("punchline_tail_with_a_timed_motion")
     assert has(found, "s02.motion[0].keys[1]", "deadpan")
-    assert has(found, "s02.motion[2]", "flock", "runs to 50", "deadpan")
+    assert has(found, "s02.motion[2]", "flock", "runs to 54", "deadpan")
     assert not has(found, "s02.motion[0].keys[0]")
     assert not has(found, "s02.motion[1]")
     assert not has(found, "s02.motion[3]")
@@ -826,3 +826,56 @@ def test_text_sha_is_the_sha256_of_the_normalised_text():
     import hashlib
 
     assert schema.text_sha("The  mug is back.") == hashlib.sha256(b"The mug is back.").hexdigest()
+
+
+def test_a_staggered_flock_runs_until_its_last_bird_lands():
+    found = problems("punchline_tail_with_a_staggered_flock")
+    assert has(found, "s02.motion[0]", "flock", "runs to 34", "deadpan")
+    assert not has(found, "s02.motion[1]")
+
+
+def test_a_staggered_timed_key_changes_until_its_last_item_arrives():
+    found = problems("punchline_tail_with_a_staggered_key")
+    assert has(found, "s02.motion[0].keys[1]", "30", "deadpan")
+    assert not has(found, "s02.motion[0].keys[0]")
+    assert not has(found, "s02.motion[1]")
+
+
+def test_a_flock_may_start_before_the_cut_but_not_end_before_it():
+    found = problems("looped_key_that_pops_and_a_flock_before_the_shot")
+    assert has(found, "s01.motion[2]", "flock", "ends at -40", "before the shot")
+    assert not has(found, "s01.motion[3]")
+
+
+def test_a_looped_key_whose_last_state_differs_from_its_first_pops():
+    w = warnings("looped_key_that_pops_and_a_flock_before_the_shot")
+    assert has(w, "s01.motion[0]", "loop", "pops every 30")
+    assert not has(w, "s01.motion[1]", "pops")
+
+
+def test_motion_without_a_why_is_a_warning_and_a_why_is_dropped_by_compile():
+    w = warnings("looped_key_that_pops_and_a_flock_before_the_shot")
+    assert has(w, "s01.motion[0]", "no why")
+    assert not has(w, "s01.motion[3]", "why")
+    f = schema.check_path(FULL)
+    assert not has(f.warnings, "no why")
+    assert has(problems("why_not_a_string"), "s01: camera 9x16 keys[0]", "why")
+    assert has(problems("why_not_a_string"), "s01.actors[0].keys[0]", "why")
+    assert has(problems("why_not_a_string"), "s01.actors[0]", "idle_why")
+    assert has(problems("why_not_a_string"), "s01.motion[0].keys[0]", "why")
+
+
+def test_words_file_with_another_schema_or_fps_is_a_problem(tmp_path):
+    doc, path = bad_copy(tmp_path, "anchor_outside_the_shot")
+    doc["scenes"][0]["shots"][1]["actors"][0]["keys"] = []
+    doc["scenes"][0]["shots"][1]["camera"]["16x9"].pop("keys")
+    doc["scenes"][0]["shots"][0]["camera"]["9x16"]["keys"][0]["on"]["offset_f"] = 0
+    path.write_text(json.dumps(doc))
+    words = json.loads((BAD / "vo" / "words.json").read_text())
+    (tmp_path / "vo").mkdir()
+    (tmp_path / "vo" / "words.json").write_text(json.dumps(words))
+    assert schema.check_path(path).problems == []
+    (tmp_path / "vo" / "words.json").write_text(json.dumps(dict(words, fps=25)))
+    assert has(schema.check_path(path).problems, "vo/words.json", "fps 25", "30")
+    (tmp_path / "vo" / "words.json").write_text(json.dumps(dict(words, schema="cf-toon-words/0")))
+    assert has(schema.check_path(path).problems, "vo/words.json", "cf-toon-words/0")

@@ -33,7 +33,7 @@ MOVE_FIELDS = {
 }
 MOVE_TIMING = {"whip": "whip", "snap_zoom": "snap_zoom", "shake": "shake"}
 EASES = ("linear", "in", "out", "inOut")
-CAMERA_KEY_FIELDS = ("at_f", "on", "x", "y", "zoom", "ease")
+CAMERA_KEY_FIELDS = ("at_f", "on", "x", "y", "zoom", "ease", "why")
 EDGE_PLANES = ("mid", "fg")
 MOTION_FIELDS = {
     "sway": ({"tag", "deg", "period_f"}, set()),
@@ -43,7 +43,8 @@ MOTION_FIELDS = {
     "drift": ({"plane", "box", "n", "r", "vel", "wobble", "fill", "opacity"}, {"twinkle"}),
     "flow": ({"plane", "path", "n", "speed", "r", "fill", "opacity"}, set()),
 }
-MOTION_KEY_FIELDS = ("at_f", "on", "opacity", "dx", "dy", "rot", "scale", "fill", "ease")
+MOTION_KEY_FIELDS = ("at_f", "on", "opacity", "dx", "dy", "rot", "scale", "fill", "ease", "why")
+KEY_REST = {"dx": 0, "dy": 0, "rot": 0, "scale": [1, 1]}
 MOTION_PERIODS = ("period_f", "loop_f", "flap_f")
 TAGGED_KINDS = ("sway", "key")
 WORLD_FILLS = "a world fill (haze, paper, paper_shade, ink_soft, civilian.<name>, world.<palette name>)"
@@ -647,6 +648,7 @@ def word_key(word: str) -> str:
 
 
 ANCHOR_KEYS = {"line", "word", "nth", "edge", "offset_f"}
+WORDS_SCHEMA = "cf-toon-words/1"
 ANCHOR_EDGES = ("start", "end")
 
 
@@ -688,6 +690,10 @@ def resolve_anchors(ep: dict, base: Path | None) -> tuple[dict, list[str]]:
     except EpisodeError:
         doc = None
     entries = doc.get("lines") if isinstance(doc, dict) and isinstance(doc.get("lines"), dict) else None
+    if entries is not None and (doc.get("schema") != WORDS_SCHEMA or doc.get("fps") != out.get("fps")):
+        v.append(f"vo/words.json is {doc.get('schema')!r} at fps {doc.get('fps')!r}, want {WORDS_SCHEMA} at the "
+                 f"episode fps {out.get('fps')!r}: run python -m cf.toon words again")
+        return out, v
     for shot, where, obj in found:
         on = obj["on"]
         if "at_f" in obj:
@@ -897,7 +903,7 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
                 v.append(f"{sc}: tint {scene['tint']!r} outside scene_keys.power.tint_range [{lo}, {hi}]")
             if "key_deg" in scene and not _num(scene["key_deg"]):
                 v.append(f"{sc}: key_deg must be a number (compass bearing, 0 = from the top)")
-    v += _check_locations(locations, scenes, style)
+    v += _check_locations(locations, scenes, style, w)
     v += _check_ground(locations, scenes, style, w)
     v += _check_sky_stops(scenes, style)
     v += _check_splash_exits(scenes)
@@ -967,8 +973,8 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             v += _check_lines(shot, cast, base, fps, w)
             v += _check_sfx(shot, base)
             v += _check_captions_and_cards(shot, d, style, start, duration, caption_spans, card_spans)
-            v += _check_shot_motion(shot, scene, locations.get(scene.get("location")), style)
-            v += _check_beat(shot, aspects, style)
+            v += _check_shot_motion(shot, scene, locations.get(scene.get("location")), style, w)
+            v += _check_beat(shot, aspects, style, locations.get(scene.get("location")))
         except (KeyError, TypeError, ValueError, AttributeError, tokens.TokenError) as e:
             v.append(f"{sid}: malformed shot ({type(e).__name__}: {e})")
         for a in aspects:
@@ -1060,7 +1066,7 @@ def _check_sky_stops(scenes: list, style: dict) -> list[str]:
     return v
 
 
-def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
+def _check_locations(locations: dict, scenes: list, style: dict, warnings: list[str]) -> list[str]:
     v: list[str] = []
     for lid, loc in locations.items():
         if not isinstance(loc, dict):
@@ -1075,7 +1081,8 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
         scene_keys = [s.get("key") for s in scenes if isinstance(s, dict) and s.get("location") == lid]
         palette = loc.get("palette") if isinstance(loc.get("palette"), dict) else {}
         v += _check_world_palette(lid, loc, scene_keys, style)
-        v += check_motion(f"location {lid}.motion", loc.get("motion"), lid, loc, scene_keys, style, dur_f=None)
+        v += check_motion(f"location {lid}.motion", loc.get("motion"), lid, loc, scene_keys, style, dur_f=None,
+                          warnings=warnings)
         for plane, shapes in planes.items():
             if plane not in PLANES:
                 v.append(f"location {lid}: unknown plane {plane}")
@@ -1224,11 +1231,41 @@ def _check_motion_keys(where: str, entry: dict, loc: dict, planes: list[str], sc
             v.append(f"{kw}: ease {key['ease']!r} not in {'|'.join(EASES)}")
         if "fill" in key:
             v += _check_motion_fill(kw, key["fill"], planes, loc, scene_keys, style)
+        v += _check_why(kw, key)
     return v
 
 
+def flock_end(entry: dict, style: dict) -> int | None:
+    """The frame the flock's last bird is gone: at_f + (n - 1) x ambient.flock.stagger_f + dur_f."""
+    if not all(_int(entry.get(f)) for f in ("at_f", "n", "dur_f")):
+        return None
+    return entry["at_f"] + (entry["n"] - 1) * style["deadprint"]["ambient"]["flock"]["stagger_f"] + entry["dur_f"]
+
+
+def _key_value(f: str, x: Any) -> Any:
+    return [x, x] if f == "scale" and _num(x) else x
+
+
+def _loop_pop(entry: dict) -> str | None:
+    keys = [k for k in entry.get("keys") or [] if isinstance(k, dict)]
+    if len(keys) < 2:
+        return None
+    last: dict = {}
+    for key in keys:
+        last.update({f: _key_value(f, x) for f, x in key.items() if f not in ("at_f", "on", "ease", "why")})
+    first = {f: _key_value(f, x) for f, x in keys[0].items()}
+    differ = [f for f, x in last.items() if first.get(f, KEY_REST.get(f)) != x]
+    return ", ".join(f"{f} {last[f]}" for f in differ) or None
+
+
+def _check_why(where: str, obj: dict, field_: str = "why") -> list[str]:
+    if field_ in obj and not (isinstance(obj[field_], str) and obj[field_].strip()):
+        return [f"{where}: {field_} {obj[field_]!r} must be a non-empty string (the cause in the world)"]
+    return []
+
+
 def check_motion(prefix: str, entries: Any, lid: Any, loc: dict | None, scene_keys: list, style: dict, *,
-                 dur_f: int | None) -> list[str]:
+                 dur_f: int | None, warnings: list[str] | None = None) -> list[str]:
     """Problems of one motion list: a Shot's (``dur_f`` set) or a location's loops (``dur_f`` None)."""
     if entries is None:
         return []
@@ -1247,7 +1284,7 @@ def check_motion(prefix: str, entries: Any, lid: Any, loc: dict | None, scene_ke
             v.append(f"{where}: kind {kind!r} not in {'|'.join(MOTION_FIELDS)}")
             continue
         need, may = MOTION_FIELDS[kind]
-        for f in sorted(set(entry) - need - may - {"kind"}):
+        for f in sorted(set(entry) - need - may - {"kind", "why"}):
             v.append(f"{where}: unknown field {f}")
         for f in sorted(need - set(entry)):
             v.append(f"{where}: {kind} needs {f}")
@@ -1255,10 +1292,19 @@ def check_motion(prefix: str, entries: Any, lid: Any, loc: dict | None, scene_ke
             v.append(f"{where}: a flock is timed, Shot only (a location carries loops)")
         if dur_f is None and kind == "key" and entry.get("loop_f") is None:
             v.append(f"{where}: a location key entry needs loop_f (a location carries loops)")
+        v += _check_why(where, entry)
+        if warnings is not None and "why" not in entry:
+            warnings.append(f"{where}: {kind} has no why (its cause in the world)")
         if kind == "flock" and dur_f is not None:
             at = entry.get("at_f")
-            if not (_int(at) and 0 <= at < dur_f):
-                v.append(f"{where}: at_f {at!r} outside the shot [0, {dur_f})")
+            end = flock_end(entry, style)
+            if not (_int(at) and at < dur_f):
+                v.append(f"{where}: at_f {at!r} must be an int before the shot end ({dur_f})")
+            elif end is not None and end <= 0:
+                v.append(f"{where}: flock ends at {end}, before the shot starts (its last bird has landed)")
+        if kind == "key" and _int(entry.get("loop_f")) and warnings is not None and (pop := _loop_pop(entry)):
+            warnings.append(f"{where}: looped key ends on {pop} but starts elsewhere, so it pops every "
+                            f"{entry['loop_f']} frames; end on the first key's state")
         for f, x in entry.items():
             if f in MOTION_PERIODS:
                 if f == "loop_f" and x is None:
@@ -1289,10 +1335,10 @@ def motion_nodes(entries: list, loc: dict | None) -> int:
                (e.get("n") if _int(e.get("n")) else 0) for e in entries if isinstance(e, dict))
 
 
-def _check_shot_motion(shot: dict, scene: dict, loc: dict | None, style: dict) -> list[str]:
+def _check_shot_motion(shot: dict, scene: dict, loc: dict | None, style: dict, warnings: list[str]) -> list[str]:
     sid = shot["id"]
     v = check_motion(f"{sid}.motion", shot.get("motion"), scene.get("location"), loc, [scene.get("key")], style,
-                     dur_f=shot["dur_f"])
+                     dur_f=shot["dur_f"], warnings=warnings)
     own = shot.get("motion") if isinstance(shot.get("motion"), list) else []
     inherited = (loc or {}).get("motion") if isinstance((loc or {}).get("motion"), list) else []
     amb = style["deadprint"]["ambient"]
@@ -1479,6 +1525,7 @@ def _check_camera_keys(where: str, cam: dict, shot: dict, style: dict) -> list[s
             v.append(f"{kw}: zoom {key['zoom']!r} must be a number > 0")
         if "ease" in key and key["ease"] not in EASES:
             v.append(f"{kw}: ease {key['ease']!r} not in {'|'.join(EASES)}")
+        v += _check_why(kw, key)
     return v
 
 
@@ -1549,6 +1596,9 @@ def _check_camera(shot: dict, aspects: list[str], style: dict, loc: dict | None 
         found = _check_camera_keys(f"{sid}: camera {a}", cam, shot, style)
         found += _check_move(sid, a, cam, cam.get("move"), shot, style)
         v += found
+        for k, key in enumerate(cam.get("keys") or [] if isinstance(cam.get("keys"), list) else []):
+            if isinstance(key, dict) and "why" not in key:
+                warnings.append(f"{sid}: camera {a} keys[{k}] has no why (what the move shows or follows)")
         if found:
             continue
         v += _check_camera_path(f"{sid}: camera {a}", cam, a, style, loc, warnings)
@@ -1732,6 +1782,12 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict, warnings: lis
             v += _check_face(state.get("face"), f"{where}{suffix}", style)
             if suffix:
                 v += _check_add(f"{where}{suffix}", state, rig, cid)
+                v += _check_why(f"{where}{suffix}", state)
+                if "add" in state and "why" not in state:
+                    warnings.append(f"{where}{suffix}: add has no why (its cause in the world)")
+        v += _check_why(where, actor, "idle_why")
+        if actor.get("idle") is not None and "idle_why" not in actor:
+            warnings.append(f"{where}: idle has no idle_why (its cause in the world)")
         idle = actor.get("idle")
         idles = rig.get("idles") if isinstance(rig.get("idles"), dict) else {}
         if idle is not None and idle not in idles:
@@ -2041,32 +2097,39 @@ def _check_card_extras(kid: str, k: dict, style: dict) -> list[str]:
     return v
 
 
-def _check_motion_tail(shot: dict, tail: int, hold: str) -> list[str]:
+def _check_motion_tail(shot: dict, tail: int, hold: str, loc: dict | None, style: dict) -> list[str]:
+    """Timed motion that still changes after ``tail``: a flock until its last bird is gone, a timed key until its
+    last staggered item arrives (``stagger_f`` x (items - 1) after the key)."""
     v: list[str] = []
     sid = shot["id"]
     entries = shot.get("motion") if isinstance(shot.get("motion"), list) else []
+    tags = location_tags(loc or {})
     for m, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
         where = f"{sid}.motion[{m}]"
-        if entry.get("kind") == "flock" and _int(entry.get("at_f")) and _int(entry.get("dur_f")):
-            end = entry["at_f"] + entry["dur_f"]
-            if end > tail:
-                v.append(f"{where}: flock runs to {end}, {hold}")
+        end = flock_end(entry, style) if entry.get("kind") == "flock" else None
+        if end is not None and end > tail:
+            v.append(f"{where}: flock runs to {end} (its last bird leaves {entry['n'] - 1} x "
+                     f"ambient.flock.stagger_f after at_f), {hold}")
         if entry.get("kind") != "key" or entry.get("loop_f") is not None or not isinstance(entry.get("keys"), list):
             continue
+        stagger = entry.get("stagger_f", 0) if _int(entry.get("stagger_f", 0)) else 0
+        lag = stagger * max(len(tags.get(entry.get("tag")) or []) - 1, 0)
         prev: dict | None = None
         for k, key in enumerate(entry["keys"]):
             if not isinstance(key, dict) or not _int(key.get("at_f")):
                 continue
-            state = {f: x for f, x in key.items() if f not in ("at_f", "on", "ease")}
-            if key["at_f"] > tail and (prev is None or state != prev):
-                v.append(f"{where}.keys[{k}]: changes at {key['at_f']}, {hold}")
+            state = {f: x for f, x in key.items() if f not in ("at_f", "on", "ease", "why")}
+            arrives = key["at_f"] + lag
+            if arrives > tail and (prev is None or state != prev):
+                v.append(f"{where}.keys[{k}]: changes until {arrives} (at_f {key['at_f']} + stagger_f {stagger} x "
+                         f"the items after the first), {hold}")
             prev = state
     return v
 
 
-def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
+def _check_beat(shot: dict, aspects: list[str], style: dict, loc: dict | None) -> list[str]:
     sid = shot["id"]
     beat = shot.get("beat")
     if beat not in BEATS:
@@ -2096,7 +2159,7 @@ def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
             prev = (key["at_f"], key)
     timing = style["deadprint"]["timing_f"]
     hold = f"inside the deadpan hold [{tail}, {shot['dur_f']})"
-    v += _check_motion_tail(shot, tail, hold)
+    v += _check_motion_tail(shot, tail, hold, loc, style)
     for i, actor in enumerate(shot.get("actors") or []):
         keys = actor.get("keys") or []
         for k, key in enumerate(keys):

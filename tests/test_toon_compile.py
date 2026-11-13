@@ -380,7 +380,8 @@ def test_motion_merges_location_loops_before_shot_entries_with_tags_resolved(ful
     assert [m["kind"] for m in motion] == ["key", "smoke", "key", "flock"]
     window, smoke, counter, flock = motion
     assert window == {"kind": "key", "items": [{"plane": "far", "i": 1, "pivot": [550, 1080]}],
-                      "keys": [{"at_f": 0, "opacity": 0.8, "ease": "inOut"}, {"at_f": 24, "opacity": 0.95, "ease": "inOut"}],
+                      "keys": [{"at_f": 0, "opacity": 0.8, "ease": "inOut"}, {"at_f": 24, "opacity": 0.95, "ease": "inOut"},
+                               {"at_f": 45, "opacity": 0.8, "ease": "inOut"}],
                       "loop_f": 45, "stagger_f": 0}
     assert smoke == {"kind": "smoke", "plane": "stage", "at": [1500, 1300], "fill": "#F4ECDD", "n": 4, "rise": 1.5,
                      "drift": 0.4, "r": [6, 14], "period_f": 36, "opacity": 0.5}
@@ -420,3 +421,8 @@ def test_actors_carry_idle_ease_and_add_and_rigs_their_idles(full):
     demo = tc.compile_episode(DEMO)
     assert all(a["idle"] is None for s in demo["shots"] for a in s["actors"])
     assert all(s["motion"] == [] for s in demo["shots"])
+
+
+def test_why_never_reaches_the_timeline(full):
+    assert '"why"' not in tc.dumps(full) and '"idle_why"' not in tc.dumps(full)
+    assert "the kettle on the counter boils" in (FULL / "locations" / "kitchen.json").read_text()

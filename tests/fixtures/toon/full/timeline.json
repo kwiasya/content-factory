@@ -1229,6 +1229,11 @@
               "at_f": 24,
               "ease": "inOut",
               "opacity": 0.95
+            },
+            {
+              "at_f": 45,
+              "ease": "inOut",
+              "opacity": 0.8
             }
           ],
           "kind": "key",
@@ -1413,6 +1418,11 @@
               "at_f": 24,
               "ease": "inOut",
               "opacity": 0.95
+            },
+            {
+              "at_f": 45,
+              "ease": "inOut",
+              "opacity": 0.8
             }
           ],
           "kind": "key",
@@ -1597,6 +1607,11 @@
               "at_f": 24,
               "ease": "inOut",
               "opacity": 0.95
+            },
+            {
+              "at_f": 45,
+              "ease": "inOut",
+              "opacity": 0.8
             }
           ],
           "kind": "key",
@@ -1825,6 +1840,11 @@
               "at_f": 24,
               "ease": "inOut",
               "opacity": 0.95
+            },
+            {
+              "at_f": 45,
+              "ease": "inOut",
+              "opacity": 0.8
             }
           ],
           "kind": "key",
@@ -1967,6 +1987,11 @@
               "at_f": 24,
               "ease": "inOut",
               "opacity": 0.95
+            },
+            {
+              "at_f": 45,
+              "ease": "inOut",
+              "opacity": 0.8
             }
           ],
           "kind": "key",
@@ -2002,7 +2027,7 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:74beaabdeae0cacc08e882cbc9c815b296ec3a038d3005dd796d003df40ac966",
+  "source_hash": "sha256:ea128c4a0527eb83d2d9a08e065edd3519ec6673e782bbf7c53d79172d1907bf",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "46d258b129143e1ac968eb81559154b014d158c52e4e28c70995180def8e51b5",

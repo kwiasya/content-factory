@@ -61,7 +61,8 @@
                 {
                   "at_f": 12,
                   "zoom": 1.1,
-                  "ease": "out"
+                  "ease": "out",
+                  "why": "the walker turns to look at the mug"
                 },
                 {
                   "on": {
@@ -70,11 +71,13 @@
                   },
                   "x": 1250,
                   "y": 1380,
-                  "zoom": 1.16
+                  "zoom": 1.16,
+                  "why": "the walker turns to look at the mug"
                 },
                 {
                   "at_f": 56,
-                  "ease": "linear"
+                  "ease": "linear",
+                  "why": "the walker turns to look at the mug"
                 }
               ]
             }
@@ -131,11 +134,13 @@
                     "arm_r": {
                       "scale": 1.05
                     }
-                  }
+                  },
+                  "why": "the walker hears the mug clink"
                 },
                 {
                   "at_f": 54,
-                  "add": {}
+                  "add": {},
+                  "why": "the walker hears the mug clink"
                 }
               ],
               "cycles": [
@@ -216,7 +221,8 @@
                   },
                   "rot": 1.5,
                   "scale": 1.02,
-                  "ease": "out"
+                  "ease": "out",
+                  "why": "the mug is set down"
                 },
                 {
                   "at_f": 30,
@@ -229,7 +235,8 @@
                   "dy": -2
                 }
               ],
-              "stagger_f": 0
+              "stagger_f": 0,
+              "why": "the walker bumps the counter"
             },
             {
               "kind": "flock",
@@ -251,7 +258,8 @@
               "size": 18,
               "spread": 80,
               "flap_f": 6,
-              "fill": "ink_soft"
+              "fill": "ink_soft",
+              "why": "the clink startles the birds"
             }
           ]
         },
@@ -282,7 +290,8 @@
                     "offset_f": 2
                   },
                   "x": 1350,
-                  "zoom": 1.12
+                  "zoom": 1.12,
+                  "why": "the house rule lands"
                 }
               ]
             }
@@ -330,7 +339,8 @@
               "wobble": 4,
               "fill": "paper",
               "opacity": 0.5,
-              "twinkle": true
+              "twinkle": true,
+              "why": "dust in the window light"
             },
             {
               "kind": "flow",
@@ -353,13 +363,15 @@
               "speed": 3,
               "r": 6,
               "fill": "ink_soft",
-              "opacity": 0.4
+              "opacity": 0.4,
+              "why": "rain runs along the gutter"
             },
             {
               "kind": "sway",
               "tag": "counter",
               "deg": 2,
-              "period_f": 60
+              "period_f": 60,
+              "why": "the draught from the door"
             }
           ]
         },
@@ -378,7 +390,8 @@
               "keys": [
                 {
                   "at_f": 40,
-                  "zoom": 1.45
+                  "zoom": 1.45,
+                  "why": "pushes in on the mug"
                 }
               ]
             },
@@ -510,7 +523,8 @@
               "x": 900,
               "y": 1900,
               "scale": 3.0,
-              "idle": "sway"
+              "idle": "sway",
+              "idle_why": "the walker shifts while he waits"
             }
           ],
           "lines": [],
@@ -549,7 +563,8 @@
               ],
               "wobble": 3,
               "fill": "haze",
-              "opacity": 0.6
+              "opacity": 0.6,
+              "why": "steam from the mugs"
             }
           ]
         },

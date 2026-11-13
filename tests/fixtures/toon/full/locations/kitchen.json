@@ -102,9 +102,14 @@
           "at_f": 24,
           "opacity": 0.95,
           "ease": "inOut"
+        },
+        {
+          "at_f": 45,
+          "opacity": 0.8
         }
       ],
-      "loop_f": 45
+      "loop_f": 45,
+      "why": "a cloud passes the sun outside the window"
     },
     {
       "kind": "smoke",
@@ -122,7 +127,8 @@
         14
       ],
       "period_f": 36,
-      "opacity": 0.5
+      "opacity": 0.5,
+      "why": "the kettle on the counter boils"
     }
   ]
 }

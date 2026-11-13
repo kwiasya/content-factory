@@ -91,6 +91,7 @@ def _motion(entries: list, loc: dict, scene_key: str, style: dict) -> list:
     out = []
     for entry in entries:
         e = copy.deepcopy(entry)
+        e.pop("why", None)
         if "fill" in e:
             e["fill"] = schema.motion_fill(style, e["fill"], palette, scene_key)
         if e["kind"] in schema.TAGGED_KINDS:
@@ -99,6 +100,7 @@ def _motion(entries: list, loc: dict, scene_key: str, style: dict) -> list:
             e.setdefault("loop_f", None)
             e.setdefault("stagger_f", 0)
             for key in e["keys"]:
+                key.pop("why", None)
                 key.setdefault("ease", "inOut")
                 if "scale" in key and not isinstance(key["scale"], list):
                     key["scale"] = [key["scale"], key["scale"]]
@@ -150,7 +152,7 @@ def _actor(actor: dict, rigs: dict, style: dict) -> dict:
         "pose": actor.get("pose", defaults["pose"]),
         "scale": actor.get("scale", 1.0),
         "face": face,
-        "keys": copy.deepcopy(actor.get("keys") or []),
+        "keys": [{f: x for f, x in key.items() if f != "why"} for key in actor.get("keys") or []],
         "cast_ink": tokens.cast_ink(style, ink) if ink else None,
         "flip": actor.get("flip", False),
         "cycles": copy.deepcopy(actor.get("cycles") or []),
