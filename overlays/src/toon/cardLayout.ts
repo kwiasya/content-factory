@@ -1,4 +1,4 @@
-import type { Measure } from "./captionFit.ts";
+import { need, type Measure } from "./captionFit.ts";
 import type { FaceBox } from "./faceBoxes.ts";
 import type { Aspect, Card } from "./timeline.ts";
 import type { CardLayout, ToonTokens } from "./tokens.ts";
@@ -126,11 +126,6 @@ const screenPositions = (c: Ctx, w: number): number[] => {
 
 const anchored = (c: Ctx, w: number, h: number): Rect | null =>
   c.card.anchor === "world" && c.anchor ? { x: c.anchor[0] - w / 2, y: c.anchor[1] - h / 2, w, h } : null;
-
-const need = (v: number | undefined, key: string, aspect: Aspect): number => {
-  if (v === undefined) throw new Error(`cf-toon: no layout.portrait.${key} for ${aspect}`);
-  return v;
-};
 
 const band = (c: Ctx): [number, number] => {
   const b = c.tokens.layout(c.aspect).card_band;

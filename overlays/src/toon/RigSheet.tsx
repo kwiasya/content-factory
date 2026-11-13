@@ -160,7 +160,7 @@ export const rigSheetSections = (rig: Rig): Section[] => {
         h: HAND_T,
         draw: (
           <svg width={HAND_T} height={HAND_T} viewBox={`${-2.3 * s} ${-2.3 * s} ${4.6 * s} ${4.6 * s}`}>
-            <Prims prims={handPrims(h, slot.style, s, slot.fill, dp.color.ink)} id={`sheeth${h}`} />
+            <Prims prims={handPrims(h, slot.style, s, slot.fill, dp.color.ink, dp.character.line_u.inner)} id={`sheeth${h}`} />
           </svg>
         ),
       })),

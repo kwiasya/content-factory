@@ -124,7 +124,7 @@ export type Deadprint = {
   wipe: { waves: number; amp_w: number; ink: string };
   flash: { multiply: number };
   whip: { travel_w: number; streaks: number; streak_ink: string; streak_opacity: number; streak_h_px: [number, number] };
-  panel: { ease: string };
+  panel: { ease: string; chip_pad: [number, number] };
   burst: {
     rays: number;
     rings: [number, number, number][];
@@ -133,6 +133,7 @@ export type Deadprint = {
     sparkles: number;
     core_r: number;
     ring_cell: number;
+    sparkle_stroke: number;
     speed_r: { from: number; jitter: number; to: number };
     ray_tint: number;
     core_tint: number;

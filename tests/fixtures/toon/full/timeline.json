@@ -1511,10 +1511,10 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:7e5626d62db4b5baf854c9ef6acc912c73e1a8a137c14b06b2548fc08bf8a010",
+  "source_hash": "sha256:1b133caa6a02e4a5adc4a52d5ce4d637e15fe05566a4361cb17428cc28f42652",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "26dbe80d28e0f8821dae3efd6af821840816eacdadde0f839ce2f9de2fd14035",
+    "sha256": "ffdeb060ade309a6dcf3b8e51b550efe9a2da40513a644afb6d429ddc746006a",
     "version": "deadprint-0.1"
   },
   "title": "Every optional field",

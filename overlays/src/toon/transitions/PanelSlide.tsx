@@ -24,7 +24,7 @@ const TimeChip: React.FC<{ text: string; aspect: Aspect; height: number }> = ({ 
         position: "absolute",
         left: layout.chip_x ?? safe.left,
         bottom: height - (layout.chip_bottom_y ?? height - safe.bottom),
-        padding: `${size * 0.3}px ${size * 0.6}px`,
+        padding: `${size * dp.panel.chip_pad[0]}px ${size * dp.panel.chip_pad[1]}px`,
         backgroundColor: tokens.color("paper"),
         border: `${dp.mg.stroke}px solid ${ink}`,
         borderRadius: dp.mg.radius.chip,

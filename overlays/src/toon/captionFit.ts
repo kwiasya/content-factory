@@ -26,6 +26,11 @@ export type CaptionFit = {
   ink: InkBox[];
 };
 
+export const need = (v: number | undefined, key: string, aspect: Aspect): number => {
+  if (v === undefined) throw new Error(`cf-toon: no layout.portrait.${key} for ${aspect}`);
+  return v;
+};
+
 export const captionBand = (tokens: ToonTokens, aspect: Aspect, width: number): CaptionBand => {
   const layout = tokens.layout(aspect);
   const clear = tokens.dp.layout.caption_face_clear_px;
@@ -35,9 +40,9 @@ export const captionBand = (tokens: ToonTokens, aspect: Aspect, width: number): 
       band: layout.caption_band,
       maxW: layout.caption_max_w,
       inkX: layout.caption_ink_x as [number, number],
-      rail: { fromY: layout.rail_from_y as number, xMax: layout.rail_ink_x_max as number },
+      rail: { fromY: need(layout.rail_from_y, "rail_from_y", aspect), xMax: need(layout.rail_ink_x_max, "rail_ink_x_max", aspect) },
       clear,
-      focus: [layout.focus_y as number, layout.focus_tol as number],
+      focus: [need(layout.focus_y, "focus_y", aspect), need(layout.focus_tol, "focus_tol", aspect)],
     };
   }
   const safe = tokens.safeZone(aspect);

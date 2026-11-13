@@ -173,3 +173,11 @@ test("a 16:9 caption whose away side is blocked by a second face takes the other
   assert.ok(fit.lines[0].parts[0].x > free.lines[0].parts[0].x);
   assert.ok(inkX(fit)[0] >= x1 - 60 + 100 + 24);
 });
+
+for (const key of ["focus_y", "focus_tol", "rail_from_y", "rail_ink_x_max"] as const) {
+  test(`a 9:16 caption band with no layout.portrait.${key} token throws naming the token`, () => {
+    const bare = JSON.parse(JSON.stringify(style));
+    delete bare.deadprint.layout.portrait[key];
+    assert.throws(() => captionBand(toonTokens(bare), "9x16", 1080), new RegExp(`cf-toon: no layout\\.portrait\\.${key} for 9x16`));
+  });
+}

@@ -114,7 +114,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
     for (const [name, slot] of Object.entries(view.slots)) {
       if (slot.part !== p.id) continue;
       const hm = handMatrix(view, name, mats);
-      handPrims(face.hands, slot.style, slot.size_u, tintFill(slot.fill, env), ink).forEach((h, j) => {
+      handPrims(face.hands, slot.style, slot.size_u, tintFill(slot.fill, env), ink, ch.line_u.inner).forEach((h, j) => {
         if (h.el !== "path") return;
         if (h.stroke) pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: h.fill === "none" ? 0 : (h.sw ?? 0), sil: p.line === "outer" && h.fill !== "none", shade: h.fill === "none" ? 0 : ch.shadow.hand_shade, extra: h.fill === "none" ? <path d={h.d} fill="none" stroke={ink} strokeWidth={h.sw} strokeLinecap="round" /> : undefined });
         else pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: 0, sil: false, shade: 0 });

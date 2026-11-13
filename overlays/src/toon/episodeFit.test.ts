@@ -19,7 +19,7 @@ const EPISODES = {
 };
 
 const per = (k: number) => (text: string, size: number) => Array.from(text).length * size * k;
-const m: CardMeasures = { header: per(0.5), body: per(0.5), mono: per(0.6), slam: per(0.85) };
+const m: CardMeasures = { header: per(0.5), body: per(0.5), mono: per(0.6), slam: per(0.95) };
 const captionMeasure = per(0.5);
 
 const failures = (t: ToonTimeline, aspect: Aspect): string[] => {
@@ -64,7 +64,7 @@ const failures = (t: ToonTimeline, aspect: Aspect): string[] => {
 
 for (const [name, rel] of Object.entries(EPISODES)) {
   for (const aspect of ["9x16", "16x9"] as const) {
-    test(`every card and caption of the committed ${name} episode fits and clears every face in ${aspect}`, () => {
+    test(`every card and caption of the committed ${name} episode fits and clears every face in ${aspect} (estimated advance widths, exact for the mono faces)`, () => {
       const t: ToonTimeline = JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), "utf8"));
       assert.deepEqual(failures(t, aspect), []);
     });

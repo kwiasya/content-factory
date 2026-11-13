@@ -68,7 +68,7 @@ export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [nu
           : null}
       </g>
       <path d={speed} fill={ink} fillOpacity={dp.burst.speed_opacity} />
-      <path d={sparkles} fill={rim} stroke={ink} strokeWidth={4} strokeLinejoin="round" />
+      <path d={sparkles} fill={rim} stroke={ink} strokeWidth={b.sparkle_stroke} strokeLinejoin="round" />
     </svg>
   );
 };
