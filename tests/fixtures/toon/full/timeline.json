@@ -1388,7 +1388,7 @@
         "9x16": {
           "move": null,
           "x": 900,
-          "y": 1400,
+          "y": 1370,
           "zoom": 1.4
         }
       },
@@ -1511,7 +1511,7 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:4b901341e1ac51a293e61f5c4d5951a136bdddfbf3f75f54ae9c65b14a728cd7",
+  "source_hash": "sha256:465d27675243dade1e8cfd6d46e2a223d36080460f90522cb45a857d59719036",
   "style": {
     "path": "formats/cartoon/style.json",
     "sha256": "0e5acd1826f515d77c51be1cc159a9cfc5b00b1a01dcd496ab2ca0b97b7358fb",
