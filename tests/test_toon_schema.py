@@ -615,3 +615,10 @@ def test_rig_contact_may_be_null_but_not_malformed(style):
     assert schema.validate_rig(rig, style).problems == []
     rig["contact"] = [60]
     assert has(schema.validate_rig(rig, style).problems, "contact")
+
+
+def test_a_scene_key_sky_stop_over_sky_chroma_after_the_tint_is_a_warning():
+    f = schema.check_path(FULL)
+    assert f.problems == []
+    assert has(f.warnings, "scene key golden", "sky[0]", "0.107", "sky_chroma_max 0.1")
+    assert not has(f.warnings, "scene key day_calm")
