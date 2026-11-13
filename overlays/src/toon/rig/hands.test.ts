@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { primBox } from "./faceParts.ts";
-import { handPrims } from "./hands.ts";
+import { applyM, worldMatrices } from "../rig.ts";
+import { actorAt } from "../steps.ts";
+import { handMirrored, handPrims } from "./hands.ts";
 
 const dp = JSON.parse(fs.readFileSync(new URL("../../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
 const sets: string[] = dp.character.sets.hands;
@@ -40,4 +42,39 @@ test("hands fill with the slot fill and edge in ink; an unknown set or style thr
   assert.ok(ps.every((p) => p.el === "clip" || p.fill === "#EDC1A0" || p.fill === "none" || p.fill === "#1B1730"));
   assert.throws(() => handPrims("wave", "round", 9, "#EDC1A0", "#1B1730"), /wave/);
   assert.throws(() => handPrims("open", "claw" as "round", 9, "#EDC1A0", "#1B1730"), /claw/);
+});
+
+test("a hand keeps one mirror on every frame of a cycle, even when it swings across x = 0 (style-frames sf-walk, farmer profile hand_r)", () => {
+  const t = JSON.parse(fs.readFileSync(new URL("../../../../formats/cartoon/style-frames/timeline.json", import.meta.url), "utf8"));
+  const shot = t.shots.find((s: { id: string }) => s.id === "sf-walk");
+  const actor = shot.actors.find((a: { cast: string }) => a.cast === "farmer");
+  const rig = t.rigs[actor.rig];
+  const xs: number[] = [];
+  const mirrors = new Set<boolean>();
+  for (let f = 0; f < shot.dur_f; f++) {
+    const st = actorAt(actor, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);
+    const view = rig.views[st.view];
+    const slot = view.slots.hand_r;
+    xs.push(applyM(worldMatrices(view, st.pose)[slot.part], slot.at)[0]);
+    mirrors.add(handMirrored(view, "hand_r"));
+  }
+  assert.ok(Math.min(...xs) < 0 && Math.max(...xs) > 0, "the hand crosses x = 0");
+  assert.equal(mirrors.size, 1);
+});
+
+test("the mirror comes from the slot's place at rest: hands left of the root are mirrored", () => {
+  const view = {
+    parts: [
+      { id: "body", parent: null, pivot: [0, -60], z: 0, dir: "up", shape: { type: "rect", w: 60, h: 100 }, fill: "#888888", line: "outer" },
+      { id: "arm_l", parent: "body", pivot: [-30, -90], z: 1, dir: "down", shape: { type: "capsule", w: 14, h: 80 }, fill: "#888888", line: "outer" },
+      { id: "arm_r", parent: "body", pivot: [30, -90], z: 1, dir: "down", shape: { type: "capsule", w: 14, h: 80 }, fill: "#888888", line: "outer" },
+    ],
+    slots: {
+      hand_l: { part: "arm_l", at: [0, 80], set: "hands", style: "round", size_u: 9, fill: "#EDC1A0" },
+      hand_r: { part: "arm_r", at: [0, 80], set: "hands", style: "round", size_u: 9, fill: "#EDC1A0" },
+    },
+  } as unknown as Parameters<typeof handMirrored>[0];
+  assert.equal(handMirrored(view, "hand_l"), true);
+  assert.equal(handMirrored(view, "hand_r"), false);
+  assert.throws(() => handMirrored(view, "hand_x"), /hand_x/);
 });

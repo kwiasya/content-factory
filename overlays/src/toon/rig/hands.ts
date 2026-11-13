@@ -1,3 +1,5 @@
+import { mul, translate, worldMatrices } from "../rig.ts";
+import type { RigView } from "../timeline.ts";
 import { ellipsePath, roundRectPath, type Prim } from "./faceParts.ts";
 
 export type HandStyle = "round" | "block";
@@ -34,4 +36,10 @@ export const handPrims = (set: string, style: HandStyle, size: number, fill: str
   const d = st[set];
   if (!d) throw new Error(`unknown hand set ${set}`);
   return d(size, fill, ink);
+};
+
+export const handMirrored = (view: RigView, slotName: string): boolean => {
+  const slot = view.slots[slotName];
+  if (!slot) throw new Error(`unknown hand slot ${slotName}`);
+  return mul(worldMatrices(view, {})[slot.part], translate(slot.at[0], slot.at[1]))[4] < 0;
 };

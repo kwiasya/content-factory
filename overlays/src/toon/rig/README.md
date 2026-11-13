@@ -34,7 +34,7 @@ Part fills, hand fills and the eyelid skin mix toward `key.tint` by its alpha. T
 - Mouths at `mouth`, scaled by `mouth_scale`; every mouth is at most `mouth_max_w_u` (46 u) wide at scale 1. Lip sync (Rhubarb shapes): `X` rest, `A` closed (M B P), `B` teeth, `C` open, `D` wide open, `E` rounded, `F` pucker (W, OO), `G` teeth on lip (F, V), `H` tongue (L). Acting: `grin`, `frown`, `grit`, `smirk`, `shock-o`, `flat`.
 
 ## Hands (`view.slots`)
-`{part, at, set: "hands", style, size_u, fill}`; `at` is in the part's frame and +y points down the arm toward the fingertips. Every drawing stays within `size_u × 2` of the slot. Hands on the left of the body are mirrored, so thumbs face the body. The set comes from `face.hands` (actor or key).
+`{part, at, set: "hands", style, size_u, fill}`; `at` is in the part's frame and +y points down the arm toward the fingertips. Every drawing stays within `size_u × 2` of the slot. Hands are mirrored so thumbs face the body: the mirror is decided once per slot and view, from where the slot sits at rest (left of the root pivot is mirrored), never per frame, so a hand that swings across the centre line in a pose or cycle keeps its thumb on the same side. The set comes from `face.hands` (actor or key).
 - `round`: `open` (palm and thumb), `fist`, `point` (finger down the arm), `grip` (closed around a dark gap), `thumb` (thumb out to the side).
 - `block`: the same five as rounded blocks.
 
