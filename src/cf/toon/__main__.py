@@ -270,6 +270,13 @@ def _render(args) -> int:
                **report,
                "render_check": {"pass": check == 0}, "fidelity": fid, "ok": ok}
     path = dirs.out / f"render-{stem}.json"
+    if args.check_only:
+        try:
+            earlier = schema.read_json(path)
+        except schema.EpisodeError:
+            earlier = {}
+        if isinstance(earlier, dict):
+            doc_out.update(job=earlier.get("job"), status=earlier.get("status"))
     tc.write(doc_out, path)
     print(f"{out}: render_check {'PASS' if check == 0 else 'FAIL'}, fidelity mean {fid['mean']} p05 {fid['p05']} "
           f"({'ok' if fid['ok'] else 'FAIL'}), palette {pal['status']}"

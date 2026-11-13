@@ -496,3 +496,15 @@ def test_ffmpeg_failure_in_fidelity_prints_one_line_exit_1(dirs, monkeypatch, ca
     assert line.startswith("render demo 9x16 b001: fidelity: CalledProcessError: Command ")
     with pytest.raises(subprocess.CalledProcessError):
         cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001", "--debug", "--check-only"])
+
+
+def test_render_check_only_keeps_the_job_and_status_of_the_render(dirs, monkeypatch):
+    world, project, cli = render_setup(dirs, monkeypatch)
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001"]) == 0
+    first = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
+    assert first["job"] is not None and first["status"] is not None
+    assert cli.main(["render", str(dirs.video), "--timeline", "demo 9x16 b001", "--check-only"]) == 0
+    again = json.loads((dirs.out / "render-demo-9x16-b001.json").read_text())
+    assert again["check_only"] is True
+    assert (again["job"], again["status"]) == (first["job"], first["status"])
+    assert sorted(p.name for p in dirs.out.glob("render-*.json")) == ["render-demo-9x16-b001.json"]
