@@ -152,7 +152,7 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
   return jobs;
 };
 
-export type PreviewOnlyOptions = { outDir: string; layers: EpisodeLayers; frames: [number, number] | null };
+export type PreviewOnlyOptions = { outDir: string; layers: EpisodeLayers; frames: [number, number] | null; codec?: "h264" | "png" };
 
 export type PreviewOnlyJob = Pick<Job, "id" | "compositionId" | "inputProps" | "frames" | "width" | "height" | "codec" | "alpha" | "out"> & {
   frameRange: [number, number] | null;
@@ -172,8 +172,8 @@ export const previewOnlyJob = (t: ToonTimeline, aspect: Aspect, opts: PreviewOnl
     frameRange: r ? [r[0], r[1] - 1] : null,
     width: info.width,
     height: info.height,
-    codec: "h264",
+    codec: opts.codec ?? "h264",
     alpha: false,
-    out: `${opts.outDir}/${stem}.${EXT.h264}`,
+    out: opts.codec === "png" ? `${opts.outDir}/${stem}-png` : `${opts.outDir}/${stem}.${EXT.h264}`,
   };
 };

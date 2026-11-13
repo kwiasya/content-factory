@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
-import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { openBrowser, renderFrames, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { jobEntry, mergeEntries } from "./src/toon/renderIndex.ts";
 import { previewOnlyJob, renderJobs } from "./src/toon/renderJobs.ts";
 import { assertTimeline } from "./src/toon/timeline.ts";
@@ -19,7 +19,7 @@ const LOCK = path.join(os.tmpdir(), "cf-overlays-render.lock");
 const CONCURRENCY = 8;
 const USAGE =
   "usage: node render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips [--aspect 9x16|16x9|both] [--only s01,s03] [--preview] [--concurrency N] [--force]\n" +
-  "       node render-toon.mjs --timeline <timeline.json> --out <video>/toon/preview --aspect 9x16|16x9 --preview-only [--frames A:B] [--picture-only|--plate-only] [--stills F1,F2] [--concurrency N] [--gl swangle|angle|egl|swiftshader|vulkan|angle-egl]";
+  "       node render-toon.mjs --timeline <timeline.json> --out <video>/toon/preview --aspect 9x16|16x9 --preview-only [--frames A:B] [--picture-only|--plate-only] [--stills F1,F2] [--preview-codec h264|png] [--concurrency N] [--gl swangle|angle|egl|swiftshader|vulkan|angle-egl]";
 
 const die = (code, msg) => {
   console.error(`render-toon.mjs: ${msg}`);
@@ -27,7 +27,7 @@ const die = (code, msg) => {
 };
 
 const parseArgs = (argv) => {
-  const a = { aspect: "both", preview: false, force: false, concurrency: CONCURRENCY, only: null, previewOnly: false, frames: null, layers: "all", stills: [], gl: null };
+  const a = { aspect: "both", preview: false, force: false, concurrency: CONCURRENCY, only: null, previewOnly: false, frames: null, layers: "all", stills: [], gl: null, previewCodec: "h264" };
   const setLayers = (v) => {
     if (a.layers !== "all") die(2, "--picture-only and --plate-only exclude each other");
     a.layers = v;
@@ -43,6 +43,7 @@ const parseArgs = (argv) => {
     else if (k === "--concurrency") a.concurrency = Number(argv[++i]);
     else if (k === "--preview-only") a.previewOnly = true;
     else if (k === "--gl") a.gl = String(argv[++i] ?? "");
+    else if (k === "--preview-codec") a.previewCodec = String(argv[++i] ?? "");
     else if (k === "--frames") {
       const m = /^(\d+):(\d+)$/.exec(String(argv[++i] ?? ""));
       if (!m) die(2, "--frames must be A:B (record frames, B exclusive)");
@@ -66,7 +67,9 @@ if (!["9x16", "16x9", "both"].includes(args.aspect)) die(2, `--aspect must be 9x
 if (!(Number.isInteger(args.concurrency) && args.concurrency > 0)) die(2, "--concurrency must be a positive integer");
 const GL = ["swangle", "angle", "egl", "swiftshader", "vulkan", "angle-egl"];
 if (args.gl !== null && !GL.includes(args.gl)) die(2, `--gl must be one of ${GL.join("|")}`);
-if (!args.previewOnly && (args.frames || args.layers !== "all" || args.stills.length)) die(2, "--frames, --picture-only, --plate-only and --stills need --preview-only");
+if (!args.previewOnly && (args.frames || args.layers !== "all" || args.stills.length || args.previewCodec !== "h264"))
+  die(2, "--frames, --picture-only, --plate-only, --stills and --preview-codec need --preview-only");
+if (!["h264", "png"].includes(args.previewCodec)) die(2, "--preview-codec must be h264 or png");
 if (args.previewOnly && (args.aspect === "both" || args.preview || args.only || args.force)) die(2, "--preview-only takes one --aspect and no --preview, --only or --force");
 
 const timelinePath = path.resolve(CALLER_CWD, args.timeline);
@@ -117,7 +120,7 @@ const current = args.previewOnly
 let previewJob = null;
 if (args.previewOnly) {
   try {
-    previewJob = previewOnlyJob(timeline, args.aspect, { outDir, layers: args.layers, frames: args.frames });
+    previewJob = previewOnlyJob(timeline, args.aspect, { outDir, layers: args.layers, frames: args.frames, codec: args.previewCodec });
   } catch (e) {
     die(2, e.message);
   }
@@ -201,27 +204,50 @@ const removeBundle = (dir) => {
 const renderPreviewOnly = async (serveUrl, job) => {
   const t0 = Date.now();
   const composition = await selectComposition({ serveUrl, id: job.compositionId, inputProps: job.inputProps, puppeteerInstance: browser, logLevel });
-  const part = partPath(job.out);
-  fs.rmSync(part, { force: true });
-  await renderMedia({
-    serveUrl,
-    composition,
-    inputProps: job.inputProps,
-    outputLocation: part,
-    concurrency: args.concurrency,
-    puppeteerInstance: browser,
-    overwrite: true,
-    logLevel,
-    frameRange: job.frameRange,
-    ...media(job),
-  });
-  fs.renameSync(part, job.out);
-  probe(job);
+  if (job.codec === "png") {
+    const part = `${job.out}.part`;
+    fs.rmSync(part, { recursive: true, force: true });
+    fs.mkdirSync(part, { recursive: true });
+    await renderFrames({
+      serveUrl,
+      composition,
+      inputProps: job.inputProps,
+      outputDir: part,
+      imageFormat: "png",
+      frameRange: job.frameRange,
+      concurrency: args.concurrency,
+      puppeteerInstance: browser,
+      logLevel,
+      onStart: () => {},
+      onFrameUpdate: () => {},
+    });
+    const written = fs.readdirSync(part).filter((f) => f.endsWith(".png")).length;
+    if (written !== job.frames) throw new Error(`${job.id}: ${written} PNG frames written, ${job.frames} expected`);
+    fs.rmSync(job.out, { recursive: true, force: true });
+    fs.renameSync(part, job.out);
+  } else {
+    const part = partPath(job.out);
+    fs.rmSync(part, { force: true });
+    await renderMedia({
+      serveUrl,
+      composition,
+      inputProps: job.inputProps,
+      outputLocation: part,
+      concurrency: args.concurrency,
+      puppeteerInstance: browser,
+      overwrite: true,
+      logLevel,
+      frameRange: job.frameRange,
+      ...media(job),
+    });
+    fs.renameSync(part, job.out);
+    probe(job);
+  }
   summary.preview = job.out;
   summary.frames = job.frames;
   console.error(`render-toon.mjs: rendered ${path.basename(job.out)} (${job.frames} f) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const f of args.stills) {
-    const still = job.out.replace(/\.mp4$/, `-f${f}.png`);
+    const still = `${job.out.replace(/\.mp4$/, "")}-f${f}.png`;
     await renderStill({ serveUrl, composition, inputProps: job.inputProps, output: still, frame: f, imageFormat: "png", puppeteerInstance: browser, overwrite: true, logLevel });
     summary.stills.push(still);
   }

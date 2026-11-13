@@ -75,10 +75,13 @@ node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video
   episode into `--out`, never in the render index, and no clips. `--frames A:B` renders record frames `[A, B)` only; `--picture-only`
   leaves out cards and captions (the `layers` prop of the `Toon-<aspect>` composition: `all | picture | plate`); `--plate-only` draws
   the plates alone, without actors, transitions, cards, captions or fx; `--stills F1,F2` adds a lossless PNG per record frame next to
-  the mp4. The last stdout line is `{preview, frames, stills, seconds}`.
-- `--gl swangle|angle|egl|swiftshader|vulkan|angle-egl` passes Chromium's `gl` option (default: Remotion's). The GPU raster is not
-  bit-stable between runs and concurrencies, so exact-pixel checks (checker, Gate P) render with `--gl swangle`, several times slower.
-  `src/toon/frameState.ts` is the exact check of everything a picture is drawn from, frame by frame (`frameState.test.ts`).
+  the mp4. The last stdout line is `{preview, frames, stills, seconds}` (`preview` is the mp4, or the PNG folder below).
+- Check-only options (the checker and Gate P; the loop never uses them): `--gl swangle|angle|egl|swiftshader|vulkan|angle-egl` passes
+  Chromium's `gl` option (default: Remotion's; `swangle` is software GL, several times slower), and `--preview-codec png` (with
+  `--preview-only`; default `h264`) writes the same composition and range through `renderFrames` as one lossless PNG per frame into
+  `--out/<stem>-png/` (`element-<n>.png`, about 1 GB for 400 frames; delete it once compared). The h264 file is a lossy review copy whose
+  encoder output depends on the concurrency, so exact comparisons use the PNG dump. `src/toon/frameState.ts` is the exact check of
+  everything a picture is drawn from, frame by frame (`frameState.test.ts`).
 - `node overlays/fit-toon.mjs --timeline <timeline.json> [--aspect 9x16|16x9|both]` lays out every card and caption against the engine's
   face boxes along each Shot's camera path, with estimated glyph widths, before anything renders: one line per failure
   (`<aspect> caption <id>: …` or `<aspect> <shot> card <id>: …`), exit 1 when any, 0 when all fit, 2 on a bad timeline. The render stays

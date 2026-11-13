@@ -364,3 +364,14 @@ test("changing one Shot's motion in the full fixture changes that Shot's picture
     assert.deepEqual(changedIds(hashes(base), hashes(t)).sort(), want.sort(), s.id);
   }
 });
+
+test("a preview-only PNG dump names a folder for the same composition and range, and h264 stays the default", () => {
+  const t = load();
+  const dump = previewOnlyJob(t, "9x16", { outDir: "/tmp/preview", layers: "picture", frames: [10, 40], codec: "png" });
+  assert.deepEqual(
+    [dump.compositionId, dump.codec, dump.frames, dump.frameRange, dump.out],
+    ["Toon-9x16", "png", 30, [10, 39], "/tmp/preview/preview-9x16-picture-10-40-png"],
+  );
+  assert.equal(dump.inputProps.layers, "picture");
+  assert.equal(previewOnlyJob(t, "9x16", { outDir: "/p", layers: "all", frames: null }).codec, "h264");
+});
