@@ -28,8 +28,8 @@ const card = (over: Partial<Card>): Card => ({
   y: null,
   words: 8,
   icon: "alert",
-  chip: "07:42",
-  foot: "CH 1 NOW",
+  chip: "11:05",
+  foot: "BULLETIN",
   ...over,
 });
 
@@ -113,12 +113,12 @@ test("a world label is a pill centred on its anchor point", () => {
 });
 
 test("a count card ticks its number up every counter_tick frames and keeps the target's separators", () => {
-  assert.equal(countAt("9,999", 0, 40, 2), "0,000");
-  assert.equal(countAt("9,999", 10, 40, 2), "5,000");
-  assert.equal(countAt("9,999", 20, 40, 2), "9,999");
-  assert.equal(countAt("9,999", 39, 40, 2), "9,999");
+  assert.equal(countAt("8,642", 0, 40, 2), "0,000");
+  assert.equal(countAt("8,642", 10, 40, 2), "4,321");
+  assert.equal(countAt("8,642", 20, 40, 2), "8,642");
+  assert.equal(countAt("8,642", 39, 40, 2), "8,642");
   assert.equal(countAt(120, 11, 40, 2), "060");
-  const p = layoutCard(card({ kind: "count", header: "MUGS", body: null, icon: null, chip: null, foot: null, number: "9,999" }), "9x16", PORTRAIT, tokens, m, [], null);
-  assert.equal(p.number?.text, "9,999");
+  const p = layoutCard(card({ kind: "count", header: "MUGS", body: null, icon: null, chip: null, foot: null, number: "8,642" }), "9x16", PORTRAIT, tokens, m, [], null);
+  assert.equal(p.number?.text, "8,642");
   assert.equal(p.number?.size, 100);
 });
