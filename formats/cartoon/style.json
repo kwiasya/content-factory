@@ -231,7 +231,7 @@
     "wipe": {"waves": 5, "amp_w": 0.04, "ink": "ink"},
     "whip": {"travel_w": 1.0, "streaks": 14, "streak_ink": "ink_soft", "streak_opacity": 0.35},
     "panel": {"ease": "in-out", "note": "the gutter is layout.landscape.panel_gutter; the halftone dither reuses splash.halftone_dot and splash.halftone_angle"},
-    "burst": {"rays": 22, "rings": [[0.30, 0.48, 3], [0.48, 0.70, 5.4], [0.70, 2.2, 8]], "speed_lines": 40, "speed_opacity": 0.55, "sparkles": 3, "note": "rings: [inner, outer, dot radius px], radii as fractions of the canvas width"},
+    "burst": {"rays": 22, "rings": [[0.30, 0.48, 3], [0.48, 0.70, 5.4], [0.70, 2.2, 8]], "speed_lines": 40, "speed_opacity": 0.55, "sparkles": 3, "note": "rings: [inner, outer, dot radius px], radii as fractions of the canvas short side; the dot radius is px at a 1080 px short side and scales with it"},
     "text": {
       "exclamation_marks": false,
       "hype_words": false,
