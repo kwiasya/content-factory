@@ -20,8 +20,8 @@ An actor in `env.silhouette` (plane `fg` in a Flat Shot) is only the union of it
 ## Light and shadow
 - `key_deg` is a compass bearing the light comes from: 0 from the top, 90 from the right, 315 from the upper left. `L = (sin θ, −cos θ)`.
 - A part's shadow is the part minus itself shifted by `L × character.shadow.offset_u × shade`, so it falls on the side away from the light. The shift is turned into the part's own frame, so rotated limbs keep the world direction, and it is mirrored under `flip`.
-- `shade` 0 gives no shadow. Narrow parts (limbs under 16 u) are nearly all shadow at `shade` 1: author them at 0.4–0.8, as A1 does (arms 0.7, hands and noses 0.45). Hands use 0.5.
-- Flat: ink at `character.shadow.part_mult`, multiply. Splash: ink at `splash.halftone_opacity` plus a halftone of `splash.halftone_dot` px cells (dots `splash.halftone_dot_ratio` of the cell) at `splash.halftone_angle`, in `mix(env.splashInk, ink, splash.halftone_ink_mix)` (`world.ts` `splashInk`: the key's `tint_ink`, else `ink_soft`); the fill and shadow are offset by `splash.misregister_px` (right and down, fixed in the world), the edge is not.
+- `shade` 0 gives no shadow. Narrow parts (limbs under 16 u) are nearly all shadow at `shade` 1: author them at 0.4–0.8, as A1 does (arms 0.7, hands and noses 0.45). Hands use `character.shadow.hand_shade`.
+- Flat: ink at `character.shadow.part_mult`, multiply. Splash: ink at `splash.halftone_opacity` plus a halftone of `splash.halftone_dot` px cells (dots `splash.halftone_dot_ratio` of the cell) at `splash.halftone_angle`, in `mix(env.splashInk, ink, splash.halftone_ink_mix)` (`world.ts` `splashInk`: the key's `tint_ink`, else `ink_soft`); the fill and shadow are offset by `splash.misregister_px` right and `splash.misregister_y` of that down (fixed in the world), the edge is not.
 
 ## Tint
 Part fills, hand fills and the eyelid skin mix toward `key.tint` by its alpha. The eye white, pupils, brows, mouth interior, teeth, tongue, ink lines and shadows never do. Splash characters take no tint.

@@ -11,7 +11,6 @@ import type { ActorEnv } from "../world.ts";
 
 const matrix = (m: M) => `matrix(${m.map((v) => Math.round(v * 10000) / 10000).join(" ")})`;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const HAND_SHADE = 0.5;
 
 const rpoly = (pts: [number, number][], r: number): string => {
   if (r <= 0) return `M ${pts.map((p) => p.join(" ")).join(" L ")} Z`;
@@ -117,7 +116,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
       const hm = handMatrix(view, name, mats);
       handPrims(face.hands, slot.style, slot.size_u, tintFill(slot.fill, env), ink).forEach((h, j) => {
         if (h.el !== "path") return;
-        if (h.stroke) pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: h.fill === "none" ? 0 : (h.sw ?? 0), sil: p.line === "outer" && h.fill !== "none", shade: h.fill === "none" ? 0 : HAND_SHADE, extra: h.fill === "none" ? <path d={h.d} fill="none" stroke={ink} strokeWidth={h.sw} strokeLinecap="round" /> : undefined });
+        if (h.stroke) pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: h.fill === "none" ? 0 : (h.sw ?? 0), sil: p.line === "outer" && h.fill !== "none", shade: h.fill === "none" ? 0 : ch.shadow.hand_shade, extra: h.fill === "none" ? <path d={h.d} fill="none" stroke={ink} strokeWidth={h.sw} strokeLinecap="round" /> : undefined });
         else pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: 0, sil: false, shade: 0 });
       });
     }

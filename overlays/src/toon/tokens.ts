@@ -101,7 +101,7 @@ export type Deadprint = {
   };
   character: {
     line_u: Record<string, number>;
-    shadow: { part_mult: number; contact_mult: number; offset_u: number; contact_u: [number, number] };
+    shadow: { part_mult: number; contact_mult: number; offset_u: number; contact_u: [number, number]; hand_shade: number };
     face_margin_u: number;
     mouth_max_w_u: number;
     mouths: { lip_sync: string[]; acting: string[] };
@@ -117,10 +117,12 @@ export type Deadprint = {
     halftone_ink_mix: number;
     rim_u: number;
     misregister_px: number;
+    misregister_y: number;
     rim_ink: string;
   };
   fx: { grain: number; vignette: number; grain_freq: number; grain_octaves: number; vignette_inner: number };
   wipe: { waves: number; amp_w: number; ink: string };
+  flash: { multiply: number };
   whip: { travel_w: number; streaks: number; streak_ink: string; streak_opacity: number; streak_h_px: [number, number] };
   panel: { ease: string };
   burst: {
@@ -130,6 +132,7 @@ export type Deadprint = {
     speed_opacity: number;
     sparkles: number;
     core_r: number;
+    ring_cell: number;
     speed_r: { from: number; jitter: number; to: number };
     ray_tint: number;
     core_tint: number;

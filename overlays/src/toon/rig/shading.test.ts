@@ -81,6 +81,12 @@ test("the contact shadow is the rig's contact, character.shadow.contact_u when i
   assert.deepEqual(contactShadow({}, wide), [70, 12]);
 });
 
+test("the Splash misregistration runs down by splash.misregister_y of its sideways shift", () => {
+  const env = { splashInk: "#2F5BFF", keyDeg: 0 };
+  near(splashLook(env, dp, 2, false).misregister, [2, 1.5]);
+  near(splashLook(env, { ...dp, splash: { ...dp.splash, misregister_y: 0.5 } }, 2, false).misregister, [2, 1]);
+});
+
 test("the Splash halftone takes its opacity, ink mix and dot ratio from the splash tokens", () => {
   const env = { tint: ["#FF4FA3", 0.5] as [string, number], splashInk: "#2F5BFF", keyDeg: 0, register: "splash" as const };
   const a = splashLook(env, dp, 2, false);

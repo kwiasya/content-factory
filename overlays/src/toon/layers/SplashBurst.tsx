@@ -6,7 +6,6 @@ import { mixHex } from "../tokens.ts";
 import { splashInk } from "../world.ts";
 
 const A1 = 1080;
-const RING_CELL = 22 / A1;
 const SPARKLES: [number, number, number][] = [
   [178 / A1, -328 / A1, 1],
   [-180 / A1, -323 / A1, 0.64],
@@ -47,7 +46,7 @@ export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [nu
     const sy = cy + dy * u;
     return `M${STAR.map(([x, y]) => `${f2(sx + (x * k * u) / A1)},${f2(sy + (y * k * u) / A1)}`).join("L")}Z`;
   }).join("");
-  const cell = RING_CELL * u;
+  const cell = (b.ring_cell / A1) * u;
   const halftone = sceneKey.halftone !== false;
   return (
     <svg width={size.width} height={size.height} style={{ position: "absolute", left: 0, top: 0 }}>
@@ -59,7 +58,7 @@ export const SplashBurst: React.FC<{ id: string; sceneKey: SceneKey; center: [nu
         ))}
       </defs>
       <rect width={size.width} height={size.height} fill={mixHex(paper, tintInk, tintAmt)} />
-      <g transform={`translate(${mis} ${mis * 0.75})`}>
+      <g transform={`translate(${mis} ${mis * dp.splash.misregister_y})`}>
         <path d={rays} fill={mixHex(paper, tintInk, tintAmt * b.ray_tint)} />
         <circle cx={cx} cy={cy} r={(b.core_r / A1) * u} fill={mixHex(paper, tintInk, tintAmt * b.core_tint)} />
         {halftone

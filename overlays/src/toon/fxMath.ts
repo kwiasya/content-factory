@@ -28,7 +28,7 @@ export const panelOffsets = (p: number, width: number, gutter: number): { from: 
   return { from: travel * (0 - e), to: travel * (1 - e) };
 };
 
-export const flashAlpha = (side: "from" | "to"): number => (side === "from" ? 1 : 0.5);
+export const flashAlpha = (side: "from" | "to", flash: Deadprint["flash"]): number => (side === "from" ? 1 : flash.multiply);
 
 export const flashInk = (tr: { id: string; ink: string | null }): string => {
   if (tr.ink === null) throw new Error(`transition ${tr.id}: spot_flash needs an ink`);

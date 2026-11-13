@@ -47,9 +47,10 @@ test("the panel slide moves the from-panel 0 to -(W + gutter) and the to-panel W
   close(early.to - early.from, 1096);
 });
 
-test("the spot flash is solid ink before the cut and the incoming picture under half ink after it", () => {
-  assert.equal(flashAlpha("from"), 1);
-  assert.equal(flashAlpha("to"), 0.5);
+test("the spot flash is solid ink before the cut and the incoming picture under flash.multiply ink after it", () => {
+  assert.equal(flashAlpha("from", dp.flash), 1);
+  assert.equal(flashAlpha("to", dp.flash), 0.5);
+  assert.equal(flashAlpha("to", { multiply: 0.3 }), 0.3);
 });
 
 test("a spot flash takes its compiled ink and throws on a null one", () => {

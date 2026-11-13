@@ -38,7 +38,7 @@ export const splashLook = (env: Pick<ActorEnv, "splashInk" | "keyDeg">, dp: Dead
       opacity: dp.splash.halftone_opacity,
     },
     rimShift: local(lightVector(env.keyDeg), dp.splash.rim_u + dp.character.line_u.outer, flip),
-    misregister: [m * (flip ? -1 : 1), m * 0.75],
+    misregister: [m * (flip ? -1 : 1), m * dp.splash.misregister_y],
   };
 };
 
