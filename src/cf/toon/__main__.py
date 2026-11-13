@@ -1,4 +1,4 @@
-"""``python -m cf.toon validate|compile|plan|build|render`` (``docs/toon.md``)."""
+"""``python -m cf.toon validate|compile|plan|build|render|look`` (``docs/toon.md``)."""
 
 from __future__ import annotations
 

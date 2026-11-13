@@ -66,7 +66,7 @@ A generated plate is always processed before use: quantized to the scene palette
 
 ### 16:9 placement (`layout.landscape`, `canvases.landscape.safe_zone`)
 - Verbatim captions stay off the picture; subtitles ship as `.srt` closed captions.
-- Keyword caption, in this order: (1) centred in the lower third (`caption_band`, bottom edge at most y 926), at least `caption_face_clear_px` from every face box; (2) if a face box is in the way, slide it sideways inside the band and the safe zone, away from the faces; (3) if no position in the band clears the faces, move the camera so the faces sit higher. The caption never leaves its band.
+- Keyword caption, in this order: (1) centred in the lower third (`caption_band`, bottom edge at most y 926), at least `caption_face_clear_px` from every face box; (2) if a face box is in the way, slide it sideways inside the band and the safe zone, first away from the faces it covers when centred, then the other way, then at the next smaller size (16:9 only; in 9:16 a caption on a face is a reframe error naming the face and the Shot); (3) if no position in the band clears the faces, move the camera so the faces sit higher. The caption never leaves its band.
 - Name chip lower-left from x 120 (`chip_x`, bottom at `chip_bottom_y`). The chip gives way to the caption: it shows only while no caption overlaps its box, so it comes in after the caption leaves or waits for one that sits clear of it.
 
 ## Motion graphics
