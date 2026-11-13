@@ -14,7 +14,7 @@ import { tokens } from "./theme.ts";
 import type { Aspect, AspectInfo, Location, PlaneName, Shot, ToonTimeline } from "./timeline.ts";
 import { actorEnv } from "./world.ts";
 
-export type ShotDebug = { actors?: boolean };
+export type ShotDebug = { actors?: boolean; fx?: boolean };
 
 export type ToonShotProps = { timeline: ToonTimeline; shotId: string; aspect: Aspect; pass: "picture" | "cards"; debug?: ShotDebug };
 
@@ -68,7 +68,8 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
       const env = actorEnv(shot, a, i, f, dp);
       (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
     });
-  const whip = shot.camera[aspect]?.move?.kind === "whip";
+  const fx = debug?.fx !== false;
+  const whip = fx && shot.camera[aspect]?.move?.kind === "whip";
   const streaks = whip ? whipStreaks(shotCamera(timeline, shot, aspect, f - 1), cam, size, dp.whip, `${shot.id}|${f}`) : [];
   const id = `${shot.id}-${aspect}`;
   const stage = planeTransform(cam, dp.planes.stage, size, [0, 0]);
@@ -86,7 +87,7 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
           <Plate id={id} location={shotLocation(timeline, shot)} sceneKey={shot.key} cam={cam} size={size} actors={actors} />
         )}
         <WhipStreaks streaks={streaks} size={size} />
-        <Fx id={id} seed={seedOf(shot.id)} />
+        {fx ? <Fx id={id} seed={seedOf(shot.id)} /> : null}
       </RefCanvas>
     </AbsoluteFill>
   );
