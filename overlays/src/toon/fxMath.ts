@@ -1,6 +1,7 @@
-import { planeTransform, rand, type CameraState } from "./camera.ts";
+import { planeTransform, type CameraState } from "./camera.ts";
 import { clamp01, inOut } from "./ease.ts";
 import { applyM, mul, scaleM, translate, worldMatrices } from "./rig.ts";
+import { rand } from "./seed.ts";
 import { shotActorAt } from "./steps.ts";
 import type { Rig, Shot } from "./timeline.ts";
 import type { Deadprint } from "./tokens.ts";

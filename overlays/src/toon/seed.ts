@@ -13,3 +13,10 @@ export const rng = (seed: string) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
+
+export const rand = (seed: string, f: number, axis: number): number => {
+  let x = hashSeed(`${seed}|${f}|${axis}`);
+  x = Math.imul(x ^ (x >>> 15), x | 1);
+  x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+  return (((x ^ (x >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+};

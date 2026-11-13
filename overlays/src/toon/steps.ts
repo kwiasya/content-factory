@@ -1,5 +1,5 @@
-import { rand } from "./camera.ts";
 import { easeBy, inOut } from "./ease.ts";
+import { rand } from "./seed.ts";
 import type { Actor, ActorKey, Face, PartPose, Rig, Shot } from "./timeline.ts";
 
 export const stepFrame = (f: number, n: number): number => f - (((f % n) + n) % n);
