@@ -173,3 +173,20 @@ def test_run_compiles_the_episode_and_renders_from_the_compiled_timeline(tmp_pat
     assert int(streams["video"]["nb_frames"]) == tl["duration_f"]
     assert "audio" in streams
     assert not (REPO / "formats" / "cartoon" / "demo" / "preview").exists()
+
+
+class StartupRenderer(FakeRenderer):
+    def render(self, *args, **kw) -> dict:
+        import time
+        time.sleep(0.3)
+        got = super().render(*args, **kw)
+        return {**got, "render_s": 0.001 * got["frames"]}
+
+
+def test_budgets_and_profile_use_the_renderer_time_without_startup(tmp_path, monkeypatch):
+    tl = timeline(tmp_path, vo=False, sfx=False)
+    monkeypatch.setattr(preview, "SHOT_MS_PER_FRAME_MAX", 5.0)
+    rep = preview.build(tl, tmp_path / "video", profile=True, renderer=StartupRenderer(), out=[].append)
+    assert rep["timing"]["ms_per_frame"] == 1.0
+    assert [r["ms_per_frame"] for r in rep["profile"]] == [1.0, 1.0]
+    assert rep["timing"]["over_budget"] == []

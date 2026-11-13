@@ -6,7 +6,7 @@
 - ``compare <video> --ours <picture-only preview> [--allow <shot>…]``: direction and timing rows against the
   reference, to ``reference/motion-gap.md`` and ``.json``, plus the side-by-side.
 
-The estimator: grey frames at ``WIDTH`` px through an ffmpeg pipe, ``goodFeaturesToTrack``, pyramidal LK and
+The estimator: grey frames with a ``SHORT`` px short side through an ffmpeg pipe, ``goodFeaturesToTrack``, pyramidal LK and
 ``estimateAffinePartial2D`` with RANSAC; the residual is the share of pixels that still change by more than
 ``DIFF_LEVEL`` after the previous frame is warped by the global motion. ``docs/toon-loop.md`` has the rules.
 """
@@ -19,6 +19,7 @@ import math
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -30,39 +31,49 @@ from cf.toon import schema
 SCHEMA = "cf-bench-motion/1"
 GAP_SCHEMA = "cf-bench-motion-gap/1"
 REFERENCE_SCHEMA = "cf-bench-reference/1"
-WIDTH = 360
-REF_WIDTH = 1080
+SHORT = 360
+REF_SHORT = 1080
 FEATURES = 600
 MIN_POINTS = 12
 DIFF_LEVEL = 18
-EDGE_PX = 20
+EDGE_SHARE = 0.055
 STILL_ZOOM = 0.0006
-STILL_SHIFT_PX = 0.15
+STILL_SHIFT_SHARE = 0.0004
 STILL_RESID = 0.002
-CUT_GUARD_F = 4
+CUT_GUARD_S = 4 / 30
 INLIER_MIN = 0.75
-PUSH_RATE = 0.0008
-PAN_PX_F = 1.5
-FAST_RATE = 0.01
-FAST_PX_F = 12.0
-MIN_RUN_F = 3
-FAST_MIN_RUN_F = 2
-PATH_STEP_F = 4
+PUSH_RATE_S = 0.024
+PAN_SHARE_S = 0.042
+FAST_RATE_S = 0.3
+FAST_SHARE_S = 0.33
+MIN_RUN_S = 3 / 30
+FAST_MIN_RUN_S = 2 / 30
+PATH_STEP_S = 4 / 30
 STRIP_N = 8
 STRIP_TILE_H = 448
-STATIC_SHARE = 0.10
-STATIC_MIN_ALLOWED = 2
 ZOOM_DIR_MIN = 0.02
 ZOOM_SIGN_EPS = 0.005
-PAN_DIR_MIN_PX = 30
-PAN_SIGN_MIN_PX = 1
-FAST_TOL_F = 4
+PAN_DIR_MIN_SHARE = 0.0275
+PAN_SIGN_MIN_SHARE = 0.001
+FAST_TOL_S = 4 / 30
 SIDE_H = 960
+DEVIATIONS = Path("notes") / "deviations.md"
 VIDEO_EXTS = (".webm", ".mp4", ".mkv", ".mov", ".m4v")
 
 
 class MotionError(Exception):
     """An input is missing or does not match; the message is one line."""
+
+
+@dataclass(frozen=True)
+class StaticPolicy:
+    """The no-static rule: a Shot fails with more than ``max(min_allowed, floor(share x frames))`` static frames."""
+    share: float = 0.10
+    min_allowed: int = 2
+
+
+def frames_of(seconds: float, fps: int) -> int:
+    return max(1, round(seconds * fps))
 
 
 def _size(path: Path) -> tuple[int, int]:
@@ -76,14 +87,17 @@ def _size(path: Path) -> tuple[int, int]:
 
 
 def read_gray(path: Path, fps: int, frames: int | None = None) -> np.ndarray:
-    """Grey frames ``(n, h, WIDTH)`` at ``fps``, the first ``frames`` of them."""
+    """Grey frames at ``fps`` with a ``SHORT`` px short side, the first ``frames`` of them."""
     w, h = _size(path)
-    hh = int(round(WIDTH * h / w / 2)) * 2
-    cmd = [FFMPEG, "-v", "error", "-nostdin", "-i", str(path), "-vf", f"fps={fps},scale={WIDTH}:{hh},format=gray"]
+    if w <= h:
+        ww, hh = SHORT, int(round(SHORT * h / w / 2)) * 2
+    else:
+        ww, hh = int(round(SHORT * w / h / 2)) * 2, SHORT
+    cmd = [FFMPEG, "-v", "error", "-nostdin", "-i", str(path), "-vf", f"fps={fps},scale={ww}:{hh},format=gray"]
     if frames is not None:
         cmd += ["-frames:v", str(frames)]
     raw = subprocess.run(cmd + ["-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(-1, hh, WIDTH)
+    return np.frombuffer(raw, np.uint8).reshape(-1, hh, ww)
 
 
 def roi_mask(shape: tuple[int, int], roi: list[float] | None) -> np.ndarray:
@@ -114,26 +128,27 @@ def estimate(prev: np.ndarray, cur: np.ndarray, mask: np.ndarray) -> dict:
     dx, dy = (m @ c) - c[:2]
     warped = cv2.warpAffine(prev, m, (w, h), borderMode=cv2.BORDER_REPLICATE)
     changed = (cv2.absdiff(warped, cur) > DIFF_LEVEL) & (mask > 0)
-    changed[:EDGE_PX] = changed[-EDGE_PX:] = False
-    changed[:, :EDGE_PX] = changed[:, -EDGE_PX:] = False
-    inner = (mask[EDGE_PX:-EDGE_PX, EDGE_PX:-EDGE_PX] > 0).sum()
+    edge = max(1, round(EDGE_SHARE * min(h, w)))
+    changed[:edge] = changed[-edge:] = False
+    changed[:, :edge] = changed[:, -edge:] = False
+    inner = (mask[edge:-edge, edge:-edge] > 0).sum()
     resid = float(changed.sum() / inner) if inner else 0.0
     return {"zoom": s, "dx": float(dx), "dy": float(dy), "inlier": inl, "resid": resid, "changed": changed}
 
 
-def is_static(row: dict) -> bool:
-    return (abs(row["zoom"] - 1) < STILL_ZOOM and math.hypot(row["dx_a"], row["dy_a"]) < STILL_SHIFT_PX
+def is_static(row: dict, short: int) -> bool:
+    return (abs(row["zoom"] - 1) < STILL_ZOOM and math.hypot(row["dx_a"], row["dy_a"]) / short < STILL_SHIFT_SHARE
             and row["resid"] < STILL_RESID)
 
 
-def _kind(row: dict, k: float) -> str:
-    rate = abs(math.log(max(row["zoom"], 1e-6)))
-    speed = math.hypot(row["dx_a"], row["dy_a"]) * k
-    if rate > math.log1p(FAST_RATE) or speed > FAST_PX_F:
+def _kind(row: dict, short: int, fps: int) -> str:
+    rate = abs(math.log(max(row["zoom"], 1e-6))) * fps
+    speed = math.hypot(row["dx_a"], row["dy_a"]) / short * fps
+    if rate > FAST_RATE_S or speed > FAST_SHARE_S:
         return "fast"
-    if rate > math.log1p(PUSH_RATE):
+    if rate > PUSH_RATE_S:
         return "push" if row["zoom"] > 1 else "pull"
-    return "pan" if speed > PAN_PX_F else "hold"
+    return "pan" if speed > PAN_SHARE_S else "hold"
 
 
 def _runs(labels: list[str]) -> list[list]:
@@ -146,9 +161,9 @@ def _runs(labels: list[str]) -> list[list]:
     return runs
 
 
-def _merge(runs: list[list]) -> list[list]:
+def _merge(runs: list[list], fps: int) -> list[list]:
     def short(r):
-        return r[2] - r[1] < (FAST_MIN_RUN_F if r[0] == "fast" else MIN_RUN_F)
+        return r[2] - r[1] < frames_of(FAST_MIN_RUN_S if r[0] == "fast" else MIN_RUN_S, fps)
 
     while len(runs) > 1 and any(short(r) for r in runs):
         i = min((j for j, r in enumerate(runs) if short(r)), key=lambda j: runs[j][2] - runs[j][1])
@@ -167,11 +182,14 @@ def _merge(runs: list[list]) -> list[list]:
     return runs
 
 
-def analyse_shot(frames: np.ndarray, mask: np.ndarray, guards: list[int] | None = None) -> dict:
+def analyse_shot(frames: np.ndarray, mask: np.ndarray, fps: int, guards: list[int] | None = None) -> dict:
     """Per-frame rows (``f`` is the later frame of each pair, shot-local), segments, path, activity, still count.
-    ``guards`` are shot-local frames of cuts and soft cuts; rows within ``CUT_GUARD_F`` of one are low."""
+    Shifts are px of a frame whose short side is ``REF_SHORT``. ``guards`` are shot-local frames of cuts and soft
+    cuts; rows within ``CUT_GUARD_S`` of one are low."""
     n = len(frames)
-    k = REF_WIDTH / frames.shape[2]
+    short = min(frames.shape[1:])
+    k = REF_SHORT / short
+    guard = frames_of(CUT_GUARD_S, fps)
     guards = sorted({0, n, *(guards or [])})
     rows, activity = [], np.zeros(frames.shape[1:], np.float64)
     zoom, x, y = 1.0, 0.0, 0.0
@@ -179,14 +197,14 @@ def analyse_shot(frames: np.ndarray, mask: np.ndarray, guards: list[int] | None 
         e = estimate(frames[f - 1], frames[f], mask)
         activity += e["changed"]
         zoom, x, y = zoom * e["zoom"], x + e["dx"] * k, y + e["dy"] * k
-        low = min(abs(f - g) for g in guards) <= CUT_GUARD_F or e["inlier"] < INLIER_MIN
+        low = min(abs(f - g) for g in guards) <= guard or e["inlier"] < INLIER_MIN
         rows.append({"f": f, "zoom": round(e["zoom"], 5), "dx": round(e["dx"] * k, 2), "dy": round(e["dy"] * k, 2),
                      "dx_a": e["dx"], "dy_a": e["dy"], "inlier": round(e["inlier"], 3), "resid": round(e["resid"], 5),
                      "cum_zoom": zoom, "cum_x": x, "cum_y": y, "low": bool(low)})
     for r in rows:
-        r["static"] = is_static(r)
+        r["static"] = is_static(r, short)
     segments = []
-    for lab, a, b in _merge(_runs([_kind(r, k) for r in rows])):
+    for lab, a, b in _merge(_runs([_kind(r, short, fps) for r in rows]), fps):
         part = rows[a:b]
         z0 = rows[a - 1]["cum_zoom"] if a else 1.0
         x0, y0 = (rows[a - 1]["cum_x"], rows[a - 1]["cum_y"]) if a else (0.0, 0.0)
@@ -196,11 +214,11 @@ def analyse_shot(frames: np.ndarray, mask: np.ndarray, guards: list[int] | None 
                          "pan_px": [round(part[-1]["cum_x"] - x0), round(part[-1]["cum_y"] - y0)],
                          "confidence": "low" if lows * 2 > len(part) else "high"})
     path = [{"f": r["f"], "zoom": round(r["cum_zoom"], 4), "x": round(r["cum_x"]), "y": round(r["cum_y"])}
-            for i, r in enumerate(rows) if (i + 1) % PATH_STEP_F == 0 or i == len(rows) - 1]
+            for i, r in enumerate(rows) if (i + 1) % frames_of(PATH_STEP_S, fps) == 0 or i == len(rows) - 1]
     h, w = activity.shape
     cells = [[round(float(activity[h * i // 3:h * (i + 1) // 3, w * j // 3:w * (j + 1) // 3].mean() / max(n - 1, 1)), 5)
               for j in range(3)] for i in range(3)]
-    sure = [r for r in rows if not (min(abs(r["f"] - g) for g in guards) <= CUT_GUARD_F)]
+    sure = [r for r in rows if not (min(abs(r["f"] - g) for g in guards) <= guard)]
     confidence = "high" if sure and np.mean([r["inlier"] for r in sure]) >= INLIER_MIN else "low"
     last = dict(rows[-1]) if rows else {"cum_zoom": 1.0, "cum_x": 0.0, "cum_y": 0.0}
     for r in rows:
@@ -260,10 +278,10 @@ def analyse(video: Path) -> dict:
         if b - a < 2:
             continue
         shot = {"n": n, "from_f": a, "to_f": b,
-                **analyse_shot(frames[a:b], mask, [c - a for c in soft if a < c < b])}
+                **analyse_shot(frames[a:b], mask, fps, [c - a for c in soft if a < c < b])}
         _strip(frames[a:b], shot, str(n), video / "reference" / "motion" / f"{n}.jpg")
         shots.append(shot)
-    doc = {"schema": SCHEMA, "source": str(reference_file(video, ref)), "fps": fps, "width_ref": REF_WIDTH,
+    doc = {"schema": SCHEMA, "source": str(reference_file(video, ref)), "fps": fps, "short_ref": REF_SHORT,
            "caption_roi": ref.get("caption_roi"), "shots": shots}
     _write(video / "reference" / "motion.json", doc)
     return doc
@@ -289,20 +307,21 @@ def analyse_ours(mp4: Path, timeline: dict, frames: np.ndarray | None = None) ->
     for s in timeline["shots"]:
         a, b = s["record_f"], s["record_f"] + s["dur_f"]
         shots.append({"id": s["id"], "from_f": a, "to_f": b, "deadpan_from_f": s.get("deadpan_from_f"),
-                      **analyse_shot(frames[a:b], mask)})
+                      **analyse_shot(frames[a:b], mask, timeline["fps"])})
     return {"shots": shots}
 
 
-def static(mp4: Path, timeline: dict, allow: list[str] | None = None, ours: dict | None = None) -> list[dict]:
-    """Per Shot: static frames (pairs inside the Shot, before ``deadpan_from_f``) against the allowance
-    ``max(STATIC_MIN_ALLOWED, floor(STATIC_SHARE x frames))``; ``allow``ed Shots are ``allowed``."""
+def static(mp4: Path, timeline: dict, allow: list[str] | None = None, ours: dict | None = None,
+           policy: StaticPolicy = StaticPolicy()) -> list[dict]:
+    """Per Shot: static frames (pairs inside the Shot, before ``deadpan_from_f``) against the ``policy``
+    allowance; ``allow``ed Shots are ``allowed``."""
     ours = ours or analyse_ours(mp4, timeline)
     rows = []
     for s in ours["shots"]:
         dp = s.get("deadpan_from_f")
         counted = [r for r in s["frames"] if dp is None or r["f"] < dp]
         n_static = sum(r["static"] for r in counted)
-        allowed = max(STATIC_MIN_ALLOWED, math.floor(STATIC_SHARE * len(counted)))
+        allowed = max(policy.min_allowed, math.floor(policy.share * len(counted)))
         status = "allowed" if s["id"] in (allow or []) else "pass" if n_static <= allowed else "fail"
         rows.append({"shot": s["id"], "frames": len(counted), "static": n_static, "allowed": allowed, "status": status,
                      "static_f": [r["f"] for r in counted if r["static"]]})
@@ -335,6 +354,7 @@ def compare_rows(ref_motion: dict, ours: dict, deviations: dict | None = None,
     of each fast segment, amplitude (info), then the static rows. Low confidence makes a row ``info``; a failed
     row named in ``deviations`` becomes ``deviation``."""
     deviations = deviations or {}
+    tol = frames_of(FAST_TOL_S, ref_motion["fps"])
     rows: list[dict] = []
 
     def add(sid, n, kind, status, note, conf="high"):
@@ -353,16 +373,17 @@ def compare_rows(ref_motion: dict, ours: dict, deviations: dict | None = None,
             ok = _sign(oz, ZOOM_SIGN_EPS) == _sign(rz, ZOOM_SIGN_EPS)
             add(sid, n, "zoom", "pass" if ok else "fail", f"ref {r['zoom_end']:.3f}, ours {o['zoom_end']:.3f}",
                 r["confidence"])
-        axes = [i for i in (0, 1) if abs(r["pan_px"][i]) >= PAN_DIR_MIN_PX]
+        axes = [i for i in (0, 1) if abs(r["pan_px"][i]) >= PAN_DIR_MIN_SHARE * REF_SHORT]
         if axes:
-            ok = all(_sign(o["pan_px"][i], PAN_SIGN_MIN_PX) == _sign(r["pan_px"][i], PAN_SIGN_MIN_PX) for i in axes)
+            eps = PAN_SIGN_MIN_SHARE * REF_SHORT
+            ok = all(_sign(o["pan_px"][i], eps) == _sign(r["pan_px"][i], eps) for i in axes)
             add(sid, n, "pan", "pass" if ok else "fail", f"ref {r['pan_px']} px, ours {o['pan_px']} px",
                 r["confidence"])
         ours_fast = [s["from_f"] for s in o["segments"] if s["kind"] == "fast"]
         for seg in (s for s in r["segments"] if s["kind"] == "fast"):
-            near = [f for f in ours_fast if abs(f - seg["from_f"]) <= FAST_TOL_F]
+            near = [f for f in ours_fast if abs(f - seg["from_f"]) <= tol]
             add(sid, n, "fast", "pass" if near else "fail",
-                f"ref fast from f{seg['from_f']}, ours {('from f' + str(near[0])) if near else 'none within ±4'}",
+                f"ref fast from f{seg['from_f']}, ours {('from f' + str(near[0])) if near else f'none within ±{tol}'}",
                 seg["confidence"])
         add(sid, n, "amplitude", "info",
             f"zoom ref {r['zoom_end']:.3f} ours {o['zoom_end']:.3f}; pan ref {r['pan_px']} ours {o['pan_px']}")
@@ -403,13 +424,14 @@ def side_by_side(ref_file: Path, ref: dict, ours: Path, timeline: dict, out: Pat
 COLUMNS = ("shot", "ref", "kind", "status", "note")
 
 
-def gap_md(timeline: dict, rows: list[dict], side: Path | None) -> str:
+def gap_md(timeline: dict, rows: list[dict], side: Path | None, policy: StaticPolicy) -> str:
     bad = [r for r in rows if r["status"] == "fail"]
     head = [f"# Motion gap: {timeline.get('episode', '')} against the reference", "",
             f"- timeline `source_hash`: `{timeline.get('source_hash', '')}`",
             f"- zoom direction where the reference changes {ZOOM_DIR_MIN:.0%} or more; pan direction where it moves "
-            f"{PAN_DIR_MIN_PX} px or more; each reference `fast` start within ±{FAST_TOL_F} frames; amplitude is info",
-            f"- static: more than {STATIC_SHARE:.0%} static frames fail a Shot ({STATIC_MIN_ALLOWED} always allowed)",
+            f"{PAN_DIR_MIN_SHARE:.2%} of the short side or more; each reference `fast` start within "
+            f"±{frames_of(FAST_TOL_S, timeline['fps'])} frames; amplitude is info",
+            f"- static: more than {policy.share:.0%} static frames fail a Shot ({policy.min_allowed} always allowed)",
             *([f"- side-by-side: `{side}`"] if side else []), f"- failed rows: {len(bad)}", "",
             "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     body = ["| " + " | ".join("" if r[c] is None else str(r[c]).replace("|", "\\|") for c in COLUMNS) + " |"
@@ -431,6 +453,19 @@ def _static_table(rows: list[dict]) -> str:
                      for r in rows)
 
 
+def static_policy(video: Path, share: float | None = None, min_allowed: int | None = None) -> StaticPolicy:
+    """Defaults, then ``reference/reference.json`` ``static: {share, min_allowed}`` when present, then the flags."""
+    try:
+        ref = schema.read_json(video / "reference" / "reference.json")
+    except schema.EpisodeError:
+        ref = {}
+    conf = (ref.get("static") if isinstance(ref, dict) else None) or {}
+    base = StaticPolicy()
+    return StaticPolicy(share=share if share is not None else conf.get("share", base.share),
+                        min_allowed=min_allowed if min_allowed is not None else conf.get("min_allowed",
+                                                                                         base.min_allowed))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cf.toon.refmotion")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -442,6 +477,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--ours", required=True, help="full picture-only preview mp4")
         p.add_argument("--timeline", help="timeline.json (default: toon/preview/, else toon/)")
         p.add_argument("--allow", nargs="*", default=[], help="Shots exempt from the static rule")
+        p.add_argument("--static-share", type=float, help="share of a Shot's frames that may be static")
+        p.add_argument("--static-min-allowed", type=int, help="static frames always allowed per Shot")
+    sub.choices["compare"].add_argument("--deviations", help="deviations file (default: <video>/notes/deviations.md)")
     args = ap.parse_args(argv)
     video = Path(args.video)
     try:
@@ -454,7 +492,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         timeline = _timeline(video, args.timeline)
         ours = analyse_ours(Path(args.ours), timeline)
-        st = static(Path(args.ours), timeline, args.allow, ours)
+        policy = static_policy(video, args.static_share, args.static_min_allowed)
+        st = static(Path(args.ours), timeline, args.allow, ours, policy)
         if args.cmd == "static":
             print(_static_table(st))
             return 1 if any(r["status"] == "fail" for r in st) else 0
@@ -464,10 +503,11 @@ def main(argv: list[str] | None = None) -> int:
         except schema.EpisodeError:
             raise MotionError("reference/motion.json missing: run python -m cf.toon.refmotion analyse first") from None
         motion["shifts"] = ref.get("shifts") or []
-        rows = compare_rows(motion, ours, read_deviations(video / "notes" / "deviations.md"), st)
+        deviations = Path(args.deviations) if args.deviations else video / DEVIATIONS
+        rows = compare_rows(motion, ours, read_deviations(deviations), st)
         side = side_by_side(reference_file(video, ref), ref, Path(args.ours), timeline,
                             Path(args.ours).with_name(f"side-by-side-{Path(args.ours).stem}.mp4"))
-        md = gap_md(timeline, rows, side)
+        md = gap_md(timeline, rows, side, policy)
         (video / "reference" / "motion-gap.md").write_text(md, encoding="utf-8")
         _write(video / "reference" / "motion-gap.json",
                {"schema": GAP_SCHEMA, "source_hash": timeline.get("source_hash"), "ours": str(args.ours),

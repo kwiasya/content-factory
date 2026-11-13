@@ -151,6 +151,12 @@ def audio_graph(timeline: dict, start_f: int, end_f: int) -> tuple[list[str], st
     return files, ";".join(chains)
 
 
+def _render_s(summary: dict, wall_s: float) -> float:
+    """The renderer's own render seconds (no bundle or browser start), else the wall clock around the call."""
+    got = summary.get("render_s")
+    return float(got) if isinstance(got, (int, float)) else wall_s
+
+
 def _video_frames(mp4: Path) -> int:
     out = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
                           "stream=nb_read_packets", "-of", "csv=p=0", str(mp4)], capture_output=True, text=True)
@@ -260,7 +266,8 @@ def build(timeline: dict, video: Path, *, timeline_path: Path | None = None, asp
     t = time.perf_counter()
     got = renderer.render(timeline_path, work, aspect=aspect, frames=None if full else (start_f, end_f),
                           picture_only=picture_only, plate_only=plate_only, stills=still_f)
-    render_s = time.perf_counter() - t
+    render_wall_s = time.perf_counter() - t
+    render_s = _render_s(got, render_wall_s)
     rendered = Path(got["preview"])
     n = end_f - start_f
     if _video_frames(rendered) != n:
@@ -293,9 +300,9 @@ def build(timeline: dict, video: Path, *, timeline_path: Path | None = None, asp
             if a >= b:
                 continue
             t = time.perf_counter()
-            renderer.render(timeline_path, work, aspect=aspect, frames=(a, b), picture_only=picture_only,
-                            plate_only=plate_only, stills=[])
-            ms = (time.perf_counter() - t) * 1000 / (b - a)
+            one = renderer.render(timeline_path, work, aspect=aspect, frames=(a, b), picture_only=picture_only,
+                                  plate_only=plate_only, stills=[])
+            ms = _render_s(one, time.perf_counter() - t) * 1000 / (b - a)
             report["profile"].append({"shot": s["id"], "frames": b - a, "ms_per_frame": round(ms, 1)})
             if ms > SHOT_MS_PER_FRAME_MAX:
                 over.append(f"{s['id']} ms_per_frame {ms:.1f} > {SHOT_MS_PER_FRAME_MAX:g}")
@@ -303,6 +310,7 @@ def build(timeline: dict, video: Path, *, timeline_path: Path | None = None, asp
     if full and total_s > FULL_PREVIEW_S_MAX:
         over.append(f"total_s {total_s:.1f} > {FULL_PREVIEW_S_MAX:g}")
     report["timing"] = {"compile_s": round(compile_s, 2), "render_s": round(render_s, 2),
+                        "render_wall_s": round(render_wall_s, 2),
                         "ms_per_frame": round(ms_per_frame, 1), "mux_s": round(mux_s, 2), "total_s": round(total_s, 2),
                         "lufs": lufs, "over_budget": over}
     out(str(target))

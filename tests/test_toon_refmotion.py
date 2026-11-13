@@ -98,8 +98,8 @@ def test_moving_dots_raise_activity_and_not_zoom(analysed):
 def test_frames_near_a_cut_are_low_confidence(analysed):
     _, doc = analysed
     rows = doc["shots"][1]["frames"]
-    assert all(r["low"] for r in rows if r["f"] <= refmotion.CUT_GUARD_F)
-    assert not any(r["low"] for r in rows if refmotion.CUT_GUARD_F < r["f"] < N - refmotion.CUT_GUARD_F)
+    assert all(r["low"] for r in rows if r["f"] <= refmotion.frames_of(refmotion.CUT_GUARD_S, FPS))
+    assert not any(r["low"] for r in rows if refmotion.frames_of(refmotion.CUT_GUARD_S, FPS) < r["f"] < N - refmotion.frames_of(refmotion.CUT_GUARD_S, FPS))
 
 
 def timeline(shots: list[tuple[str, int, int | None]]) -> dict:
@@ -180,3 +180,74 @@ def test_deviations_are_read_from_tagged_lines(tmp_path):
     md = tmp_path / "deviations.md"
     md.write_text("# b009\n- [motion s05 pan] the dog runs behind Eli\n- no dissolves\n")
     assert refmotion.read_deviations(md) == {("s05", "pan"): "the dog runs behind Eli"}
+
+
+def wide(tex: np.ndarray, zoom: float = 1.0, dx: float = 0.0) -> np.ndarray:
+    th, tw = tex.shape
+    w, h = 1280, 720
+    m = np.array([[zoom * 2, 0, w / 2 - zoom * tw + dx], [0, zoom * 2, h / 2 - zoom * th]], dtype=np.float64)
+    return cv2.warpAffine(tex, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+
+def write_wide(frames: list[np.ndarray], path: Path, fps: int = FPS) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "1280x720",
+                          "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", str(path)],
+                         stdin=subprocess.PIPE)
+    p.communicate(b"".join(f.tobytes() for f in frames))
+    assert p.returncode == 0
+    return path
+
+
+def test_a_16x9_clip_is_read_by_its_short_side_and_measured_in_1080p_pixels(tmp_path):
+    tex = texture(5)
+    mp4 = write_wide([wide(tex, 1.08 ** (k / (N - 1))) for k in range(N)] +
+                     [wide(tex, 1.0, 40.0 * k / (N - 1)) for k in range(N)], tmp_path / "wide.mp4")
+    frames = refmotion.read_gray(mp4, FPS)
+    assert frames.shape[1:] == (360, 640)
+    mask = refmotion.roi_mask(frames.shape[1:], None)
+    zoomed = refmotion.analyse_shot(frames[:N], mask, FPS)
+    panned = refmotion.analyse_shot(frames[N:], mask, FPS)
+    assert abs(zoomed["zoom_end"] - 1.08) < 0.01
+    assert {s["kind"] for s in zoomed["segments"]} == {"push"}
+    assert abs(panned["pan_px"][0] - 60) < 4
+    assert {s["kind"] for s in panned["segments"]} == {"pan"}
+
+
+def test_frame_counts_scale_with_the_fps(tmp_path):
+    tex = texture()
+    frames = np.stack([view(tex, 1.0, 20.0 * k / 59) for k in range(60)])
+    rows = refmotion.analyse_shot(frames, refmotion.roi_mask(frames.shape[1:], None), 60)["frames"]
+    assert all(r["low"] for r in rows if r["f"] <= 8)
+    assert not any(r["low"] for r in rows if 8 < r["f"] < 52)
+    assert refmotion.frames_of(refmotion.FAST_TOL_S, 60) == 8
+
+
+def test_the_static_policy_comes_from_flags_and_reference_json(tmp_path):
+    tex = texture()
+    video = tmp_path / "video"
+    mp4 = write_mp4(push(tex) + hold(tex), video / "out" / "ours.mp4")
+    tl = video / "tl.json"
+    tl.write_text(json.dumps(timeline([("s01", N, None), ("s02", N, None)])))
+    base = ["static", str(video), "--ours", str(mp4), "--timeline", str(tl)]
+    assert refmotion.main(base) == 1
+    assert refmotion.main(base + ["--static-min-allowed", str(N)]) == 0
+    (video / "reference").mkdir()
+    (video / "reference" / "reference.json").write_text(json.dumps({"static": {"share": 1.0}}))
+    assert refmotion.main(base) == 0
+    assert refmotion.main(base + ["--static-share", "0.1"]) == 1
+
+
+def test_compare_reads_deviations_from_the_given_path(analysed, tmp_path):
+    video, _ = analysed
+    tex = texture()
+    ours = write_mp4(hold(tex) * 4, tmp_path / "ours.mp4")
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps(timeline([("s1", N, None), ("s2", N, None), ("s3", N, None), ("s4", N, None)])))
+    dev = tmp_path / "elsewhere.md"
+    dev.write_text("- [motion s1 zoom] held on purpose\n")
+    refmotion.main(["compare", str(video), "--ours", str(ours), "--timeline", str(tl), "--deviations", str(dev),
+                    "--allow", "s1", "s2", "s3", "s4"])
+    rows = json.loads((video / "reference" / "motion-gap.json").read_text())["rows"]
+    zoom = next(r for r in rows if (r["shot"], r["kind"]) == ("s1", "zoom"))
+    assert zoom["status"] == "deviation" and "held on purpose" in zoom["note"]

@@ -17,39 +17,39 @@ python -m cf.toon preview <video> [--episode PATH] [--aspect 9x16] [--shots ids 
 `--shots` takes the record span from the first to the last named Shot; `--frames A:B` is record frames with `B` exclusive. The last printed line is the timing JSON:
 
 ```
-{"compile_s", "render_s", "ms_per_frame", "mux_s", "total_s", "lufs", "over_budget": [...]}
+{"compile_s", "render_s", "render_wall_s", "ms_per_frame", "mux_s", "total_s", "lufs", "over_budget": [...]}
 ```
 
-`lufs` is the mix's integrated loudness (`null` when silent). Budgets, constants in `cf.toon.preview`: `SHOT_MS_PER_FRAME_MAX` 60 ms/frame (the range, and each Shot under `--profile`) and `FULL_PREVIEW_S_MAX` 90 s for a full preview with sound. Over a budget the run still exits 0 and names it in `over_budget`. Exit 1 when the episode does not compile or the preview cannot be made.
+`render_s` is the renderer's own render time from its summary (no bundle or browser start), `render_wall_s` the wall clock around the call; `ms_per_frame` and the `--profile` rows use `render_s`, so a short Shot is not charged for the startup. `lufs` is the mix's integrated loudness (`null` when silent). Budgets, constants in `cf.toon.preview`: `SHOT_MS_PER_FRAME_MAX` 60 ms/frame (the range, and each Shot under `--profile`) and `FULL_PREVIEW_S_MAX` 90 s for a full preview with sound. Over a budget the run still exits 0 and names it in `over_budget`. Exit 1 when the episode does not compile or the preview cannot be made.
 
 Tests: `tests/test_toon_preview.py` (a fake renderer writes the mp4; the mix is decoded and measured at the placed frames).
 
 ## `python -m cf.toon.refmotion`
 
-One estimator for the reference and for our preview: grey frames at 360 px through an ffmpeg pipe, `goodFeaturesToTrack`, pyramidal LK and `estimateAffinePartial2D` with RANSAC, per pair of frames inside a shot. Per frame it gives the similarity (zoom, the frame centre's shift in px at 1080 width) and the inlier share, and the residual: the share of pixels that still change by more than 18 grey levels once the earlier frame is warped by that motion (a 20 px border and the caption ROI left out). Constants live in `src/cf/toon/refmotion.py`.
+One estimator for the reference and for our preview, 9:16 or 16:9: grey frames with a 360 px short side through an ffmpeg pipe, `goodFeaturesToTrack`, pyramidal LK and `estimateAffinePartial2D` with RANSAC, per pair of frames inside a shot. Per frame it gives the similarity (zoom, the frame centre's shift in px of a frame whose short side is 1080) and the inlier share, and the residual: the share of pixels that still change by more than 18 grey levels once the earlier frame is warped by that motion (a border of 5.5 % of the short side and the caption ROI left out). Sizes are shares of the short side and times are seconds (frame counts are `round(seconds × fps)`, the values below at 30 fps), so 16:9 and other frame rates measure alike. Constants live in `src/cf/toon/refmotion.py`.
 
-- Static frame: `|zoom − 1| < 0.0006`, shift under 0.15 px at 360 px, residual under 0.2 %.
-- Frame class: `fast` above 1 % zoom a frame or 12 px a frame; else `push` or `pull` above 0.08 % a frame; else `pan` above 1.5 px a frame; else `hold`. Runs shorter than 3 frames (2 for `fast`) join a neighbour; the runs are the segments.
-- Confidence: a frame is low within 4 frames of a cut or soft cut and where its inlier share is under 0.75; a segment is low when most of its frames are; a shot is low when the mean inlier share of its frames away from cuts is under 0.75.
+- Static frame: `|zoom − 1| < 0.0006`, shift under 0.04 % of the short side, residual under 0.2 %.
+- Frame class: `fast` above a zoom rate of 0.3 a second (log) or 33 % of the short side a second; else `push` or `pull` above 0.024 a second (0.08 % a frame at 30 fps); else `pan` above 4.2 % of the short side a second (1.5 px a frame at 1080 and 30 fps); else `hold`. Runs shorter than 0.1 s (2/30 s for `fast`) join a neighbour; the runs are the segments.
+- Confidence: a frame is low within 4/30 s of a cut or soft cut and where its inlier share is under 0.75; a segment is low when most of its frames are; a shot is low when the mean inlier share of its frames away from cuts is under 0.75.
 
 ### `analyse <video>`
 
 Reads `<video>/reference/reference.json` (`cf-bench-reference/1`): `fps`, `end_f`, `cuts_f`, `soft_cuts_f`, the optional `file` (the source, relative to `reference/`; default the `v.<video ext>` in `reference/src/dl/`) and the optional `caption_roi` `[x0, y0, x1, y1]` in fractions of the frame (left out of features and residuals; a burnt-in caption band). Writes `reference/motion.json` (`cf-bench-motion/1`): per reference shot `n`, `from_f`, `to_f`, `zoom_end`, `pan_px`, `still_frames`, `inlier_mean`, `confidence`, a 3×3 `activity` map (mean residual per cell), a `path` every 4 frames (`f`, `zoom`, `x`, `y`, cumulative), `segments` (`from_f`, `to_f`, `kind`, `zoom`, `pan_px`, `confidence`) and the per-frame rows; and a labelled strip per shot, `reference/motion/<n>.jpg`. The agent step after it writes `reference/motion-brief.md` from these, the strips and `words.json`.
 
-### `static <video> --ours <preview> [--timeline PATH] [--allow <shot>…]`
+### `static <video> --ours <preview> [--timeline PATH] [--allow <shot>…] [--static-share S] [--static-min-allowed N]`
 
-The no-static rule, with or without a reference. `--ours` is a full picture-only preview (`preview --picture-only`); Shot boundaries and `deadpan_from_f` come from `--timeline`, default `<video>/toon/preview/timeline.json`, else `<video>/toon/timeline.json`. Per Shot it counts static frames before `deadpan_from_f` and fails the Shot when there are more than `max(2, floor(10 % of them))`; `--allow`ed Shots are `allowed`. Exit 1 on a failed Shot. With characters on 2s and loops on 3s, a held camera fails it.
+The no-static rule, with or without a reference. `--ours` is a full picture-only preview (`preview --picture-only`); Shot boundaries and `deadpan_from_f` come from `--timeline`, default `<video>/toon/preview/timeline.json`, else `<video>/toon/timeline.json`. Per Shot it counts static frames before `deadpan_from_f` and fails the Shot when there are more than `max(min_allowed, floor(share × them))`; `--allow`ed Shots are `allowed`. The policy (`refmotion.StaticPolicy`) defaults to `share` 0.10 and `min_allowed` 2; `reference/reference.json` may set `"static": {"share": …, "min_allowed": …}`, and the flags override both. Exit 1 on a failed Shot. With characters on 2s and loops on 3s, a held camera fails it.
 
-### `compare <video> --ours <preview> [--timeline PATH] [--allow <shot>…]`
+### `compare <video> --ours <preview> [--timeline PATH] [--allow <shot>…] [--static-share S] [--static-min-allowed N] [--deviations PATH]`
 
 Needs `motion.json` (run `analyse` first). Each reference shot is matched to our Shot whose record start is nearest its start plus the summed `shifts` before it. Rows:
 
 - `zoom`: where the reference zoom changes 2 % or more, ours changes the same way (by more than 0.5 %);
-- `pan`: on each axis where the reference moves 30 px or more, ours moves the same way (1 px or more);
-- `fast`: each reference `fast` segment has one of ours starting within ±4 shot frames;
+- `pan`: on each axis where the reference moves 2.75 % of the short side or more (about 30 px at 1080), ours moves the same way (0.1 % or more);
+- `fast`: each reference `fast` segment has one of ours starting within ±4/30 s (4 shot frames at 30 fps);
 - `amplitude`: zoom and pan sizes side by side, always `info` (ours follows the prototype's strength);
 - `static`: the `static` rows above.
 
-A row on a low-confidence shot or segment is `info`. A failed row becomes `deviation` when `<video>/notes/deviations.md` has a line tagged `[motion <our shot> <row kind>]`; the rest of the line is the reason, e.g. `- [motion s05 pan] the dog runs behind Eli`. Writes `reference/motion-gap.md` and `motion-gap.json` (`cf-bench-motion-gap/1`) and the side-by-side `side-by-side-<preview stem>.mp4` next to `--ours`: the reference left, re-timed by `shifts` (held frames for a positive `by_f`), ours right, both 960 px high, ours' length and sound. Exit 1 on a failed row, 2 when an input is missing.
+A row on a low-confidence shot or segment is `info`. A failed row becomes `deviation` when the deviations file (`--deviations`, default `<video>/notes/deviations.md`) has a line tagged `[motion <our shot> <row kind>]`; the rest of the line is the reason, e.g. `- [motion s05 pan] the dog runs behind Eli`. Writes `reference/motion-gap.md` and `motion-gap.json` (`cf-bench-motion-gap/1`) and the side-by-side `side-by-side-<preview stem>.mp4` next to `--ours`: the reference left, re-timed by `shifts` (held frames for a positive `by_f`), ours right, both 960 px high, ours' length and sound. Exit 1 on a failed row, 2 when an input is missing.
 
-Tests: `tests/test_toon_refmotion.py` makes synthetic clips (a textured frame pushed 1.00→1.08, panned 60 px, held, and held under moving dots) and checks the measures, the static rule and the compare row statuses.
+Tests: `tests/test_toon_refmotion.py` makes synthetic clips (a textured frame pushed 1.00→1.08, panned 60 px, held, and held under moving dots; a 16:9 push and pan; a 60 fps pan) and checks the measures, the static rule and the compare row statuses.
