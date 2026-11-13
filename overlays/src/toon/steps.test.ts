@@ -184,3 +184,12 @@ test("shotActorAt runs the idle with the Shot's seed, timing and deadpan tail", 
   assert.deepEqual(shotActorAt(s04, 0, rig, 20, dp), at6);
   assert.notDeepEqual(shotActorAt(s04, 0, rig, 2, dp).pose, at6.pose);
 });
+
+test("an idle's authored phases set how its parts move against each other; the seed shifts the whole actor", () => {
+  const rigP = { ...rig, idles: { pair: { parts: { head: { rot: 3, period_f: 24, phase: 0 }, root: { dy: 4, period_f: 24, phase: 0.25 } } } } };
+  const a: Actor = { ...still, idle: "pair" };
+  const s = (f: number, seed: string) => actorAt(a, rigP, f, 400, 2, timing, env(seed));
+  for (const seed of ["s01|milo|0", "s02|milo|1"])
+    for (const f of [0, 4, 10, 16]) near((s(f, seed).y - 1900) / 4, (s(f + 6, seed).pose.head.rot ?? 0) / 3);
+  assert.notEqual(s(4, "s01|milo|0").pose.head.rot, s(4, "s02|milo|1").pose.head.rot);
+});

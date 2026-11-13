@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { frameState } from "./frameState.ts";
 import { canonicalJson, sha256 } from "./hash.ts";
+import { rng } from "./seed.ts";
 import type { Aspect, ToonTimeline } from "./timeline.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,15 +24,9 @@ const framesOf = (t: ToonTimeline): Frame[] =>
     ),
   );
 
-const shuffled = <T,>(xs: T[], seed: number): T[] => {
+const shuffled = <T,>(xs: T[], seed: string): T[] => {
   const out = [...xs];
-  let a = seed >>> 0;
-  const next = () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let r = Math.imul(a ^ (a >>> 15), 1 | a);
-    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
+  const next = rng(seed);
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
@@ -77,7 +72,7 @@ test("the frame state of every full-fixture Shot, aspect and frame is the same i
   const t = timeline();
   const frames = framesOf(t);
   const inOrder = evaluate(t, frames);
-  const reordered = evaluate(timeline(), shuffled(frames, 20261113));
+  const reordered = evaluate(timeline(), shuffled(frames, "frame-state-order"));
   assert.equal(inOrder.size, frames.length);
   for (const [k, v] of inOrder) assert.equal(reordered.get(k), v, k);
   const script = [

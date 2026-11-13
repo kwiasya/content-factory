@@ -1,5 +1,6 @@
 import { clamp01, easeBy, inOut } from "./ease.ts";
 import type { Aspect, AspectCamera, AspectInfo, Shot } from "./timeline.ts";
+import { hashSeed } from "./seed.ts";
 import type { PlaneTokens } from "./tokens.ts";
 
 export type CameraState = { x: number; y: number; zoom: number };
@@ -7,12 +8,6 @@ export type CameraTiming = { whip: number; snap_zoom: number; snap_zoom_scale: n
 export type CameraContext = { timing: CameraTiming; seed: string; width: number; travelW: number };
 export type CameraTokens = { timing_f: CameraTiming; whip: { travel_w: number } };
 export type PlaneTransform = { tx: number; ty: number; scale: number };
-
-const hashSeed = (s: string): number => {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-};
 
 export const rand = (seed: string, f: number, axis: number): number => {
   let x = hashSeed(`${seed}|${f}|${axis}`);

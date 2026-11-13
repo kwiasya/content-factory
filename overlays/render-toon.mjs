@@ -192,7 +192,18 @@ const partPath = (out) => {
 const started = Date.now();
 const verbose = process.env.CF_OVERLAY_VERBOSE === "1";
 const logLevel = verbose ? "verbose" : "error";
-const summary = args.previewOnly ? { preview: null, frames: 0, stills: [], seconds: 0 } : { rendered: 0, cached: 0, failed: 0, seconds: 0, index: indexPath };
+const summary = args.previewOnly
+  ? { preview: null, frames: 0, stills: [], seconds: 0, render_s: 0 }
+  : { rendered: 0, cached: 0, failed: 0, seconds: 0, render_s: 0, index: indexPath };
+let renderMs = 0;
+const timed = async (run) => {
+  const t = performance.now();
+  try {
+    return await run();
+  } finally {
+    renderMs += performance.now() - t;
+  }
+};
 const entries = [];
 
 const removeBundle = (dir) => {
@@ -208,7 +219,7 @@ const renderPreviewOnly = async (serveUrl, job) => {
     const part = `${job.out}.part`;
     fs.rmSync(part, { recursive: true, force: true });
     fs.mkdirSync(part, { recursive: true });
-    await renderFrames({
+    await timed(() => renderFrames({
       serveUrl,
       composition,
       inputProps: job.inputProps,
@@ -220,7 +231,7 @@ const renderPreviewOnly = async (serveUrl, job) => {
       logLevel,
       onStart: () => {},
       onFrameUpdate: () => {},
-    });
+    }));
     const written = fs.readdirSync(part).filter((f) => f.endsWith(".png")).length;
     if (written !== job.frames) throw new Error(`${job.id}: ${written} PNG frames written, ${job.frames} expected`);
     fs.rmSync(job.out, { recursive: true, force: true });
@@ -228,7 +239,7 @@ const renderPreviewOnly = async (serveUrl, job) => {
   } else {
     const part = partPath(job.out);
     fs.rmSync(part, { force: true });
-    await renderMedia({
+    await timed(() => renderMedia({
       serveUrl,
       composition,
       inputProps: job.inputProps,
@@ -239,7 +250,7 @@ const renderPreviewOnly = async (serveUrl, job) => {
       logLevel,
       frameRange: job.frameRange,
       ...media(job),
-    });
+    }));
     fs.renameSync(part, job.out);
     probe(job);
   }
@@ -275,9 +286,9 @@ try {
         fs.rmSync(part, { force: true });
         const composition = await selectComposition({ serveUrl, id: job.compositionId, inputProps: job.inputProps, puppeteerInstance: browser, logLevel });
         if (job.codec === "png") {
-          await renderStill({ serveUrl, composition, inputProps: job.inputProps, output: part, frame: 0, imageFormat: "png", puppeteerInstance: browser, overwrite: true, logLevel });
+          await timed(() => renderStill({ serveUrl, composition, inputProps: job.inputProps, output: part, frame: 0, imageFormat: "png", puppeteerInstance: browser, overwrite: true, logLevel }));
         } else {
-          await renderMedia({
+          await timed(() => renderMedia({
             serveUrl,
             composition,
             inputProps: job.inputProps,
@@ -287,7 +298,7 @@ try {
             overwrite: true,
             logLevel,
             ...media(job),
-          });
+          }));
         }
         fs.renameSync(part, job.out);
         console.error(`render-toon.mjs: rendered ${job.id} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -321,5 +332,6 @@ try {
   releaseLock();
 }
 summary.seconds = Math.round((Date.now() - started) / 100) / 10;
+summary.render_s = Math.round(renderMs / 10) / 100;
 console.log(JSON.stringify(summary));
 process.exit(exitCode);

@@ -96,8 +96,9 @@ const idleAt = (actor: Actor, rig: Rig, fa: number, step: number, env: IdleEnv):
   const add: Pose = {};
   let dx = 0;
   let dy = 0;
+  const seeded = (rand(`${env.seed}|idle`, 0, 0) + 1) / 2;
   for (const [part, p] of Object.entries(idle.parts)) {
-    const phase = p.phase + (rand(`${env.seed}|idle|${part}`, 0, 0) + 1) / 2;
+    const phase = p.phase + seeded;
     const w = Math.sin(2 * Math.PI * (fi / p.period_f + phase));
     if (part === ROOT) {
       dx = (p.dx ?? 0) * w * actor.scale;

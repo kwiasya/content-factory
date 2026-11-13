@@ -1,23 +1,8 @@
+import { rng } from "../seed.ts";
 import { stepFrame } from "../steps.ts";
 import type { Timing } from "../tokens.ts";
 
 type IdleTiming = Pick<Timing, "blink" | "blink_gap" | "breath_pct" | "breath_period">;
-
-const hash = (s: string): number => {
-  let h = 2166136261;
-  for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619);
-  return h >>> 0;
-};
-
-const rng = (seed: string) => {
-  let a = hash(seed);
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
 
 const pick = (r: () => number, lo: number, hi: number, step: number): number => {
   const a = Math.ceil(lo / step);

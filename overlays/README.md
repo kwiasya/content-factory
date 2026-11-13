@@ -68,14 +68,14 @@ node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video
 - File names carry a hash of the job's inputs and of the engine sources, so a second run renders nothing
   (`status: cached`); `--force` renders again.
 - `<video>/toon/render-index.json` lists every file (`cf-toon-render-index/1`); a partial run (`--only`, one `--aspect`) merges into it. A timeline compiled against another `style.json` exits 2. The last stdout line is a JSON summary
-  `{rendered, cached, failed, seconds, index}`; exit 0 ok, 1 render failed, 2 bad input.
+  `{rendered, cached, failed, seconds, render_s, index}`; exit 0 ok, 1 render failed, 2 bad input.
 - `--concurrency` defaults to 8 (a demo picture clip in ProRes 4444 renders fastest there on the M5 Max). Each run deletes its own
   `remotion-*` bundle folder in `$TMPDIR` when it ends.
 - The loop without Resolve (`python -m cf.toon preview`, `docs/toon-loop.md`) calls one aspect with `--preview-only`: an H.264 mp4 of the
   episode into `--out`, never in the render index, and no clips. `--frames A:B` renders record frames `[A, B)` only; `--picture-only`
   leaves out cards and captions (the `layers` prop of the `Toon-<aspect>` composition: `all | picture | plate`); `--plate-only` draws
   the plates alone, without actors, transitions, cards, captions or fx; `--stills F1,F2` adds a lossless PNG per record frame next to
-  the mp4. The last stdout line is `{preview, frames, stills, seconds}` (`preview` is the mp4, or the PNG folder below).
+  the mp4. The last stdout line is `{preview, frames, stills, seconds, render_s}` (`preview` is the mp4, or the PNG folder below; `render_s` is the time inside the render calls, without bundling and browser start).
 - Check-only options (the checker and Gate P; the loop never uses them): `--gl swangle|angle|egl|swiftshader|vulkan|angle-egl` passes
   Chromium's `gl` option (default: Remotion's; `swangle` is software GL, several times slower), and `--preview-codec png` (with
   `--preview-only`; default `h264`) writes the same composition and range through `renderFrames` as one lossless PNG per frame into

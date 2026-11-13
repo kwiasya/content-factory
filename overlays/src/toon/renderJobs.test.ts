@@ -375,3 +375,37 @@ test("a preview-only PNG dump names a folder for the same composition and range,
   assert.equal(dump.inputProps.layers, "picture");
   assert.equal(previewOnlyJob(t, "9x16", { outDir: "/p", layers: "all", frames: null }).codec, "h264");
 });
+
+const moved = (before: (t: ToonTimeline) => void, after: (t: ToonTimeline) => void, aspects: ("9x16" | "16x9")[] = ["9x16", "16x9"]) => {
+  const a = load();
+  before(a);
+  const b = load();
+  after(b);
+  return changedIds(hashes(a, aspects), hashes(b, aspects));
+};
+
+test("a camera key's zoom, ease or frame moves that aspect's picture and the faces under it, and nothing of the other aspect", () => {
+  const key = (t: ToonTimeline) => t.shots[1].camera["9x16"]!.keys[0];
+  for (const change of [(t: ToonTimeline) => void (key(t).zoom = 2.3), (t: ToonTimeline) => void (key(t).ease = "in"), (t: ToonTimeline) => void (key(t).at_f = 14)]) {
+    const got = moved(() => {}, change);
+    assert.ok(got.includes("s02.picture.9x16"), got.join(","));
+    assert.ok(got.includes("s02.c1.9x16"), got.join(","));
+    assert.ok(got.every((id) => id.endsWith(".9x16")), got.join(","));
+  }
+});
+
+test("an actor key's add overlay moves its pictures and the faces of the captions and cards over it", () => {
+  const add = (dx: number) => (t: ToonTimeline) => void (t.shots[0].actors[0].keys[0].add = { head: { dx } });
+  const got = moved(add(10), add(30));
+  for (const id of ["s01.picture.9x16", "s01.picture.16x9", "s01.c1.9x16", "s01.cards.9x16"]) assert.ok(got.includes(id), `${id} in ${got.join(",")}`);
+});
+
+test("an actor key's ease moves its pictures and the faces over it", () => {
+  const got = moved(() => {}, (t) => void (t.shots[0].actors[0].keys[1].ease = "in"));
+  for (const id of ["s01.picture.9x16", "s01.picture.16x9", "s01.c1.9x16", "s01.cards.9x16"]) assert.ok(got.includes(id), `${id} in ${got.join(",")}`);
+});
+
+test("a Rig idle moves the pictures of its actors' Shots and the faces over the idling actor", () => {
+  const got = moved(() => {}, (t) => void (t.rigs.civ.idles!.sway.parts.root.dy = 12));
+  for (const id of ["s01.picture.9x16", "s01.picture.16x9", "s01.c1.9x16", "s01.cards.9x16"]) assert.ok(got.includes(id), `${id} in ${got.join(",")}`);
+});
