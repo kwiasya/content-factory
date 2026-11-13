@@ -55,6 +55,7 @@ export type Timing = {
   blink_gap: [number, number];
   breath_pct: number;
   breath_period: number;
+  push_pct: [number, number];
   [k: string]: unknown;
 };
 
@@ -107,8 +108,17 @@ export type Deadprint = {
     mouths: { lip_sync: string[]; acting: string[] };
     sets: { brows: string[]; eyes: string[]; hands: string[]; gaze: string[] };
     hand_styles: string[];
+    idle: { rot_max_deg: number; shift_max_u: number };
   };
-  planes: Record<"sky" | "far" | "mid" | "stage" | "fg", PlaneTokens>;
+  planes: Record<"sky" | "far" | "mid" | "stage" | "fg", PlaneTokens> & { ground_overlap_max_px: number };
+  camera: { keys_max: number; zoom: [number, number]; travel_min: { zoom_pct: number; pan_px: number } };
+  ambient: {
+    entries_max: number;
+    nodes_max: number;
+    sway_deg_max: number;
+    drift: { wobble_period_f: [number, number]; twinkle_period_f: number };
+    flock: { stagger_f: number; bob_period_f: number };
+  };
   splash: {
     halftone_dot: number;
     halftone_angle: number;

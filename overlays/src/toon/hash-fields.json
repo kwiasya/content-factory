@@ -45,6 +45,9 @@
     "deadpan_from_f": [
       "picture"
     ],
+    "motion": [
+      "picture"
+    ],
     "notes": "unhashed:author notes, never drawn"
   },
   "Actor": {
@@ -94,6 +97,10 @@
       "faces"
     ],
     "cycles": [
+      "picture",
+      "faces"
+    ],
+    "idle": [
       "picture",
       "faces"
     ]

@@ -45,6 +45,7 @@ const pictureSlice = (t: ToonTimeline, s: Shot, aspect: Aspect) => ({
   key: s.key,
   register: s.register,
   deadpan_from_f: s.deadpan_from_f,
+  motion: s.motion,
   camera: s.camera[aspect],
   actors: s.actors,
   rigs: Object.fromEntries([...new Set(s.actors.map((a) => a.rig))].sort().map((r) => [r, t.rigs[r]])),

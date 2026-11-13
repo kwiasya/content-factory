@@ -174,7 +174,7 @@ export const rigSheetSections = (rig: Rig): Section[] => {
       tiles: poseNames.map((p) => ({ label: p, w: POSE_W, h: POSE_H, draw: actorSvg({ ...restState(v0, face), pose: rig.poses[p], poseName: p }, box, POSE_W, POSE_H) })),
     });
   for (const [name, c] of Object.entries(rig.cycles ?? {})) {
-    const actor: TimelineActor = { cast: "sheet", rig: rig.id, plane: "stage", x: 0, y: 0, view: v0, pose: rig.defaults.pose, scale: 1, face, keys: [], cast_ink: null, flip: false, cycles: [{ name, at_f: 0, dur_f: c.period_f }] };
+    const actor: TimelineActor = { cast: "sheet", rig: rig.id, plane: "stage", x: 0, y: 0, view: v0, pose: rig.defaults.pose, scale: 1, face, keys: [], cast_ink: null, flip: false, cycles: [{ name, at_f: 0, dur_f: c.period_f }], idle: null };
     const frames = Array.from({ length: c.period_f / dp.steps.character }, (_, i) => i * dp.steps.character);
     sections.push({
       title: `cycle ${name} · ${c.period_f} f`,

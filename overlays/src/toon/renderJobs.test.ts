@@ -67,6 +67,7 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
     has_cards: { apply: (t) => void (s01(t).has_cards = false) },
     beat: { apply: (t) => void (s01(t).beat = "punchline") },
     deadpan_from_f: { apply: (t) => void (t.shots[3].deadpan_from_f = 8) },
+    motion: { apply: (t) => void (s01(t).motion = []) },
     notes: { apply: (t) => void (s01(t).notes = "rewritten") },
   },
   Actor: {
@@ -83,6 +84,7 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
     cast_ink: { apply: (t) => void (milo(t).cast_ink = "#B83CE0") },
     flip: { apply: (t) => void (milo(t).flip = true) },
     cycles: { apply: (t) => void (milo(t).cycles = []) },
+    idle: { apply: (t) => void (milo(t).idle = null) },
   },
   Card: {
     id: { apply: (t) => void (rule(t).id = "s01.k9") },

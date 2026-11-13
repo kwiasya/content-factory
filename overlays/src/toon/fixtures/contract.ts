@@ -43,6 +43,7 @@ const rig = (id: string, kind: Rig["kind"], height: number, bodyH: number): Rig 
   defaults: { view: "front", pose: "idle", eyes: "half", brows: "neutral", mouth: "X", hands: "open", gaze: "center" },
   contact: [60, 9],
   cycles: { walk: { period_f: 8, poses: ["walk_a", "walk_b"], stride_u: 40 } },
+  idles: { sway: { parts: { head: { rot: 3, period_f: 24, phase: 0.25 }, root: { dy: 4, period_f: 30, phase: 0 } } } },
 });
 
 const face = { eyes: "half", brows: "neutral", mouth: "X", gaze: "center", hands: "open" };
@@ -61,6 +62,7 @@ const actor = (over: Partial<Actor>): Actor => ({
   cast_ink: null,
   flip: false,
   cycles: [],
+  idle: null,
   ...over,
 });
 
@@ -75,14 +77,15 @@ const shot = (over: Partial<Shot> & Pick<Shot, "id" | "record_f" | "dur_f">): Sh
   key: dayKey,
   register: "flat",
   camera: {
-    "9x16": { x: 1600, y: 1500, zoom: 2, move: null },
-    "16x9": { x: 1600, y: 1400, zoom: 1.4, move: { kind: "push", at_f: 0, dur_f: 24, to_zoom: 1.5 } },
+    "9x16": { x: 1600, y: 1500, zoom: 2, move: null, keys: [] },
+    "16x9": { x: 1600, y: 1400, zoom: 1.4, move: { kind: "push", at_f: 0, dur_f: 24, to_zoom: 1.5 }, keys: [] },
   },
   actors: [],
   cards: [],
   has_cards: false,
   beat: null,
   deadpan_from_f: null,
+  motion: [],
   notes: "",
   ...over,
 });
@@ -125,6 +128,7 @@ export const contractTimeline = (): ToonTimeline => ({
             { at_f: 40, pose: "idle", flip: true, snap: true, view: "front" },
           ],
           cycles: [{ name: "walk", at_f: 2, dur_f: 16 }],
+          idle: "sway",
         }),
         actor({ cast: "vex", rig: "hero", plane: "mid", x: 1800, y: 1800, scale: 0.8, cast_ink: "#2F5BFF" }),
       ],
@@ -133,6 +137,7 @@ export const contractTimeline = (): ToonTimeline => ({
         { id: "s01.k2", kind: "label", header: "PIER", body: null, number: null, ink: "#19C9A3", at_f: 6, dur_f: 30, out: "cut", anchor: "world", x: 1200, y: 1300, words: 1, icon: null, chip: null, foot: null },
       ],
       has_cards: true,
+      motion: [{ kind: "sway", items: [{ plane: "far", i: 0, pivot: [1600, 1500] }], deg: 3, period_f: 36 }],
       notes: "Milo walks to the toaster.",
     }),
     shot({
@@ -142,7 +147,10 @@ export const contractTimeline = (): ToonTimeline => ({
       dur_f: 30,
       location: "barn",
       key: { name: "golden", sky: ["#F2B880", "#F6E3BE"], haze: "#F0D9B8", tint: ["#FF8A3D", 0.12], key_deg: 290 },
-      camera: { "9x16": { x: 1400, y: 1400, zoom: 1.8, move: null }, "16x9": { x: 1400, y: 1300, zoom: 1.2, move: null } },
+      camera: {
+        "9x16": { x: 1400, y: 1400, zoom: 1.8, move: null, keys: [{ at_f: 20, x: 1460, y: 1380, zoom: 2.1, ease: "out" }] },
+        "16x9": { x: 1400, y: 1300, zoom: 1.2, move: null, keys: [] },
+      },
       actors: [actor({ y: 1800, keys: [{ at_f: 0, x: 1100 }, { at_f: 10, x: 1500 }] })],
     }),
     shot({
@@ -154,7 +162,7 @@ export const contractTimeline = (): ToonTimeline => ({
       location: null,
       register: "splash",
       key: { name: "power", tint_ink: "#2F5BFF", tint: ["#2F5BFF", 0.55], halftone: true, key_deg: 315, rim: "#FFD60A" },
-      camera: { "9x16": { x: 1600, y: 1500, zoom: 2, move: null }, "16x9": { x: 1600, y: 1400, zoom: 1.4, move: { kind: "whip", at_f: 10 } } },
+      camera: { "9x16": { x: 1600, y: 1500, zoom: 2, move: null, keys: [] }, "16x9": { x: 1600, y: 1400, zoom: 1.4, move: { kind: "whip", at_f: 10 }, keys: [] } },
       actors: [actor({ cast: "vex", rig: "hero", cast_ink: "#2F5BFF" })],
     }),
     shot({

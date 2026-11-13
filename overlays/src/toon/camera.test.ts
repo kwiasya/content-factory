@@ -9,7 +9,7 @@ const timing = { whip: 4, snap_zoom: 2, snap_zoom_scale: 1.35, shake: 6, shake_p
 const ctx = (width: number) => ({ timing, seed: "s01", width, travelW: 1 });
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
-const push: AspectCamera = { x: 900, y: 1350, zoom: 1, move: { kind: "push", at_f: 0, dur_f: 40, to_zoom: 1.06 } };
+const push: AspectCamera = { x: 900, y: 1350, zoom: 1, move: { kind: "push", at_f: 0, dur_f: 40, to_zoom: 1.06 }, keys: [] };
 
 test("push eases zoom from its start to to_zoom with the midpoint halfway", () => {
   close(cameraAt(push, 0, ctx(1080)).zoom, 1);
@@ -23,7 +23,7 @@ test("push holds its end values outside the move, in handles too", () => {
 });
 
 test("pan moves the camera centre to to_x, to_y", () => {
-  const pan: AspectCamera = { x: 100, y: 200, zoom: 1, move: { kind: "pan", at_f: 10, dur_f: 20, to_x: 300, to_y: 0 } };
+  const pan: AspectCamera = { x: 100, y: 200, zoom: 1, move: { kind: "pan", at_f: 10, dur_f: 20, to_x: 300, to_y: 0 }, keys: [] };
   assert.deepEqual(cameraAt(pan, 10, ctx(1080)), { x: 100, y: 200, zoom: 1 });
   const mid = cameraAt(pan, 20, ctx(1080));
   close(mid.x, 200);
@@ -32,13 +32,13 @@ test("pan moves the camera centre to to_x, to_y", () => {
 });
 
 test("snap zoom reaches 1.35x of the start zoom in 2 frames", () => {
-  const snap: AspectCamera = { x: 0, y: 0, zoom: 0.8, move: { kind: "snap_zoom", at_f: 6 } };
+  const snap: AspectCamera = { x: 0, y: 0, zoom: 0.8, move: { kind: "snap_zoom", at_f: 6 }, keys: [] };
   close(cameraAt(snap, 6, ctx(1080)).zoom, 0.8);
   close(cameraAt(snap, 8, ctx(1080)).zoom, 0.8 * 1.35);
 });
 
 test("shake stays within shake_px, is seeded and ends after 6 frames", () => {
-  const shake: AspectCamera = { x: 500, y: 500, zoom: 1, move: { kind: "shake", at_f: 3 } };
+  const shake: AspectCamera = { x: 500, y: 500, zoom: 1, move: { kind: "shake", at_f: 3 }, keys: [] };
   let moved = false;
   for (let f = 3; f < 9; f++) {
     const c = cameraAt(shake, f, ctx(1080));
@@ -52,7 +52,7 @@ test("shake stays within shake_px, is seeded and ends after 6 frames", () => {
 });
 
 test("whip travel is whip.travel_w x width / zoom, reached in whip frames", () => {
-  const whip: AspectCamera = { x: 0, y: 0, zoom: 2, move: { kind: "whip", at_f: 0 } };
+  const whip: AspectCamera = { x: 0, y: 0, zoom: 2, move: { kind: "whip", at_f: 0 }, keys: [] };
   close(cameraAt(whip, 4, ctx(1080)).x, 540);
   close(cameraAt(whip, 4, { ...ctx(1080), travelW: 0.5 }).x, 270);
   close(cameraAt(whip, 9, { ...ctx(1920), travelW: 1.5 }).x, 1440);
@@ -62,7 +62,7 @@ test("shotCameraAt takes the whip travel from the style's whip.travel_w", () => 
   const dp = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
   const t = contractTimeline();
   const s = t.shots[0];
-  s.camera["16x9"] = { x: 0, y: 0, zoom: 1, move: { kind: "whip", at_f: 0 } };
+  s.camera["16x9"] = { x: 0, y: 0, zoom: 1, move: { kind: "whip", at_f: 0 }, keys: [] };
   const info = t.aspects["16x9"]!;
   close(shotCameraAt(s, "16x9", info, s.dur_f, { ...dp, whip: { ...dp.whip, travel_w: 0.25 } }).x, 480);
 });
@@ -104,7 +104,7 @@ test("shotCameraAt is cameraAt with the shot's seed, the reference width and the
   const dp = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8")).deadprint;
   const t = contractTimeline();
   const s = t.shots[0];
-  const cam: AspectCamera = { x: 1600, y: 1400, zoom: 1.4, move: { kind: "shake", at_f: 10 } };
+  const cam: AspectCamera = { x: 1600, y: 1400, zoom: 1.4, move: { kind: "shake", at_f: 10 }, keys: [] };
   s.camera["16x9"] = cam;
   const info = t.aspects["16x9"]!;
   const ctx16 = { timing: dp.timing_f, seed: "s01", width: 1920, travelW: dp.whip.travel_w };

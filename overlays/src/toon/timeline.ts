@@ -1,3 +1,5 @@
+import type { Motion } from "./motion.ts";
+
 export type Aspect = "9x16" | "16x9";
 export const ASPECTS: readonly Aspect[] = ["9x16", "16x9"];
 
@@ -37,6 +39,8 @@ export type RigSlot = { part: string; at: [number, number]; set: "hands"; style:
 export type RigView = { parts: RigPart[]; face?: RigFace; slots: Record<string, RigSlot>; face_box?: [number, number, number, number] };
 export type PartPose = { rot?: number; scale?: number; dx?: number; dy?: number };
 export type RigCycle = { period_f: number; poses: string[]; stride_u: number };
+export type IdlePart = { rot?: number; dx?: number; dy?: number; period_f: number; phase: number };
+export type RigIdle = { parts: Record<string, IdlePart> };
 export type RigKind = "civilian" | "hero" | "threat" | "animal" | "prop";
 export type Rig = {
   schema: string;
@@ -48,6 +52,7 @@ export type Rig = {
   defaults: Record<string, string>;
   contact?: [number, number] | null;
   cycles?: Record<string, RigCycle>;
+  idles?: Record<string, RigIdle>;
 };
 
 export type PlaneName = "sky" | "far" | "mid" | "stage" | "fg";
@@ -83,7 +88,9 @@ export type CameraMove =
   | { kind: "whip"; at_f: number }
   | { kind: "snap_zoom"; at_f: number }
   | { kind: "shake"; at_f: number };
-export type AspectCamera = { x: number; y: number; zoom: number; move: CameraMove | null };
+export type Ease = "linear" | "in" | "out" | "inOut";
+export type CameraKey = { at_f: number; x: number; y: number; zoom: number; ease: Ease };
+export type AspectCamera = { x: number; y: number; zoom: number; move: CameraMove | null; keys: CameraKey[] };
 
 export const FACE_FIELDS = ["eyes", "brows", "mouth", "gaze", "hands"] as const;
 export type Face = Record<(typeof FACE_FIELDS)[number], string>;
@@ -97,6 +104,8 @@ export type ActorKey = {
   flip?: boolean;
   move_f?: number;
   snap?: boolean;
+  ease?: Ease;
+  add?: Record<string, PartPose>;
 };
 export type ActorCycle = { name: string; at_f: number; dur_f: number };
 export type Actor = {
@@ -113,6 +122,7 @@ export type Actor = {
   cast_ink: string | null;
   flip: boolean;
   cycles: ActorCycle[];
+  idle: string | null;
 };
 
 export type Card = {
@@ -151,6 +161,7 @@ export type Shot = {
   has_cards: boolean;
   beat: string | null;
   deadpan_from_f: number | null;
+  motion: Motion;
   notes: string;
 };
 
