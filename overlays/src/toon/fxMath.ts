@@ -1,7 +1,7 @@
 import { planeTransform, rand, type CameraState } from "./camera.ts";
 import { clamp01, inOut } from "./ease.ts";
 import { applyM, mul, scaleM, translate, worldMatrices } from "./rig.ts";
-import { actorAt } from "./steps.ts";
+import { shotActorAt } from "./steps.ts";
 import type { Rig, Shot } from "./timeline.ts";
 import type { Deadprint } from "./tokens.ts";
 
@@ -35,12 +35,12 @@ export const flashInk = (tr: { id: string; ink: string | null }): string => {
   return tr.ink;
 };
 
-export const burstCenter = (shot: Pick<Shot, "actors" | "dur_f">, rigs: Record<string, Rig>, cam: CameraState, size: Size, f: number, dp: Deadprint): [number, number] => {
+export const burstCenter = (shot: Pick<Shot, "id" | "actors" | "dur_f" | "deadpan_from_f">, rigs: Record<string, Rig>, cam: CameraState, size: Size, f: number, dp: Deadprint): [number, number] => {
   const a = shot.actors[0];
   if (!a) return [size.width / 2, size.height / 2];
   const rig = rigs[a.rig];
   if (!rig) throw new Error(`actor ${a.cast}: unknown rig ${a.rig}`);
-  const st = actorAt(a, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);
+  const st = shotActorAt(shot, 0, rig, f, dp);
   const view = rig.views[st.view];
   if (!view) throw new Error(`actor ${a.cast}: unknown view ${st.view} in rig ${rig.id}`);
   const headId = view.face?.part ?? view.parts.find((p) => p.role === "head")?.id;

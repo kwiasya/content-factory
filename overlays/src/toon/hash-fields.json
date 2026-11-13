@@ -1,7 +1,8 @@
 {
   "Shot": {
     "id": [
-      "picture"
+      "picture",
+      "faces"
     ],
     "scene": "unhashed:groups Shots; its key, register and location are compiled into each Shot",
     "index": "unhashed:order label only",
@@ -52,7 +53,8 @@
   },
   "Actor": {
     "cast": [
-      "picture"
+      "picture",
+      "faces"
     ],
     "rig": [
       "picture",

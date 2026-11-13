@@ -1,18 +1,19 @@
 import React from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { Caption } from "./Caption";
+import { episodeLayers, type EpisodeLayers } from "./episodeLayers.ts";
 import { faceBoxes } from "./faceBoxes.ts";
-import { aspectInfo, RefCanvas, refSize, ShotCards, ShotPicture } from "./ToonShot";
+import { aspectInfo, RefCanvas, refSize, ShotCards, ShotPicture, type ShotDebug } from "./ToonShot";
 import { tokens } from "./theme.ts";
 import type { Aspect, Shot, ToonTimeline } from "./timeline.ts";
 import { TRANSITIONS } from "./transitions/index.ts";
 
-export type ToonEpisodeProps = { timeline: ToonTimeline };
+export type ToonEpisodeProps = { timeline: ToonTimeline; layers?: EpisodeLayers };
 
-const ShotAt: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect: Aspect; layer: "picture" | "cards" }> = ({ timeline, shot, aspect, layer }) => {
+const ShotAt: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect: Aspect; layer: "picture" | "cards"; debug?: ShotDebug }> = ({ timeline, shot, aspect, layer, debug }) => {
   const f = useCurrentFrame();
   return layer === "picture" ? (
-    <ShotPicture timeline={timeline} shot={shot} aspect={aspect} f={f} />
+    <ShotPicture timeline={timeline} shot={shot} aspect={aspect} f={f} debug={debug} />
   ) : (
     <ShotCards timeline={timeline} shot={shot} aspect={aspect} f={f} />
   );
@@ -25,8 +26,9 @@ const TransitionAt: React.FC<{ timeline: ToonTimeline; index: number; aspect: As
   return <Kind timeline={timeline} tr={tr} aspect={aspect} i={i} />;
 };
 
-export const ToonEpisode: React.FC<ToonEpisodeProps & { aspect: Aspect }> = ({ timeline, aspect }) => {
+export const ToonEpisode: React.FC<ToonEpisodeProps & { aspect: Aspect }> = ({ timeline, aspect, layers = "all" }) => {
   const { fps } = useVideoConfig();
+  const plan = episodeLayers(layers);
   const info = aspectInfo(timeline, aspect);
   const shots = timeline.shots.filter((s) => s.in_slice);
   const inSlice = new Set(shots.map((s) => s.id));
@@ -34,25 +36,25 @@ export const ToonEpisode: React.FC<ToonEpisodeProps & { aspect: Aspect }> = ({ t
     <AbsoluteFill style={{ backgroundColor: tokens.color("paper") }}>
       {shots.map((s) => (
         <Sequence key={`p-${s.id}`} name={`${s.id} picture`} from={s.record_f} durationInFrames={s.dur_f} premountFor={fps}>
-          <ShotAt timeline={timeline} shot={s} aspect={aspect} layer="picture" />
+          <ShotAt timeline={timeline} shot={s} aspect={aspect} layer="picture" debug={plan.debug} />
         </Sequence>
       ))}
       {timeline.transitions.map((tr, index) =>
-        inSlice.has(tr.from) && inSlice.has(tr.to) ? (
+        plan.transitions && inSlice.has(tr.from) && inSlice.has(tr.to) ? (
           <Sequence key={`t-${tr.id}`} name={tr.id} from={tr.record_f} durationInFrames={tr.dur_f} premountFor={fps}>
             <TransitionAt timeline={timeline} index={index} aspect={aspect} />
           </Sequence>
         ) : null,
       )}
       {shots
-        .filter((s) => s.has_cards)
+        .filter((s) => plan.cards && s.has_cards)
         .map((s) => (
           <Sequence key={`c-${s.id}`} name={`${s.id} cards`} from={s.record_f} durationInFrames={s.dur_f} premountFor={fps}>
             <ShotAt timeline={timeline} shot={s} aspect={aspect} layer="cards" />
           </Sequence>
         ))}
       {timeline.captions
-        .filter((c) => c.aspects.includes(aspect) && inSlice.has(c.shot))
+        .filter((c) => plan.captions && c.aspects.includes(aspect) && inSlice.has(c.shot))
         .map((c) => (
           <Sequence key={`k-${c.id}`} name={c.id} from={c.record_f} durationInFrames={c.dur_f} premountFor={fps}>
             <RefCanvas info={info}>
@@ -64,5 +66,5 @@ export const ToonEpisode: React.FC<ToonEpisodeProps & { aspect: Aspect }> = ({ t
   );
 };
 
-export const ToonEpisode9x16: React.FC<ToonEpisodeProps> = ({ timeline }) => <ToonEpisode timeline={timeline} aspect="9x16" />;
-export const ToonEpisode16x9: React.FC<ToonEpisodeProps> = ({ timeline }) => <ToonEpisode timeline={timeline} aspect="16x9" />;
+export const ToonEpisode9x16: React.FC<ToonEpisodeProps> = ({ timeline, layers }) => <ToonEpisode timeline={timeline} aspect="9x16" layers={layers} />;
+export const ToonEpisode16x9: React.FC<ToonEpisodeProps> = ({ timeline, layers }) => <ToonEpisode timeline={timeline} aspect="16x9" layers={layers} />;

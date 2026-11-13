@@ -1,4 +1,4 @@
-import type { Motion } from "./motion.ts";
+import { checkMotion, type Motion } from "./motion.ts";
 
 export type Aspect = "9x16" | "16x9";
 export const ASPECTS: readonly Aspect[] = ["9x16", "16x9"];
@@ -161,7 +161,7 @@ export type Shot = {
   has_cards: boolean;
   beat: string | null;
   deadpan_from_f: number | null;
-  motion: Motion;
+  motion: Motion[];
   notes: string;
 };
 
@@ -293,6 +293,17 @@ const nonNegInt = (o: Obj, k: string, path: string): number => {
 };
 
 const PLANE_NAMES = ["sky", "far", "mid", "stage", "fg"] as const;
+const EASES = ["linear", "in", "out", "inOut"] as const;
+const POSE_FIELDS = ["rot", "dx", "dy", "scale"] as const;
+
+const checkAdd = (v: unknown, path: string): void => {
+  for (const [part, pv] of Object.entries(obj(v, path))) {
+    const pp = `${path}.${part}`;
+    const p = obj(pv, pp);
+    for (const k of Object.keys(p)) if (!(POSE_FIELDS as readonly string[]).includes(k)) fail(`${pp}.${k}`, "unknown field");
+    for (const k of POSE_FIELDS) optional(p, k, pp, num);
+  }
+};
 const SHAPES = ["capsule", "bean", "rect", "ellipse", "wedge", "path", "poly"] as const;
 
 const checkShape = (v: unknown, path: string): void => {
@@ -367,6 +378,17 @@ const checkRig = (v: unknown, path: string): void => {
   const poses = obj(r.poses, `${path}.poses`);
   for (const [name, vv] of Object.entries(obj(r.views, `${path}.views`))) checkView(vv, `${path}.views.${name}`, kind);
   if (r.contact !== null) optional(r, "contact", path, pair);
+  if (r.idles !== undefined)
+    for (const [name, iv] of Object.entries(obj(r.idles, `${path}.idles`))) {
+      const ip = `${path}.idles.${name}.parts`;
+      for (const [part, pv] of Object.entries(obj(obj(iv, `${path}.idles.${name}`).parts, ip))) {
+        const pp = `${ip}.${part}`;
+        const p = obj(pv, pp);
+        for (const k of ["rot", "dx", "dy"]) optional(p, k, pp, num);
+        int(p, "period_f", pp);
+        num(p, "phase", pp);
+      }
+    }
   if (r.cycles === undefined) return;
   for (const [name, cv] of Object.entries(obj(r.cycles, `${path}.cycles`))) {
     const cp = `${path}.cycles.${name}`;
@@ -397,6 +419,13 @@ const checkCamera = (v: unknown, path: string): void => {
   num(c, "x", path);
   num(c, "y", path);
   num(c, "zoom", path);
+  arr(c.keys, `${path}.keys`).forEach((kv, i) => {
+    const kp = `${path}.keys[${i}]`;
+    const k = obj(kv, kp);
+    int(k, "at_f", kp);
+    for (const f of ["x", "y", "zoom"]) num(k, f, kp);
+    oneOf(k, "ease", EASES, kp);
+  });
   if (c.move === null) return;
   const m = obj(c.move, `${path}.move`);
   const kind = oneOf(m, "kind", ["push", "pan", "whip", "snap_zoom", "shake"] as const, `${path}.move`);
@@ -435,8 +464,13 @@ const checkActor = (av: unknown, ap: string, rigs: Obj): void => {
     optional(k, "flip", kp, bool);
     optional(k, "snap", kp, bool);
     optional(k, "move_f", kp, nonNegInt);
+    if (k.ease !== undefined) oneOf(k, "ease", EASES, kp);
+    if (k.add !== undefined) checkAdd(k.add, `${kp}.add`);
     if (k.face !== undefined) checkFace(k.face, `${kp}.face`, true);
   });
+  const idle = nullable(a, "idle", ap, str);
+  const idles = obj(rigs[rig], `rigs.${rig}`).idles;
+  if (idle !== null && !(idles && idle in obj(idles, `rigs.${rig}.idles`))) fail(`${ap}.idle`, `unknown idle ${idle}`);
   const cycles = obj(rigs[rig], `rigs.${rig}`).cycles;
   arr(a.cycles, `${ap}.cycles`).forEach((cv, j) => {
     const cp = `${ap}.cycles[${j}]`;
@@ -490,6 +524,7 @@ const checkShot = (v: unknown, path: string, aspects: string[], t: Obj): void =>
   if (splash) str(key, "rim", kp);
   else optional(key, "rim", kp, str);
   nullable(s, "deadpan_from_f", path, int);
+  checkMotion(has(s, "motion", path), `${path}.motion`);
   const cam = obj(s.camera, `${path}.camera`);
   for (const a of aspects) checkCamera(cam[a], `${path}.camera.${a}`);
   const rigs = obj(t.rigs, "rigs");

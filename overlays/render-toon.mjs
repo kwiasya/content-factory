@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { jobEntry, mergeEntries } from "./src/toon/renderIndex.ts";
-import { renderJobs } from "./src/toon/renderJobs.ts";
+import { previewOnlyJob, renderJobs } from "./src/toon/renderJobs.ts";
 import { assertTimeline } from "./src/toon/timeline.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -16,8 +16,10 @@ const REPO = path.resolve(HERE, "..");
 const CALLER_CWD = process.env.INIT_CWD || process.cwd();
 process.chdir(HERE);
 const LOCK = path.join(os.tmpdir(), "cf-overlays-render.lock");
+const CONCURRENCY = 8;
 const USAGE =
-  "usage: node render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips [--aspect 9x16|16x9|both] [--only s01,s03] [--preview] [--concurrency N] [--force]";
+  "usage: node render-toon.mjs --timeline <video>/toon/timeline.json --out <video>/toon/clips [--aspect 9x16|16x9|both] [--only s01,s03] [--preview] [--concurrency N] [--force]\n" +
+  "       node render-toon.mjs --timeline <timeline.json> --out <video>/toon/preview --aspect 9x16|16x9 --preview-only [--frames A:B] [--picture-only|--plate-only] [--stills F1,F2] [--concurrency N] [--gl swangle|angle|egl|swiftshader|vulkan|angle-egl]";
 
 const die = (code, msg) => {
   console.error(`render-toon.mjs: ${msg}`);
@@ -25,7 +27,11 @@ const die = (code, msg) => {
 };
 
 const parseArgs = (argv) => {
-  const a = { aspect: "both", preview: false, force: false, concurrency: 2, only: null };
+  const a = { aspect: "both", preview: false, force: false, concurrency: CONCURRENCY, only: null, previewOnly: false, frames: null, layers: "all", stills: [], gl: null };
+  const setLayers = (v) => {
+    if (a.layers !== "all") die(2, "--picture-only and --plate-only exclude each other");
+    a.layers = v;
+  };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--timeline") a.timeline = argv[++i];
@@ -35,6 +41,19 @@ const parseArgs = (argv) => {
     else if (k === "--preview") a.preview = true;
     else if (k === "--force") a.force = true;
     else if (k === "--concurrency") a.concurrency = Number(argv[++i]);
+    else if (k === "--preview-only") a.previewOnly = true;
+    else if (k === "--gl") a.gl = String(argv[++i] ?? "");
+    else if (k === "--frames") {
+      const m = /^(\d+):(\d+)$/.exec(String(argv[++i] ?? ""));
+      if (!m) die(2, "--frames must be A:B (record frames, B exclusive)");
+      a.frames = [Number(m[1]), Number(m[2])];
+    } else if (k === "--picture-only") setLayers("picture");
+    else if (k === "--plate-only") setLayers("plate");
+    else if (k === "--stills") {
+      const list = String(argv[++i] ?? "").split(",").filter(Boolean);
+      if (!list.length || !list.every((x) => /^\d+$/.test(x))) die(2, "--stills must be a comma list of record frames");
+      a.stills = list.map(Number);
+    }
     else if (k === "-h" || k === "--help") a.help = true;
     else die(2, `unknown argument ${k}\n${USAGE}`);
   }
@@ -45,6 +64,10 @@ const args = parseArgs(process.argv.slice(2));
 if (args.help || !args.timeline || !args.out) die(2, USAGE);
 if (!["9x16", "16x9", "both"].includes(args.aspect)) die(2, `--aspect must be 9x16, 16x9 or both`);
 if (!(Number.isInteger(args.concurrency) && args.concurrency > 0)) die(2, "--concurrency must be a positive integer");
+const GL = ["swangle", "angle", "egl", "swiftshader", "vulkan", "angle-egl"];
+if (args.gl !== null && !GL.includes(args.gl)) die(2, `--gl must be one of ${GL.join("|")}`);
+if (!args.previewOnly && (args.frames || args.layers !== "all" || args.stills.length)) die(2, "--frames, --picture-only, --plate-only and --stills need --preview-only");
+if (args.previewOnly && (args.aspect === "both" || args.preview || args.only || args.force)) die(2, "--preview-only takes one --aspect and no --preview, --only or --force");
 
 const timelinePath = path.resolve(CALLER_CWD, args.timeline);
 const outDir = path.resolve(CALLER_CWD, args.out);
@@ -87,8 +110,19 @@ const engineHash = (() => {
 })();
 
 const dp = JSON.parse(fs.readFileSync(stylePath, "utf8")).deadprint;
-const jobs = renderJobs(timeline, aspects, { outDir, preview: args.preview, only: args.only ?? undefined, engineHash, dp });
-const current = new Map(renderJobs(timeline, Object.keys(timeline.aspects), { outDir, preview: true, engineHash, dp }).map((j) => [j.id, j.hash]));
+const jobs = args.previewOnly ? [] : renderJobs(timeline, aspects, { outDir, preview: args.preview, only: args.only ?? undefined, engineHash, dp });
+const current = args.previewOnly
+  ? new Map()
+  : new Map(renderJobs(timeline, Object.keys(timeline.aspects), { outDir, preview: true, engineHash, dp }).map((j) => [j.id, j.hash]));
+let previewJob = null;
+if (args.previewOnly) {
+  try {
+    previewJob = previewOnlyJob(timeline, args.aspect, { outDir, layers: args.layers, frames: args.frames });
+  } catch (e) {
+    die(2, e.message);
+  }
+  for (const f of args.stills) if (f >= timeline.duration_f) die(2, `--stills ${f} is not inside 0:${timeline.duration_f}`);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const acquireLock = async () => {
@@ -155,21 +189,57 @@ const partPath = (out) => {
 const started = Date.now();
 const verbose = process.env.CF_OVERLAY_VERBOSE === "1";
 const logLevel = verbose ? "verbose" : "error";
-const summary = { rendered: 0, cached: 0, failed: 0, seconds: 0, index: indexPath };
+const summary = args.previewOnly ? { preview: null, frames: 0, stills: [], seconds: 0 } : { rendered: 0, cached: 0, failed: 0, seconds: 0, index: indexPath };
 const entries = [];
+
+const removeBundle = (dir) => {
+  if (!dir) return;
+  const abs = path.resolve(dir);
+  if (path.dirname(abs) === path.resolve(os.tmpdir()) && path.basename(abs).startsWith("remotion-")) fs.rmSync(abs, { recursive: true, force: true });
+};
+
+const renderPreviewOnly = async (serveUrl, job) => {
+  const t0 = Date.now();
+  const composition = await selectComposition({ serveUrl, id: job.compositionId, inputProps: job.inputProps, puppeteerInstance: browser, logLevel });
+  const part = partPath(job.out);
+  fs.rmSync(part, { force: true });
+  await renderMedia({
+    serveUrl,
+    composition,
+    inputProps: job.inputProps,
+    outputLocation: part,
+    concurrency: args.concurrency,
+    puppeteerInstance: browser,
+    overwrite: true,
+    logLevel,
+    frameRange: job.frameRange,
+    ...media(job),
+  });
+  fs.renameSync(part, job.out);
+  probe(job);
+  summary.preview = job.out;
+  summary.frames = job.frames;
+  console.error(`render-toon.mjs: rendered ${path.basename(job.out)} (${job.frames} f) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  for (const f of args.stills) {
+    const still = job.out.replace(/\.mp4$/, `-f${f}.png`);
+    await renderStill({ serveUrl, composition, inputProps: job.inputProps, output: still, frame: f, imageFormat: "png", puppeteerInstance: browser, overwrite: true, logLevel });
+    summary.stills.push(still);
+  }
+};
 
 await acquireLock();
 let browser = null;
+let serveUrl = null;
 let exitCode = 0;
 try {
   fs.mkdirSync(outDir, { recursive: true });
-  const todo = jobs.filter((j) => args.force || !fs.existsSync(j.out));
-  let serveUrl = null;
+  const todo = args.previewOnly ? [previewJob] : jobs.filter((j) => args.force || !fs.existsSync(j.out));
   if (todo.length) {
     console.error(`render-toon.mjs: bundling (rspack) for ${todo.length} job(s)`);
     serveUrl = await bundle({ entryPoint: path.join(HERE, "src/index.ts"), rspack: true, onProgress: () => {} });
-    browser = await openBrowser("chrome", { logLevel });
+    browser = await openBrowser("chrome", { logLevel, ...(args.gl ? { chromiumOptions: { gl: args.gl } } : {}) });
   }
+  if (args.previewOnly) await renderPreviewOnly(serveUrl, previewJob);
   for (const job of jobs) {
     const fresh = todo.includes(job);
     try {
@@ -206,7 +276,7 @@ try {
       console.error(`render-toon.mjs: ${job.id} failed: ${e.message}`);
     }
   }
-  if (!exitCode) {
+  if (!exitCode && !args.previewOnly) {
     let previous = [];
     try {
       const old = JSON.parse(fs.readFileSync(indexPath, "utf8"));
@@ -221,6 +291,7 @@ try {
   console.error(`render-toon.mjs: ${e.stack ?? e.message}`);
 } finally {
   if (browser) await browser.close({ silent: true });
+  removeBundle(serveUrl);
   releaseLock();
 }
 summary.seconds = Math.round((Date.now() - started) / 100) / 10;

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cameraAt, planeTransform, screenToPlane, shotCameraAt } from "./camera.ts";
+import { cameraAt, cameraPath, planeTransform, screenToPlane, shotCameraAt } from "./camera.ts";
 import { contractTimeline } from "./fixtures/contract.ts";
-import type { AspectCamera } from "./timeline.ts";
+import type { AspectCamera, CameraKey } from "./timeline.ts";
 
 const timing = { whip: 4, snap_zoom: 2, snap_zoom_scale: 1.35, shake: 6, shake_px: 14 };
 const ctx = (width: number) => ({ timing, seed: "s01", width, travelW: 1 });
@@ -113,4 +113,74 @@ test("shotCameraAt is cameraAt with the shot's seed, the reference width and the
   assert.deepEqual(shotCameraAt(s, "16x9", info, 99, dp), cameraAt(cam, s.dur_f, ctx16));
   delete s.camera["16x9"];
   assert.throws(() => shotCameraAt(s, "16x9", info, 0, dp), /s01 has no camera for 16x9/);
+});
+
+const MOVES: (AspectCamera["move"])[] = [
+  null,
+  { kind: "push", at_f: 4, dur_f: 20, to_zoom: 1.3 },
+  { kind: "pan", at_f: 2, dur_f: 30, to_x: 1500, to_y: 1100 },
+  { kind: "whip", at_f: 10 },
+  { kind: "snap_zoom", at_f: 6 },
+  { kind: "shake", at_f: 3 },
+];
+const TABLE_FRAMES = [-3, 0, 3, 5, 8, 11, 14, 20, 40];
+
+test("cameraAt with no keys gives the states recorded before camera paths existed, for every move", () => {
+  const before = JSON.parse(fs.readFileSync(new URL("./fixtures/camera-moves-without-keys.json", import.meta.url), "utf8"));
+  const c = { timing, seed: "s07", width: 1080, travelW: 1 };
+  const got = MOVES.map((move) => TABLE_FRAMES.map((f) => {
+    const s = cameraAt({ x: 1200, y: 1300, zoom: 1.15, move, keys: [] }, f, c);
+    return [s.x, s.y, s.zoom];
+  }));
+  assert.deepEqual(got, before);
+});
+
+const keyed = (ease: CameraKey["ease"]): AspectCamera => ({
+  x: 0,
+  y: 0,
+  zoom: 1,
+  move: null,
+  keys: [
+    { at_f: 10, x: 100, y: 0, zoom: 2, ease },
+    { at_f: 20, x: 100, y: 60, zoom: 2, ease: "linear" },
+  ],
+});
+
+test("cameraPath holds the base before the first key and in the head handle", () => {
+  assert.deepEqual(cameraPath(keyed("linear"), 0), { x: 0, y: 0, zoom: 1 });
+  assert.deepEqual(cameraPath(keyed("linear"), -15), { x: 0, y: 0, zoom: 1 });
+});
+
+test("cameraPath reaches each key on its frame and holds the last key past it", () => {
+  for (const ease of ["linear", "in", "out", "inOut"] as const) {
+    assert.deepEqual(cameraPath(keyed(ease), 10), { x: 100, y: 0, zoom: 2 }, ease);
+    assert.deepEqual(cameraPath(keyed(ease), 20), { x: 100, y: 60, zoom: 2 }, ease);
+    assert.deepEqual(cameraPath(keyed(ease), 45), { x: 100, y: 60, zoom: 2 }, ease);
+  }
+});
+
+test("cameraPath shapes the segment arriving at a key with that key's ease", () => {
+  const mid = (ease: CameraKey["ease"]) => cameraPath(keyed(ease), 5);
+  close(mid("linear").x, 50);
+  close(mid("linear").zoom, 1.5);
+  close(mid("in").x, 12.5);
+  close(mid("out").x, 87.5);
+  close(mid("inOut").x, 50);
+  close(cameraPath(keyed("inOut"), 2.5).x, 6.25);
+  close(cameraPath(keyed("out"), 15).y, 30);
+});
+
+test("an impulse rides on the path: a shake jitters around it and a whip travels from it at the path's zoom", () => {
+  const shake = { ...keyed("linear"), move: { kind: "shake" as const, at_f: 4 } };
+  const on = cameraAt(shake, 5, ctx(1080));
+  const path = cameraPath(shake, 5);
+  assert.notDeepEqual([on.x, on.y], [path.x, path.y]);
+  assert.ok(Math.abs(on.x - path.x) <= 14 / path.zoom && Math.abs(on.y - path.y) <= 14 / path.zoom);
+  assert.equal(on.zoom, path.zoom);
+  assert.deepEqual(cameraAt(shake, 12, ctx(1080)), cameraPath(shake, 12));
+  const whip = { ...keyed("linear"), move: { kind: "whip" as const, at_f: 14 } };
+  close(cameraAt(whip, 18, ctx(1080)).x, 100 + 1080 / 2);
+  close(cameraAt(whip, 18, ctx(1080)).y, cameraPath(whip, 18).y);
+  const snap = { ...keyed("linear"), move: { kind: "snap_zoom" as const, at_f: 12 } };
+  close(cameraAt(snap, 14, ctx(1080)).zoom, 2 * 1.35);
 });

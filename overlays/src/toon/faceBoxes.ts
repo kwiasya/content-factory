@@ -1,6 +1,6 @@
 import { planeTransform, shotCameraAt } from "./camera.ts";
 import { applyM, mul, scaleM, translate, worldMatrices } from "./rig.ts";
-import { actorAt } from "./steps.ts";
+import { shotActorAt } from "./steps.ts";
 import type { Deadprint } from "./tokens.ts";
 import type { Aspect, Shot, ToonTimeline } from "./timeline.ts";
 import { isSilhouette } from "./world.ts";
@@ -31,7 +31,7 @@ export const faceBoxes = (t: ToonTimeline, aspect: Aspect, record_f: number, dur
       if (isSilhouette(a, shot)) return;
       const rig = t.rigs[a.rig];
       if (!rig) throw new Error(`shot ${shot.id}: unknown rig ${a.rig}`);
-      const st = actorAt(a, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);
+      const st = shotActorAt(shot, i, rig, f, dp);
       const view = rig.views[st.view];
       if (!view) throw new Error(`actor ${a.cast}: unknown view ${st.view} in rig ${rig.id}`);
       if (!view.face || !view.face_box) return;

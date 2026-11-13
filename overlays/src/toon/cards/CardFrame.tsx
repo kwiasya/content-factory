@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
-import { planeTransform } from "../camera.ts";
-import { layoutCard, type PlacedCard, type TextRun } from "../cardLayout.ts";
+import { layoutCard, worldAnchor, type PlacedCard, type TextRun } from "../cardLayout.ts";
 import { stampScale } from "../ease.ts";
 import { tokens } from "../theme.ts";
 import { canvasMeasure, useFaces } from "../useFonts.ts";
@@ -30,11 +29,7 @@ export const usePlacedCard = ({ card, aspect, size, cam, location, faces }: Card
       mono: canvasMeasure(mono, dp.type.number.weight),
       slam: canvasMeasure(slam, dp.type.slam.weight),
     };
-    let anchor: [number, number] | null = null;
-    if (card.anchor === "world" && card.x !== null && card.y !== null) {
-      const tr = planeTransform(cam, dp.planes.stage, size, [location.size[0] / 2, location.size[1] / 2]);
-      anchor = [card.x * tr.scale + tr.tx, card.y * tr.scale + tr.ty];
-    }
+    const anchor = worldAnchor(card, cam, size, location.size, dp.planes.stage);
     const placed = layoutCard(card, aspect, size, tokens, m, faces, anchor);
     return { placed, fonts: { header: header.css, body: body.css, mono: mono.css, slam: slam.css } };
   }, [ready, fonts, card, aspect, size, cam, location, faces, dp]);

@@ -1,7 +1,8 @@
+import { planeTransform, type CameraState } from "./camera.ts";
 import { need, type Measure } from "./captionFit.ts";
 import type { FaceBox } from "./faceBoxes.ts";
 import type { Aspect, Card } from "./timeline.ts";
-import type { CardLayout, ToonTokens } from "./tokens.ts";
+import type { CardLayout, PlaneTokens, ToonTokens } from "./tokens.ts";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CardMeasures = { header: Measure; body: Measure; mono: Measure; slam: Measure };
@@ -23,6 +24,12 @@ export type PlacedCard = {
 };
 
 type Frame = { width: number; height: number };
+
+export const worldAnchor = (card: Card, cam: CameraState, size: Frame, locationSize: [number, number], stage: PlaneTokens): [number, number] | null => {
+  if (card.anchor !== "world" || card.x === null || card.y === null) return null;
+  const tr = planeTransform(cam, stage, size, [locationSize[0] / 2, locationSize[1] / 2]);
+  return [card.x * tr.scale + tr.tx, card.y * tr.scale + tr.ty];
+};
 type Ctx = { card: Card; aspect: Aspect; frame: Frame; tokens: ToonTokens; m: CardMeasures; faces: FaceBox[]; anchor: [number, number] | null };
 
 const range = (max: number, min: number): number[] => {

@@ -178,3 +178,54 @@ test("assertTimeline accepts a rig with contact null and still rejects a malform
   rig.contact = [60];
   assert.throws(() => assertTimeline(t), /contact/);
 });
+
+test("assertTimeline checks each camera key, naming its path", () => {
+  const t = load();
+  delete t.shots[1].camera["9x16"].keys[0].ease;
+  assert.throws(() => assertTimeline(t), /shots\[1\]\.camera\.9x16\.keys\[0\]\.ease/);
+  const u = load();
+  delete u.shots[0].camera["16x9"].keys;
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.camera\.16x9\.keys: must be a list/);
+  const v = load();
+  v.shots[1].camera["9x16"].keys[0].zoom = "2";
+  assert.throws(() => assertTimeline(v), /shots\[1\]\.camera\.9x16\.keys\[0\]\.zoom/);
+});
+
+test("assertTimeline checks actor key ease and add overlays", () => {
+  const t = load();
+  t.shots[0].actors[0].keys[0].ease = "bounce";
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.actors\[0\]\.keys\[0\]\.ease/);
+  const u = load();
+  u.shots[0].actors[0].keys[0].add = { head: { rot: "10" } };
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.actors\[0\]\.keys\[0\]\.add\.head\.rot/);
+  const v = load();
+  v.shots[0].actors[0].keys[0].add = { head: { tilt: 3 } };
+  assert.throws(() => assertTimeline(v), /keys\[0\]\.add\.head\.tilt: unknown field/);
+  const w = load();
+  w.shots[0].actors[0].keys[0].add = { head: { rot: 4, scale: 1.1 } };
+  assertTimeline(w);
+});
+
+test("assertTimeline checks the actor idle against its rig's idles", () => {
+  const t = load();
+  t.shots[0].actors[0].idle = "dance";
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.actors\[0\]\.idle: unknown idle dance/);
+  const u = load();
+  delete u.shots[0].actors[1].idle;
+  assert.throws(() => assertTimeline(u), /shots\[0\]\.actors\[1\]\.idle/);
+  const v = load();
+  v.rigs.civ.idles.sway.parts.head.period_f = 2.5;
+  assert.throws(() => assertTimeline(v), /rigs\.civ\.idles\.sway\.parts\.head\.period_f/);
+  const w = load();
+  delete w.rigs.civ.idles.sway.parts.root.phase;
+  assert.throws(() => assertTimeline(w), /rigs\.civ\.idles\.sway\.parts\.root\.phase/);
+});
+
+test("assertTimeline checks each Shot's motion list", () => {
+  const t = load();
+  t.shots[0].motion[0].kind = "wiggle";
+  assert.throws(() => assertTimeline(t), /shots\[0\]\.motion\[0\]/);
+  const u = load();
+  delete u.shots[1].motion;
+  assert.throws(() => assertTimeline(u), /shots\[1\]\.motion/);
+});

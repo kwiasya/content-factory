@@ -69,6 +69,20 @@ node overlays/render-toon.mjs --timeline <video>/toon/timeline.json --out <video
   (`status: cached`); `--force` renders again.
 - `<video>/toon/render-index.json` lists every file (`cf-toon-render-index/1`); a partial run (`--only`, one `--aspect`) merges into it. A timeline compiled against another `style.json` exits 2. The last stdout line is a JSON summary
   `{rendered, cached, failed, seconds, index}`; exit 0 ok, 1 render failed, 2 bad input.
+- `--concurrency` defaults to 8 (a demo picture clip in ProRes 4444 renders fastest there on the M5 Max). Each run deletes its own
+  `remotion-*` bundle folder in `$TMPDIR` when it ends.
+- The loop without Resolve (`python -m cf.toon preview`, `docs/toon-loop.md`) calls one aspect with `--preview-only`: an H.264 mp4 of the
+  episode into `--out`, never in the render index, and no clips. `--frames A:B` renders record frames `[A, B)` only; `--picture-only`
+  leaves out cards and captions (the `layers` prop of the `Toon-<aspect>` composition: `all | picture | plate`); `--plate-only` draws
+  the plates alone, without actors, transitions, cards, captions or fx; `--stills F1,F2` adds a lossless PNG per record frame next to
+  the mp4. The last stdout line is `{preview, frames, stills, seconds}`.
+- `--gl swangle|angle|egl|swiftshader|vulkan|angle-egl` passes Chromium's `gl` option (default: Remotion's). The GPU raster is not
+  bit-stable between runs and concurrencies, so exact-pixel checks (checker, Gate P) render with `--gl swangle`, several times slower.
+  `src/toon/frameState.ts` is the exact check of everything a picture is drawn from, frame by frame (`frameState.test.ts`).
+- `node overlays/fit-toon.mjs --timeline <timeline.json> [--aspect 9x16|16x9|both]` lays out every card and caption against the engine's
+  face boxes along each Shot's camera path, with estimated glyph widths, before anything renders: one line per failure
+  (`<aspect> caption <id>: …` or `<aspect> <shot> card <id>: …`), exit 1 when any, 0 when all fit, 2 on a bad timeline. The render stays
+  the authority on exact widths.
 - `npm test` runs the engine's pure-module tests with `node --test`.
 
 ## Spec format

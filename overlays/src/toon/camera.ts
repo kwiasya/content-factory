@@ -1,4 +1,4 @@
-import { clamp01, inOut } from "./ease.ts";
+import { clamp01, easeBy, inOut } from "./ease.ts";
 import type { Aspect, AspectCamera, AspectInfo, Shot } from "./timeline.ts";
 import type { PlaneTokens } from "./tokens.ts";
 
@@ -23,32 +23,48 @@ export const rand = (seed: string, f: number, axis: number): number => {
 
 const progress = (f: number, at: number, dur: number): number => (dur <= 0 ? (f >= at ? 1 : 0) : clamp01((f - at) / dur));
 
+export const cameraPath = (cam: AspectCamera, f: number): CameraState => {
+  let from: CameraState = { x: cam.x, y: cam.y, zoom: cam.zoom };
+  let fromF = 0;
+  for (const k of cam.keys) {
+    if (f >= k.at_f) {
+      from = { x: k.x, y: k.y, zoom: k.zoom };
+      fromF = k.at_f;
+      continue;
+    }
+    if (f <= fromF) return from;
+    const p = easeBy(k.ease, (f - fromF) / (k.at_f - fromF));
+    return { x: from.x + (k.x - from.x) * p, y: from.y + (k.y - from.y) * p, zoom: from.zoom + (k.zoom - from.zoom) * p };
+  }
+  return from;
+};
+
 export const cameraAt = (cam: AspectCamera, f: number, ctx: CameraContext): CameraState => {
-  const base = { x: cam.x, y: cam.y, zoom: cam.zoom };
+  const base = cameraPath(cam, f);
   const m = cam.move;
   if (!m) return base;
   const t = ctx.timing;
   switch (m.kind) {
     case "push": {
       const p = inOut(progress(f, m.at_f, m.dur_f));
-      return { ...base, zoom: cam.zoom + (m.to_zoom - cam.zoom) * p };
+      return { ...base, zoom: base.zoom + (m.to_zoom - base.zoom) * p };
     }
     case "pan": {
       const p = inOut(progress(f, m.at_f, m.dur_f));
-      return { ...base, x: cam.x + (m.to_x - cam.x) * p, y: cam.y + (m.to_y - cam.y) * p };
+      return { ...base, x: base.x + (m.to_x - base.x) * p, y: base.y + (m.to_y - base.y) * p };
     }
     case "whip": {
       const p = inOut(progress(f, m.at_f, t.whip));
-      return { ...base, x: cam.x + ((ctx.travelW * ctx.width) / cam.zoom) * p };
+      return { ...base, x: base.x + ((ctx.travelW * ctx.width) / base.zoom) * p };
     }
     case "snap_zoom": {
       const p = inOut(progress(f, m.at_f, t.snap_zoom));
-      return { ...base, zoom: cam.zoom * (1 + (t.snap_zoom_scale - 1) * p) };
+      return { ...base, zoom: base.zoom * (1 + (t.snap_zoom_scale - 1) * p) };
     }
     case "shake": {
       if (f < m.at_f || f >= m.at_f + t.shake) return base;
-      const amp = (t.shake_px * (1 - (f - m.at_f) / t.shake)) / cam.zoom;
-      return { ...base, x: cam.x + amp * rand(ctx.seed, f, 0), y: cam.y + amp * rand(ctx.seed, f, 1) };
+      const amp = (t.shake_px * (1 - (f - m.at_f) / t.shake)) / base.zoom;
+      return { ...base, x: base.x + amp * rand(ctx.seed, f, 0), y: base.y + amp * rand(ctx.seed, f, 1) };
     }
   }
 };

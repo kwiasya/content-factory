@@ -9,7 +9,7 @@ import { Fx } from "./layers/Fx";
 import { Plate } from "./layers/Plate";
 import { SplashBurst } from "./layers/SplashBurst";
 import { WhipStreaks } from "./layers/WhipStreaks";
-import { actorAt } from "./steps.ts";
+import { shotActorAt } from "./steps.ts";
 import { tokens } from "./theme.ts";
 import type { Aspect, AspectInfo, Location, PlaneName, Shot, ToonTimeline } from "./timeline.ts";
 import { actorEnv } from "./world.ts";
@@ -63,7 +63,7 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
   if (debug?.actors !== false)
     shot.actors.forEach((a, i) => {
       const rig = timeline.rigs[a.rig];
-      const state = actorAt(a, rig, f, shot.dur_f, dp.steps.character, dp.timing_f);
+      const state = shotActorAt(shot, i, rig, f, dp);
       const plane = splash ? "stage" : a.plane;
       const env = actorEnv(shot, a, i, f, dp);
       (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
@@ -84,7 +84,19 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
             </svg>
           </>
         ) : (
-          <Plate id={id} location={shotLocation(timeline, shot)} sceneKey={shot.key} cam={cam} size={size} actors={actors} />
+          <Plate
+            id={id}
+            location={shotLocation(timeline, shot)}
+            sceneKey={shot.key}
+            cam={cam}
+            size={size}
+            actors={actors}
+            f={f}
+            durF={shot.dur_f}
+            motion={shot.motion}
+            seed={shot.id}
+            deadpanFrom={shot.deadpan_from_f}
+          />
         )}
         <WhipStreaks streaks={streaks} size={size} />
         {fx ? <Fx id={id} seed={seedOf(shot.id)} /> : null}

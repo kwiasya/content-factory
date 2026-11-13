@@ -4,7 +4,8 @@ import fs from "node:fs";
 import hashFields from "./hash-fields.json" with { type: "json" };
 import { contractTimeline } from "./fixtures/contract.ts";
 import { fileName, jobHash } from "./hash.ts";
-import { renderJobs, type Job } from "./renderJobs.ts";
+import { previewOnlyJob, renderJobs, type Job } from "./renderJobs.ts";
+import { episodeLayers } from "./episodeLayers.ts";
 import type { ToonTimeline } from "./timeline.ts";
 
 const style = JSON.parse(fs.readFileSync(new URL("../../../formats/cartoon/style.json", import.meta.url), "utf8"));
@@ -319,4 +320,47 @@ test("a Splash shot with a null location hashes without a plate", () => {
   t.locations.kitchen.planes.stage![0].w = 3100;
   const after = hashes(t);
   assert.ok(changedIds(before, after).every((id) => !id.startsWith("s03.")));
+});
+
+test("a preview-only job renders the episode composition for a record range, with its layers in the props and the file name", () => {
+  const t = load();
+  const job = previewOnlyJob(t, "9x16", { outDir: "/tmp/preview", layers: "picture", frames: [10, 40] });
+  assert.deepEqual(
+    [job.compositionId, job.codec, job.alpha, job.frames, job.frameRange, job.out, job.width, job.height],
+    ["Toon-9x16", "h264", false, 30, [10, 39], "/tmp/preview/preview-9x16-picture-10-40.mp4", 1080, 1920],
+  );
+  assert.equal(job.inputProps.layers, "picture");
+  assert.equal(job.inputProps.timeline, t);
+  assert.equal("debug" in job.inputProps, false);
+  const whole = previewOnlyJob(t, "16x9", { outDir: "/tmp/preview", layers: "all", frames: null });
+  assert.deepEqual([whole.frames, whole.frameRange, whole.out], [132, null, "/tmp/preview/preview-16x9.mp4"]);
+  assert.equal(previewOnlyJob(t, "9x16", { outDir: "/p", layers: "plate", frames: null }).out, "/p/preview-9x16-plate.mp4");
+});
+
+test("a preview-only range must lie inside the episode", () => {
+  for (const frames of [[-1, 10], [10, 10], [100, 133]] as [number, number][])
+    assert.throws(() => previewOnlyJob(load(), "9x16", { outDir: "/p", layers: "all", frames }), /--frames .* is not inside 0:132/);
+});
+
+test("episode layers: all draws everything, picture drops cards and captions, plate draws only the plates", () => {
+  assert.deepEqual(episodeLayers("all"), { transitions: true, cards: true, captions: true, debug: undefined });
+  assert.deepEqual(episodeLayers("picture"), { transitions: true, cards: false, captions: false, debug: undefined });
+  assert.deepEqual(episodeLayers("plate"), { transitions: false, cards: false, captions: false, debug: { actors: false, fx: false } });
+});
+
+test("changing one Shot's motion in the full fixture changes that Shot's pictures, the transitions touching it and the previews, nothing else", () => {
+  const base = full();
+  const moving = base.shots.filter((s) => s.motion.length > 0);
+  assert.ok(moving.length >= 2);
+  for (const s of moving) {
+    const t = full();
+    const target = t.shots.find((x) => x.id === s.id)!;
+    target.motion = target.motion.slice(1);
+    const want = (["9x16", "16x9"] as const).flatMap((a) => [
+      `${s.id}.picture.${a}`,
+      ...base.transitions.filter((tr) => tr.from === s.id || tr.to === s.id).map((tr) => `${tr.id}.${a}`),
+      `preview.${a}`,
+    ]);
+    assert.deepEqual(changedIds(hashes(base), hashes(t)).sort(), want.sort(), s.id);
+  }
 });

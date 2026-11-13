@@ -1,3 +1,4 @@
+import type { EpisodeLayers } from "./episodeLayers.ts";
 import { faceBoxes, type Box4 } from "./faceBoxes.ts";
 import { fileName, jobHash } from "./hash.ts";
 import hashFields from "./hash-fields.json" with { type: "json" };
@@ -149,4 +150,30 @@ export const renderJobs = (t: ToonTimeline, aspects: Aspect[], opts: JobOptions)
       add(`preview.${aspect}`, "preview", `Toon-${aspect}`, {}, t.duration_f, "h264", previewSlice(t, aspect, opts.dp), {});
   }
   return jobs;
+};
+
+export type PreviewOnlyOptions = { outDir: string; layers: EpisodeLayers; frames: [number, number] | null };
+
+export type PreviewOnlyJob = Pick<Job, "id" | "compositionId" | "inputProps" | "frames" | "width" | "height" | "codec" | "alpha" | "out"> & {
+  frameRange: [number, number] | null;
+};
+
+export const previewOnlyJob = (t: ToonTimeline, aspect: Aspect, opts: PreviewOnlyOptions): PreviewOnlyJob => {
+  const info = t.aspects[aspect];
+  if (!info) throw new Error(`aspect ${aspect} is not in the timeline`);
+  const r = opts.frames;
+  if (r && !(r[0] >= 0 && r[0] < r[1] && r[1] <= t.duration_f)) throw new Error(`--frames ${r[0]}:${r[1]} is not inside 0:${t.duration_f}`);
+  const stem = [`preview-${aspect}`, ...(opts.layers === "all" ? [] : [opts.layers]), ...(r ? [`${r[0]}-${r[1]}`] : [])].join("-");
+  return {
+    id: `preview.${aspect}`,
+    compositionId: `Toon-${aspect}`,
+    inputProps: { timeline: t, aspect, layers: opts.layers },
+    frames: r ? r[1] - r[0] : t.duration_f,
+    frameRange: r ? [r[0], r[1] - 1] : null,
+    width: info.width,
+    height: info.height,
+    codec: "h264",
+    alpha: false,
+    out: `${opts.outDir}/${stem}.${EXT.h264}`,
+  };
 };
