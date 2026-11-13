@@ -39,6 +39,12 @@ def test_demo_compiles_to_the_committed_timeline():
     assert tc.dumps(doc) == (DEMO / "timeline.json").read_text(encoding="utf-8")
 
 
+def test_style_frames_compile_to_the_committed_timeline():
+    frames = REPO / "formats" / "cartoon" / "style-frames"
+    doc = tc.compile_episode(frames / "episode.json")
+    assert tc.dumps(doc) == (frames / "timeline.json").read_text(encoding="utf-8")
+
+
 def test_demo_timeline_carries_record_times_inks_and_inlined_rigs():
     doc = tc.compile_episode(DEMO)
     assert doc["schema"] == "cf-toon-timeline/1"
