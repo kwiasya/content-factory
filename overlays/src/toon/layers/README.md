@@ -16,7 +16,7 @@ Items (each with the transforms and paint of every entry that tags it, in entry 
 - `smoke`: `n` puffs spaced evenly over `period_f`. Over its life `t` (0 to 1) each puff rises by `rise × t` and bends `drift × t²` to the side. It grows from `r[0]` to `r[1]`, with opacity `opacity × 4t(1 − t)`.
 - `drift`: `n` motes at seeded places in `box`, wrapping at its edges. Each moves at `vel` times a seeded speed and wobbles by `wobble` over a seeded period inside `ambient.drift.wobble_period_f`. With `twinkle`, opacity swings between 0 and `opacity` over `ambient.drift.twinkle_period_f`.
 - `flow`: `n` dots of radius `r`, evenly spaced along the polyline from a seeded offset. They move `speed` px a frame and wrap at the end.
-- `flock`: `n` birds perched at `from`, spread `spread` wide, the nth leaving `n × ambient.flock.stagger_f` frames after `at_f`. Each flies to `to` over `dur_f` with progress `t (1 + t) / 2`, so it starts at half speed and accelerates. It bobs over `ambient.flock.bob_period_f`, flaps over `flap_f` on the stepped frame, and is gone after `dur_f`.
+- `flock`: `n` birds perched at `from`, spread `spread` wide, the nth leaving `n × ambient.flock.stagger_f` frames after `at_f`. Each flies to `to` over `dur_f` with progress `t (1 + t) / 2`, so it starts at half speed and accelerates. It bobs over `ambient.flock.bob_period_f`, flaps over `flap_f` on the stepped frame, and is gone from the frame its flight ends (`t ≥ 1`). `at_f` may be negative, so a flock can already be in flight at the cut.
 
 ## Shape ratios (`motion.ts`)
 - Smoke: side sway `0.5 × r[0]`; a puff is `0.85` as tall as it is wide.

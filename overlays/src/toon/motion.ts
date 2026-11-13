@@ -213,7 +213,7 @@ const emit = (m: Motion, k: number, fm: number, seed: string, dp: MotionTokens):
         const sz = m.size * (FLOCK.size[0] + FLOCK.size[1] * r());
         const t = (fm - m.at_f - delay) / m.dur_f;
         if (t < 0) return dot(m.from[0] + ox, m.from[1], sz * FLOCK.perch[0], sz * FLOCK.perch[1], m.fill);
-        if (t > 1) return null;
+        if (t >= 1) return null;
         const e = (t * (1 + t)) / 2;
         const x = m.from[0] + ox + (m.to[0] - m.from[0]) * e;
         const y = m.from[1] + (m.to[1] - m.from[1] + oy) * e + Math.sin(TAU * (fm / bob_period_f + ph)) * sz * FLOCK.bob;

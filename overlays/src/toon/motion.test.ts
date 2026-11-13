@@ -182,8 +182,8 @@ test("flock perches at from before at_f, flies toward to over dur_f, and is gone
   const flying = at(40);
   assert.ok(flying.length > 0 && flying.every((p) => p.el === "path"));
   assert.notDeepEqual(at(40), at(41));
-  assert.equal(at(20 + 3 * 6 + 30).length, 1);
-  assert.deepEqual(at(20 + 3 * 6 + 31), []);
+  assert.equal(at(20 + 3 * 6 + 29).length, 1);
+  assert.deepEqual(at(20 + 3 * 6 + 30), []);
   assert.notDeepEqual(at(40), at(40, "s03b"));
 });
 
@@ -241,4 +241,23 @@ test("the motion tokens are style.json's steps.bg_idle and ambient", () => {
   const fm = 40;
   assert.ok(ambientPrims(every, "far", fm, "s03a", style).length > 0);
   assert.ok(ambientPrims(every, "stage", fm, "s03a", style).every((p) => p.el === "ellipse" && Number.isFinite(p.cx)));
+});
+
+test("a flock is gone on the frame its flight ends, so a flock ending on the tail does not hold a bird at to", () => {
+  const one = { ...flock, n: 1, at_f: 0, dur_f: 30 } as Motion;
+  assert.equal(ambientPrims([one], "far", 29, "s07", dp).length, 1);
+  assert.deepEqual(ambientPrims([one], "far", 30, "s07", dp), []);
+  for (const f of [30, 40, 60]) assert.deepEqual(ambientPrims([one], "far", motionFrame(f, 60, 30), "s07", dp), []);
+});
+
+test("a flock with a negative at_f is already in flight at frame 0 and keeps flying on 1s", () => {
+  const early = { ...flock, at_f: -20, dur_f: 40, n: 3 } as Motion;
+  const at = (f: number) => ambientPrims([early], "far", f, "s07", dp);
+  assert.equal(at(0).length, 3);
+  assert.ok(at(0).every((p) => p.el === "path"));
+  assert.notDeepEqual(at(0), at(1));
+  assert.deepEqual(at(0), at(motionFrame(-5, 44, null)));
+  assert.equal(at(7).length, 3);
+  assert.equal(at(20).length, 2);
+  assert.deepEqual(at(20 + 2 * 6), []);
 });
