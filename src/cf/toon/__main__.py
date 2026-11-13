@@ -1,4 +1,5 @@
-"""``python -m cf.toon validate|compile|plan|build|render|look`` (``docs/toon.md``)."""
+"""``python -m cf.toon validate|compile|plan|build|render|look|words|preview`` (``docs/toon.md``,
+``docs/toon-loop.md``)."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from cf.canvas import Canvas, render_codec
 from cf.render import preset_settings
 from cf.resolve_driver import ResolveDriver, ResolveError, resolve_lock
 from cf.toon import compile as tc
-from cf.toon import look, plan, schema, tokens
+from cf.toon import look, plan, preview, schema, tokens, words
 from cf.toon import resolve_build as rb
 from cf.toon import verify
 
@@ -285,6 +286,36 @@ def _render(args) -> int:
     return 0 if ok else 1
 
 
+def _words(args) -> int:
+    only = [x for x in (args.only or "").split(",") if x] or None
+    return words.run(args.path, only=only, factory=lambda: words.StableAligner(args.language))
+
+
+def _frames_arg(v: str) -> tuple[int, int]:
+    try:
+        a, b = (int(x) for x in v.split(":"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{v!r}: want A:B (record frames, B exclusive)") from None
+    return a, b
+
+
+def _stills_arg(v: str) -> list[tuple[str, int]]:
+    out = []
+    for item in (x for x in v.split(",") if x):
+        sid, _, f = item.partition(":")
+        if not sid or not f.isdigit():
+            raise argparse.ArgumentTypeError(f"{item!r}: want <shot>:<frame>")
+        out.append((sid, int(f)))
+    return out
+
+
+def _preview(args) -> int:
+    shots = [x for x in (args.shots or "").split(",") if x] or None
+    return preview.run(args.video, episode=args.episode, aspect=args.aspect, shots=shots, frames=args.frames,
+                       picture_only=args.picture_only, plate_only=args.plate_only, strip=args.strip,
+                       stills=args.stills, profile=args.profile)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["look"]:
@@ -318,6 +349,25 @@ def main(argv: list[str] | None = None) -> int:
                    help="check out/<timeline>.mp4 rendered earlier: render_check, fidelity, palette; no render")
     r.add_argument("--debug", action="store_true", help="keep the traceback of a failed check step")
     r.set_defaults(func=_render)
+    w = sub.add_parser("words", help="align each voiced Line's WAV to its text into vo/words.json")
+    w.add_argument("path", help="episode.json or a Video folder")
+    w.add_argument("--only", help="comma-separated Line ids")
+    w.add_argument("--language", default=words.LANGUAGE)
+    w.set_defaults(func=_words)
+    pv = sub.add_parser("preview", help="render a preview with sound without Resolve (docs/toon-loop.md)")
+    pv.add_argument("video", help="Video folder outside the repo")
+    pv.add_argument("--episode", help="episode.json (default: <video>/toon/episode.json)")
+    pv.add_argument("--aspect", default="9x16", choices=sorted(schema.ASPECTS))
+    rng = pv.add_mutually_exclusive_group()
+    rng.add_argument("--shots", help="comma-separated Shot ids: their record span")
+    rng.add_argument("--frames", type=_frames_arg, help="A:B record frames, B exclusive")
+    layers = pv.add_mutually_exclusive_group()
+    layers.add_argument("--picture-only", action="store_true", help="picture layers only (for refmotion)")
+    layers.add_argument("--plate-only", action="store_true", help="plates without actors")
+    pv.add_argument("--strip", type=int, metavar="N", help="contact strip with N frames per Shot")
+    pv.add_argument("--stills", type=_stills_arg, help="lossless PNG stills, <shot>:<frame>,...")
+    pv.add_argument("--profile", action="store_true", help="render each Shot alone and report ms/frame")
+    pv.set_defaults(func=_preview)
     sub.add_parser("look", add_help=False, help="pixel checks of stills: rules, probe, luma, sheet, faces (look -h)")
     args = ap.parse_args(argv)
     try:

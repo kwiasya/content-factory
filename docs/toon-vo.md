@@ -51,3 +51,21 @@ Constants `MAX_TEMPO`, `SILENCE_DBFS`, `PAD_MS`, `LIMITER_CEILING_DB`, `LEVEL_PA
 ## Tests
 
 `tests/test_toon_vo.py` runs `vo.run(..., python=sys.executable, worker=tests/fixtures/toon/fake_chatterbox.py)`: the fake speaks the worker protocol, writes a 24 kHz sine (0.2 s silence, 0.06 s per character, 0.2 s silence) and logs each job and its `HF_HUB_OFFLINE` to `FAKE_CHATTERBOX_LOG`. Needs ffmpeg and the `soxr` Python package.
+
+## Word times: `python -m cf.toon words`
+
+```
+python -m cf.toon words <video dir | episode.json> [--only s01.l1,..] [--language en]
+```
+
+Aligns each voiced Line's fitted WAV to its text with stable-ts `align` (`cf.metrics.speech.Transcriber.align`: the Whisper model of `CF_WHISPER_MODEL`, default `small`, on the CPU, because MPS fails in word alignment) and writes `<episode folder>/vo/words.json` (`cf-toon-words/1`), next to `vo-index.json`:
+
+```
+{schema, episode, fps, aligner, lines: {<line id>: {file, text_sha, words: [{w, at_f, end_f}]}}}
+```
+
+- `file`: the Line's `vo` exactly as episode.json writes it (relative to the episode's folder); `text_sha`: `schema.text_sha`, the sha256 of the Line's text after `schema.normalize_text`, UTF-8; `w`: the aligned word, whitespace stripped, punctuation kept; `at_f = floor(start × fps + 0.5)`, `end_f = max(at_f + 1, floor(end × fps + 0.5))`, frames from the start of the Line's file. `aligner` names stable-ts, the model and the device.
+- An entry is fresh while `file` and `text_sha` still match its Line; a fresh entry is kept (`cached`), a missing or stale one is aligned again (`new`). `words.stale(path)` lists the stale Line ids. `schema.resolve_anchors` reads this file for `on` anchors (`docs/toon.md`); a stale entry there is a problem: run `words` again.
+- A Line whose aligned word count differs from the word count of its text, or whose word times go backwards, fails by id (`s03.l1: failed: aligned 2 words, the text has 3`) and its entry is removed. A Line with no `vo` is `no vo` and has no entry. Entries of Lines outside `--only` are kept; entries of Lines no longer in the episode are dropped.
+- Exit 0 when every aligned Line passes, 1 on a failed Line (the others are still written), 2 when the run cannot start (no episode, an unknown `--only` id). The run is independent of `vo-index.json`.
+- Tests: `tests/test_toon_words.py` injects a fake aligner (`words.run(..., aligner=...)`).

@@ -39,7 +39,7 @@ def _placement(id_: str, kind: str, file: str, track_type: str, track_index: int
     if kind == "vo":
         channel_db = 0.0
     elif track_type == "audio":
-        channel_db = MONO_ON_STEREO_DB if _channels(id_, file) == 1 else 0.0
+        channel_db = MONO_ON_STEREO_DB if channels(id_, file) == 1 else 0.0
         if volume_db is not None or channel_db:
             volume_db = round((volume_db or 0) + channel_db, 2)
     return {
@@ -50,7 +50,7 @@ def _placement(id_: str, kind: str, file: str, track_type: str, track_index: int
     }
 
 
-def _channels(id_: str, file: str) -> int:
+def channels(id_: str, file: str) -> int:
     """Channel count of an audio file: the WAV header, else (float or extensible WAV, other formats) ffprobe."""
     if file.lower().endswith(".wav"):
         try:
@@ -94,6 +94,20 @@ def srt_text(timeline: dict, aspect: str) -> str:
     return "\n".join(blocks)
 
 
+def audio_placements(timeline: dict) -> list[dict]:
+    """VO, SFX and music placements of the timeline (A1-A3) with their gains and fades, in timeline order."""
+    out = []
+    for ln in timeline["lines"]:
+        if ln["vo"] is not None:
+            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"]))
+    for x in timeline["sfx"]:
+        out.append(_placement(x["id"], "sfx", x["file"], "audio", 2, x["record_f"], None, 0, None, volume_db=x["db"]))
+    for m in timeline["music"]:
+        out.append(_placement(m["id"], "music", m["file"], "audio", 3, m["record_f"], m["dur_f"], 0, m["dur_f"],
+                              volume_db=m["db"], fades={"FadeIn": m["fade_in_f"], "FadeOut": m["fade_out_f"]}))
+    return out
+
+
 def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str, project: str,
                 project_color: dict[str, str], style: dict, color_source: str = "caller") -> dict:
     if timeline.get("schema") != SCHEMAS["timeline"]:
@@ -133,14 +147,7 @@ def plan_aspect(timeline: dict, index: dict, aspect: str, *, timeline_name: str,
         e = _entry(entries, f"{c['id']}.{aspect}", 1, canvas)
         out.append(_placement(c["id"], "caption", e["file"], "video", 4, c["record_f"], c["dur_f"], 0, c["dur_f"],
                               still=True))
-    for ln in timeline["lines"]:
-        if ln["vo"] is not None:
-            out.append(_placement(ln["id"], "vo", ln["vo"], "audio", 1, ln["record_f"], ln["dur_f"], 0, ln["dur_f"]))
-    for x in timeline["sfx"]:
-        out.append(_placement(x["id"], "sfx", x["file"], "audio", 2, x["record_f"], None, 0, None, volume_db=x["db"]))
-    for m in timeline["music"]:
-        out.append(_placement(m["id"], "music", m["file"], "audio", 3, m["record_f"], m["dur_f"], 0, m["dur_f"],
-                              volume_db=m["db"], fades={"FadeIn": m["fade_in_f"], "FadeOut": m["fade_out_f"]}))
+    out += audio_placements(timeline)
     out.sort(key=lambda p: (p["track_type"], p["track_index"], p["record_offset"], p["id"]))
 
     episode = timeline["episode"]

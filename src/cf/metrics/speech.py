@@ -186,6 +186,18 @@ class Transcriber:
                 verbose=None, fp16=False,
             )
 
+    def align(self, wav: Path, text: str) -> list[tuple[str, float, float]]:
+        """Words of a known ``text`` timed in ``wav``: ``[(word, start_s, end_s)]``, empty when alignment fails."""
+        model = self._load()
+        import torch
+
+        torch.manual_seed(SEED)
+        with _quiet():
+            result = model.align(str(wav), text, language=self.language, verbose=None)
+        if result is None:
+            return []
+        return [(w.word, float(w.start), float(w.end)) for seg in result.segments for w in seg.words or []]
+
     def versions(self) -> dict:
         try:
             with _quiet():
