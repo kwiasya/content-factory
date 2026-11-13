@@ -7,6 +7,7 @@ with ``episode.json``), its rigs and the style, and returns ``Findings``: proble
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import unicodedata
@@ -31,10 +32,25 @@ MOVE_FIELDS = {
     "shake": ("at_f",),
 }
 MOVE_TIMING = {"whip": "whip", "snap_zoom": "snap_zoom", "shake": "shake"}
+EASES = ("linear", "in", "out", "inOut")
+CAMERA_KEY_FIELDS = ("at_f", "on", "x", "y", "zoom", "ease")
+EDGE_PLANES = ("mid", "fg")
+MOTION_FIELDS = {
+    "sway": ({"tag", "deg", "period_f"}, set()),
+    "key": ({"tag", "keys"}, {"loop_f", "stagger_f"}),
+    "smoke": ({"plane", "at", "fill", "n", "rise", "drift", "r", "period_f", "opacity"}, set()),
+    "flock": ({"plane", "from", "to", "dur_f", "n", "size", "spread", "flap_f", "fill"}, {"at_f", "on"}),
+    "drift": ({"plane", "box", "n", "r", "vel", "wobble", "fill", "opacity"}, {"twinkle"}),
+    "flow": ({"plane", "path", "n", "speed", "r", "fill", "opacity"}, set()),
+}
+MOTION_KEY_FIELDS = ("at_f", "on", "opacity", "dx", "dy", "rot", "scale", "fill", "ease")
+MOTION_PERIODS = ("period_f", "loop_f", "flap_f")
+TAGGED_KINDS = ("sway", "key")
+WORLD_FILLS = "a world fill (haze, paper, paper_shade, ink_soft, civilian.<name>, world.<palette name>)"
 PLANES = ("sky", "far", "mid", "stage", "fg")
 ACTOR_PLANES = ("stage", "mid", "fg")
 LOCATION_SHAPES = ("rect", "ellipse", "path")
-LOCATION_KEYS = {"size", "palette", "planes"}
+LOCATION_KEYS = {"size", "palette", "planes", "motion"}
 SCENE_KEY_FILLS = ("sky", "haze")
 POWER_ONLY = ("tint", "key_deg")
 PURE = ("#000000", "#FFFFFF")
@@ -50,7 +66,7 @@ CARD_ANCHORS = ("world", "screen")
 BEATS = (None, "punchline")
 FACE_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "gaze": "gaze", "hands": "hands"}
 
-RIG_KEYS = {"schema", "id", "kind", "height_H", "palette", "views", "poses", "defaults", "contact", "cycles"}
+RIG_KEYS = {"schema", "id", "kind", "height_H", "palette", "views", "poses", "defaults", "contact", "cycles", "idles"}
 RIG_KINDS = ("civilian", "hero", "threat", "animal", "prop")
 RIG_SHAPES = ("capsule", "bean", "rect", "ellipse", "wedge", "path", "poly")
 RIG_LINES = ("outer", "inner", "prop", "none")
@@ -63,6 +79,7 @@ SHADE_RANGE = (0, 2)
 FACE_KEYS = {"part": None, "eyes": 2, "eye_wh": 2, "pupil_r": None, "brow_y": None, "brow_wh": 2, "mouth": 2,
              "mouth_scale": None}
 POSE_KEYS = ("rot", "scale", "dx", "dy")
+IDLE_KEYS = ("rot", "dx", "dy", "period_f", "phase")
 DEFAULT_SETS = {"eyes": "eyes", "brows": "brows", "mouth": "mouths", "hands": "hands"}
 STILL_MAX_F = 150
 VO_RATE = 48000
@@ -223,6 +240,7 @@ def validate_rig(d: dict, style: dict) -> Findings:
     if not v and kind in RIG_KINDS:
         v += rigcheck.check_units(d)
     v += _check_rig_extras(d, style, poses_of(d))
+    v += _check_rig_idles(d, style, all_parts)
 
     poses = d.get("poses") if isinstance(d.get("poses"), dict) else {}
     for pname, pose in poses.items():
@@ -277,6 +295,51 @@ def _check_rig_extras(d: dict, style: dict, poses: dict) -> list[str]:
             v.append(f"{where}: period_f {period!r} must be a multiple of steps.character x poses ({unit})")
         if not _num(cyc.get("stride_u")) or cyc["stride_u"] < 0:
             v.append(f"{where}: stride_u must be a number >= 0")
+    return v
+
+
+def rig_parts(rig: dict) -> set[str]:
+    views = rig.get("views") if isinstance(rig.get("views"), dict) else {}
+    return {p.get("id") for view in views.values() if isinstance(view, dict)
+            for p in view.get("parts") or [] if isinstance(p, dict)}
+
+
+def _check_rig_idles(d: dict, style: dict, parts: set[str]) -> list[str]:
+    idles = d.get("idles")
+    if idles is None:
+        return []
+    if not isinstance(idles, dict):
+        return ["idles: want {name: {parts: {<part> | root: {rot?, dx?, dy?, period_f, phase?}}}}"]
+    v: list[str] = []
+    step = style["deadprint"]["steps"]["character"]
+    limits = style["deadprint"]["character"]["idle"]
+    for name, idle in idles.items():
+        where = f"idle {name}"
+        spec = idle.get("parts") if isinstance(idle, dict) else None
+        if not isinstance(spec, dict) or not all(isinstance(x, dict) for x in spec.values()):
+            v.append(f"{where}: parts must be {{<part> | root: {{rot?, dx?, dy?, period_f, phase?}}}}")
+            continue
+        for part, sine in spec.items():
+            pw = f"{where}.{part}"
+            if part != "root" and part not in parts:
+                v.append(f"{pw}: unknown part {part}")
+            for key in sorted(set(sine) - set(IDLE_KEYS)):
+                v.append(f"{pw}: unknown key {key}")
+            if part == "root" and "rot" in sine:
+                v.append(f"{pw}: rot on root; the root idle moves the actor, only dx and dy")
+            period = sine.get("period_f")
+            if not (_int(period) and period > 0 and period % step == 0):
+                v.append(f"{pw}: period_f {period!r} must be a multiple of steps.character ({step})")
+            phase = sine.get("phase", 0)
+            if not (_num(phase) and 0 <= phase < 1):
+                v.append(f"{pw}: phase {phase!r} outside [0, 1) (a fraction of the period)")
+            for key, limit_name in (("rot", "rot_max_deg"), ("dx", "shift_max_u"), ("dy", "shift_max_u")):
+                if key not in sine:
+                    continue
+                if not _num(sine[key]):
+                    v.append(f"{pw}: {key} must be a number")
+                elif abs(sine[key]) > limits[limit_name]:
+                    v.append(f"{pw}: {key} {sine[key]:g} over character.idle.{limit_name} {limits[limit_name]}")
     return v
 
 
@@ -569,6 +632,109 @@ def normalize_episode(ep: dict) -> tuple[dict, list[str]]:
     return out, changed
 
 
+def text_sha(text: str) -> str:
+    """The ``text_sha`` of a line in ``vo/words.json``: sha256 of the normalised text."""
+    return hashlib.sha256(normalize_text(text).encode("utf-8")).hexdigest()
+
+
+def word_key(word: str) -> str:
+    lead, end = 0, len(word)
+    while lead < end and not word[lead].isalnum():
+        lead += 1
+    while end > lead and not word[end - 1].isalnum():
+        end -= 1
+    return word[lead:end].casefold()
+
+
+ANCHOR_KEYS = {"line", "word", "nth", "edge", "offset_f"}
+ANCHOR_EDGES = ("start", "end")
+
+
+def _anchored(ep: dict):
+    """Every object that may carry ``on`` in place of ``at_f``, with its name in problems."""
+    for _, shot in iter_shots(ep):
+        sid = shot["id"]
+        for a, cam in (shot.get("camera") or {}).items() if isinstance(shot.get("camera"), dict) else ():
+            for k, key in enumerate(cam.get("keys") or [] if isinstance(cam, dict) else []):
+                yield shot, f"{sid}: camera {a} keys[{k}]", key
+        for i, actor in enumerate(shot.get("actors") or []):
+            for k, key in enumerate(actor.get("keys") or [] if isinstance(actor, dict) else []):
+                yield shot, f"{sid}.actors[{i}].keys[{k}]", key
+        for m, entry in enumerate(shot.get("motion") or [] if isinstance(shot.get("motion"), list) else []):
+            yield shot, f"{sid}.motion[{m}]", entry
+            for k, key in enumerate(entry.get("keys") or [] if isinstance(entry, dict) else []):
+                yield shot, f"{sid}.motion[{m}].keys[{k}]", key
+
+
+def resolve_anchors(ep: dict, base: Path | None) -> tuple[dict, list[str]]:
+    """A copy of the episode with every resolvable ``on`` word anchor replaced by its Shot-local ``at_f``.
+
+    Frame = line record_f + word frame + offset_f - Shot record_f; word frames come from ``<base>/vo/words.json``.
+    """
+    out = copy.deepcopy(ep)
+    found = [(shot, where, obj) for shot, where, obj in _anchored(out) if isinstance(obj, dict) and "on" in obj]
+    if not found:
+        return out, []
+    v: list[str] = []
+    try:
+        starts = record_frames(out)
+    except (TypeError, KeyError):
+        return out, v
+    lines = {f"{shot['id']}.l{n}": (shot, ln) for _, shot in iter_shots(out)
+             for n, ln in enumerate(shot.get("lines") or [], 1) if isinstance(ln, dict)}
+    words_path = base / "vo" / "words.json" if base is not None else None
+    try:
+        doc = read_json(words_path) if words_path is not None else None
+    except EpisodeError:
+        doc = None
+    entries = doc.get("lines") if isinstance(doc, dict) and isinstance(doc.get("lines"), dict) else None
+    for shot, where, obj in found:
+        on = obj["on"]
+        if "at_f" in obj:
+            v.append(f"{where}: carries both at_f and on; keep one")
+            continue
+        if not (isinstance(on, dict) and not set(on) - ANCHOR_KEYS and isinstance(on.get("line"), str)
+                and isinstance(on.get("word"), str) and _int(on.get("nth", 1)) and on.get("nth", 1) >= 1
+                and on.get("edge", "start") in ANCHOR_EDGES and _int(on.get("offset_f", 0))):
+            v.append(f"{where}: on must be {{line, word, nth?, edge?: start|end, offset_f?}}, got {on!r}")
+            continue
+        lid = on["line"]
+        if lid not in lines:
+            v.append(f"{where}: anchor line {lid!r} is not a line of the episode")
+            continue
+        line_shot, line = lines[lid]
+        entry = entries.get(lid) if entries is not None else None
+        if entries is None:
+            v.append(f"{where}: anchor on {lid} needs vo/words.json (run python -m cf.toon words)")
+            continue
+        if not isinstance(entry, dict) or not isinstance(entry.get("words"), list):
+            v.append(f"{where}: vo/words.json has no entry for {lid} (run python -m cf.toon words)")
+            continue
+        if entry.get("file") != line.get("vo") or entry.get("text_sha") != text_sha(str(line.get("text") or "")):
+            v.append(f"{where}: vo/words.json for {lid} is stale (its vo or text changed): "
+                     "run python -m cf.toon words again")
+            continue
+        want, nth = word_key(on["word"]), on.get("nth", 1)
+        hits = [w for w in entry["words"] if isinstance(w, dict) and word_key(str(w.get("w", ""))) == want
+                and _int(w.get("at_f")) and _int(w.get("end_f"))]
+        if not _int(line.get("at_f")):
+            v.append(f"{where}: anchor line {lid} has no int at_f")
+            continue
+        if len(hits) < nth:
+            v.append(f"{where}: word {on['word']!r} (nth {nth}) not in {lid} ({len(hits)} found)")
+            continue
+        edge = "end_f" if on.get("edge", "start") == "end" else "at_f"
+        frame = (starts[line_shot["id"]] + line["at_f"] + hits[nth - 1][edge] + on.get("offset_f", 0)
+                 - starts[shot["id"]])
+        if not 0 <= frame <= shot["dur_f"]:
+            v.append(f"{where}: anchor on {lid} {on['word']!r} resolves to frame {frame}, outside the shot "
+                     f"[0, {shot['dur_f']}]")
+            continue
+        del obj["on"]
+        obj["at_f"] = frame
+    return out, v
+
+
 def _control_chars(ep: dict) -> list[str]:
     v: list[str] = []
     try:
@@ -690,6 +856,8 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
                 v.append(f"scene {scene.get('id')}: every shot needs a string id and an int dur_f")
                 return Findings(v, w)
 
+    d, anchor_problems = resolve_anchors(d, base)
+    v += anchor_problems
     keys = dp["scene_keys"]
     scene_ids: set[str] = set()
     for scene in scenes:
@@ -730,6 +898,7 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             if "key_deg" in scene and not _num(scene["key_deg"]):
                 v.append(f"{sc}: key_deg must be a number (compass bearing, 0 = from the top)")
     v += _check_locations(locations, scenes, style)
+    v += _check_ground(locations, scenes, style, w)
     v += _check_sky_stops(scenes, style)
     v += _check_splash_exits(scenes)
 
@@ -791,13 +960,14 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             rim = splash_rim(scene, style)
             if rim in dp["color"]["semantic"]:
                 extra.append(("print", rim))
-            v += _check_camera(shot, aspects, style)
+            v += _check_camera(shot, aspects, style, locations.get(scene.get("location")), w)
             v += _check_actors(shot, cast, rigs, style, w)
             v += _check_speaking_heads(shot, aspects, style)
             v += _check_spot_inks(shot, rigs, style, [x for x in extra if x])
             v += _check_lines(shot, cast, base, fps, w)
             v += _check_sfx(shot, base)
             v += _check_captions_and_cards(shot, d, style, start, duration, caption_spans, card_spans)
+            v += _check_shot_motion(shot, scene, locations.get(scene.get("location")), style)
             v += _check_beat(shot, aspects, style)
         except (KeyError, TypeError, ValueError, AttributeError, tokens.TokenError) as e:
             v.append(f"{sid}: malformed shot ({type(e).__name__}: {e})")
@@ -905,6 +1075,7 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
         scene_keys = [s.get("key") for s in scenes if isinstance(s, dict) and s.get("location") == lid]
         palette = loc.get("palette") if isinstance(loc.get("palette"), dict) else {}
         v += _check_world_palette(lid, loc, scene_keys, style)
+        v += check_motion(f"location {lid}.motion", loc.get("motion"), lid, loc, scene_keys, style, dur_f=None)
         for plane, shapes in planes.items():
             if plane not in PLANES:
                 v.append(f"location {lid}: unknown plane {plane}")
@@ -918,6 +1089,12 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
                     v.append(f"{where}: opacity {shape['opacity']!r} outside [0, 1]")
                 if "blur" in shape and not (_num(shape["blur"]) and shape["blur"] >= 0):
                     v.append(f"{where}: blur {shape['blur']!r} must be >= 0 px")
+                if "tag" in shape and not (isinstance(shape["tag"], str) and SLUG.match(shape["tag"])):
+                    v.append(f"{where}: tag {shape['tag']!r} is not a slug [a-z0-9-]+")
+                if "pivot" in shape and not _point(shape["pivot"]):
+                    v.append(f"{where}: pivot {shape['pivot']!r} must be [x, y]")
+                if "ground" in shape and not isinstance(shape["ground"], bool):
+                    v.append(f"{where}: ground {shape['ground']!r} must be true or false")
                 fill = shape.get("fill")
                 if fill == "sky":
                     continue
@@ -934,6 +1111,229 @@ def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:
                                                 "paper_shade, ink_soft, civilian.<name>, world.<palette name>)")
                 except tokens.TokenError as e:
                     v.append(f"{where}: {e}")
+    return v
+
+
+def _point(x: Any) -> bool:
+    return isinstance(x, list) and len(x) == 2 and all(map(_num, x))
+
+
+def _motion_field(kind: str, f: str, x: Any) -> str | None:
+    """What is wrong with one motion field value, or None."""
+    if f in ("at", "from", "to", "vel"):
+        return None if _point(x) else "must be [x, y]"
+    if f == "plane":
+        return None if x in PLANES else f"{x!r} not in {'|'.join(PLANES)}"
+    if f == "r" and kind == "flow":
+        return None if _num(x) and x > 0 else "must be a number > 0"
+    if f == "r":
+        return None if _point(x) and 0 <= x[0] <= x[1] else "must be [r0, r1] with 0 <= r0 <= r1"
+    if f == "box":
+        ok = isinstance(x, list) and len(x) == 4 and all(map(_num, x)) and x[2] > 0 and x[3] > 0
+        return None if ok else "must be [x, y, w, h] with w, h > 0"
+    if f == "path":
+        return None if isinstance(x, list) and len(x) >= 2 and all(map(_point, x)) else "must be two or more [x, y]"
+    if f in ("n", "dur_f"):
+        return None if _int(x) and x > 0 else "must be an int > 0"
+    if f == "stagger_f":
+        return None if _int(x) and x >= 0 else "must be an int >= 0"
+    if f in ("deg", "size"):
+        return None if _num(x) and x > 0 else "must be a number > 0"
+    if f == "spread":
+        return None if _num(x) and x >= 0 else "must be a number >= 0"
+    if f == "opacity":
+        return None if _num(x) and 0 <= x <= 1 else "outside [0, 1]"
+    if f == "twinkle":
+        return None if isinstance(x, bool) else "must be true or false"
+    if f in ("rise", "drift", "wobble", "speed"):
+        return None if _num(x) else "must be a number"
+    return None
+
+
+def location_tags(loc: dict) -> dict[str, list[tuple[str, int, dict]]]:
+    planes = loc.get("planes") if isinstance(loc, dict) and isinstance(loc.get("planes"), dict) else {}
+    out: dict[str, list[tuple[str, int, dict]]] = {}
+    for plane in PLANES:
+        for i, item in enumerate(planes.get(plane) or []):
+            if isinstance(item, dict) and isinstance(item.get("tag"), str):
+                out.setdefault(item["tag"], []).append((plane, i, item))
+    return out
+
+
+def motion_fill(style: dict, fill: Any, palette: dict, scene_key: str | None) -> str:
+    """A motion fill's hex: a world fill as plate items take it (no sky, no ink)."""
+    if not isinstance(fill, str):
+        raise tokens.TokenError(f"{fill!r} is not {WORLD_FILLS}")
+    if fill.startswith("world."):
+        return tokens.color(style, fill, location_palette=palette)
+    if fill == "haze":
+        return tokens.color(style, fill, scene_key=scene_key)
+    if fill in tokens.NEUTRALS and fill != "ink" or fill.startswith("civilian."):
+        return tokens.color(style, fill)
+    raise tokens.TokenError(f"{fill!r} is not {WORLD_FILLS}")
+
+
+def _check_motion_fill(where: str, fill: Any, planes: list[str], loc: dict, scene_keys: list, style: dict) -> list[str]:
+    palette = loc.get("palette") if isinstance(loc.get("palette"), dict) else {}
+    color_ = style["deadprint"]["color"]
+    v: list[str] = []
+    for key in dict.fromkeys(scene_keys) or [None]:
+        try:
+            hex_ = motion_fill(style, fill, palette, key)
+        except tokens.TokenError as e:
+            return [f"{where}: fill {e}"]
+        if not fill.startswith("world.") or key not in style["deadprint"]["scene_keys"]:
+            continue
+        for plane in dict.fromkeys(planes):
+            limit_name = "sky_chroma_max" if plane == "sky" else "world_chroma_max"
+            out = world_color(style, hex_, plane, key)
+            chroma = tokens.oklch(out)[1]
+            if chroma > color_[limit_name]:
+                v.append(f"{where}: {fill} {hex_} is {out} on the {plane} plane under {key}, OKLCH chroma "
+                         f"{chroma:.3f} over {limit_name} {color_[limit_name]}")
+    return v
+
+
+def _check_motion_keys(where: str, entry: dict, loc: dict, planes: list[str], scene_keys: list, style: dict,
+                       end: int | None) -> list[str]:
+    keys = entry.get("keys")
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, dict) for k in keys):
+        return [f"{where}: keys must be a non-empty list of {{at_f | on, opacity?, dx?, dy?, rot?, scale?, fill?, ease?}}"]
+    v: list[str] = []
+    last = -1
+    for k, key in enumerate(keys):
+        kw = f"{where}.keys[{k}]"
+        for f in sorted(set(key) - set(MOTION_KEY_FIELDS)):
+            v.append(f"{kw}: unknown field {f}")
+        at = key.get("at_f")
+        if not _int(at) or at < 0 or (end is not None and at > end):
+            v.append(f"{kw}: at_f {at!r} outside [0, {end}]")
+        elif at <= last:
+            v.append(f"{kw}: at_f {at} after {last}; keys must be strictly increasing")
+        else:
+            last = at
+        if "opacity" in key and not (_num(key["opacity"]) and 0 <= key["opacity"] <= 1):
+            v.append(f"{kw}: opacity {key['opacity']!r} outside [0, 1]")
+        for f in ("dx", "dy", "rot"):
+            if f in key and not _num(key[f]):
+                v.append(f"{kw}: {f} must be a number")
+        scale = key.get("scale")
+        if "scale" in key and not ((_num(scale) and scale > 0) or (_point(scale) and min(scale) > 0)):
+            v.append(f"{kw}: scale {scale!r} must be a number or [sx, sy], all > 0")
+        if "ease" in key and key["ease"] not in EASES:
+            v.append(f"{kw}: ease {key['ease']!r} not in {'|'.join(EASES)}")
+        if "fill" in key:
+            v += _check_motion_fill(kw, key["fill"], planes, loc, scene_keys, style)
+    return v
+
+
+def check_motion(prefix: str, entries: Any, lid: Any, loc: dict | None, scene_keys: list, style: dict, *,
+                 dur_f: int | None) -> list[str]:
+    """Problems of one motion list: a Shot's (``dur_f`` set) or a location's loops (``dur_f`` None)."""
+    if entries is None:
+        return []
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        return [f"{prefix}: motion must be a list of entries"]
+    if loc is None:
+        return [f"{prefix}: motion needs a location (a Splash shot has no plate)"] if entries else []
+    v: list[str] = []
+    step = style["deadprint"]["steps"]["bg_idle"]
+    amb = style["deadprint"]["ambient"]
+    tags = location_tags(loc)
+    for m, entry in enumerate(entries):
+        where = f"{prefix}[{m}]"
+        kind = entry.get("kind")
+        if kind not in MOTION_FIELDS:
+            v.append(f"{where}: kind {kind!r} not in {'|'.join(MOTION_FIELDS)}")
+            continue
+        need, may = MOTION_FIELDS[kind]
+        for f in sorted(set(entry) - need - may - {"kind"}):
+            v.append(f"{where}: unknown field {f}")
+        for f in sorted(need - set(entry)):
+            v.append(f"{where}: {kind} needs {f}")
+        if dur_f is None and kind == "flock":
+            v.append(f"{where}: a flock is timed, Shot only (a location carries loops)")
+        if dur_f is None and kind == "key" and entry.get("loop_f") is None:
+            v.append(f"{where}: a location key entry needs loop_f (a location carries loops)")
+        if kind == "flock" and dur_f is not None:
+            at = entry.get("at_f")
+            if not (_int(at) and 0 <= at < dur_f):
+                v.append(f"{where}: at_f {at!r} outside the shot [0, {dur_f})")
+        for f, x in entry.items():
+            if f in MOTION_PERIODS:
+                if f == "loop_f" and x is None:
+                    continue
+                if not (_int(x) and x > 0 and x % step == 0):
+                    v.append(f"{where}: {f} {x!r} must be a multiple of steps.bg_idle ({step})")
+            elif (why := _motion_field(kind, f, x)) is not None:
+                v.append(f"{where}: {f} {why}")
+        if kind == "sway" and _num(entry.get("deg")) and entry["deg"] > amb["sway_deg_max"]:
+            v.append(f"{where}: deg {entry['deg']:g} over ambient.sway_deg_max {amb['sway_deg_max']}")
+        planes = [entry.get("plane")]
+        if kind in TAGGED_KINDS:
+            found = tags.get(entry.get("tag")) if isinstance(entry.get("tag"), str) else None
+            if not found:
+                v.append(f"{where}: tag {entry.get('tag')!r} not in location {lid}")
+            planes = [p for p, _, _ in found or []]
+        if "fill" in entry:
+            v += _check_motion_fill(where, entry["fill"], planes, loc, scene_keys, style)
+        if kind == "key":
+            loop = entry.get("loop_f")
+            v += _check_motion_keys(where, entry, loc, planes, scene_keys, style, loop if _int(loop) else dur_f)
+    return v
+
+
+def motion_nodes(entries: list, loc: dict | None) -> int:
+    tags = location_tags(loc or {})
+    return sum(len(tags.get(e.get("tag")) or []) if e.get("kind") in TAGGED_KINDS else
+               (e.get("n") if _int(e.get("n")) else 0) for e in entries if isinstance(e, dict))
+
+
+def _check_shot_motion(shot: dict, scene: dict, loc: dict | None, style: dict) -> list[str]:
+    sid = shot["id"]
+    v = check_motion(f"{sid}.motion", shot.get("motion"), scene.get("location"), loc, [scene.get("key")], style,
+                     dur_f=shot["dur_f"])
+    own = shot.get("motion") if isinstance(shot.get("motion"), list) else []
+    inherited = (loc or {}).get("motion") if isinstance((loc or {}).get("motion"), list) else []
+    amb = style["deadprint"]["ambient"]
+    entries = len(inherited) + len(own)
+    if entries > amb["entries_max"]:
+        v.append(f"{sid}: {entries} motion entries (location loops and the Shot's), over ambient.entries_max "
+                 f"{amb['entries_max']}")
+    nodes = motion_nodes(inherited + own, loc)
+    if nodes > amb["nodes_max"]:
+        v.append(f"{sid}: {nodes} motion nodes (emitter n and transformed items), over ambient.nodes_max "
+                 f"{amb['nodes_max']}")
+    return v
+
+
+def camera_travels(shot: dict) -> bool:
+    for cam in (shot.get("camera") or {}).values():
+        if not isinstance(cam, dict):
+            continue
+        move = cam.get("move") if isinstance(cam.get("move"), dict) else {}
+        if cam.get("keys") or move.get("kind") in ("push", "pan"):
+            return True
+    return False
+
+
+def _check_ground(locations: dict, scenes: list, style: dict, warnings: list[str]) -> list[str]:
+    v: list[str] = []
+    limit = style["deadprint"]["planes"]["ground_overlap_max_px"]
+    travelling = {scene.get("location") for scene in scenes if isinstance(scene, dict)
+                  for shot in scene.get("shots") or [] if isinstance(shot, dict) and camera_travels(shot)}
+    for lid in sorted(x for x in travelling if x in locations):
+        loc = locations[lid]
+        planes = loc.get("planes") if isinstance(loc, dict) and isinstance(loc.get("planes"), dict) else {}
+        ground = [(p, i, b) for p in PLANES for i, item in enumerate(planes.get(p) or [])
+                  if isinstance(item, dict) and item.get("ground") is True and (b := item_box(item))]
+        if not ground:
+            warnings.append(f"location {lid}: a travelling camera shows it and it has no ground item (mark the floor items ground: true)")
+        for (pa, ia, ba), (pb, ib, bb) in ((a, b) for n, a in enumerate(ground) for b in ground[n + 1:]):
+            overlap = min(ba[3], bb[3]) - max(ba[1], bb[1])
+            if pa != pb and overlap > limit:
+                v.append(f"location {lid}: ground items {pa}[{ia}] and {pb}[{ib}] overlap by {overlap:g} px in y "
+                         f"(planes.ground_overlap_max_px {limit}); a travelling camera slides one over the other")
     return v
 
 
@@ -991,8 +1391,151 @@ def _check_transition(shot: dict, index: int, start: int, style: dict, fps: int,
     return v
 
 
-def _check_camera(shot: dict, aspects: list[str], style: dict) -> list[str]:
+def ease(name: str, u: float) -> float:
+    """The engine's eases (``ease.ts``) on progress ``u`` in [0, 1]."""
+    u = min(1.0, max(0.0, u))
+    if name == "in":
+        return u ** 3
+    if name == "out":
+        return 1 - (1 - u) ** 3
+    if name == "inOut":
+        return 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
+    return u
+
+
+def camera_keys(cam: dict) -> list[dict]:
+    """The camera's keys completed: each carries at_f, x, y, zoom and ease; a missing field carries the previous value."""
+    state = {f: cam[f] for f in ("x", "y", "zoom")}
+    out = []
+    for key in cam.get("keys") or []:
+        state = {f: key.get(f, state[f]) for f in ("x", "y", "zoom")}
+        out.append({"at_f": key.get("at_f"), **state, "ease": key.get("ease", "inOut")})
+    return out
+
+
+def reference_canvas(style: dict, aspect: str) -> tuple[float, float]:
+    canvas = style["canvases"][ASPECTS[aspect]]
+    return canvas["reference_width"], canvas["height"] * canvas["reference_width"] / canvas["width"]
+
+
+def plane_frame(style: dict, aspect: str, state: dict, size: list, parallax: float) -> tuple[float, float, float, float]:
+    """The part of a plane the camera state shows, in location px (``planeTransform`` with the location centre)."""
+    w, h = reference_canvas(style, aspect)
+    scale = 1 + parallax * (state["zoom"] - 1)
+    cx = size[0] / 2 + parallax * (state["x"] - size[0] / 2)
+    cy = size[1] / 2 + parallax * (state["y"] - size[1] / 2)
+    return cx - w / 2 / scale, cy - h / 2 / scale, cx + w / 2 / scale, cy + h / 2 / scale
+
+
+def item_box(item: dict) -> tuple[float, float, float, float] | None:
+    try:
+        if item.get("type") == "path":
+            xs, ys = zip(*rigcheck.path_points(item.get("d") or ""), strict=True)
+            return min(xs), min(ys), max(xs), max(ys)
+        x, y = item.get("x", 0), item.get("y", 0)
+        return x, y, x + item.get("w", 0), y + item.get("h", 0)
+    except (rigcheck.RigShapeError, TypeError, ValueError):
+        return None
+
+
+def covers(boxes: list[tuple[float, float, float, float]], frame: tuple[float, float, float, float]) -> bool:
+    x0, y0, x1, y1 = frame
+    inside = [b for b in boxes if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0]
+    xs = sorted({x0, x1, *(c for b in inside for c in (b[0], b[2]) if x0 < c < x1)})
+    ys = sorted({y0, y1, *(c for b in inside for c in (b[1], b[3]) if y0 < c < y1)})
+    for (ax, bx), (ay, by) in ((xp, yp) for xp in pairwise(xs) for yp in pairwise(ys)):
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        if not any(b[0] <= mx <= b[2] and b[1] <= my <= b[3] for b in inside):
+            return False
+    return True
+
+
+def _check_camera_keys(where: str, cam: dict, shot: dict, style: dict) -> list[str]:
+    keys = cam.get("keys")
+    if keys is None:
+        return []
+    if not isinstance(keys, list) or not all(isinstance(k, dict) for k in keys):
+        return [f"{where}: keys must be a list of {{at_f | on, x?, y?, zoom?, ease?}}"]
     v: list[str] = []
+    cam_tok = style["deadprint"]["camera"]
+    if len(keys) > cam_tok["keys_max"]:
+        v.append(f"{where}: {len(keys)} keys (camera.keys_max {cam_tok['keys_max']})")
+    last = 0
+    for k, key in enumerate(keys):
+        kw = f"{where} keys[{k}]"
+        for f in sorted(set(key) - set(CAMERA_KEY_FIELDS)):
+            v.append(f"{kw}: unknown field {f}")
+        at = key.get("at_f")
+        if not _int(at) or not 0 < at <= shot["dur_f"]:
+            v.append(f"{kw}: at_f {at!r} outside the shot (0, {shot['dur_f']}]")
+        elif at <= last:
+            v.append(f"{kw}: at_f {at} after {last}; keys must be strictly increasing")
+        else:
+            last = at
+        for f in ("x", "y"):
+            if f in key and not _num(key[f]):
+                v.append(f"{kw}: {f} must be a number")
+        if "zoom" in key and not (_num(key["zoom"]) and key["zoom"] > 0):
+            v.append(f"{kw}: zoom {key['zoom']!r} must be a number > 0")
+        if "ease" in key and key["ease"] not in EASES:
+            v.append(f"{kw}: ease {key['ease']!r} not in {'|'.join(EASES)}")
+    return v
+
+
+def _camera_states(cam: dict) -> list[tuple[str, dict]]:
+    return [("base", cam), *((f"keys[{k}]", key) for k, key in enumerate(camera_keys(cam)))]
+
+
+def _check_camera_path(where: str, cam: dict, aspect: str, style: dict, loc: dict | None,
+                       warnings: list[str]) -> list[str]:
+    v: list[str] = []
+    lo, hi = style["deadprint"]["camera"]["zoom"]
+    states = _camera_states(cam)
+    for label, state in states:
+        if not lo <= state["zoom"] <= hi:
+            v.append(f"{where} {label}: zoom {state['zoom']:g} outside camera.zoom [{lo}, {hi}]")
+    size = loc.get("size") if isinstance(loc, dict) else None
+    if not cam.get("keys") or not (isinstance(size, list) and len(size) == 2 and all(map(_num, size))):
+        return v
+    for label, state in states:
+        x0, y0, x1, y1 = plane_frame(style, aspect, state, size, 1.0)
+        if x0 < -1e-6 or y0 < -1e-6 or x1 > size[0] + 1e-6 or y1 > size[1] + 1e-6:
+            v.append(f"{where} {label}: the stage frame [{x0:.0f}, {y0:.0f}, {x1:.0f}, {y1:.0f}] at x {state['x']:g}, "
+                     f"y {state['y']:g}, zoom {state['zoom']:g} is outside the location {size[0]:g}x{size[1]:g}")
+    planes = loc.get("planes") if isinstance(loc.get("planes"), dict) else {}
+    for plane in EDGE_PLANES:
+        boxes = [b for item in planes.get(plane) or [] if isinstance(item, dict) and (b := item_box(item))]
+        parallax = style["deadprint"]["planes"][plane]["parallax"]
+        if not boxes or not covers(boxes, plane_frame(style, aspect, cam, size, parallax)):
+            continue
+        for label, state in states[1:]:
+            if not covers(boxes, plane_frame(style, aspect, state, size, parallax)):
+                warnings.append(f"{where} {label}: the {plane} plane's items end inside the frame "
+                                "(plane edge may show)")
+    return v
+
+
+def _camera_travel(cam: dict, style: dict) -> tuple[float, float] | None:
+    """The path's zoom range in % and its largest stage travel from the base in location px; None for a whip."""
+    move = cam.get("move") if isinstance(cam.get("move"), dict) else {}
+    if move.get("kind") == "whip":
+        return None
+    zooms = [cam["zoom"], *(k["zoom"] for k in camera_keys(cam))]
+    points = [(k["x"], k["y"]) for k in camera_keys(cam)]
+    if move.get("kind") == "push" and _num(move.get("to_zoom")):
+        zooms.append(move["to_zoom"])
+    if move.get("kind") == "snap_zoom":
+        zooms.append(cam["zoom"] * tokens.timing(style, "snap_zoom_scale"))
+    if move.get("kind") == "pan" and _num(move.get("to_x")) and _num(move.get("to_y")):
+        points.append((move["to_x"], move["to_y"]))
+    travel = max((((x - cam["x"]) ** 2 + (y - cam["y"]) ** 2) ** 0.5 for x, y in points), default=0.0)
+    return (max(zooms) / min(zooms) - 1) * 100, travel
+
+
+def _check_camera(shot: dict, aspects: list[str], style: dict, loc: dict | None = None,
+                  warnings: list[str] | None = None) -> list[str]:
+    v: list[str] = []
+    warnings = warnings if warnings is not None else []
     sid = shot["id"]
     camera = shot.get("camera") if isinstance(shot.get("camera"), dict) else {}
     for a in aspects:
@@ -1003,31 +1546,50 @@ def _check_camera(shot: dict, aspects: list[str], style: dict) -> list[str]:
         if not all(_num(cam.get(k)) for k in ("x", "y", "zoom")) or cam["zoom"] <= 0:
             v.append(f"{sid}: camera {a} needs numeric x, y and zoom > 0")
             continue
-        move = cam.get("move")
-        if move is None:
+        found = _check_camera_keys(f"{sid}: camera {a}", cam, shot, style)
+        found += _check_move(sid, a, cam, cam.get("move"), shot, style)
+        v += found
+        if found:
             continue
-        if isinstance(move, list):
-            v.append(f"{sid}: camera {a}: one move per shot per aspect (got a list of {len(move)})")
-            continue
-        kind = move.get("kind") if isinstance(move, dict) else None
-        if kind not in MOVE_FIELDS:
-            v.append(f"{sid}: camera {a}: unknown move {kind!r}")
-            continue
-        missing = [f for f in MOVE_FIELDS[kind] if not _num(move.get(f))]
-        if missing:
-            v.append(f"{sid}: camera {a} {kind} needs {', '.join(missing)}")
-            continue
-        if kind == "push":
-            lo, hi = tokens.timing(style, "push_pct")
-            pct = (move["to_zoom"] / cam["zoom"] - 1) * 100
-            if not lo <= abs(pct) <= hi:
-                v.append(f"{sid}: camera {a} push {abs(pct):.1f} % outside push_pct [{lo}, {hi}]")
-        if kind in ("push", "pan") and move["dur_f"] <= 0:
-            v.append(f"{sid}: camera {a} {kind} dur_f must be > 0")
-        end = move_end(style, move)
-        if move["at_f"] < 0 or end > shot["dur_f"]:
-            v.append(f"{sid}: camera {a} {kind} at_f {move['at_f']} ends at {end}, "
-                     f"past the shot end ({shot['dur_f']})")
+        v += _check_camera_path(f"{sid}: camera {a}", cam, a, style, loc, warnings)
+        if loc is not None:
+            travel = _camera_travel(cam, style)
+            tmin = style["deadprint"]["camera"]["travel_min"]
+            if travel is not None and travel[0] < tmin["zoom_pct"] and travel[1] < tmin["pan_px"]:
+                warnings.append(f"{sid} {a}: static camera: the path changes zoom by {travel[0]:.1f} % and moves the "
+                                f"stage {travel[1]:.0f} px (camera.travel_min {tmin['zoom_pct']} %, {tmin['pan_px']} px)")
+    return v
+
+
+def _check_move(sid: str, a: str, cam: dict, move: Any, shot: dict, style: dict) -> list[str]:
+    v: list[str] = []
+    if move is None:
+        return v
+    if isinstance(move, list):
+        return [f"{sid}: camera {a}: one move per shot per aspect (got a list of {len(move)})"]
+    kind = move.get("kind") if isinstance(move, dict) else None
+    if kind not in MOVE_FIELDS:
+        return [f"{sid}: camera {a}: unknown move {kind!r}"]
+    missing = [f for f in MOVE_FIELDS[kind] if not _num(move.get(f))]
+    if missing:
+        return [f"{sid}: camera {a} {kind} needs {', '.join(missing)}"]
+    if kind in ("push", "pan") and cam.get("keys"):
+        v.append(f"{sid}: camera {a}: a {kind} together with keys; put it in the keys (only whip, snap_zoom and "
+                 "shake ride on a path)")
+    if kind == "push":
+        lo, hi = tokens.timing(style, "push_pct")
+        pct = (move["to_zoom"] / cam["zoom"] - 1) * 100
+        if not lo <= abs(pct) <= hi:
+            v.append(f"{sid}: camera {a} push {abs(pct):.1f} % outside push_pct [{lo}, {hi}]")
+        zlo, zhi = style["deadprint"]["camera"]["zoom"]
+        if not zlo <= move["to_zoom"] <= zhi:
+            v.append(f"{sid}: camera {a} push to_zoom {move['to_zoom']:g} outside camera.zoom [{zlo}, {zhi}]")
+    if kind in ("push", "pan") and move["dur_f"] <= 0:
+        v.append(f"{sid}: camera {a} {kind} dur_f must be > 0")
+    end = move_end(style, move)
+    if move["at_f"] < 0 or end > shot["dur_f"]:
+        v.append(f"{sid}: camera {a} {kind} at_f {move['at_f']} ends at {end}, "
+                 f"past the shot end ({shot['dur_f']})")
     return v
 
 
@@ -1046,7 +1608,8 @@ def _track_keys(actor: dict, field_: str) -> list[dict]:
 
 
 def track(actor: dict, field_: str, f: float) -> float:
-    """The engine's ``track`` (``steps.ts``): the base value until the first key, linear between keys, then the last."""
+    """The engine's ``track`` (``steps.ts``): the base value until the first key, eased into each key by its ``ease``
+    (default linear), then the last."""
     pts = _track_keys(actor, field_)
     if not pts or f < pts[0]["at_f"]:
         return actor[field_]
@@ -1055,12 +1618,16 @@ def track(actor: dict, field_: str, f: float) -> float:
             continue
         if b is None:
             return a[field_]
-        return a[field_] + (b[field_] - a[field_]) * (f - a["at_f"]) / (b["at_f"] - a["at_f"])
+        u = ease(b.get("ease", "linear"), (f - a["at_f"]) / (b["at_f"] - a["at_f"]))
+        return a[field_] + (b[field_] - a[field_]) * u
     return actor[field_]
 
 
 def _worst_speed(actor: dict, start: int, end: int, want: float) -> tuple[float, int, int]:
-    cuts = sorted({start, end, *(k["at_f"] for k in _track_keys(actor, "x") if start < k["at_f"] < end)})
+    pts = _track_keys(actor, "x")
+    eased = [range(a["at_f"] + 1, b["at_f"]) for a, b in pairwise(pts) if b.get("ease", "linear") != "linear"]
+    cuts = sorted({start, end, *(k["at_f"] for k in pts if start < k["at_f"] < end),
+                   *(f for frames in eased for f in frames if start < f < end)})
     worst = None
     for a, b in pairwise(cuts):
         speed = abs(track(actor, "x", b - 1e-6) - track(actor, "x", a)) / (b - a)
@@ -1120,7 +1687,9 @@ def _check_speaking_heads(shot: dict, aspects: list[str], style: dict) -> list[s
             cam = (shot.get("camera") or {}).get(a) or {}
             if not _num(cam.get("zoom")) or not _num(actor.get("scale", 1.0)):
                 continue
-            ratio = 100 * actor.get("scale", 1.0) * cam["zoom"] / ref_h
+            keys = cam.get("keys") if isinstance(cam.get("keys"), list) else []
+            zoom = min([cam["zoom"], *(k["zoom"] for k in keys if isinstance(k, dict) and _num(k.get("zoom")))])
+            ratio = 100 * actor.get("scale", 1.0) * zoom / ref_h
             if ratio < mins[preset]:
                 v.append(f"{sid}.actors[{i}]: {actor['cast']} speaks in {a} but the speaking head is {ratio:.3f} "
                          f"of the frame height (speaking_head_min {mins[preset]:.2f}); reframe")
@@ -1161,6 +1730,12 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict, warnings: lis
             if "pose" in state and state["pose"] not in (rig.get("poses") or {}):
                 v.append(f"{where}{suffix}: pose {state['pose']!r} not in rig {cid} poses")
             v += _check_face(state.get("face"), f"{where}{suffix}", style)
+            if suffix:
+                v += _check_add(f"{where}{suffix}", state, rig, cid)
+        idle = actor.get("idle")
+        idles = rig.get("idles") if isinstance(rig.get("idles"), dict) else {}
+        if idle is not None and idle not in idles:
+            v.append(f"{where}: idle {idle!r} not in rig {cid} idles ({', '.join(idles) or 'none'})")
         last = -1
         for k, key in enumerate(actor.get("keys") or []):
             at = key.get("at_f")
@@ -1171,6 +1746,27 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict, warnings: lis
             else:
                 last = at
         v += _check_cycles(where, actor, rig, shot, style, warnings)
+    return v
+
+
+def _check_add(where: str, key: dict, rig: dict, cid: str) -> list[str]:
+    v: list[str] = []
+    if "ease" in key and key["ease"] not in EASES:
+        v.append(f"{where}: ease {key['ease']!r} not in {'|'.join(EASES)}")
+    add = key.get("add")
+    if add is None:
+        return v
+    if not isinstance(add, dict) or not all(isinstance(x, dict) for x in add.values()):
+        return v + [f"{where}: add must be {{part: {{rot?, dx?, dy?, scale?}}}}"]
+    parts = rig_parts(rig)
+    for part, xf in add.items():
+        if part not in parts:
+            v.append(f"{where}: add {part!r} is not a part of rig {cid}")
+        for f, val in xf.items():
+            if f not in POSE_KEYS:
+                v.append(f"{where}: add.{part}: unknown key {f} (only {', '.join(POSE_KEYS)})")
+            elif not _num(val):
+                v.append(f"{where}: add.{part}: {f} must be a number")
     return v
 
 
@@ -1445,6 +2041,31 @@ def _check_card_extras(kid: str, k: dict, style: dict) -> list[str]:
     return v
 
 
+def _check_motion_tail(shot: dict, tail: int, hold: str) -> list[str]:
+    v: list[str] = []
+    sid = shot["id"]
+    entries = shot.get("motion") if isinstance(shot.get("motion"), list) else []
+    for m, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        where = f"{sid}.motion[{m}]"
+        if entry.get("kind") == "flock" and _int(entry.get("at_f")) and _int(entry.get("dur_f")):
+            end = entry["at_f"] + entry["dur_f"]
+            if end > tail:
+                v.append(f"{where}: flock runs to {end}, {hold}")
+        if entry.get("kind") != "key" or entry.get("loop_f") is not None or not isinstance(entry.get("keys"), list):
+            continue
+        prev: dict | None = None
+        for k, key in enumerate(entry["keys"]):
+            if not isinstance(key, dict) or not _int(key.get("at_f")):
+                continue
+            state = {f: x for f, x in key.items() if f not in ("at_f", "on", "ease")}
+            if key["at_f"] > tail and (prev is None or state != prev):
+                v.append(f"{where}.keys[{k}]: changes at {key['at_f']}, {hold}")
+            prev = state
+    return v
+
+
 def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
     sid = shot["id"]
     beat = shot.get("beat")
@@ -1462,8 +2083,20 @@ def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
         move = ((shot.get("camera") or {}).get(a) or {}).get("move")
         if isinstance(move, dict) and move.get("kind") in MOVE_FIELDS and move_end(style, move) > tail:
             v.append(f"{sid}: camera {a} {move['kind']} moves inside the deadpan hold")
+        cam = (shot.get("camera") or {}).get(a) or {}
+        keys = cam.get("keys") or []
+        if not (all(_num(cam.get(f)) for f in ("x", "y", "zoom")) and isinstance(keys, list)
+                and all(isinstance(k, dict) for k in keys)):
+            continue
+        prev = (0, cam)
+        for k, key in enumerate(camera_keys(cam)):
+            if any(key[f] != prev[1][f] for f in ("x", "y", "zoom")) and _int(key["at_f"]) and key["at_f"] > tail:
+                v.append(f"{sid}: camera {a} keys[{k}] moves from {prev[0]} to {key['at_f']}, inside the deadpan "
+                         f"hold [{tail}, {shot['dur_f']})")
+            prev = (key["at_f"], key)
     timing = style["deadprint"]["timing_f"]
     hold = f"inside the deadpan hold [{tail}, {shot['dur_f']})"
+    v += _check_motion_tail(shot, tail, hold)
     for i, actor in enumerate(shot.get("actors") or []):
         keys = actor.get("keys") or []
         for k, key in enumerate(keys):
@@ -1471,11 +2104,13 @@ def _check_beat(shot: dict, aspects: list[str], style: dict) -> list[str]:
                 continue
             at = key["at_f"]
             where = f"{sid}.actors[{i}].keys[{k}]"
-            if key.get("pose") is not None:
+            for what in ("pose", "add"):
+                if key.get(what) is None:
+                    continue
                 moves = 0 if key.get("snap") is True else (
                     timing["anticipation"] + key.get("move_f", timing["pose_move"]) + timing["overshoot"])
                 if at >= tail or at + moves > tail:
-                    v.append(f"{where}: pose moves from {at} to {at + moves}, {hold}")
+                    v.append(f"{where}: {what} moves from {at} to {at + moves}, {hold}")
             if any(f in key for f in ("view", "flip", "face")) and at >= tail:
                 v.append(f"{where}: changes view, flip or face at {at}, {hold}")
             for f in ("x", "y"):

@@ -216,7 +216,8 @@
       "shadow": {"part_mult": 0.22, "contact_mult": 0.25, "offset_u": 16, "contact_u": [60, 9], "hand_shade": 0.5, "contact_note": "contact_u is the contact shadow [rx, ry] in u for a rig with no contact of its own; hand_shade is the shade of every filled hand shape"},
       "face_margin_u": 4,
       "hand_styles": ["round", "block"],
-      "speaking_head_min": {"portrait": 0.20, "landscape": 0.28}
+      "speaking_head_min": {"portrait": 0.20, "landscape": 0.28},
+      "idle": {"rot_max_deg": 4, "shift_max_u": 6, "note": "a Rig idle is a sine per part (or the root) for the whole Shot, on top of poses and cycles; each amplitude stays within rot_max_deg and shift_max_u, and its period_f is a multiple of steps.character"}
     },
     "planes": {
       "sky": {"parallax": 0.05, "haze": 0.0, "blur": 0},
@@ -224,8 +225,11 @@
       "mid": {"parallax": 0.4, "haze": 0.3, "blur": 0},
       "stage": {"parallax": 1.0, "haze": 0.0, "blur": 0},
       "fg": {"parallax": 1.6, "haze": 0.0, "blur": 14, "darken": 0.25},
-      "overscan": 0.2
+      "overscan": 0.2,
+      "ground_overlap_max_px": 40
     },
+    "camera": {"keys_max": 8, "zoom": [0.7, 2.4], "travel_min": {"zoom_pct": 8, "pan_px": 60}, "note": "one eased path per Shot per aspect: keys_max keys at most, every zoom of the path inside zoom; a Shot whose path changes zoom by less than travel_min.zoom_pct and moves the stage by less than travel_min.pan_px location px gets the static camera warning (a whip counts as travel)"},
+    "ambient": {"entries_max": 16, "nodes_max": 200, "sway_deg_max": 8, "drift": {"wobble_period_f": [45, 90], "twinkle_period_f": 36}, "flock": {"stagger_f": 2, "bob_period_f": 12}, "note": "plate motion per Shot: at most entries_max entries (location loops and Shot entries together) and nodes_max drawn nodes (emitter n plus transformed items); a sway turns at most sway_deg_max degrees. A drift mote wobbles with a period between wobble_period_f and twinkles over twinkle_period_f; flock birds start stagger_f apart and bob over bob_period_f"},
     "splash": {"halftone_dot": 7, "halftone_angle": 30, "halftone_dot_ratio": 0.27, "halftone_opacity": 0.14, "halftone_ink_mix": 0.45, "rim_u": 3, "misregister_px": 4, "misregister_y": 0.75, "rim_ink": "key", "note": "a Splash character's part shadows are ink at halftone_opacity plus a halftone of halftone_dot px cells, dots of halftone_dot_ratio of the cell, in mix(splash ink, ink, halftone_ink_mix). Misregistration shifts misregister_px right and misregister_y of that down"},
     "fx": {"grain": 0.06, "vignette": 0.12, "grain_freq": 0.9, "grain_octaves": 2, "vignette_inner": 0.55},
     "wipe": {"waves": 5, "amp_w": 0.04, "ink": "ink"},
@@ -328,7 +332,7 @@
       "whip": 4,
       "snap_zoom": 2,
       "snap_zoom_scale": 1.35,
-      "push_pct": [4, 8],
+      "push_pct": [4, 40],
       "shake": 6,
       "shake_px": 14,
       "flash": 2,

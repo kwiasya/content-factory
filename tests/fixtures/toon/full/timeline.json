@@ -69,6 +69,15 @@
       "shot": "s01",
       "text": "The mug is back.",
       "vo": null
+    },
+    {
+      "cast": "walker",
+      "dur_f": 40,
+      "id": "s01.l2",
+      "record_f": 44,
+      "shot": "s01",
+      "text": "Now it waits.",
+      "vo": null
     }
   ],
   "locations": {
@@ -161,7 +170,7 @@
         "shot": "s01"
       },
       "name": "s01",
-      "note": "The mug is back.",
+      "note": "The mug is back. / Now it waits.",
       "offset_f": 0
     },
     {
@@ -690,6 +699,22 @@
       },
       "height_H": 2.6,
       "id": "walker",
+      "idles": {
+        "sway": {
+          "parts": {
+            "head": {
+              "period_f": 40,
+              "phase": 0,
+              "rot": 2
+            },
+            "root": {
+              "dy": 3,
+              "period_f": 60,
+              "phase": 0.25
+            }
+          }
+        }
+      },
       "kind": "civilian",
       "palette": {
         "cast_ink": null,
@@ -1037,6 +1062,7 @@
             "mouth": "X"
           },
           "flip": true,
+          "idle": null,
           "keys": [
             {
               "at_f": 8,
@@ -1058,6 +1084,22 @@
               "flip": false,
               "snap": true,
               "x": 1060
+            },
+            {
+              "add": {
+                "arm_r": {
+                  "scale": 1.05
+                },
+                "head": {
+                  "dy": -2,
+                  "rot": 4
+                }
+              },
+              "at_f": 44
+            },
+            {
+              "add": {},
+              "at_f": 54
             }
           ],
           "plane": "stage",
@@ -1080,7 +1122,19 @@
             "mouth": "X"
           },
           "flip": false,
-          "keys": [],
+          "idle": null,
+          "keys": [
+            {
+              "at_f": 10,
+              "ease": "inOut",
+              "y": 1290
+            },
+            {
+              "at_f": 30,
+              "ease": "in",
+              "y": 1300
+            }
+          ],
           "plane": "stage",
           "pose": "rest",
           "rig": "mug",
@@ -1093,12 +1147,39 @@
       "beat": null,
       "camera": {
         "16x9": {
-          "move": null,
+          "keys": [
+            {
+              "at_f": 12,
+              "ease": "out",
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.1
+            },
+            {
+              "at_f": 22,
+              "ease": "inOut",
+              "x": 1250,
+              "y": 1380,
+              "zoom": 1.16
+            },
+            {
+              "at_f": 56,
+              "ease": "linear",
+              "x": 1250,
+              "y": 1380,
+              "zoom": 1.16
+            }
+          ],
+          "move": {
+            "at_f": 50,
+            "kind": "shake"
+          },
           "x": 1300,
           "y": 1400,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 900,
           "y": 1400,
@@ -1126,6 +1207,114 @@
         ]
       },
       "location": "kitchen",
+      "motion": [
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                550.0,
+                1080
+              ],
+              "plane": "far"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "opacity": 0.8
+            },
+            {
+              "at_f": 24,
+              "ease": "inOut",
+              "opacity": 0.95
+            }
+          ],
+          "kind": "key",
+          "loop_f": 45,
+          "stagger_f": 0
+        },
+        {
+          "at": [
+            1500,
+            1300
+          ],
+          "drift": 0.4,
+          "fill": "#F4ECDD",
+          "kind": "smoke",
+          "n": 4,
+          "opacity": 0.5,
+          "period_f": 36,
+          "plane": "stage",
+          "r": [
+            6,
+            14
+          ],
+          "rise": 1.5
+        },
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                1750,
+                1900
+              ],
+              "plane": "stage"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "rot": 0
+            },
+            {
+              "at_f": 9,
+              "ease": "out",
+              "rot": 1.5,
+              "scale": [
+                1.02,
+                1.02
+              ]
+            },
+            {
+              "at_f": 30,
+              "dx": 4,
+              "dy": -2,
+              "ease": "inOut",
+              "fill": "#8C7B66",
+              "scale": [
+                1.0,
+                1.01
+              ]
+            }
+          ],
+          "kind": "key",
+          "loop_f": null,
+          "stagger_f": 0
+        },
+        {
+          "at_f": 17,
+          "dur_f": 40,
+          "fill": "#3A3554",
+          "flap_f": 6,
+          "from": [
+            0,
+            300
+          ],
+          "kind": "flock",
+          "n": 4,
+          "plane": "sky",
+          "size": 18,
+          "spread": 80,
+          "to": [
+            3200,
+            200
+          ]
+        }
+      ],
       "notes": "Fixture shot s01.",
       "record_f": 0,
       "register": "flat",
@@ -1140,12 +1329,22 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [
+            {
+              "at_f": 20,
+              "ease": "inOut",
+              "x": 1350,
+              "y": 1400,
+              "zoom": 1.12
+            }
+          ],
           "move": null,
           "x": 1300,
           "y": 1400,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 900,
           "y": 1400,
@@ -1192,6 +1391,114 @@
         ]
       },
       "location": "kitchen",
+      "motion": [
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                550.0,
+                1080
+              ],
+              "plane": "far"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "opacity": 0.8
+            },
+            {
+              "at_f": 24,
+              "ease": "inOut",
+              "opacity": 0.95
+            }
+          ],
+          "kind": "key",
+          "loop_f": 45,
+          "stagger_f": 0
+        },
+        {
+          "at": [
+            1500,
+            1300
+          ],
+          "drift": 0.4,
+          "fill": "#F4ECDD",
+          "kind": "smoke",
+          "n": 4,
+          "opacity": 0.5,
+          "period_f": 36,
+          "plane": "stage",
+          "r": [
+            6,
+            14
+          ],
+          "rise": 1.5
+        },
+        {
+          "box": [
+            0,
+            600,
+            3200,
+            800
+          ],
+          "fill": "#F4ECDD",
+          "kind": "drift",
+          "n": 12,
+          "opacity": 0.5,
+          "plane": "mid",
+          "r": [
+            2,
+            5
+          ],
+          "twinkle": true,
+          "vel": [
+            0.3,
+            -0.1
+          ],
+          "wobble": 4
+        },
+        {
+          "fill": "#3A3554",
+          "kind": "flow",
+          "n": 10,
+          "opacity": 0.4,
+          "path": [
+            [
+              0,
+              2000
+            ],
+            [
+              1600,
+              2050
+            ],
+            [
+              3200,
+              2000
+            ]
+          ],
+          "plane": "stage",
+          "r": 6,
+          "speed": 3
+        },
+        {
+          "deg": 2,
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                1750,
+                1900
+              ],
+              "plane": "stage"
+            }
+          ],
+          "kind": "sway",
+          "period_f": 60
+        }
+      ],
       "notes": "Fixture shot s02.",
       "record_f": 60,
       "register": "flat",
@@ -1206,12 +1513,22 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 1300,
           "y": 1400,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [
+            {
+              "at_f": 40,
+              "ease": "inOut",
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.45
+            }
+          ],
           "move": null,
           "x": 900,
           "y": 1400,
@@ -1258,6 +1575,53 @@
         ]
       },
       "location": "kitchen",
+      "motion": [
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                550.0,
+                1080
+              ],
+              "plane": "far"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "opacity": 0.8
+            },
+            {
+              "at_f": 24,
+              "ease": "inOut",
+              "opacity": 0.95
+            }
+          ],
+          "kind": "key",
+          "loop_f": 45,
+          "stagger_f": 0
+        },
+        {
+          "at": [
+            1500,
+            1300
+          ],
+          "drift": 0.4,
+          "fill": "#F4ECDD",
+          "kind": "smoke",
+          "n": 4,
+          "opacity": 0.5,
+          "period_f": 36,
+          "plane": "stage",
+          "r": [
+            6,
+            14
+          ],
+          "rise": 1.5
+        }
+      ],
       "notes": "Fixture shot s03.",
       "record_f": 150,
       "register": "flat",
@@ -1281,6 +1645,7 @@
             "mouth": "grit"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "point",
@@ -1294,12 +1659,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 420,
           "y": 860,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 900,
           "y": 1125,
@@ -1344,6 +1711,7 @@
         "tint_ink": "#2F5BFF"
       },
       "location": null,
+      "motion": [],
       "notes": "Fixture shot s04.",
       "record_f": 210,
       "register": "splash",
@@ -1367,6 +1735,7 @@
             "mouth": "X"
           },
           "flip": false,
+          "idle": "sway",
           "keys": [],
           "plane": "stage",
           "pose": "idle",
@@ -1380,12 +1749,14 @@
       "beat": "punchline",
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 1300,
           "y": 1400,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 900,
           "y": 1370,
@@ -1432,6 +1803,76 @@
         ]
       },
       "location": "kitchen",
+      "motion": [
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                550.0,
+                1080
+              ],
+              "plane": "far"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "opacity": 0.8
+            },
+            {
+              "at_f": 24,
+              "ease": "inOut",
+              "opacity": 0.95
+            }
+          ],
+          "kind": "key",
+          "loop_f": 45,
+          "stagger_f": 0
+        },
+        {
+          "at": [
+            1500,
+            1300
+          ],
+          "drift": 0.4,
+          "fill": "#F4ECDD",
+          "kind": "smoke",
+          "n": 4,
+          "opacity": 0.5,
+          "period_f": 36,
+          "plane": "stage",
+          "r": [
+            6,
+            14
+          ],
+          "rise": 1.5
+        },
+        {
+          "box": [
+            400,
+            900,
+            1000,
+            600
+          ],
+          "fill": "#F0D9B8",
+          "kind": "drift",
+          "n": 8,
+          "opacity": 0.6,
+          "plane": "stage",
+          "r": [
+            3,
+            6
+          ],
+          "twinkle": false,
+          "vel": [
+            0.2,
+            -0.3
+          ],
+          "wobble": 3
+        }
+      ],
       "notes": "Fixture shot s05.",
       "record_f": 270,
       "register": "flat",
@@ -1455,6 +1896,7 @@
             "mouth": "X"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "fg",
           "pose": "idle",
@@ -1468,12 +1910,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 1300,
           "y": 1400,
           "zoom": 1.05
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 900,
           "y": 1400,
@@ -1501,6 +1945,53 @@
         ]
       },
       "location": "kitchen",
+      "motion": [
+        {
+          "items": [
+            {
+              "i": 1,
+              "pivot": [
+                550.0,
+                1080
+              ],
+              "plane": "far"
+            }
+          ],
+          "keys": [
+            {
+              "at_f": 0,
+              "ease": "inOut",
+              "opacity": 0.8
+            },
+            {
+              "at_f": 24,
+              "ease": "inOut",
+              "opacity": 0.95
+            }
+          ],
+          "kind": "key",
+          "loop_f": 45,
+          "stagger_f": 0
+        },
+        {
+          "at": [
+            1500,
+            1300
+          ],
+          "drift": 0.4,
+          "fill": "#F4ECDD",
+          "kind": "smoke",
+          "n": 4,
+          "opacity": 0.5,
+          "period_f": 36,
+          "plane": "stage",
+          "r": [
+            6,
+            14
+          ],
+          "rise": 1.5
+        }
+      ],
       "notes": "Fixture shot s06.",
       "record_f": 342,
       "register": "flat",
@@ -1511,10 +2002,10 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:1b133caa6a02e4a5adc4a52d5ce4d637e15fe05566a4361cb17428cc28f42652",
+  "source_hash": "sha256:74beaabdeae0cacc08e882cbc9c815b296ec3a038d3005dd796d003df40ac966",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "ffdeb060ade309a6dcf3b8e51b550efe9a2da40513a644afb6d429ddc746006a",
+    "sha256": "46d258b129143e1ac968eb81559154b014d158c52e4e28c70995180def8e51b5",
     "version": "deadprint-0.1"
   },
   "title": "Every optional field",

@@ -9,9 +9,10 @@ import math
 import os
 from pathlib import Path
 
-from cf.toon import SCHEMAS, schema, tokens
+from cf.toon import SCHEMAS, rigcheck, schema, tokens
 
 HANDLES_F = 15
+LOCATION_ONLY = ("tag", "pivot", "ground")
 
 
 class CompileError(ValueError):
@@ -53,6 +54,9 @@ def _rig(rig: dict, style: dict) -> dict:
             view["face"]["skin_shade"] = tokens.color(style, "skin.shade", rig_palette=palette)
         for slot in view.get("slots", {}).values():
             slot["fill"] = tokens.color(style, slot["fill"], rig_palette=palette)
+    for idle in out.get("idles", {}).values():
+        for sine in idle["parts"].values():
+            sine.setdefault("phase", 0)
     return out
 
 
@@ -61,8 +65,48 @@ def _location(loc: dict, style: dict) -> dict:
     palette = loc.get("palette") or {}
     for shapes in out["planes"].values():
         for shape in shapes:
+            for key in LOCATION_ONLY:
+                shape.pop(key, None)
             if shape["fill"] not in schema.SCENE_KEY_FILLS:
                 shape["fill"] = tokens.color(style, shape["fill"], location_palette=palette)
+    return out
+
+
+def _camera(cam: dict) -> dict:
+    return {"x": cam["x"], "y": cam["y"], "zoom": cam["zoom"], "move": copy.deepcopy(cam.get("move")),
+            "keys": schema.camera_keys(cam)}
+
+
+def _pivot(item: dict) -> list:
+    if "pivot" in item:
+        return list(item["pivot"])
+    if item["type"] == "path":
+        return list(rigcheck.path_points(item["d"])[0])
+    return [item.get("x", 0) + item.get("w", 0) / 2, item.get("y", 0) + item.get("h", 0)]
+
+
+def _motion(entries: list, loc: dict, scene_key: str, style: dict) -> list:
+    tags = schema.location_tags(loc)
+    palette = loc.get("palette") or {}
+    out = []
+    for entry in entries:
+        e = copy.deepcopy(entry)
+        if "fill" in e:
+            e["fill"] = schema.motion_fill(style, e["fill"], palette, scene_key)
+        if e["kind"] in schema.TAGGED_KINDS:
+            e["items"] = [{"plane": plane, "i": i, "pivot": _pivot(item)} for plane, i, item in tags[e.pop("tag")]]
+        if e["kind"] == "key":
+            e.setdefault("loop_f", None)
+            e.setdefault("stagger_f", 0)
+            for key in e["keys"]:
+                key.setdefault("ease", "inOut")
+                if "scale" in key and not isinstance(key["scale"], list):
+                    key["scale"] = [key["scale"], key["scale"]]
+                if "fill" in key:
+                    key["fill"] = schema.motion_fill(style, key["fill"], palette, scene_key)
+        if e["kind"] == "drift":
+            e.setdefault("twinkle", False)
+        out.append(e)
     return out
 
 
@@ -110,6 +154,7 @@ def _actor(actor: dict, rigs: dict, style: dict) -> dict:
         "cast_ink": tokens.cast_ink(style, ink) if ink else None,
         "flip": actor.get("flip", False),
         "cycles": copy.deepcopy(actor.get("cycles") or []),
+        "idle": actor.get("idle"),
     }
 
 
@@ -142,7 +187,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
     if findings.problems:
         raise CompileError(findings.problems)
     rigs, base = loaded.rigs, loaded.path.parent
-    ep = schema.normalize_episode(loaded.episode)[0]
+    ep = schema.resolve_anchors(schema.normalize_episode(loaded.episode)[0], base)[0]
     locations = schema.load_locations(ep, base)[0]
     fps = ep["fps"]
     aspects = schema.episode_aspects(ep)
@@ -168,12 +213,14 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
             "location": scene["location"],
             "key": _key(scene, style, rigs),
             "register": scene["register"],
-            "camera": {a: copy.deepcopy(shot["camera"][a]) for a in aspects},
+            "camera": {a: _camera(shot["camera"][a]) for a in aspects},
             "actors": [_actor(a, rigs, style) for a in shot.get("actors") or []],
             "cards": cards,
             "has_cards": bool(cards),
             "beat": shot.get("beat"),
             "deadpan_from_f": schema.deadpan_from_f(shot),
+            "motion": _motion([*(loc.get("motion") or []), *(shot.get("motion") or [])], loc, scene["key"], style)
+            if (loc := locations.get(scene["location"])) is not None else [],
             "notes": shot.get("notes", ""),
         })
         texts = [ln["text"] for ln in shot.get("lines") or []]

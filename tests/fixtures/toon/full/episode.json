@@ -53,7 +53,30 @@
               "x": 1300,
               "y": 1400,
               "zoom": 1.05,
-              "move": null
+              "move": {
+                "kind": "shake",
+                "at_f": 50
+              },
+              "keys": [
+                {
+                  "at_f": 12,
+                  "zoom": 1.1,
+                  "ease": "out"
+                },
+                {
+                  "on": {
+                    "line": "s01.l1",
+                    "word": "back"
+                  },
+                  "x": 1250,
+                  "y": 1380,
+                  "zoom": 1.16
+                },
+                {
+                  "at_f": 56,
+                  "ease": "linear"
+                }
+              ]
             }
           },
           "actors": [
@@ -94,6 +117,25 @@
                     "mouth": "flat",
                     "hands": "fist"
                   }
+                },
+                {
+                  "on": {
+                    "line": "s01.l2",
+                    "word": "now"
+                  },
+                  "add": {
+                    "head": {
+                      "rot": 4,
+                      "dy": -2
+                    },
+                    "arm_r": {
+                      "scale": 1.05
+                    }
+                  }
+                },
+                {
+                  "at_f": 54,
+                  "add": {}
                 }
               ],
               "cycles": [
@@ -102,14 +144,28 @@
                   "at_f": 8,
                   "dur_f": 32
                 }
-              ]
+              ],
+              "idle": null
             },
             {
               "cast": "mug",
               "plane": "stage",
               "x": 1700,
               "y": 1300,
-              "scale": 2.0
+              "scale": 2.0,
+              "idle": null,
+              "keys": [
+                {
+                  "at_f": 10,
+                  "y": 1290,
+                  "ease": "inOut"
+                },
+                {
+                  "at_f": 30,
+                  "y": 1300,
+                  "ease": "in"
+                }
+              ]
             }
           ],
           "lines": [
@@ -118,6 +174,13 @@
               "text": "The mug is back.",
               "at_f": 4,
               "dur_f": 30,
+              "vo": null
+            },
+            {
+              "cast": "walker",
+              "text": "Now it waits.",
+              "at_f": 44,
+              "dur_f": 40,
               "vo": null
             }
           ],
@@ -136,7 +199,61 @@
           "cards": [],
           "sfx": [],
           "beat": null,
-          "notes": "Fixture shot s01."
+          "notes": "Fixture shot s01.",
+          "motion": [
+            {
+              "kind": "key",
+              "tag": "counter",
+              "keys": [
+                {
+                  "at_f": 0,
+                  "rot": 0
+                },
+                {
+                  "on": {
+                    "line": "s01.l1",
+                    "word": "mug"
+                  },
+                  "rot": 1.5,
+                  "scale": 1.02,
+                  "ease": "out"
+                },
+                {
+                  "at_f": 30,
+                  "scale": [
+                    1.0,
+                    1.01
+                  ],
+                  "fill": "world.counter",
+                  "dx": 4,
+                  "dy": -2
+                }
+              ],
+              "stagger_f": 0
+            },
+            {
+              "kind": "flock",
+              "plane": "sky",
+              "from": [
+                0,
+                300
+              ],
+              "to": [
+                3200,
+                200
+              ],
+              "on": {
+                "line": "s01.l1",
+                "word": "is"
+              },
+              "dur_f": 40,
+              "n": 4,
+              "size": 18,
+              "spread": 80,
+              "flap_f": 6,
+              "fill": "ink_soft"
+            }
+          ]
         },
         {
           "id": "s02",
@@ -155,7 +272,19 @@
               "x": 1300,
               "y": 1400,
               "zoom": 1.05,
-              "move": null
+              "move": null,
+              "keys": [
+                {
+                  "on": {
+                    "line": "s01.l2",
+                    "word": "waits",
+                    "edge": "end",
+                    "offset_f": 2
+                  },
+                  "x": 1350,
+                  "zoom": 1.12
+                }
+              ]
             }
           },
           "actors": [],
@@ -178,7 +307,61 @@
           ],
           "sfx": [],
           "beat": null,
-          "notes": "Fixture shot s02."
+          "notes": "Fixture shot s02.",
+          "motion": [
+            {
+              "kind": "drift",
+              "plane": "mid",
+              "box": [
+                0,
+                600,
+                3200,
+                800
+              ],
+              "n": 12,
+              "r": [
+                2,
+                5
+              ],
+              "vel": [
+                0.3,
+                -0.1
+              ],
+              "wobble": 4,
+              "fill": "paper",
+              "opacity": 0.5,
+              "twinkle": true
+            },
+            {
+              "kind": "flow",
+              "plane": "stage",
+              "path": [
+                [
+                  0,
+                  2000
+                ],
+                [
+                  1600,
+                  2050
+                ],
+                [
+                  3200,
+                  2000
+                ]
+              ],
+              "n": 10,
+              "speed": 3,
+              "r": 6,
+              "fill": "ink_soft",
+              "opacity": 0.4
+            },
+            {
+              "kind": "sway",
+              "tag": "counter",
+              "deg": 2,
+              "period_f": 60
+            }
+          ]
         },
         {
           "id": "s03",
@@ -191,7 +374,13 @@
               "x": 900,
               "y": 1400,
               "zoom": 1.4,
-              "move": null
+              "move": null,
+              "keys": [
+                {
+                  "at_f": 40,
+                  "zoom": 1.45
+                }
+              ]
             },
             "16x9": {
               "x": 1300,
@@ -320,7 +509,8 @@
               "plane": "stage",
               "x": 900,
               "y": 1900,
-              "scale": 3.0
+              "scale": 3.0,
+              "idle": "sway"
             }
           ],
           "lines": [],
@@ -337,7 +527,31 @@
           ],
           "sfx": [],
           "beat": "punchline",
-          "notes": "Fixture shot s05."
+          "notes": "Fixture shot s05.",
+          "motion": [
+            {
+              "kind": "drift",
+              "plane": "stage",
+              "box": [
+                400,
+                900,
+                1000,
+                600
+              ],
+              "n": 8,
+              "r": [
+                3,
+                6
+              ],
+              "vel": [
+                0.2,
+                -0.3
+              ],
+              "wobble": 3,
+              "fill": "haze",
+              "opacity": 0.6
+            }
+          ]
         },
         {
           "id": "s06",

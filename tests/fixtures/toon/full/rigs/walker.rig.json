@@ -344,5 +344,20 @@
       ],
       "stride_u": 60
     }
+  },
+  "idles": {
+    "sway": {
+      "parts": {
+        "head": {
+          "rot": 2,
+          "period_f": 40
+        },
+        "root": {
+          "dy": 3,
+          "period_f": 60,
+          "phase": 0.25
+        }
+      }
+    }
   }
 }

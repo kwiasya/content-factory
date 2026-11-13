@@ -21,6 +21,9 @@ def demo_doc() -> dict:
 def write_episode(tmp_path: Path, doc: dict) -> Path:
     path = tmp_path / "episode.json"
     path.write_text(json.dumps(doc))
+    if doc.get("id") == "full":
+        (tmp_path / "vo").mkdir(exist_ok=True)
+        (tmp_path / "vo" / "words.json").write_bytes((FULL / "vo" / "words.json").read_bytes())
     return path
 
 
@@ -353,3 +356,67 @@ def test_a_rig_with_contact_null_validates_and_compiles_as_null(tmp_path):
         rig["contact"] = None
     out = tc.compile_episode(full_with_rig_edit(tmp_path, "mug", no_contact))
     assert out["rigs"]["mug"]["contact"] is None
+
+
+def test_camera_keys_compile_complete_and_anchored(full):
+    cam = shot(full, "s01")["camera"]["16x9"]
+    assert cam["keys"] == [
+        {"at_f": 12, "x": 1300, "y": 1400, "zoom": 1.1, "ease": "out"},
+        {"at_f": 22, "x": 1250, "y": 1380, "zoom": 1.16, "ease": "inOut"},
+        {"at_f": 56, "x": 1250, "y": 1380, "zoom": 1.16, "ease": "linear"},
+    ]
+    assert cam["move"] == {"kind": "shake", "at_f": 50}
+    assert shot(full, "s01")["camera"]["9x16"]["keys"] == []
+    assert all(sorted(c) == ["keys", "move", "x", "y", "zoom"] for s in full["shots"] for c in s["camera"].values())
+
+
+def test_an_anchor_on_a_line_of_another_shot_resolves_in_record_time(full):
+    assert shot(full, "s02")["camera"]["16x9"]["keys"] == [
+        {"at_f": 20, "x": 1350, "y": 1400, "zoom": 1.12, "ease": "inOut"}]
+
+
+def test_motion_merges_location_loops_before_shot_entries_with_tags_resolved(full):
+    motion = shot(full, "s01")["motion"]
+    assert [m["kind"] for m in motion] == ["key", "smoke", "key", "flock"]
+    window, smoke, counter, flock = motion
+    assert window == {"kind": "key", "items": [{"plane": "far", "i": 1, "pivot": [550, 1080]}],
+                      "keys": [{"at_f": 0, "opacity": 0.8, "ease": "inOut"}, {"at_f": 24, "opacity": 0.95, "ease": "inOut"}],
+                      "loop_f": 45, "stagger_f": 0}
+    assert smoke == {"kind": "smoke", "plane": "stage", "at": [1500, 1300], "fill": "#F4ECDD", "n": 4, "rise": 1.5,
+                     "drift": 0.4, "r": [6, 14], "period_f": 36, "opacity": 0.5}
+    assert counter["items"] == [{"plane": "stage", "i": 1, "pivot": [1750, 1900]}]
+    assert counter["keys"] == [{"at_f": 0, "rot": 0, "ease": "inOut"},
+                               {"at_f": 9, "rot": 1.5, "scale": [1.02, 1.02], "ease": "out"},
+                               {"at_f": 30, "scale": [1.0, 1.01], "fill": "#8C7B66", "dx": 4, "dy": -2, "ease": "inOut"}]
+    assert counter["loop_f"] is None
+    assert flock == {"kind": "flock", "plane": "sky", "from": [0, 300], "to": [3200, 200], "at_f": 17, "dur_f": 40,
+                     "n": 4, "size": 18, "spread": 80, "flap_f": 6, "fill": "#3A3554"}
+    s02 = shot(full, "s02")["motion"]
+    assert [m["kind"] for m in s02] == ["key", "smoke", "drift", "flow", "sway"]
+    assert s02[2]["twinkle"] is True and s02[3]["fill"] == "#3A3554"
+    assert s02[4] == {"kind": "sway", "items": [{"plane": "stage", "i": 1, "pivot": [1750, 1900]}], "deg": 2,
+                      "period_f": 60}
+    assert shot(full, "s05")["motion"][-1]["fill"] == "#F0D9B8" and shot(full, "s05")["motion"][-1]["twinkle"] is False
+    assert shot(full, "s04")["motion"] == []
+
+
+def test_location_items_lose_tag_pivot_and_ground_and_the_location_its_motion(full):
+    kitchen = full["locations"]["kitchen"]
+    assert sorted(kitchen) == ["planes", "size"]
+    items = [item for shapes in kitchen["planes"].values() for item in shapes]
+    assert not any({"tag", "pivot", "ground"} & set(item) for item in items)
+
+
+def test_actors_carry_idle_ease_and_add_and_rigs_their_idles(full):
+    walker, mug = shot(full, "s01")["actors"]
+    assert walker["idle"] is None and mug["idle"] is None
+    assert shot(full, "s05")["actors"][0]["idle"] == "sway"
+    assert walker["keys"][3] == {"at_f": 44, "add": {"head": {"rot": 4, "dy": -2}, "arm_r": {"scale": 1.05}}}
+    assert walker["keys"][4] == {"at_f": 54, "add": {}}
+    assert mug["keys"] == [{"at_f": 10, "y": 1290, "ease": "inOut"}, {"at_f": 30, "y": 1300, "ease": "in"}]
+    assert full["rigs"]["walker"]["idles"] == {"sway": {"parts": {"head": {"rot": 2, "period_f": 40, "phase": 0},
+                                                                  "root": {"dy": 3, "period_f": 60, "phase": 0.25}}}}
+    assert "idles" not in full["rigs"]["mug"]
+    demo = tc.compile_episode(DEMO)
+    assert all(a["idle"] is None for s in demo["shots"] for a in s["actors"])
+    assert all(s["motion"] == [] for s in demo["shots"])

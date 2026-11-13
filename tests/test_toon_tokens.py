@@ -47,7 +47,19 @@ def test_card_hold_is_24_plus_8_per_word(style):
 
 def test_timing_reads_timing_f(style):
     assert tokens.timing(style, "ink_wipe") == 6
-    assert tokens.timing(style, "push_pct") == [4, 8]
+    assert tokens.timing(style, "push_pct") == [4, 40]
+
+
+def test_motion_limits_are_style_tokens(style):
+    dp = {k: {f: x for f, x in v.items() if f != "note"} if isinstance(v, dict) else v
+          for k, v in style["deadprint"].items()}
+    dp["character"]["idle"].pop("note")
+    assert dp["camera"] == {"keys_max": 8, "zoom": [0.7, 2.4], "travel_min": {"zoom_pct": 8, "pan_px": 60}}
+    assert dp["planes"]["ground_overlap_max_px"] == 40
+    assert dp["character"]["idle"] == {"rot_max_deg": 4, "shift_max_u": 6}
+    assert dp["ambient"] == {"entries_max": 16, "nodes_max": 200, "sway_deg_max": 8,
+                             "drift": {"wobble_period_f": [45, 90], "twinkle_period_f": 36},
+                             "flock": {"stagger_f": 2, "bob_period_f": 12}}
 
 
 def test_unknown_token_and_unparsable_formula_raise_token_error(style):

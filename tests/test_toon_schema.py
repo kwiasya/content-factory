@@ -80,7 +80,60 @@ def test_camera_missing_for_an_aspect():
 
 
 def test_push_outside_push_pct():
-    assert has(problems("push_outside_push_pct"), "s01", "push", "20")
+    assert has(problems("push_outside_push_pct"), "s01", "push", "42.9 %", "[4, 40]")
+
+
+def test_camera_keys_unsorted_or_past_the_shot():
+    found = problems("camera_keys_unsorted_or_past_the_shot")
+    assert has(found, "s01", "9x16", "keys[1]", "at_f 20", "increasing")
+    assert has(found, "s01", "9x16", "keys[1]", "ease", "bouncy")
+    assert has(found, "s01", "9x16", "keys[2]", "at_f 70", "outside the shot")
+    assert has(found, "s02", "9x16", "9 keys", "keys_max 8")
+    assert not has(found, "s01", "keys[0]")
+
+
+def test_camera_keys_with_a_push_or_a_pan():
+    found = problems("camera_keys_with_a_push")
+    assert has(found, "s01", "9x16", "push", "keys")
+    assert has(found, "s02", "16x9", "pan", "keys")
+    assert not has(found, "s02", "9x16")
+
+
+def test_camera_key_frame_outside_the_location():
+    found = problems("camera_key_frame_outside_the_location")
+    assert has(found, "s01", "9x16", "keys[0]", "outside the location", "3200x2400")
+    assert has(found, "s02", "16x9", "base", "outside the location")
+    assert has(found, "s02", "16x9", "keys[0]", "outside the location")
+    assert not has(found, "s01", "9x16", "base")
+
+
+def test_camera_zoom_outside_camera_zoom():
+    found = problems("camera_zoom_outside_camera_zoom")
+    assert has(found, "s01", "9x16", "keys[0]", "zoom 2.6", "camera.zoom [0.7, 2.4]")
+    assert has(found, "s02", "16x9", "base", "zoom 0.6", "camera.zoom")
+
+
+def test_punchline_tail_has_no_camera_key():
+    found = problems("punchline_tail_with_a_camera_key")
+    assert has(found, "s02", "16x9", "keys[1]", "deadpan")
+    assert not has(found, "keys[0]")
+    assert not has(found, "keys[2]")
+
+
+def test_a_camera_that_travels_less_than_travel_min_is_a_static_warning():
+    w = warnings("push_outside_push_pct")
+    assert has(w, "s02", "9x16", "static camera", "camera.travel_min")
+    assert has(w, "s01", "16x9", "static camera")
+    assert not has(w, "s01", "9x16", "static camera")
+    assert not has(warnings("move_past_shot_end"), "s01", "9x16", "static camera")
+    assert not has(warnings("camera_key_frame_outside_the_location"), "s01", "9x16", "static camera")
+
+
+def test_a_plane_whose_items_end_inside_the_frame_at_a_key_is_a_warning():
+    f = schema.check_path(BAD / "camera_key_shows_a_plane_edge.json")
+    assert f.problems == []
+    assert has(f.warnings, "s01", "9x16", "keys[0]", "mid", "plane edge may show")
+    assert not has(f.warnings, "s02", "plane edge")
 
 
 def test_camera_move_past_shot_end():
@@ -222,7 +275,7 @@ def test_shot_length_outside_pacing_is_a_warning_not_a_problem(tmp_path):
     f = schema.check_path(path)
     assert f.problems == []
     assert has(f.warnings, "s01", "9x16", "4.0 s")
-    assert not has(f.warnings, "s01", "16x9")
+    assert not has(f.warnings, "s01", "16x9", "pacing")
 
 
 @pytest.mark.parametrize(("text", "key", "span"), [
@@ -630,3 +683,146 @@ def test_a_scene_key_sky_stop_over_sky_chroma_after_the_tint_is_a_problem(style)
 def test_no_committed_episode_has_a_sky_stop_over_sky_chroma(root):
     f = schema.check_path(root / "episode.json")
     assert not has(f.problems + f.warnings, "sky_chroma_max")
+
+
+def test_the_speaking_head_rule_takes_the_smallest_zoom_of_the_path(tmp_path):
+    def wide(shots):
+        shots["s01"]["camera"]["9x16"].update(move=None, keys=[{"at_f": 20, "zoom": 1.0}, {"at_f": 40, "zoom": 1.4}])
+    found = schema.check_path(demo_with(tmp_path, wide)).problems
+    assert has(found, "s01.actors[0]", "milo", "9x16", "speaking head")
+
+
+def test_actor_add_on_an_unknown_part_or_field_and_an_unknown_ease():
+    found = problems("actor_add_on_an_unknown_part")
+    assert has(found, "s01.actors[0].keys[0]", "add", "tail", "not a part of rig milo")
+    assert has(found, "s01.actors[0].keys[1]", "add.head", "spin")
+    assert has(found, "s01.actors[0].keys[1]", "add.head", "rot", "number")
+    assert has(found, "s01.actors[0].keys[2]", "ease", "bouncy")
+
+
+def test_actor_idle_not_in_the_rig():
+    assert has(problems("actor_idle_not_in_the_rig"), "s01.actors[0]", "idle", "bob", "rig milo")
+
+
+def test_rig_idle_errors(style):
+    found = rig_problems("rig_idle_errors", style)
+    assert has(found, "idle sway", "head", "rot 9", "rot_max_deg 4")
+    assert has(found, "idle sway", "head", "period_f 15", "steps.character (2)")
+    assert has(found, "idle sway", "ghost", "unknown part")
+    assert has(found, "idle sway", "root", "dy 8", "shift_max_u 6")
+    assert has(found, "idle sway", "root", "phase 1.5", "[0, 1)")
+    assert has(found, "idle sway", "root", "unknown key wobble")
+    assert has(found, "idle sway", "root", "rot", "only dx and dy")
+    assert has(found, "idle flat", "parts")
+
+
+def test_an_add_key_that_blends_into_the_tail_is_a_problem(tmp_path):
+    def late(shots):
+        shots["s05"]["actors"][0]["keys"] = [{"at_f": 30, "add": {"head": {"rot": 6}}}]
+    found = schema.check_path(demo_with(tmp_path, late)).problems
+    assert has(found, "s05.actors[0].keys[0]", "add", "30 to 39", "deadpan")
+
+    def early(shots):
+        shots["s05"]["actors"][0]["keys"] = [{"at_f": 20, "add": {"head": {"rot": 6}}}]
+    assert schema.check_path(demo_with(tmp_path, early)).problems == []
+
+
+def test_an_eased_walk_key_is_a_foot_slide(tmp_path):
+    keys = [{"at_f": 8, "x": 900}, {"at_f": 40, "x": 1260, "ease": "inOut"}]
+    path = demo_with(tmp_path, lambda shots: walking(shots, keys))
+    assert has(schema.check_path(path).warnings, "s01.actors[0].cycles[0]", "foot slide")
+    assert schema.track({"x": 900, "keys": keys}, "x", 24) == pytest.approx(1080)
+    assert schema.track({"x": 900, "keys": keys}, "x", 12) == pytest.approx(900 + 360 * 4 * (4 / 32) ** 3)
+
+
+def test_motion_unknown_tag_kind_or_field():
+    found = problems("motion_unknown_tag_kind_or_field")
+    assert has(found, "s01.motion[0]", "tag", "curtain", "not in location kitchen")
+    assert has(found, "s01.motion[1]", "kind", "spin")
+    assert has(found, "s01.motion[2]", "unknown field color")
+    assert has(found, "s01.motion[2]", "period_f 31", "steps.bg_idle (3)")
+    assert has(found, "s01.motion[3].keys[0]", "unknown field glow")
+    assert has(found, "s01.motion[3].keys[1]", "increasing")
+    assert has(found, "s01.motion[3].keys[1]", "opacity 1.5")
+    assert has(found, "s01.motion[4]", "deg 12", "ambient.sway_deg_max 8")
+    assert has(found, "location kitchen.motion[0]", "flock", "Shot only")
+    assert has(found, "location kitchen.motion[1]", "key", "loop_f")
+    assert has(found, "location kitchen.mid[0]", "tag", "Big Bush")
+    assert has(found, "location kitchen.mid[0]", "pivot")
+    assert has(found, "location kitchen.mid[0]", "ground")
+    assert not has(found, "s01.motion[3].keys[0]", "opacity")
+
+
+def test_motion_fill_over_chroma_or_not_a_world_fill():
+    found = problems("motion_fill_over_chroma")
+    assert has(found, "s01.motion[0]", "world.hot", "stage", "day_calm", "world_chroma_max")
+    assert has(found, "s01.motion[1].keys[0]", "ink", "not a world fill")
+    assert not has(found, "world.calm")
+
+
+def test_motion_over_the_node_or_entry_limit():
+    found = problems("motion_over_the_node_limit")
+    assert has(found, "s01", "210 motion nodes", "ambient.nodes_max 200")
+    assert has(found, "s02", "17 motion entries", "ambient.entries_max 16")
+    assert not has(found, "s01", "entries")
+
+
+def test_punchline_tail_has_no_timed_motion():
+    found = problems("punchline_tail_with_a_timed_motion")
+    assert has(found, "s02.motion[0].keys[1]", "deadpan")
+    assert has(found, "s02.motion[2]", "flock", "runs to 50", "deadpan")
+    assert not has(found, "s02.motion[0].keys[0]")
+    assert not has(found, "s02.motion[1]")
+    assert not has(found, "s02.motion[3]")
+
+
+def test_ground_items_on_two_planes_overlap_under_a_travelling_camera():
+    found = problems("ground_items_on_two_planes")
+    assert has(found, "location kitchen", "mid[0]", "stage[0]", "100 px", "planes.ground_overlap_max_px 40")
+    assert has(warnings("camera_key_shows_a_plane_edge"), "location kitchen", "no ground item")
+    assert not has(warnings("ground_items_on_two_planes"), "no ground item")
+    assert not has(warnings("two_cards_overlap"), "no ground item")
+
+
+def test_anchor_unknown_word_line_or_nth():
+    found = problems("anchor_unknown_word")
+    assert has(found, "s01: camera 9x16 keys[0]", "word 'toaster'", "s01.l1")
+    assert has(found, "s01.actors[0].keys[0]", "word 'is'", "nth 2")
+    assert has(found, "s01.actors[0].keys[1]", "s09.l1", "not a line")
+    assert not has(found, "s01.actors[0].keys[2]")
+
+
+def test_anchor_with_stale_words():
+    found = problems("anchor_with_stale_words")
+    assert has(found, "s01: camera 9x16 keys[0]", "s01.l1", "stale", "python -m cf.toon words")
+
+
+def test_anchor_outside_the_shot():
+    found = problems("anchor_outside_the_shot")
+    assert has(found, "s01: camera 9x16 keys[0]", "frame 62", "outside the shot [0, 60]")
+    assert has(found, "s02.actors[0].keys[0]", "frame -51", "outside the shot")
+    assert has(found, "s02: camera 16x9 keys[0]", "on must be", "wrd")
+
+
+def test_resolve_anchors_puts_frames_in_record_time_across_shots(tmp_path):
+    doc, path = bad_copy(tmp_path, "anchor_outside_the_shot")
+    (tmp_path / "vo").mkdir()
+    (tmp_path / "vo" / "words.json").write_bytes((BAD / "vo" / "words.json").read_bytes())
+    s1, s2 = doc["scenes"][0]["shots"]
+    s1["lines"][0]["at_f"] = 40
+    s1["camera"]["9x16"]["keys"][0]["on"]["offset_f"] = 2
+    s2["camera"]["16x9"]["keys"] = [{"on": {"line": "s01.l1", "word": "back", "edge": "end"}, "zoom": 1.1}]
+    s2["actors"][0]["keys"][0]["on"] = {"line": "s01.l1", "word": "back", "edge": "end", "offset_f": 4}
+    out, found = schema.resolve_anchors(doc, tmp_path)
+    assert found == []
+    r1, r2 = out["scenes"][0]["shots"]
+    assert r1["camera"]["9x16"]["keys"] == [{"at_f": 60, "zoom": 1.5}]
+    assert r2["camera"]["16x9"]["keys"] == [{"at_f": 8, "zoom": 1.1}]
+    assert r2["actors"][0]["keys"] == [{"at_f": 12, "pose": "point"}]
+    assert "on" in doc["scenes"][0]["shots"][1]["camera"]["16x9"]["keys"][0]
+
+
+def test_text_sha_is_the_sha256_of_the_normalised_text():
+    import hashlib
+
+    assert schema.text_sha("The  mug is back.") == hashlib.sha256(b"The mug is back.").hexdigest()

@@ -79,9 +79,10 @@ Every card is Paper with a 5 px Ink stroke, a hard (8, 8) Ink shadow and a heade
 - Characters on 2s, stepped. Camera and print layer on 1s. Background idles on 3s (`steps`).
 - Pose to pose: anticipation 3 frames, move, overshoot 2 frames, hold at least 6 frames.
 - Fast moves use a 1–2 frame smear part with an ink streak. Characters get no motion blur.
-- Idle: blink 3 frames every 75–150 frames (seeded), breathing 1.5%.
-- Deadpan hold: after a punchline, at least `deadpan_hold_min` frames with nothing moving but a blink.
-- One camera move per shot: push 4–8%, parallax pan, whip 4 frames, snap-zoom 2 frames to 1.35×, impact shake 6 frames.
+- Idle: blink 3 frames every 75–150 frames (seeded), breathing 1.5%. A character may carry a Rig idle (a slow sway or bob within `character.idle`) for the whole shot.
+- Deadpan hold: after a punchline, at least `deadpan_hold_min` frames with nothing moving but a blink; idles and plate loops freeze where they stand.
+- One eased camera path per shot per aspect, no roll; outside a freeze every shot travels at least `camera.travel_min`; a push up to `timing_f.push_pct`, a path inside `camera.zoom`; plus at most one impulse (whip 4 frames, snap-zoom 2 frames to 1.35×, impact shake 6 frames). Camera arrivals land on words.
+- Plate motion on 3s: things sway, smoke, drift, flow, light up or fly past only when something in the world causes them (a draught, a kettle, a lamp, a road, birds); everything else on the plate never moves. Motion colours are world colours under the world chroma limit.
 - Every shot changes information. Shot length (`pacing.shot_s`) is a result, not a quota.
 
 ## Transitions

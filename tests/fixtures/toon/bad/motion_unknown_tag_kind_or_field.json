@@ -1,0 +1,261 @@
+{
+  "schema": "cf-episode/1",
+  "id": "fixture",
+  "title": "A fixture",
+  "format": "cartoon",
+  "private": true,
+  "fps": 30,
+  "aspects": [
+    "9x16",
+    "16x9"
+  ],
+  "cast": {
+    "milo": {
+      "rig": "../../../../formats/cartoon/demo/rigs/milo.rig.json",
+      "name": "Milo",
+      "voice": null
+    },
+    "vex": {
+      "rig": "../../../../formats/cartoon/demo/rigs/vex.rig.json",
+      "name": "Vex",
+      "voice": null
+    }
+  },
+  "locations": {
+    "kitchen": {
+      "size": [
+        3200,
+        2400
+      ],
+      "planes": {
+        "sky": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 3200,
+            "h": 900,
+            "fill": "sky"
+          }
+        ],
+        "far": [],
+        "mid": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 1000,
+            "w": 400,
+            "h": 200,
+            "fill": "paper_shade",
+            "tag": "Big Bush",
+            "pivot": "bottom",
+            "ground": "yes"
+          }
+        ],
+        "stage": [
+          {
+            "type": "rect",
+            "x": 0,
+            "y": 1500,
+            "w": 3200,
+            "h": 900,
+            "fill": "paper_shade"
+          },
+          {
+            "type": "rect",
+            "x": 1500,
+            "y": 1100,
+            "w": 120,
+            "h": 300,
+            "fill": "paper",
+            "tag": "lamp"
+          }
+        ],
+        "fg": []
+      },
+      "motion": [
+        {
+          "kind": "flock",
+          "plane": "sky",
+          "from": [
+            0,
+            200
+          ],
+          "to": [
+            3200,
+            100
+          ],
+          "at_f": 0,
+          "dur_f": 40,
+          "n": 3,
+          "size": 20,
+          "spread": 60,
+          "flap_f": 6,
+          "fill": "ink_soft"
+        },
+        {
+          "kind": "key",
+          "tag": "lamp",
+          "keys": [
+            {
+              "at_f": 0,
+              "opacity": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "sc01",
+      "location": "kitchen",
+      "key": "day_calm",
+      "register": "flat",
+      "shots": [
+        {
+          "id": "s01",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.02,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "milo",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot.",
+          "motion": [
+            {
+              "kind": "sway",
+              "tag": "curtain",
+              "deg": 3,
+              "period_f": 30
+            },
+            {
+              "kind": "spin",
+              "tag": "lamp"
+            },
+            {
+              "kind": "smoke",
+              "plane": "stage",
+              "at": [
+                1500,
+                1100
+              ],
+              "fill": "paper",
+              "n": 4,
+              "rise": 2,
+              "drift": 1,
+              "r": [
+                4,
+                8
+              ],
+              "period_f": 31,
+              "opacity": 0.5,
+              "color": "x"
+            },
+            {
+              "kind": "key",
+              "tag": "lamp",
+              "keys": [
+                {
+                  "at_f": 10,
+                  "glow": 1
+                },
+                {
+                  "at_f": 5,
+                  "opacity": 1.5
+                }
+              ]
+            },
+            {
+              "kind": "sway",
+              "tag": "lamp",
+              "deg": 12,
+              "period_f": 30
+            }
+          ]
+        },
+        {
+          "id": "s02",
+          "dur_f": 60,
+          "transition_in": {
+            "kind": "cut"
+          },
+          "camera": {
+            "9x16": {
+              "x": 900,
+              "y": 1400,
+              "zoom": 1.4,
+              "move": null
+            },
+            "16x9": {
+              "x": 1300,
+              "y": 1400,
+              "zoom": 1.02,
+              "move": null
+            }
+          },
+          "actors": [
+            {
+              "cast": "vex",
+              "plane": "stage",
+              "x": 900,
+              "y": 1900,
+              "view": "front",
+              "pose": "idle",
+              "scale": 3.0,
+              "face": {
+                "eyes": "half",
+                "brows": "neutral",
+                "mouth": "X"
+              },
+              "keys": []
+            }
+          ],
+          "lines": [],
+          "captions": [],
+          "cards": [],
+          "sfx": [],
+          "beat": null,
+          "notes": "Fixture shot."
+        }
+      ]
+    }
+  ],
+  "music": [],
+  "record": null,
+  "slice": null
+}

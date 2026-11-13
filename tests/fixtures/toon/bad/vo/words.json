@@ -1,0 +1,34 @@
+{
+  "schema": "cf-toon-words/1",
+  "episode": "fixture",
+  "fps": 30,
+  "aligner": "fixture",
+  "lines": {
+    "s01.l1": {
+      "file": null,
+      "text_sha": "cd6fb6a54bf3382c3bcb75f9a2fcf737587ce5671e86c735641b357ed2cd5a7d",
+      "words": [
+        {
+          "w": "The",
+          "at_f": 0,
+          "end_f": 4
+        },
+        {
+          "w": "mug",
+          "at_f": 5,
+          "end_f": 12
+        },
+        {
+          "w": "is",
+          "at_f": 13,
+          "end_f": 17
+        },
+        {
+          "w": "back.",
+          "at_f": 18,
+          "end_f": 28
+        }
+      ]
+    }
+  }
+}

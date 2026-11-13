@@ -4837,6 +4837,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "mid",
           "pose": "sit",
@@ -4858,6 +4859,7 @@
             "mouth": "X"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "mid",
           "pose": "rest",
@@ -4871,12 +4873,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 250,
           "zoom": 1.7778
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
@@ -4923,6 +4927,7 @@
         ]
       },
       "location": "kitchen",
+      "motion": [],
       "notes": "SF1: day_calm interior, a seated farmer reading, a rule card in the card band, no caption.",
       "record_f": 0,
       "register": "flat",
@@ -4946,6 +4951,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "walk",
@@ -4959,12 +4965,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
           "zoom": 1.7778
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
@@ -4992,6 +5000,7 @@
         ]
       },
       "location": "farm-golden",
+      "motion": [],
       "notes": "SF2: golden farm, a small farmer on the road, a two-line caption with a danger slab, blurred dark grass in front.",
       "record_f": 90,
       "register": "flat",
@@ -5015,6 +5024,7 @@
             "mouth": "D"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "talk",
@@ -5036,6 +5046,7 @@
             "mouth": "flat"
           },
           "flip": true,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "stand",
@@ -5049,12 +5060,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 960,
           "y": 540,
           "zoom": 1
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 960,
           "y": 540,
@@ -5082,6 +5095,7 @@
         ]
       },
       "location": "rooftop",
+      "motion": [],
       "notes": "SF5: golden two-shot on a roof, the hero talking, the farmer deadpan, a key slab caption in the lower third.",
       "record_f": 150,
       "register": "flat",
@@ -5105,6 +5119,7 @@
             "mouth": "D"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "power",
@@ -5118,12 +5133,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 960,
           "y": 420,
           "zoom": 1
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 1240,
           "y": 640,
@@ -5168,6 +5185,7 @@
         "tint_ink": "#2F5BFF"
       },
       "location": null,
+      "motion": [],
       "notes": "SF6: Splash power burst in cobalt, the hero mid-shout with the key rim, a slam title.",
       "record_f": 210,
       "register": "splash",
@@ -5191,6 +5209,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "coffee",
@@ -5212,6 +5231,7 @@
             "mouth": "X"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "rest",
@@ -5225,12 +5245,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 960,
           "y": 540,
           "zoom": 1
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 960,
           "y": 540,
@@ -5258,6 +5280,7 @@
         ]
       },
       "location": "office",
+      "motion": [],
       "notes": "SF7: the hard cut out of Splash into a flat office, the hero with a coffee, a joke slab.",
       "record_f": 264,
       "register": "flat",
@@ -5281,6 +5304,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "stand",
@@ -5294,12 +5318,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
           "zoom": 1.7778
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
@@ -5327,6 +5353,7 @@
         ]
       },
       "location": "farm-golden",
+      "motion": [],
       "notes": "Night key on the farm plate: the dark map case, eye whites stay untinted.",
       "record_f": 324,
       "register": "flat",
@@ -5350,6 +5377,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [],
           "plane": "stage",
           "pose": "stand",
@@ -5363,12 +5391,14 @@
       "beat": null,
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
           "zoom": 1.7778
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
@@ -5396,6 +5426,7 @@
         ]
       },
       "location": "farm-golden",
+      "motion": [],
       "notes": "Threat key on the farm plate, a danger slab.",
       "record_f": 369,
       "register": "flat",
@@ -5425,6 +5456,7 @@
             "mouth": "flat"
           },
           "flip": false,
+          "idle": null,
           "keys": [
             {
               "at_f": 0,
@@ -5454,12 +5486,14 @@
       "beat": "punchline",
       "camera": {
         "16x9": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
           "zoom": 1.7778
         },
         "9x16": {
+          "keys": [],
           "move": null,
           "x": 540,
           "y": 960,
@@ -5487,6 +5521,7 @@
         ]
       },
       "location": "farm-golden",
+      "motion": [],
       "notes": "Motion test: a walk cycle on 2s with x keys at stride speed, then a turn to camera, blinks and breath, a punchline hold.",
       "record_f": 429,
       "register": "flat",
@@ -5497,10 +5532,10 @@
       "scene": "farm-walk"
     }
   ],
-  "source_hash": "sha256:db7c7850cd1ef6901fbec164da65923dff2c40cf8afd40d087f8f7edd4696b5c",
+  "source_hash": "sha256:61d1267d0f579f070f6935083ffeb3610ba544448a68088c90b3504b0594e311",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "ffdeb060ade309a6dcf3b8e51b550efe9a2da40513a644afb6d429ddc746006a",
+    "sha256": "46d258b129143e1ac968eb81559154b014d158c52e4e28c70995180def8e51b5",
     "version": "deadprint-0.1"
   },
   "title": "Deadprint style frames",
