@@ -1,7 +1,7 @@
 import React, { useId } from "react";
-import { mul, partBox, scaleM, translate, worldMatrices, type M } from "../rig.ts";
+import { mul, partBox, scaleM, worldMatrices, type M } from "../rig.ts";
 import { browPrim, ellipsePath, eyePrims, mouthPrims, roundRectPath, type Prim } from "../rig/faceParts.ts";
-import { handMirrored, handPrims } from "../rig/hands.ts";
+import { handMatrix, handPrims } from "../rig/hands.ts";
 import { breath, isBlinking } from "../rig/idle.ts";
 import { contactShadow, facePalette, shadowShift, splashLook, tintFill, type Vec } from "../rig/shading.ts";
 import type { ActorState } from "../steps.ts";
@@ -114,8 +114,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
     pieces.push({ id: p.id, d: shapePath(p.shape, p.dir), m: partM(p), fill: tintFill(p.fill, env), edge: edgeW(p.line), sil: p.line === "outer", shade: p.shade ?? 1 });
     for (const [name, slot] of Object.entries(view.slots)) {
       if (slot.part !== p.id) continue;
-      const at = mul(mats[p.id], translate(slot.at[0], slot.at[1]));
-      const hm = handMirrored(view, name) ? mul(at, scaleM(-1, 1)) : at;
+      const hm = handMatrix(view, name, mats);
       handPrims(face.hands, slot.style, slot.size_u, tintFill(slot.fill, env), ink).forEach((h, j) => {
         if (h.el !== "path") return;
         if (h.stroke) pieces.push({ id: `${name}${j}`, d: h.d, m: hm, fill: h.fill, edge: h.fill === "none" ? 0 : (h.sw ?? 0), sil: p.line === "outer" && h.fill !== "none", shade: h.fill === "none" ? 0 : HAND_SHADE, extra: h.fill === "none" ? <path d={h.d} fill="none" stroke={ink} strokeWidth={h.sw} strokeLinecap="round" /> : undefined });

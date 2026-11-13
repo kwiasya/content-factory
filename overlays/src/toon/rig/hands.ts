@@ -1,4 +1,4 @@
-import { mul, translate, worldMatrices } from "../rig.ts";
+import { mul, scaleM, translate, worldMatrices, type M } from "../rig.ts";
 import type { RigView } from "../timeline.ts";
 import { ellipsePath, roundRectPath, type Prim } from "./faceParts.ts";
 
@@ -42,4 +42,11 @@ export const handMirrored = (view: RigView, slotName: string): boolean => {
   const slot = view.slots[slotName];
   if (!slot) throw new Error(`unknown hand slot ${slotName}`);
   return mul(worldMatrices(view, {})[slot.part], translate(slot.at[0], slot.at[1]))[4] < 0;
+};
+
+export const handMatrix = (view: RigView, slotName: string, mats: Record<string, M>): M => {
+  const slot = view.slots[slotName];
+  if (!slot) throw new Error(`unknown hand slot ${slotName}`);
+  const at = mul(mats[slot.part], translate(slot.at[0], slot.at[1]));
+  return handMirrored(view, slotName) ? mul(at, scaleM(-1, 1)) : at;
 };
