@@ -121,7 +121,6 @@ export type Deadprint = {
     stroke: number;
     shadow: [number, number];
     tilt_max_deg: number;
-    header_h: number;
     ring_stroke: number;
     card: { portrait: CardLayout; landscape: CardLayout; chip_max_chars: number; label_max_words: number };
   };

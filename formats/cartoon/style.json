@@ -302,7 +302,6 @@
       "stroke": 5,
       "shadow": [8, 8, 0],
       "tilt_max_deg": 2,
-      "header_h": 44,
       "ring_stroke": 4,
       "card": {
         "portrait": {"w": 720, "x": ["center"], "pad": 42, "header_h": 78, "body_max_lines": 3, "chip_size": 30, "foot_size": 22, "tilt_deg": -1.5},
@@ -310,7 +309,7 @@
         "chip_max_chars": 14,
         "label_max_words": 3,
         "icons": ["alert"],
-        "note": "The card box sits in layout.<preset>.card_band. x lists the positions tried in order; left is layout.landscape.chip_x, right the box's left edge at x_right, center centred. Header and body sizes shrink from type.card_header.size and type.card.size to their *_min. header_h is the strip height; mg.header_h is the old engine's strip until the card kinds are redrawn."
+        "note": "The card box sits in layout.<preset>.card_band. x lists the positions tried in order; left is layout.landscape.chip_x, right the box's left edge at x_right, center centred. Header and body sizes shrink from type.card_header.size and type.card.size to their *_min. header_h is the strip height."
       }
     },
     "timing_f": {
