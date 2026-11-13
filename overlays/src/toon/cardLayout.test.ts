@@ -77,7 +77,7 @@ test("a 16:9 card sits left at chip_x, moves right when a face covers the left s
   assert.equal(centre.box.x, 580);
   assert.throws(
     () => layoutCard(card({}), "16x9", LANDSCAPE, tokens, m, [face("milo", [300, 200, 200, 200]), face("vex", [1500, 200, 200, 200]), face("dog", [900, 200, 100, 100])], null),
-    /card s02\.k1: covers the face of milo, vex, dog; reframe/,
+    /card s02\.k1: covers the face of milo, dog, vex; reframe/,
   );
 });
 
@@ -86,15 +86,39 @@ test("a 9:16 card over a face throws, and one clear of it does not", () => {
   assert.doesNotThrow(() => layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [face("milo", [440, 600, 200, 200])], null));
 });
 
-test("a title's slam words break at max_chars_line, shrink to fit_width and tilt -6 degrees inside the band", () => {
-  const p = layoutCard(card({ kind: "title", header: "TOASTER V2", body: "Now with a portal.", icon: null, chip: null, foot: null }), "9x16", PORTRAIT, tokens, m, [], null);
-  assert.deepEqual(p.header.map((r) => r.text), ["TOASTER", "V2"]);
+test("a 9:16 title shrinks to fit_width and tilts -6 degrees, centred inside the band", () => {
+  const p = layoutCard(card({ kind: "title", header: "TOASTER", body: null, icon: null, chip: null, foot: null }), "9x16", PORTRAIT, tokens, m, [], null);
+  assert.deepEqual(p.header.map((r) => r.text), ["TOASTER"]);
   assert.equal(p.header[0].size, 142);
   assert.equal(p.tilt, -6);
   assert.equal(p.strip, 0);
-  assert.equal(p.body[0].text, "Now with a portal.");
-  assert.ok(p.bounds.y >= 288);
+  assert.ok(p.bounds.y >= 288 && p.bounds.y + p.bounds.h <= 560);
   assert.ok(Math.abs(p.box.x + p.box.w / 2 - 540) < 1e-9);
+});
+
+test("a title's slam words break at max_chars_line and keep a body sub-line", () => {
+  const p = layoutCard(card({ kind: "title", header: "TOASTERING MACHINES", body: "Now with a portal.", icon: null, chip: null, foot: null }), "16x9", LANDSCAPE, tokens, m, [], null);
+  assert.deepEqual(p.header.map((r) => r.text), ["TOASTERING", "MACHINES"]);
+  assert.equal(p.body[0].text, "Now with a portal.");
+});
+
+test("a 9:16 title that runs below the card band throws with the card id", () => {
+  assert.throws(
+    () => layoutCard(card({ kind: "title", header: "TOASTER V2", body: "Now with a portal.", icon: null, chip: null, foot: null }), "9x16", PORTRAIT, tokens, m, [], null),
+    /card s02\.k1 \(9x16\): the title runs \d+ px below the card band/,
+  );
+});
+
+test("a card keeps caption_face_clear_px from every face: 10 px away throws, 30 px away does not", () => {
+  const free = layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [], null);
+  const below = (gap: number) => face("milo", [440, Math.ceil(free.bounds.y + free.bounds.h) + gap, 200, 200]);
+  assert.throws(() => layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [below(10)], null), /card s02\.k1: covers the face of milo; reframe/);
+  assert.doesNotThrow(() => layoutCard(card({}), "9x16", PORTRAIT, tokens, m, [below(30)], null));
+  const slam = card({ kind: "title", header: "TOASTER", body: null, icon: null, chip: null, foot: null });
+  const t = layoutCard(slam, "9x16", PORTRAIT, tokens, m, [], null);
+  const under = (gap: number) => face("milo", [440, Math.ceil(t.bounds.y + t.bounds.h) + gap, 200, 200]);
+  assert.throws(() => layoutCard(slam, "9x16", PORTRAIT, tokens, m, [under(10)], null), /card s02\.k1: covers the face of milo; reframe/);
+  assert.doesNotThrow(() => layoutCard(slam, "9x16", PORTRAIT, tokens, m, [under(30)], null));
 });
 
 test("a 16:9 title sits at the top-left of the safe zone", () => {

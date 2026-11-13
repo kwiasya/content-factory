@@ -115,7 +115,7 @@ const place = (c: Ctx, box: Rect, tilt: number, positions: number[], what: strin
   for (const x of positions) {
     const b = { ...box, x };
     const bounds = rotatedBounds(b, tilt, shadow);
-    const hits = hitFaces(bounds, c.faces);
+    const hits = hitFaces(bounds, c.faces, c.tokens.dp.layout.caption_face_clear_px);
     if (!hits.length) return { box: b, bounds };
     blocked.push(...hits);
   }
@@ -279,7 +279,11 @@ const titleCard = (c: Ctx): PlacedCard => {
   }
   const box = { x, y, w, h };
   const bounds = rotatedBounds(box, tilt, shadow);
-  const hits = hitFaces(bounds, c.faces);
+  if (!world && c.aspect === "9x16") {
+    const over = bounds.y + bounds.h - band(c)[1];
+    if (over > 0) throw new Error(`card ${c.card.id} (${c.aspect}): the title runs ${Math.ceil(over)} px below the card band`);
+  }
+  const hits = hitFaces(bounds, c.faces, c.tokens.dp.layout.caption_face_clear_px);
   if (hits.length) throw new Error(`card ${c.card.id}: covers the face of ${casts(hits)}; reframe`);
   return { kind: "title", box, bounds, tilt, strip: 0, header, lineH: lh, icon: null, chip, body, bodyLineH, foot: null, number: null };
 };
