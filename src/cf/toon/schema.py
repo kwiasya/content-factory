@@ -730,7 +730,7 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
             if "key_deg" in scene and not _num(scene["key_deg"]):
                 v.append(f"{sc}: key_deg must be a number (compass bearing, 0 = from the top)")
     v += _check_locations(locations, scenes, style)
-    w += _check_sky_stops(scenes, style)
+    v += _check_sky_stops(scenes, style)
     v += _check_splash_exits(scenes)
 
     shot_ids: list[str] = []
@@ -875,7 +875,7 @@ def _check_world_palette(lid: str, loc: dict, scene_keys: list, style: dict) -> 
 
 
 def _check_sky_stops(scenes: list, style: dict) -> list[str]:
-    w: list[str] = []
+    v: list[str] = []
     dp = style["deadprint"]
     limit = dp["color"]["sky_chroma_max"]
     used = dict.fromkeys(s.get("key") for s in scenes if isinstance(s, dict) and s.get("location") is not None)
@@ -885,9 +885,9 @@ def _check_sky_stops(scenes: list, style: dict) -> list[str]:
             out = world_color(style, stop, "sky", key)
             chroma = tokens.oklch(out)[1]
             if chroma > limit:
-                w.append(f"scene key {key}: sky[{i}] {stop} is {out} after the tint, OKLCH chroma {chroma:.3f} "
-                         f"over sky_chroma_max {limit} (a problem after the style-frame gate)")
-    return w
+                v.append(f"scene key {key}: sky[{i}] {stop} is {out} after the tint, OKLCH chroma {chroma:.3f} "
+                         f"over sky_chroma_max {limit}")
+    return v
 
 
 def _check_locations(locations: dict, scenes: list, style: dict) -> list[str]:

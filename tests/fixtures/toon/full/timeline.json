@@ -1423,7 +1423,7 @@
         "key_deg": 290,
         "name": "golden",
         "sky": [
-          "#F2B880",
+          "#EEB986",
           "#F6E3BE"
         ],
         "tint": [
@@ -1492,7 +1492,7 @@
         "key_deg": 290,
         "name": "golden",
         "sky": [
-          "#F2B880",
+          "#EEB986",
           "#F6E3BE"
         ],
         "tint": [
@@ -1511,10 +1511,10 @@
       "scene": "sc03"
     }
   ],
-  "source_hash": "sha256:56dd44fa1891d8ffa97d6ccbc9499cd91d5c10d7b233715a80f9d117276cc967",
+  "source_hash": "sha256:4b901341e1ac51a293e61f5c4d5951a136bdddfbf3f75f54ae9c65b14a728cd7",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "402e5c0c887cd4daaec7b37519df8ac028091fcf18c0ec4fac255d71030aa8ae",
+    "sha256": "0e5acd1826f515d77c51be1cc159a9cfc5b00b1a01dcd496ab2ca0b97b7358fb",
     "version": "deadprint-0.1"
   },
   "title": "Every optional field",

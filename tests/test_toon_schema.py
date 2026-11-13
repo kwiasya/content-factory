@@ -617,8 +617,16 @@ def test_rig_contact_may_be_null_but_not_malformed(style):
     assert has(schema.validate_rig(rig, style).problems, "contact")
 
 
-def test_a_scene_key_sky_stop_over_sky_chroma_after_the_tint_is_a_warning():
-    f = schema.check_path(FULL)
-    assert f.problems == []
-    assert has(f.warnings, "scene key golden", "sky[0]", "0.107", "sky_chroma_max 0.1")
-    assert not has(f.warnings, "scene key day_calm")
+def test_a_scene_key_sky_stop_over_sky_chroma_after_the_tint_is_a_problem(style):
+    hot = json.loads(json.dumps(style))
+    hot["deadprint"]["scene_keys"]["golden"]["sky"][0] = "#F2B880"
+    f = schema.check_path(FULL, hot)
+    assert has(f.problems, "scene key golden", "sky[0] #F2B880", "0.107", "sky_chroma_max 0.1")
+    assert not has(f.problems, "scene key day_calm")
+    assert not has(f.warnings, "sky[0]")
+
+
+@pytest.mark.parametrize("root", [DEMO, FULL, REPO / "formats" / "cartoon" / "style-frames"], ids=["demo", "full", "style-frames"])
+def test_no_committed_episode_has_a_sky_stop_over_sky_chroma(root):
+    f = schema.check_path(root / "episode.json")
+    assert not has(f.problems + f.warnings, "sky_chroma_max")

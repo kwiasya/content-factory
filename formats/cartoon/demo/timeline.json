@@ -1252,10 +1252,10 @@
       "scene": "sc02"
     }
   ],
-  "source_hash": "sha256:490022151475d053774cfacb587347e2a680fc575c9021328757c040ec620b16",
+  "source_hash": "sha256:d2b9cd17a11dab86dab938eca85b68a40315135f1556d46f58205000d25d3a8b",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "402e5c0c887cd4daaec7b37519df8ac028091fcf18c0ec4fac255d71030aa8ae",
+    "sha256": "0e5acd1826f515d77c51be1cc159a9cfc5b00b1a01dcd496ab2ca0b97b7358fb",
     "version": "deadprint-0.1"
   },
   "title": "The toaster portal",

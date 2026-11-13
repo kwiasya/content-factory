@@ -4983,7 +4983,7 @@
         "key_deg": 290,
         "name": "golden",
         "sky": [
-          "#F2B880",
+          "#EEB986",
           "#F6E3BE"
         ],
         "tint": [
@@ -5073,7 +5073,7 @@
         "key_deg": 290,
         "name": "golden",
         "sky": [
-          "#F2B880",
+          "#EEB986",
           "#F6E3BE"
         ],
         "tint": [
@@ -5478,7 +5478,7 @@
         "key_deg": 290,
         "name": "golden",
         "sky": [
-          "#F2B880",
+          "#EEB986",
           "#F6E3BE"
         ],
         "tint": [
@@ -5497,10 +5497,10 @@
       "scene": "farm-walk"
     }
   ],
-  "source_hash": "sha256:656ec548dc2678c0f4f5f331e1d0223a38c08d066a1572a5a41180b34f79ee1f",
+  "source_hash": "sha256:306aee0a40bafe1fb4b6d5e51e47b2cfe3ae68e0e82b39361154417cad725769",
   "style": {
     "path": "formats/cartoon/style.json",
-    "sha256": "402e5c0c887cd4daaec7b37519df8ac028091fcf18c0ec4fac255d71030aa8ae",
+    "sha256": "0e5acd1826f515d77c51be1cc159a9cfc5b00b1a01dcd496ab2ca0b97b7358fb",
     "version": "deadprint-0.1"
   },
   "title": "Deadprint style frames",
