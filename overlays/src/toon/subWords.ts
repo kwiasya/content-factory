@@ -91,3 +91,37 @@ export const fitLineSub = (
   const lines = wrapWords(words, key, measure, SIZE_MAX, t, open.maxW, false);
   return lines ? layoutCaption(lines, measure, open, t, SIZE_MAX, true) : null;
 };
+
+// Reserve the final sentence before revealing its words. Every word reserves
+// its highlighted width, so neither wrapping nor font size changes mid-line.
+export const fitBuildSub = (
+  words: string[], key: number, measure: Measure, band: CaptionBand,
+  t: CaptionType, faces: FaceBox[] = [],
+): CaptionFit | null => {
+  if (!words.length || key < 0 || key >= words.length) return null;
+  const open = { ...band, focus: null };
+  for (let size = 64; size >= 40; size -= 2) {
+    const lines: Piece[][] = [[]];
+    let width = 0;
+    for (const word of words) {
+      const p = { text: word, key: true };
+      const w = pieceWidth(p, measure, size, t);
+      if (width && width + w > open.maxW) { lines.push([]); width = 0; }
+      lines[lines.length - 1].push(p);
+      width += w;
+    }
+    const fit = layoutCaption(lines, measure, open, t, size);
+    if (!fit) continue;
+    const placed = placeInBand(fit, open, faces) ?? fit;
+    let i = 0;
+    return {
+      ...placed,
+      lines: placed.lines.map((line) => ({ ...line, parts: line.parts.flatMap((p) => {
+        const index = i++;
+        if (index > key) return [];
+        return [{ ...p, key: index === key, x: p.x + (index === key ? 0 : placed.slab.padX) }];
+      }) })),
+    };
+  }
+  return null;
+};

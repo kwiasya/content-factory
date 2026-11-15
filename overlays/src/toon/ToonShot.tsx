@@ -66,6 +66,7 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
       const state = shotActorAt(shot, i, rig, f, dp);
       const plane = splash ? "stage" : a.plane;
       const env = actorEnv(shot, a, i, f, dp);
+      env.painted = shot.location !== null && Object.values(timeline.locations[shot.location].planes).some((items) => items.some((item) => item.type === "image"));
       const actor = <Actor rig={rig} state={state} scale={a.scale} env={env} />;
       const clipId = `actor-clip-${shot.id}-${aspect}-${i}`;
       (actors[plane] ??= []).push(a.clip ? (

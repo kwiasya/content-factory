@@ -13,6 +13,7 @@ export const isSilhouette = (actor: Pick<Actor, "plane">, shot: Pick<Shot, "regi
 export const splashInk = (key: Pick<SceneKey, "tint_ink">, dp: Deadprint): string => key.tint_ink ?? dp.color.ink_soft;
 
 export type ActorEnv = {
+  painted?: boolean;
   f: number;
   seed: string;
   tint: [string, number];

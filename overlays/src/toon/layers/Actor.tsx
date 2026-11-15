@@ -8,6 +8,7 @@ import type { ActorState } from "../steps.ts";
 import type { PartDir, Rig, RigPart, Shape } from "../timeline.ts";
 import { tokens } from "../theme.ts";
 import type { ActorEnv } from "../world.ts";
+import { mixHex } from "../tokens.ts";
 
 const matrix = (m: M) => `matrix(${m.map((v) => Math.round(v * 10000) / 10000).join(" ")})`;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -88,7 +89,8 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
   const uid = `a${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   const dp = tokens.dp;
   const ch = dp.character;
-  const ink = dp.color.ink;
+  const painted = env.painted && env.register === "flat";
+  const ink = painted ? mixHex(dp.color.ink, dp.color.ink_soft, 0.35) : dp.color.ink;
   const view = rig.views[state.view];
   if (!view) throw new Error(`rig ${rig.id}: unknown view ${state.view}`);
   const flip = state.flip;
@@ -97,7 +99,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
   const mats = worldMatrices(view, state.pose);
   const b = breath(env.seed, env.f, { inCycle: state.cycle !== null, deadpanFrom: env.deadpanFrom }, dp.timing_f, step);
   const partM = (p: RigPart): M => (p.role === "torso" && b !== 0 ? mul(mats[p.id], scaleM(1, 1 + b)) : mats[p.id]);
-  const edgeW = (line: RigPart["line"]) => (line === "none" ? 0 : line === "prop" ? ch.line_u.prop : ch.line_u.inner);
+  const edgeW = (line: RigPart["line"]) => (line === "none" ? 0 : line === "prop" ? ch.line_u.prop : ch.line_u.inner) * (painted ? 0.65 : 1);
   const face = state.face;
   const vf = view.face;
   const byId = new Map(view.parts.map((p) => [p.id, p]));
@@ -134,7 +136,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
       </g>
     );
 
-  const silWidth = 2 * ch.line_u.outer;
+  const silWidth = 2 * ch.line_u.outer * (painted ? 0.5 : 1);
   const silhouette = solid.filter((x) => x.sil);
   const silGroup = (color: string, shift?: Vec) => (
     <g fill={color} stroke={color} strokeWidth={silWidth} strokeLinejoin="round" transform={shift ? `translate(${r2(shift[0])} ${r2(shift[1])})` : undefined}>
@@ -146,7 +148,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
   const look = splash ? splashLook(env, dp, scale, flip) : null;
   const ht = look ? `${uid}ht` : "";
   const contact = contactShadow(rig, dp);
-  const shadowOpacity = splash ? (look?.halftone.opacity ?? 0) : ch.shadow.part_mult;
+  const shadowOpacity = splash ? (look?.halftone.opacity ?? 0) : ch.shadow.part_mult * (painted ? 0.45 : 1);
 
   const faceEl = () => {
     if (!vf) return null;
@@ -167,6 +169,13 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
 
   return (
     <g transform={place}>
+      {painted ? <defs>{solid.map((p) => (
+        <linearGradient key={p.id} id={`${uid}-paint-${p.id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={mixHex(p.fill, dp.color.paper, 0.14)} />
+          <stop offset="0.55" stopColor={p.fill} />
+          <stop offset="1" stopColor={mixHex(p.fill, ink, 0.18)} />
+        </linearGradient>
+      ))}</defs> : null}
       {look ? (
         <defs>
           <pattern id={ht} width={look.halftone.dot / scale} height={look.halftone.dot / scale} patternUnits="userSpaceOnUse" patternTransform={`rotate(${look.halftone.angle})`}>
@@ -186,7 +195,7 @@ export const Actor: React.FC<{ rig: Rig; state: ActorState; scale: number; env: 
         return (
           <g key={x.id} transform={matrix(x.m)}>
             <g transform={mis ? `translate(${r2(mis[0])} ${r2(mis[1])})` : undefined}>
-              {x.fill !== "none" ? <path d={x.d} fill={x.fill} /> : null}
+              {x.fill !== "none" ? <path d={x.d} fill={painted ? `url(#${uid}-paint-${x.id})` : x.fill} /> : null}
               {local ? (
                 <>
                   <mask id={mid}>

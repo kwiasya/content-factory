@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { useCurrentFrame } from "remotion";
 import { captionBand } from "./captionFit.ts";
 import type { FaceBox } from "./faceBoxes.ts";
-import { fitLineSub, visiblePrefix } from "./subWords.ts";
+import { fitBuildSub, visiblePrefix } from "./subWords.ts";
 import { tokens } from "./theme.ts";
 import type { Aspect, Sub } from "./timeline.ts";
 import { canvasMeasure, useFaces } from "./useFonts.ts";
@@ -15,8 +15,10 @@ export const LineSub: React.FC<{ sub: Sub; aspect: Aspect; width: number; faces:
   const font = fonts[0];
   const fit = useMemo(() => {
     if (!ready || !shown) return null;
-    return fitLineSub(shown.words, shown.key, canvasMeasure(font, t.weight), captionBand(tokens, aspect, width), t, faces);
-  }, [ready, shown, aspect, width, font, t, faces]);
+    const band = captionBand(tokens, aspect, width);
+    if (aspect === "9x16") Object.assign(band, { band: [1400, 1690], maxW: 880, inkX: [90, 990], rail: null });
+    return fitBuildSub(sub.words.map((w) => w.w), shown.key, canvasMeasure(font, t.weight), band, t, faces);
+  }, [ready, shown, sub.words, aspect, width, font, t, faces]);
   if (!fit) return null;
   const ink = tokens.color(t.stroke_color);
   const fill = tokens.color(t.fill);
