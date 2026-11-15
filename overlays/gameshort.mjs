@@ -6,6 +6,13 @@
 //
 //   node gameshort.mjs public   --slug <slug>
 //       (re)build that public dir
+//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2]
+//       full GameShort props from video.json, cues-<lang>.json, the vo and the plate's per-frame
+//       anchors (each note's anchor keyed on every frame it is drawn, src/gameshort/props.ts).
+//       The plate and the audio must be in assets/ (hard links) so they reach gs-media/<slug>/.
+//       --audio sets vo.<lang>.audio (default: none); explosion.audio is added only with --boom
+//       (leave it out when --audio is a final mix that already carries the boom); --cuts lists
+//       the scene's cuts (s), see cues.ts.
 //   node gameshort.mjs coverage --slug <slug> [--video explosion-keyed.mov]
 //       write assets/explosion-coverage.json: the keyed explosion's alpha per source frame on a
 //       27×48 grid of the 1080×1920 frame (scaled ×1.78, centred), for the title-area rule
@@ -21,7 +28,7 @@
 //
 // Every external command is bounded.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -36,6 +43,8 @@ const flag = (k) => argv.includes(`--${k}`);
 const bounded = join(homedir(), ".claude/scripts/bounded.mjs");
 const run = (bin, args, secs = 1800) => execFileSync("node", [bounded, String(secs), "--", bin, ...args], { cwd: here, stdio: "inherit" });
 const CONFIG = "--config=remotion.gameshort.config.ts";
+// Remotion names sequence frames with as many digits as the last frame index has.
+const frameDigits = (dur) => String(dur - 1).length;
 
 const localRoot = process.env.CF_LOCAL_ROOT || join(homedir(), "Movies/content-factory");
 const slug = opt("slug");
@@ -64,7 +73,42 @@ const buildPublic = () => {
 };
 const pubFlag = () => `--public-dir=${buildPublic()}`;
 
-if (cmd === "public") {
+if (cmd === "props") {
+  const { buildProps } = await import("./src/gameshort/props.ts");
+  const { parseAnchorRows } = await import("./src/gameshort/anchors.ts");
+  const style = JSON.parse(readFileSync(join(here, "../formats/game-mechanics-short/style.json"), "utf8"));
+  const v = videoDir();
+  const lang = opt("lang", "en");
+  const video = JSON.parse(readFileSync(join(v, "video.json"), "utf8"));
+  const P = video.paths;
+  const media = (rel) => {
+    const f = rel.split("/").pop();
+    if (!existsSync(join(v, "assets", f))) throw new Error(`${f} is not in ${join(v, "assets")} (hard-link it there)`);
+    return `gs-media/${slug}/${f}`;
+  };
+  const vo = JSON.parse(readFileSync(join(v, P.vo[lang]), "utf8"));
+  const audio = opt("audio");
+  if (audio) vo.audio = audio;
+  const ex = P.explosion;
+  const props = buildProps({
+    lang,
+    fps: video.fps,
+    durationInFrames: video.duration_frames,
+    fragment: JSON.parse(readFileSync(join(v, P.cues[lang]), "utf8")),
+    vo,
+    rows: parseAnchorRows(readFileSync(join(v, P.anchors[lang]), "utf8")),
+    noteFade: style.note.fade_s,
+    plate: { src: media(P.plate[lang]), kind: "video" },
+    explosion: ex
+      ? { video: media(ex.video), coverage: media(ex.coverage), seamFrame: ex.seam_frame,
+          ...(flag("boom") ? { audio: media(ex.audio), audioPadFrames: ex.audio_pad_frames } : {}) }
+      : undefined,
+    cuts: opt("cuts") ? opt("cuts").split(",").map(Number) : [],
+  });
+  const out = resolve(opt("out"));
+  writeFileSync(out, JSON.stringify(props));
+  console.log(`${out}: ${props.cues.length} notes, anchors ${Object.keys(props.anchors).join(", ")}`);
+} else if (cmd === "public") {
   console.log(buildPublic());
 } else if (cmd === "coverage") {
   const src = join(videoDir(), "assets", opt("video", "explosion-keyed.mov"));
@@ -97,7 +141,7 @@ if (cmd === "public") {
     const p = join(tmp, "props.json");
     writeFileSync(p, JSON.stringify({ ...props, lang }));
     run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(tmp, "f"), "--sequence", "--image-format=png", `--frames=${frames.map((f) => f[1]).join(",")}`, `--props=${p}`]);
-    for (const [name, f] of frames) renameSync(join(tmp, "f", `element-${String(f).padStart(3, "0")}.png`), join(out, lang, `${name}.png`));
+    for (const [name, f] of frames) renameSync(join(tmp, "f", `element-${String(f).padStart(frameDigits(props.durationInFrames), "0")}.png`), join(out, lang, `${name}.png`));
   }
   rmSync(tmp, { recursive: true, force: true });
 } else if (cmd === "master") {
@@ -119,7 +163,7 @@ if (cmd === "public") {
   const secs = dur / fps;
   // The WAV is cut or padded to exactly the video length (sample-exact at 48 kHz).
   const samples = Math.round(secs * 48000);
-  run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", "element-%03d.png"), "-i", join(work, "a.wav"),
+  run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames)}d.png`), "-i", join(work, "a.wav"),
     "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24",
     "-af", `aresample=48000,apad,atrim=end_sample=${samples}`, "-c:a", "pcm_s24le", "-ar", "48000", master]);
   const enc = (input, file, extra = []) =>
@@ -134,6 +178,6 @@ if (cmd === "public") {
   rmSync(work, { recursive: true, force: true });
   console.log(JSON.stringify({ master, mp4: join(out, `${name}.mp4`), x2: flag("x2") ? join(out, `${name}-x2.mp4`) : null }));
 } else {
-  console.error("usage: node gameshort.mjs public|coverage|studio|stills|master ...  (see the header)");
+  console.error("usage: node gameshort.mjs props|public|coverage|studio|stills|master ...  (see the header)");
   process.exit(2);
 }

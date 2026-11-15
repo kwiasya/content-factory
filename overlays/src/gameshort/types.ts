@@ -51,6 +51,9 @@ export type GameShortProps = {
   title?: Timed & { text: L10n };
   quote?: Timed & { name: L10n; line: string };
   question?: Timed & { text: L10n };
+  /** Scene cuts (s), such as dips to black: no note lives across one, and a caption page
+   * leaves or arrives on the cut instead of a moment beside it (cues.ts). */
+  cuts?: number[];
   /** Word-level display overrides are already in vo; these ids get no bottom caption. */
   noCaption?: string[];
 };

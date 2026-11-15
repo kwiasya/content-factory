@@ -17,11 +17,13 @@ import {
   type CalculateMetadataFunction,
 } from "remotion";
 import { fitBlock, pageOpacity, paginate, timePages, wordOpacity, type Block, type Measure, type TimedPage } from "./captionFit";
+import { anchorAt } from "./anchors";
+import { checkCues, snapPagesToCuts } from "./cues";
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, clampBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
 import { boomParts, checkLoop, endLen, seamAt, startLen, type Box, type CoverageMap } from "./seam";
 import { dbToGain, gs } from "./tokens";
-import { pick, type Anchor, type Cue, type GameShortProps, type Lang, type Vo, type VoLine } from "./types";
+import { pick, type Cue, type GameShortProps, type Lang, type Vo, type VoLine } from "./types";
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const ramp = (t: number, a: number, len: number): number => clamp01((t - a) / len);
@@ -30,21 +32,8 @@ const easeInOut = (v: number): number => (1 - Math.cos(Math.PI * v)) / 2;
 
 const src = (p: string): string => (/^(https?:|data:|blob:)/.test(p) ? p : staticFile(p));
 
-const anchorAt = (a: Anchor | undefined, name: string, f: number): Pt => {
-  if (!a) throw new Error(`gameshort: no anchor "${name}"`);
-  if ("x" in a) return { x: a.x, y: a.y };
-  const k = a.keys;
-  if (!k.length) throw new Error(`gameshort: anchor "${name}" has no keys`);
-  if (f <= k[0][0]) return { x: k[0][1], y: k[0][2] };
-  for (let i = 1; i < k.length; i++) {
-    if (f <= k[i][0]) {
-      const u = (f - k[i - 1][0]) / (k[i][0] - k[i - 1][0]);
-      return { x: k[i - 1][1] + (k[i][1] - k[i - 1][1]) * u, y: k[i - 1][2] + (k[i][2] - k[i - 1][2]) * u };
-    }
-  }
-  const last = k[k.length - 1];
-  return { x: last[1], y: last[2] };
-};
+/** How far a caption page's edge may sit from a cut before it is moved onto the cut. */
+const CUT_SNAP_S = 0.25;
 
 const QUOTES: Record<Lang, [string, string]> = { en: ["“", "”"], ru: ["«", "»"], de: ["„", "“"] };
 
@@ -128,8 +117,8 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
     const pg = paginate(words, measureCap, gs.caption, `${lang}/${l.id}`);
     const next = shown[n + 1];
     const nextStart = next ? Math.min(...next.words.map((w) => w.s)) : null;
-    for (const tp of timePages(l.id, pg, l.words, l.end, nextStart, gs.caption.lead_s, gs.caption.hold_s))
-      pages.push({ ...tp, words, times: l.words });
+    const timed = timePages(l.id, pg, l.words, l.end, nextStart, gs.caption.lead_s, gs.caption.hold_s).map((tp) => ({ ...tp, words, times: l.words }));
+    pages.push(...snapPagesToCuts(timed, p.cuts ?? [], CUT_SNAP_S));
   });
   const title = p.title ? (() => {
     const words = tokens(pick(p.title.text, lang, "title"));
@@ -400,20 +389,20 @@ const Sound: React.FC<{ p: GameShortProps; vo?: Vo }> = ({ p, vo }) => {
   const { durationInFrames: dur, fps } = useVideoConfig();
   const ex = p.explosion;
   const seam = ex?.seamFrame ?? gs.loop.seam_frame;
-  const boom = boomParts(dur, seam, ex?.audioPadFrames ?? 0, fps);
+  // Without boom audio (a final mix that already carries it) there is nothing to place.
+  const boom = ex?.audio ? boomParts(dur, seam, ex.audioPadFrames ?? 0, fps) : null;
   const gain = dbToGain(gs.loop.boom_gain_db);
   const music = dbToGain(gs.loop.music_gain_db);
   const duck = dbToGain(gs.loop.music_duck_db);
-  const attackFrom = boom.attack.from;
   return (
     <>
-      {ex?.audio ? (
+      {ex?.audio && boom ? (
         <Sequence name="Boom tail" from={boom.tail.from} premountFor={fps}>
           <Audio src={src(ex.audio)} trimBefore={boom.tail.trimBefore} volume={gain} />
         </Sequence>
       ) : null}
-      {ex?.audio ? (
-        <Sequence name="Boom attack" from={attackFrom} durationInFrames={boom.attack.durationInFrames} premountFor={fps}>
+      {ex?.audio && boom ? (
+        <Sequence name="Boom attack" from={boom.attack.from} durationInFrames={boom.attack.durationInFrames} premountFor={fps}>
           <Audio src={src(ex.audio)} trimBefore={boom.attack.trimBefore} trimAfter={boom.attack.trimAfter} volume={gain} />
         </Sequence>
       ) : null}
@@ -466,6 +455,7 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
       gs.loop,
       p.explosion?.seamFrame ?? gs.loop.seam_frame,
     );
+    problems.push(...checkCues(p.cues, p.cuts ?? [], gs.note.fade_s));
     if (problems.length) throw new Error(`gameshort loop rules:\n- ${problems.join("\n- ")}`);
   }, [layout, p, vo, fps, dur, ready]);
   const t = frame / fps;
