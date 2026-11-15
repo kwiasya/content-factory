@@ -1,4 +1,5 @@
 import React from "react";
+import { Img } from "remotion";
 import { planeTransform, type CameraState } from "../camera.ts";
 import { ambientPrims, itemPaint, itemTransform, motionFrame, type Motion } from "../motion.ts";
 import { PLANES, type Location, type PlaneItem, type PlaneName, type SceneKey } from "../timeline.ts";
@@ -22,6 +23,12 @@ export type PlateProps = {
 
 const Item: React.FC<{ item: PlaneItem; fill: string; opacity: number | undefined; gradient: string | null; blur: string | null }> = ({ item, fill, opacity, gradient, blur }) => {
   const paint = { fill: gradient ? `url(#${gradient})` : fill, opacity, filter: blur ? `url(#${blur})` : undefined };
+  if (item.type === "image")
+    return (
+      <foreignObject x={item.x} y={item.y} width={item.w} height={item.h} opacity={opacity} filter={paint.filter}>
+        <Img src={item.src!} style={{ display: "block", width: "100%", height: "100%", objectFit: "fill" }} />
+      </foreignObject>
+    );
   if (item.type === "ellipse")
     return <ellipse cx={(item.x ?? 0) + (item.w ?? 0) / 2} cy={(item.y ?? 0) + (item.h ?? 0) / 2} rx={(item.w ?? 0) / 2} ry={(item.h ?? 0) / 2} {...paint} />;
   if (item.type === "path") return <path d={item.d} {...paint} />;

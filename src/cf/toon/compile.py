@@ -60,11 +60,14 @@ def _rig(rig: dict, style: dict) -> dict:
     return out
 
 
-def _location(loc: dict, style: dict) -> dict:
+def _location(loc: dict, style: dict, base: Path) -> dict:
     out = {"size": copy.deepcopy(loc["size"]), "planes": copy.deepcopy(loc["planes"])}
     palette = loc.get("palette") or {}
     for shapes in out["planes"].values():
         for shape in shapes:
+            if shape.get("type") == "image":
+                from cf.toon.image_assets import image_data_url
+                shape["src"] = image_data_url(shape["src"], base)
             for key in LOCATION_ONLY:
                 shape.pop(key, None)
             if shape["fill"] not in schema.SCENE_KEY_FILLS:
@@ -157,6 +160,7 @@ def _actor(actor: dict, rigs: dict, style: dict) -> dict:
         "flip": actor.get("flip", False),
         "cycles": copy.deepcopy(actor.get("cycles") or []),
         "idle": actor.get("idle"),
+        **({"clip": copy.deepcopy(actor["clip"])} if "clip" in actor else {}),
     }
 
 
@@ -381,7 +385,7 @@ def compile_episode(path: Path | str, *, style_path: Path | None = None, handles
             "preset": schema.ASPECTS[a],
         } for a in aspects},
         "rigs": used_rigs,
-        "locations": {lid: _location(loc, style) for lid, loc in locations.items()},
+        "locations": {lid: _location(loc, style, base) for lid, loc in locations.items()},
         "shots": shots,
         "transitions": transitions,
         "captions": captions,

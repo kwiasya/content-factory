@@ -72,6 +72,7 @@ const MUTATIONS: Record<TypeName, Record<string, Mutation>> = {
     notes: { apply: (t) => void (s01(t).notes = "rewritten") },
   },
   Actor: {
+    clip: { apply: (t) => void (milo(t).clip = [0, 0, 1500, 1400]) },
     cast: { apply: (t) => void (milo(t).cast = "otto") },
     rig: { apply: (t) => void (milo(t).rig = "hero") },
     plane: { apply: (t) => void (milo(t).plane = "mid") },
@@ -164,7 +165,9 @@ test("every Shot, Actor, Card, Caption and Transition key is hashed or listed as
       for (const o of objects[type])
         for (const k of Object.keys(o)) assert.ok(k in FIELDS[type], `${name}: ${type}.${k} is not classified in hash-fields.json`);
   }
-  const seen = objectsOf(load());
+  const withClip = load();
+  milo(withClip).clip = [0, 0, 1500, 1400];
+  const seen = objectsOf(withClip);
   for (const type of TYPES) {
     const keys = new Set(seen[type].flatMap((o) => Object.keys(o)));
     assert.deepEqual(Object.keys(FIELDS[type]).filter((k) => !keys.has(k)), [], `${type}: classified keys the fixture never carries`);

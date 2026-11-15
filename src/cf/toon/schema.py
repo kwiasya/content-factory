@@ -50,7 +50,7 @@ TAGGED_KINDS = ("sway", "key")
 WORLD_FILLS = "a world fill (haze, paper, paper_shade, ink_soft, civilian.<name>, world.<palette name>)"
 PLANES = ("sky", "far", "mid", "stage", "fg")
 ACTOR_PLANES = ("stage", "mid", "fg")
-LOCATION_SHAPES = ("rect", "ellipse", "path")
+LOCATION_SHAPES = ("rect", "ellipse", "path", "image")
 LOCATION_KEYS = {"size", "palette", "planes", "motion"}
 SCENE_KEY_FILLS = ("sky", "haze")
 POWER_ONLY = ("tint", "key_deg")
@@ -903,7 +903,7 @@ def validate_episode(d: dict, style: dict, rigs: dict[str, dict], *, base: Path 
                 v.append(f"{sc}: tint {scene['tint']!r} outside scene_keys.power.tint_range [{lo}, {hi}]")
             if "key_deg" in scene and not _num(scene["key_deg"]):
                 v.append(f"{sc}: key_deg must be a number (compass bearing, 0 = from the top)")
-    v += _check_locations(locations, scenes, style, w)
+    v += _check_locations(locations, scenes, style, w, base=base)
     v += _check_ground(locations, scenes, style, w)
     v += _check_sky_stops(scenes, style)
     v += _check_splash_exits(scenes)
@@ -1066,7 +1066,8 @@ def _check_sky_stops(scenes: list, style: dict) -> list[str]:
     return v
 
 
-def _check_locations(locations: dict, scenes: list, style: dict, warnings: list[str]) -> list[str]:
+def _check_locations(locations: dict, scenes: list, style: dict, warnings: list[str], *,
+                     base: Path | None = None) -> list[str]:
     v: list[str] = []
     for lid, loc in locations.items():
         if not isinstance(loc, dict):
@@ -1090,6 +1091,22 @@ def _check_locations(locations: dict, scenes: list, style: dict, warnings: list[
                 where = f"location {lid}.{plane}[{i}]"
                 if shape.get("type") not in LOCATION_SHAPES:
                     v.append(f"{where}: shape type {shape.get('type')!r} not in {'|'.join(LOCATION_SHAPES)}")
+                if shape.get("type") == "image":
+                    src = shape.get("src")
+                    if not isinstance(src, str) or not src.strip():
+                        v.append(f"{where}: image needs a local src path")
+                    else:
+                        missing = _check_file(src, f"{where} image", base)
+                        v += missing
+                        if base is not None and not missing:
+                            from cf.toon.image_assets import image_data_url
+                            try:
+                                image_data_url(src, base)
+                            except (OSError, ValueError) as error:
+                                v.append(f"{where}: {error}")
+                    for field in ("x", "y", "w", "h"):
+                        if not _num(shape.get(field)) or (field in ("w", "h") and shape[field] <= 0):
+                            v.append(f"{where}: image needs numeric {field}" + (" > 0" if field in ("w", "h") else ""))
                 if "r" in shape and not (_num(shape["r"]) and shape["r"] >= 0):
                     v.append(f"{where}: r {shape['r']!r} must be >= 0")
                 if "opacity" in shape and not (_num(shape["opacity"]) and 0 <= shape["opacity"] <= 1):
@@ -1764,6 +1781,11 @@ def _check_actors(shot: dict, cast: dict, rigs: dict, style: dict, warnings: lis
             v.append(f"{where}: needs numeric x and y")
         if not _num(actor.get("scale", 1.0)) or actor.get("scale", 1.0) <= 0:
             v.append(f"{where}: scale must be > 0")
+        if "clip" in actor:
+            clip = actor["clip"]
+            if not (isinstance(clip, list) and len(clip) == 4 and all(_num(n) for n in clip)
+                    and clip[2] > 0 and clip[3] > 0):
+                v.append(f"{where}: clip must be [x, y, positive width, positive height]")
         rig = rigs.get(cid)
         if rig is None:
             continue

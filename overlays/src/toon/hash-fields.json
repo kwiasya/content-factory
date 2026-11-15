@@ -105,6 +105,9 @@
     "idle": [
       "picture",
       "faces"
+    ],
+    "clip": [
+      "picture"
     ]
   },
   "Card": {

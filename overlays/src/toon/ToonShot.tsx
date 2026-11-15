@@ -66,7 +66,14 @@ export const ShotPicture: React.FC<{ timeline: ToonTimeline; shot: Shot; aspect:
       const state = shotActorAt(shot, i, rig, f, dp);
       const plane = splash ? "stage" : a.plane;
       const env = actorEnv(shot, a, i, f, dp);
-      (actors[plane] ??= []).push(<Actor key={`${a.cast}-${i}`} rig={rig} state={state} scale={a.scale} env={env} />);
+      const actor = <Actor rig={rig} state={state} scale={a.scale} env={env} />;
+      const clipId = `actor-clip-${shot.id}-${aspect}-${i}`;
+      (actors[plane] ??= []).push(a.clip ? (
+        <g key={`${a.cast}-${i}`}>
+          <defs><clipPath id={clipId}><rect x={a.clip[0]} y={a.clip[1]} width={a.clip[2]} height={a.clip[3]} /></clipPath></defs>
+          <g clipPath={`url(#${clipId})`}>{actor}</g>
+        </g>
+      ) : <React.Fragment key={`${a.cast}-${i}`}>{actor}</React.Fragment>);
     });
   const fx = debug?.fx !== false;
   const whip = fx && shot.camera[aspect]?.move?.kind === "whip";

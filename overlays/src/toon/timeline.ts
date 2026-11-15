@@ -58,7 +58,8 @@ export type Rig = {
 export type PlaneName = "sky" | "far" | "mid" | "stage" | "fg";
 export const PLANES: readonly PlaneName[] = ["sky", "far", "mid", "stage", "fg"];
 export type PlaneItem = {
-  type: "rect" | "ellipse" | "path";
+  type: "rect" | "ellipse" | "path" | "image";
+  src?: string;
   x?: number;
   y?: number;
   w?: number;
@@ -109,6 +110,7 @@ export type ActorKey = {
 };
 export type ActorCycle = { name: string; at_f: number; dur_f: number };
 export type Actor = {
+  clip?: [number, number, number, number];
   cast: string;
   rig: string;
   plane: PlaneName;
@@ -411,7 +413,13 @@ const checkLocation = (v: unknown, path: string): void => {
     arr(items, `${path}.planes.${plane}`).forEach((iv, i) => {
       const ip = `${path}.planes.${plane}[${i}]`;
       const it = obj(iv, ip);
-      oneOf(it, "type", ["rect", "ellipse", "path"] as const, ip);
+      oneOf(it, "type", ["rect", "ellipse", "path", "image"] as const, ip);
+      if (it.type === "image") {
+        str(it, "src", ip);
+        if (!/^data:image\/(png|jpeg|webp);base64,/.test(it.src as string)) fail(`${ip}.src`, "want embedded image artwork");
+        for (const field of ["x", "y", "w", "h"]) num(it, field, ip);
+        if ((it.w as number) <= 0 || (it.h as number) <= 0) fail(ip, "image dimensions must be positive");
+      }
       str(it, "fill", ip);
       for (const k of ["r", "opacity", "blur"]) optional(it, k, ip, num);
     });
@@ -457,6 +465,11 @@ const checkActor = (av: unknown, ap: string, rigs: Obj): void => {
   num(a, "x", ap);
   num(a, "y", ap);
   num(a, "scale", ap);
+  if (a.clip !== undefined) {
+    const clip = arr(a.clip, `${ap}.clip`);
+    if (clip.length !== 4 || clip.some((n) => typeof n !== "number" || !Number.isFinite(n)) || (clip[2] as number) <= 0 || (clip[3] as number) <= 0)
+      fail(`${ap}.clip`, "want [x, y, positive width, positive height]");
+  }
   str(a, "view", ap);
   str(a, "pose", ap);
   bool(a, "flip", ap);
