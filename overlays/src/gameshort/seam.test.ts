@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boomParts, checkLoop, endLen, seamAt, startLen } from "./seam.ts";
+import { boomParts, boxCoverage, checkLoop, endLen, seamAt, startLen, type CoverageMap } from "./seam.ts";
 
 const t = {
   seam_frame: 26, start_until_frame: 103, plate_rise: [23, 26], plate_fall: [26, 30],
-  voice_clear_before_s: 0.3, voice_clear_after_s: 0.5, last_word_before_end_s: 1.2, title_readable_by_s: 1.2,
+  voice_clear_before_s: 0.3, voice_clear_after_s: 0.5, last_word_before_end_s: 1.2, title_readable_by_s: 1.2, title_cover_max: 0.01,
 };
 
 test("frame 0 and the last frame both show source frame 26 under a full plate", () => {
@@ -36,4 +36,19 @@ test("loop rules", () => {
   assert.deepEqual(ok, []);
   const bad = checkLoop({ fps: 30, dur: 360, words: [{ s: 0.2, e: 11.5, line: "a" }], textOff: [{ what: "q", t: 11.2 }], titleIn: 1.5 }, t);
   assert.equal(bad.length, 4);
+});
+
+test("the hook title area must be clear of the explosion from 1.2 s", () => {
+  // 2×2 grid over a 100×200 canvas; source frames 0..103, debris only in the top-left cell.
+  const frames = Array.from({ length: 104 }, (_, f) => Uint8Array.from(f < 66 ? [255, 0, 0, 0] : [0, 0, 0, 0]));
+  const m: CoverageMap = { grid: [2, 2], canvas: [100, 200], frames };
+  assert.equal(boxCoverage(m, 30, { x0: 0, y0: 0, x1: 50, y1: 100 }), 1);
+  assert.equal(boxCoverage(m, 30, { x0: 0, y0: 0, x1: 100, y1: 100 }), 0.5);
+  const base = { fps: 30, dur: 360, words: [], textOff: [], titleIn: 1.0 };
+  const top = { box: { x0: 0, y0: 0, x1: 100, y1: 100 }, outAt: 2 };
+  const low = { box: { x0: 0, y0: 100, x1: 100, y1: 200 }, outAt: 2 };
+  // output frame 36 shows source 62 (< 66): the top box is still half covered
+  assert.match(checkLoop({ ...base, title: top, coverage: m }, t).join(), /covered by the explosion at frame 36/);
+  assert.deepEqual(checkLoop({ ...base, title: low, coverage: m }, t), []);
+  assert.match(checkLoop({ ...base, title: low, coverage: null }, t).join(), /no explosion coverage map/);
 });

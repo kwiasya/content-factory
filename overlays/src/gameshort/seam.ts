@@ -12,6 +12,7 @@ export type LoopTokens = {
   voice_clear_after_s: number;
   last_word_before_end_s: number;
   title_readable_by_s: number;
+  title_cover_max: number;
 };
 
 export type SeamFrame = { src: number | null; plate: number };
@@ -52,6 +53,33 @@ export const boomParts = (dur: number, seam: number, pad: number, fps = 30) => {
   };
 };
 
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** Explosion alpha per source frame on a coarse grid of the output canvas (values 0..255). */
+export type CoverageMap = { grid: [number, number]; canvas: [number, number]; frames: Uint8Array[] };
+
+/** Mean explosion alpha (0..1) over a box of the output canvas at a source frame. */
+export const boxCoverage = (m: CoverageMap, src: number, b: Box): number => {
+  const [gw, gh] = m.grid;
+  const cw = m.canvas[0] / gw;
+  const ch = m.canvas[1] / gh;
+  const a = m.frames[src];
+  if (!a) return 0;
+  let tot = 0;
+  let acc = 0;
+  for (let j = 0; j < gh; j++) {
+    const oy = Math.max(0, Math.min(b.y1, (j + 1) * ch) - Math.max(b.y0, j * ch));
+    if (!oy) continue;
+    for (let i = 0; i < gw; i++) {
+      const ox = Math.max(0, Math.min(b.x1, (i + 1) * cw) - Math.max(b.x0, i * cw));
+      const w = ox * oy;
+      tot += w;
+      acc += (w * a[j * gw + i]) / 255;
+    }
+  }
+  return tot ? acc / tot : 0;
+};
+
 export type TimelineFacts = {
   fps: number;
   dur: number;
@@ -59,6 +87,10 @@ export type TimelineFacts = {
   /** Times (s) when on-screen text elements are fully gone. */
   textOff: { what: string; t: number }[];
   titleIn: number | null;
+  /** The hook title's ink box and the time it starts to fade; with the coverage map, the
+   * title must be clear of the explosion from title_readable_by_s on. */
+  title?: { box: Box; outAt: number } | null;
+  coverage?: CoverageMap | null;
 };
 
 /** Loop rules that hold for every Video of the Format; returns problems, empty when fine. */
@@ -76,5 +108,19 @@ export const checkLoop = (x: TimelineFacts, t: LoopTokens, seam = t.seam_frame):
   }
   for (const o of x.textOff) if (o.t > endStart + 1e-9) out.push(`${o.what} is still on screen at ${o.t.toFixed(3)} s, after the end explosion starts at ${endStart.toFixed(3)} s`);
   if (x.titleIn !== null && x.titleIn > t.title_readable_by_s + 1e-9) out.push(`hook title is fully in at ${x.titleIn.toFixed(3)} s, later than ${t.title_readable_by_s} s`);
+  if (x.title) {
+    if (!x.coverage) out.push("hook title: no explosion coverage map to check the title area (gameshort.mjs coverage)");
+    else {
+      const from = Math.round(t.title_readable_by_s * x.fps);
+      const to = Math.min(Math.round(x.title.outAt * x.fps), startLen(t, seam) - 1);
+      for (let f = from; f <= to; f++) {
+        const c = boxCoverage(x.coverage, seamAt(f, x.dur, t, seam).src ?? -1, x.title.box);
+        if (c > t.title_cover_max) {
+          out.push(`hook title area is ${(c * 100).toFixed(1)} % covered by the explosion at frame ${f}, over ${(t.title_cover_max * 100).toFixed(1)} % after ${t.title_readable_by_s} s`);
+          break;
+        }
+      }
+    }
+  }
   return out;
 };

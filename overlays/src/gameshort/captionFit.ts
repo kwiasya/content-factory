@@ -19,7 +19,9 @@ const widthOf = (words: string[], idxs: number[], measure: Measure, size: number
 
 const range = (a: number, b: number): number[] => Array.from({ length: b - a }, (_, k) => a + k);
 
-/** Break `words[from..to)` into at most `maxLines` lines no wider than maxW at `size`, balanced, preferring breaks after punctuation. */
+/** Break `words[from..to)` into the fewest lines (at most `maxLines`) no wider than maxW at
+ * `size`; among those, the most balanced set, preferring breaks after punctuation and
+ * avoiding a one-word line or a line that starts with a dash. Exhaustive (lines are short). */
 export const breakLines = (
   words: string[], from: number, to: number, measure: Measure, size: number, maxW: number, maxLines: number,
 ): number[][] | null => {
@@ -27,33 +29,46 @@ export const breakLines = (
   if (!idxs.length) return null;
   if (idxs.some((i) => measure(words[i], size) > maxW)) return null;
   if (widthOf(words, idxs, measure, size) <= maxW) return [idxs];
-  if (maxLines < 2) return null;
-  if (maxLines === 2) {
-    let best: { score: number; k: number } | null = null;
-    for (let k = from + 1; k < to; k++) {
-      const w1 = widthOf(words, range(from, k), measure, size);
-      const w2 = widthOf(words, range(k, to), measure, size);
-      if (w1 > maxW || w2 > maxW) continue;
-      const orphan = to - k === 1 && to - from > 2 ? 0.2 : 0;
-      const dashLed = DASH.test(words[k]) ? 0.5 : 0;
-      const score = Math.max(w1, w2) / maxW - breakBonus(words[k - 1]) + orphan + dashLed;
-      if (!best || score < best.score) best = { score, k };
+  const n = to - from;
+  const memo = new Map<string, number>();
+  const w = (a: number, b: number): number => {
+    const k = `${a}:${b}`;
+    let v = memo.get(k);
+    if (v === undefined) {
+      v = widthOf(words, range(a, b), measure, size);
+      memo.set(k, v);
     }
-    return best ? [range(from, best.k), range(best.k, to)] : null;
-  }
-  // More lines: take the best two-line split of the head, recurse on the rest.
-  for (let k = to - 1; k > from; k--) {
-    if (widthOf(words, range(from, k), measure, size) > maxW) continue;
-    const rest = breakLines(words, k, to, measure, size, maxW, maxLines - 1);
-    if (rest) {
-      // Pull the break back to punctuation when the head line allows it.
-      for (let p = k; p > from + 1; p--) {
-        if (!STRONG.test(words[p - 1]) && !WEAK.test(words[p - 1])) continue;
-        const alt = breakLines(words, p, to, measure, size, maxW, maxLines - 1);
-        if (alt) return [range(from, p), ...alt];
-        break;
+    return v;
+  };
+  const score = (cuts: number[]): number => {
+    const ends = [from, ...cuts, to];
+    const widths = ends.slice(1).map((e, i) => w(ends[i], e));
+    let sc = Math.max(...widths) / maxW + (0.5 * (Math.max(...widths) - Math.min(...widths))) / maxW;
+    for (const c of cuts) sc += (DASH.test(words[c]) ? 0.5 : 0) - breakBonus(words[c - 1]);
+    if (n > 2) for (let i = 1; i < ends.length; i++) if (ends[i] - ends[i - 1] === 1) sc += 0.4;
+    return sc;
+  };
+  for (let lines = 2; lines <= maxLines; lines++) {
+    let best: { sc: number; cuts: number[] } | null = null;
+    const walk = (start: number, left: number, cuts: number[]) => {
+      if (left === 1) {
+        if (w(start, to) > maxW) return;
+        const sc = score(cuts);
+        if (!best || sc < best.sc) best = { sc, cuts: [...cuts] };
+        return;
       }
-      return [range(from, k), ...rest];
+      for (let c = start + 1; c <= to - left + 1; c++) {
+        if (w(start, c) > maxW) break;
+        cuts.push(c);
+        walk(c, left - 1, cuts);
+        cuts.pop();
+      }
+    };
+    walk(from, lines, []);
+    const found = best as { sc: number; cuts: number[] } | null;
+    if (found) {
+      const ends = [from, ...found.cuts, to];
+      return ends.slice(1).map((e, i) => range(ends[i], e));
     }
   }
   return null;
@@ -63,10 +78,15 @@ export const breakLines = (
 export const fitBlock = (
   words: string[], measure: Measure, t: { size: number; size_min: number; max_w: number; max_lines: number },
 ): Block => {
+  // Shrink past a size whose only fit leaves a single word on a line.
+  let first: Block | null = null;
   for (let size = t.size; size >= t.size_min; size -= 2) {
     const lines = breakLines(words, 0, words.length, measure, size, t.max_w, t.max_lines);
-    if (lines) return { size, lines };
+    if (!lines) continue;
+    if (words.length <= 2 || lines.every((l) => l.length > 1)) return { size, lines };
+    first ??= { size, lines };
   }
+  if (first) return first;
   throw new Error(`gameshort: "${words.join(" ")}" does not fit ${t.max_lines} lines of ${t.max_w}px at ${t.size_min}px`);
 };
 

@@ -44,8 +44,9 @@ export type GameShortProps = {
   cues: Cue[];
   anchors: Record<string, Anchor>;
   plate?: { src: string; kind: "image" | "video" };
-  /** `audio`: the boom as PCM with `audioPadFrames` (>= 2) silent frames in front (see seam.ts boomParts). */
-  explosion?: { video: string; audio?: string; audioPadFrames?: number; seamFrame?: number };
+  /** `audio`: the boom as PCM with `audioPadFrames` (>= 2) silent frames in front (see seam.ts boomParts).
+   * `coverage`: gameshort-coverage/1 map of the keyed video (gameshort.mjs coverage); required with a title. */
+  explosion?: { video: string; audio?: string; audioPadFrames?: number; seamFrame?: number; coverage?: string };
   music?: { src: string };
   title?: Timed & { text: L10n };
   quote?: Timed & { name: L10n; line: string };

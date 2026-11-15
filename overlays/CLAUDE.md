@@ -30,7 +30,7 @@ Before hand-rolling CSS keyframes, canvas loops, or a new npm dependency, choose
 | Voice-over generation | `.venv-chatterbox` + Chatterbox (`resemble-ai`); never install Chatterbox into `.venv` (it pins an older torch and breaks stable-ts) |
 | Speech → captions / word timestamps | Project `.venv` + **stable-ts** (`cf.research.stablets` / `cf.metrics.speech`). Not faster-whisper. Remotion caption skills may use `@remotion/whisper-webgpu` only inside a Remotion-captions flow |
 
-Fonts for text overlays stay on `@remotion/google-fonts` / `src/fonts.ts` as today.
+Fonts for `Overlay` and the Toon engine stay on `@remotion/google-fonts` / `src/fonts.ts`. GameShort is the one exception: it loads its own OFL files from `public/fonts/` (see GameShort below).
 
 ## Skills map
 
@@ -69,6 +69,6 @@ The Cartoon Format's renderer (ADR 0016, Deadprint style) lives in `src/toon/` a
 ## GameShort (game-mechanics short, Marker style)
 
 - `src/gameshort/` holds the `GameShort` composition (1080×1920, 30 fps); rules and the loop seam: `formats/game-mechanics-short/STYLE.md`; tokens only from `formats/game-mechanics-short/style.json` (no hex literal in the folder, a test scans for it). Props: `src/gameshort/types.ts`; samples in `formats/game-mechanics-short/samples/`.
-- Fonts are the OFL files in `public/fonts/` (PT Sans Bold, Caveat Bold, licences beside them), loaded by `src/gameshort/fonts.ts`; they are not Google-font loaders because the text must be measured with the exact files whose glyph coverage was checked.
-- Pure modules (`captionFit`, `marker`, `seam`) run under `npm test`. The composition throws when a timeline breaks the loop rules (`seam.ts` `checkLoop`).
-- `node gameshort.mjs stage --slug <slug>` copies the Video's `assets/` into the ignored `public/gs-media/<slug>/`; `stills` and `master` render with `remotion.gameshort.config.ts` (no ProRes defaults). Masters go to the Video's `renders/`, never the repo.
+- Fonts are the OFL files in `public/fonts/` (PT Sans Bold, Caveat Bold, licences beside them), loaded by `src/gameshort/fonts.ts`, not through `src/fonts.ts`: text is measured with the exact files whose glyph coverage was checked.
+- Pure modules (`captionFit`, `marker`, `seam`) run under `npm test`. The composition throws when a timeline breaks the loop rules (`seam.ts` `checkLoop`, including the hook-title area against the explosion's coverage map).
+- Media never enters the repo. `node gameshort.mjs public|coverage|studio|stills|master --slug <slug>` builds a public dir in the Video folder (`videos/<slug>/build/public`: these fonts plus hard links to `videos/<slug>/assets` under `gs-media/<slug>/`) and renders with it and `remotion.gameshort.config.ts` (no ProRes defaults). Masters and MP4s go to the Video's `renders/`.

@@ -19,7 +19,7 @@ import {
 import { fitBlock, pageOpacity, paginate, timePages, wordOpacity, type Block, type Measure, type TimedPage } from "./captionFit";
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, clampBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
-import { boomParts, checkLoop, endLen, seamAt, startLen } from "./seam";
+import { boomParts, checkLoop, endLen, seamAt, startLen, type Box, type CoverageMap } from "./seam";
 import { dbToGain, gs } from "./tokens";
 import { pick, type Anchor, type Cue, type GameShortProps, type Lang, type Vo, type VoLine } from "./types";
 
@@ -59,13 +59,17 @@ const capFont = (size: number, lh: number): React.CSSProperties => ({
   textAlign: "center",
 });
 
+const HAND = gs.hand_text;
 const handFont = (size: number): React.CSSProperties => ({
   fontFamily: css("hand"),
   fontWeight: gs.fonts.hand.weight,
   fontSize: size,
   lineHeight: `${size * 1.1}px`,
-  color: gs.color.marker,
-  textShadow: gs.note.label_shadow,
+  color: gs.color[HAND.fill as keyof typeof gs.color],
+  // Outline outside the glyph: the stroke is painted first, the fill over it.
+  WebkitTextStroke: `${HAND.stroke_px}px ${gs.color[HAND.stroke as keyof typeof gs.color]}`,
+  paintOrder: "stroke fill",
+  textShadow: HAND.shadow,
   whiteSpace: "pre",
 });
 
@@ -152,6 +156,24 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
     labels[c.id] = { text, w: measureHand(text, gs.note.label_size), h: gs.note.label_size * 1.1 };
   }
   return { pages, title, question, quote, labels };
+};
+
+/** Load a gameshort-coverage/1 file (see gameshort.mjs coverage). */
+const loadCoverage = async (url: string): Promise<CoverageMap> => {
+  const j = (await (await fetch(url)).json()) as { format: string; grid: [number, number]; canvas: [number, number]; frames: string[] };
+  if (j.format !== "gameshort-coverage/1") throw new Error(`gameshort: ${url} is not a gameshort-coverage/1 file`);
+  const frames = j.frames.map((b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  return { grid: j.grid, canvas: j.canvas, frames };
+};
+
+/** The hook title's ink box at rest (lines, outline and the rise distance included). */
+const titleBox = (l: NonNullable<Layout["title"]>, measure: Measure): Box => {
+  const T = gs.title;
+  const lh = l.block.size * T.line_height;
+  const h = l.block.lines.length * lh;
+  const w = Math.max(...l.block.lines.map((line) => measure(line.map((i) => l.words[i]).join(" "), l.block.size)));
+  const pad = 16;
+  return { x0: gs.caption.center_x - w / 2 - pad, x1: gs.caption.center_x + w / 2 + pad, y0: T.center_y - h / 2 - pad, y1: T.center_y + h / 2 + pad + T.rise_px };
 };
 
 const Title: React.FC<{ t: number; p: GameShortProps; l: NonNullable<Layout["title"]> }> = ({ t, p, l }) => {
@@ -409,16 +431,18 @@ const Sound: React.FC<{ p: GameShortProps; vo?: Vo }> = ({ p, vo }) => {
 export const GameShort: React.FC<GameShortProps> = (p) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames: dur } = useVideoConfig();
-  const [handle] = useState(() => delayRender("gameshort fonts"));
-  const [fontsReady, setFontsReady] = useState(false);
+  const [handle] = useState(() => delayRender("gameshort fonts and coverage"));
+  const [ready, setReady] = useState<{ coverage: CoverageMap | null } | null>(null);
+  const coverageSrc = p.explosion?.coverage;
   useEffect(() => {
-    loadGsFonts()
-      .then(() => {
-        setFontsReady(true);
+    Promise.all([loadGsFonts(), coverageSrc ? loadCoverage(src(coverageSrc)) : Promise.resolve(null)])
+      .then(([, coverage]) => {
+        setReady({ coverage });
         continueRender(handle);
       })
       .catch((e) => cancelRender(e));
-  }, [handle]);
+  }, [handle, coverageSrc]);
+  const fontsReady = ready !== null;
   const vo = p.vo[p.lang];
   const layout = useMemo(
     () => (fontsReady ? buildLayout(p, vo, measureWith("caption"), measureWith("hand")) : null),
@@ -436,9 +460,14 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
     ];
     const words = (vo?.lines ?? []).flatMap((l) => l.words.map((w) => ({ ...w, line: l.id })));
     const titleIn = layout.title && p.title ? p.title.from + (layout.title.words.length - 1) * T.word_stagger_s + T.word_in_s : null;
-    const problems = checkLoop({ fps, dur, words, textOff, titleIn }, gs.loop, p.explosion?.seamFrame ?? gs.loop.seam_frame);
+    const title = layout.title && p.title ? { box: titleBox(layout.title, measureWith("caption")), outAt: p.title.to } : null;
+    const problems = checkLoop(
+      { fps, dur, words, textOff, titleIn, title: p.explosion ? title : null, coverage: ready?.coverage ?? null },
+      gs.loop,
+      p.explosion?.seamFrame ?? gs.loop.seam_frame,
+    );
     if (problems.length) throw new Error(`gameshort loop rules:\n- ${problems.join("\n- ")}`);
-  }, [layout, p, vo, fps, dur]);
+  }, [layout, p, vo, fps, dur, ready]);
   const t = frame / fps;
   return (
     <AbsoluteFill style={{ backgroundColor: gs.color.outline }}>

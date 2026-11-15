@@ -1,16 +1,16 @@
 # Style: Marker (game-mechanics short)
 
-The look of every Video in the "how games really work" short series. Tokens: `style.json` (the only place the marker colour `#FF5A36` is defined). Renderer: the Remotion composition `GameShort` in `overlays/src/gameshort/` (helper `overlays/gameshort.mjs`). Stills and the motion test: `style-frames/`.
+The look of every Video in the "how games really work" short series. Tokens: `style.json` (the only place the marker colour `#FF5A36` is defined). Renderer: the Remotion composition `GameShort` in `overlays/src/gameshort/` (helper `overlays/gameshort.mjs`). Stills: `style-frames/` (on disk, not in git); motion tests and masters: the Video's `renders/` (`~/Movies/content-factory/videos/minecraft-wheat/renders/`).
 
 ## Rules
 
 - Minimal. Per beat: one caption plus at most ONE marker note. The hook title appears only on the hook. No panels, code cards, chips, corner marks, logos, mascot, end card or channel name in the picture.
-- One accent: the marker colour, for notes, the quote's name and the closing question. Everything else is white ink with a black outline (`caption.shadow`) or the scene itself.
+- One accent: the marker colour, only for drawn strokes (loop, arrow, underline). All text, the handwriting included, is white with a dark outline (`caption.shadow`, `hand_text`), so it reads on green and busy scenes: handwriting measures 9.6–10.2:1 against its outline and 6.9:1 against the plate under it on the round-3 scene (red handwriting was 2.2:1; red with a dark halo 3.1–3.9:1).
 - Caption: PT Sans Bold, white, black outline, centred on y 1268, at most 2 lines of 696 px (58 px, down to 52 to keep a page, 44 only for one long word). Words build as they are spoken: the whole page is reserved, upcoming words at 50 %, each word ramps to white over 0.1 s. A page ends at a sentence end, else at the strongest punctuation, else splits evenly.
-- Note (`cues`): a hand-drawn loop, arrow, wavy underline or a handwritten figure ("1/3", "÷2", "chance ×½") in Caveat Bold, tilted −6°. A loop draws on over 0.55 s like a pen, then the arrow (0.15 s), then the label writes in left to right (0.35 s). Notes point at named scene `anchors` (static points now; keyed per frame later).
-- Hook title: PT Sans Bold 96 px (72 min, 3 lines), centred on y 690, words rise in 0.1 s apart; fully in by 1.2 s.
-- Quote card: the quote's own voice-over words in white (built like a caption, in language-specific quote marks) and the name below in marker. No photo, no panel.
-- Closing question: written in marker (Caveat Bold 92 px), line by line left to right, gone before the end explosion starts.
+- Note (`cues`): a hand-drawn loop, arrow or wavy underline in marker, with a handwritten figure ("1/3", "÷2", "chance ×½") in white outlined Caveat Bold, tilted −6°. A loop draws on over 0.55 s like a pen, then the arrow (0.15 s), then the label writes in left to right (0.35 s). Notes point at named scene `anchors` (static points now; keyed per frame later).
+- Hook title: PT Sans Bold 96 px (72 min, 3 lines), centred on y 720, words rise in 0.08 s apart from 0.5 s, fully in by 1.1 s. Its area must be clear of the explosion (≤ 1 % alpha, `loop.title_cover_max`) from 1.2 s; the composition checks it against `explosion-coverage.json` (`gameshort.mjs coverage`). On the creeper clip the area clears at 1.13 s.
+- Quote card: the quote's own voice-over words in white (built like a caption, in language-specific quote marks) and the name below in white handwriting. No photo, no panel.
+- Closing question: handwritten (white outlined Caveat Bold, 92 px down to 64), line by line left to right, gone before the end explosion starts. Lines are balanced; no line holds a single word (a dash sticks to the word before it).
 - Readable content stays in x 120–888, y 288–1248; captions are the only text below 1248 and nothing goes below 1340.
 - Languages: `lang` is `en` (first), `ru` or `de`; one composition, only `lang` changes. Both fonts cover Latin, ÄÖÜß, Cyrillic, ×½÷—„“«».
 
@@ -26,4 +26,4 @@ The Video loops through a Minecraft creeper explosion (Asset `@footage/maynkraft
 
 ## Delivery
 
-`node gameshort.mjs master` renders a lossless master (PNG + PCM, keep it in the Video's `renders/`, not in the repo), then the H.264/AAC MP4 and, with `--x2`, the same played twice and encoded once, so the join sits inside one AAC stream.
+`node gameshort.mjs master --slug <slug>` renders a lossless master (PNG + PCM) into the Video's `renders/`, then the H.264/AAC MP4 and, with `--x2`, the same played twice and encoded once, so the join sits inside one AAC stream. A single MP4 that a player loops passes the seam through the AAC encoder delay and padding, and players and platforms differ in how they trim them; to keep that from becoming a click, the single MP4 gets a 5 ms half-sine fade at both ends of its audio (`--edge-fade-ms`, 0 = off): at worst a 10 ms dip inside the boom, never a step. The x2 file and the master have no fade.

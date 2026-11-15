@@ -54,3 +54,11 @@ test("page timing, opacity and word ramp", () => {
   assert.equal(wordOpacity({ s: 2, e: 2.2 }, 1.0, 0.5, 0.1), 0.5);
   assert.equal(wordOpacity({ s: 2, e: 2.2 }, 2.1, 0.5, 0.1), 1);
 });
+
+test("three-line blocks are balanced and never leave one glued word alone", () => {
+  const w = ["Rows", "or", "one", "solid", "field —", "what", "do", "you", "plant?"];
+  const lines = breakLines(w, 0, w.length, measure, 70, 696, 3);
+  assert.ok(lines);
+  assert.equal(lines.length, 3);
+  for (const l of lines) assert.ok(l.length > 1, JSON.stringify(lines));
+});

@@ -9,7 +9,8 @@
     "video": "gs-media/minecraft-wheat/explosion-keyed.mov",
     "audio": "gs-media/minecraft-wheat/explosion-boom-pad2.wav",
     "audioPadFrames": 2,
-    "seamFrame": 26
+    "seamFrame": 26,
+    "coverage": "gs-media/minecraft-wheat/explosion-coverage.json"
   },
   "anchors": {
     "solid_field": {
@@ -544,7 +545,7 @@
     }
   },
   "title": {
-    "from": 0.15,
+    "from": 0.5,
     "to": 3.0,
     "text": {
       "en": "Wheat grows slower next to wheat",
