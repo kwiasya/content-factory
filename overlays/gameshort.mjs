@@ -43,8 +43,8 @@ const flag = (k) => argv.includes(`--${k}`);
 const bounded = join(homedir(), ".claude/scripts/bounded.mjs");
 const run = (bin, args, secs = 1800) => execFileSync("node", [bounded, String(secs), "--", bin, ...args], { cwd: here, stdio: "inherit" });
 const CONFIG = "--config=remotion.gameshort.config.ts";
-// Remotion names sequence frames with as many digits as the last frame index has.
-const frameDigits = (dur) => String(dur - 1).length;
+// Remotion names sequence frames with as many digits as the largest frame it renders has.
+const frameDigits = (lastFrame) => String(lastFrame).length;
 
 const localRoot = process.env.CF_LOCAL_ROOT || join(homedir(), "Movies/content-factory");
 const slug = opt("slug");
@@ -141,7 +141,7 @@ if (cmd === "props") {
     const p = join(tmp, "props.json");
     writeFileSync(p, JSON.stringify({ ...props, lang }));
     run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(tmp, "f"), "--sequence", "--image-format=png", `--frames=${frames.map((f) => f[1]).join(",")}`, `--props=${p}`]);
-    for (const [name, f] of frames) renameSync(join(tmp, "f", `element-${String(f).padStart(frameDigits(props.durationInFrames), "0")}.png`), join(out, lang, `${name}.png`));
+    for (const [name, f] of frames) renameSync(join(tmp, "f", `element-${String(f).padStart(frameDigits(Math.max(...frames.map((x) => Number(x[1])))), "0")}.png`), join(out, lang, `${name}.png`));
   }
   rmSync(tmp, { recursive: true, force: true });
 } else if (cmd === "master") {
@@ -163,7 +163,7 @@ if (cmd === "props") {
   const secs = dur / fps;
   // The WAV is cut or padded to exactly the video length (sample-exact at 48 kHz).
   const samples = Math.round(secs * 48000);
-  run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames)}d.png`), "-i", join(work, "a.wav"),
+  run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames - 1)}d.png`), "-i", join(work, "a.wav"),
     "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24",
     "-af", `aresample=48000,apad,atrim=end_sample=${samples}`, "-c:a", "pcm_s24le", "-ar", "48000", master]);
   const enc = (input, file, extra = []) =>
