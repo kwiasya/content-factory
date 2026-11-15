@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "allowImportingTsExtensions": true
   },
-  "exclude": ["remotion.config.ts"]
+  "exclude": ["remotion.config.ts", "remotion.gameshort.config.ts"]
 }

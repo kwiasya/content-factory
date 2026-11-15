@@ -1,0 +1,137 @@
+{
+  "lang": "en",
+  "durationInFrames": 360,
+  "plate": {
+    "src": "gs-media/minecraft-wheat/round3-scene.png",
+    "kind": "image"
+  },
+  "explosion": {
+    "video": "gs-media/minecraft-wheat/explosion-keyed.mov",
+    "audio": "gs-media/minecraft-wheat/explosion-boom-pad2.wav",
+    "audioPadFrames": 2,
+    "seamFrame": 26
+  },
+  "anchors": {
+    "solid_field": {
+      "x": 470,
+      "y": 710
+    }
+  },
+  "vo": {
+    "en": {
+      "lines": [
+        {
+          "id": "l12",
+          "text": "Now count. The solid field: eighty plants, eighty penalties. The striped one: zero.",
+          "start": 2.099,
+          "end": 8.379,
+          "words": [
+            {
+              "w": "Now",
+              "s": 2.2,
+              "e": 2.32
+            },
+            {
+              "w": "count.",
+              "s": 2.44,
+              "e": 2.701
+            },
+            {
+              "w": "The",
+              "s": 3.122,
+              "e": 3.183
+            },
+            {
+              "w": "solid",
+              "s": 3.263,
+              "e": 3.564
+            },
+            {
+              "w": "field:",
+              "s": 3.664,
+              "e": 3.905
+            },
+            {
+              "w": "eighty",
+              "s": 4.366,
+              "e": 4.567
+            },
+            {
+              "w": "plants,",
+              "s": 4.627,
+              "e": 4.968
+            },
+            {
+              "w": "eighty",
+              "s": 5.43,
+              "e": 5.63
+            },
+            {
+              "w": "penalties.",
+              "s": 5.71,
+              "e": 6.192
+            },
+            {
+              "w": "The",
+              "s": 6.653,
+              "e": 6.734
+            },
+            {
+              "w": "striped",
+              "s": 6.814,
+              "e": 7.135
+            },
+            {
+              "w": "one:",
+              "s": 7.255,
+              "e": 7.335
+            },
+            {
+              "w": "zero.",
+              "s": 7.897,
+              "e": 8.238
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "title": {
+    "from": 0.15,
+    "to": 2.0,
+    "text": {
+      "en": "Wheat grows slower next to wheat",
+      "ru": "Пшеница растёт медленнее рядом с пшеницей",
+      "de": "Weizen wächst neben Weizen langsamer"
+    }
+  },
+  "cues": [
+    {
+      "id": "solid-field",
+      "kind": "loop",
+      "anchor": "solid_field",
+      "at": 3.303,
+      "until": 6.5,
+      "rx": 325,
+      "ry": 165,
+      "rot": -4,
+      "label_dx": 275,
+      "label_dy": -245,
+      "seed": 7,
+      "label": {
+        "en": "chance ×½",
+        "ru": "шанс ×½",
+        "de": "Chance ×½"
+      }
+    }
+  ],
+  "question": {
+    "from": 8.95,
+    "to": 10.75,
+    "text": {
+      "en": "Rows or one solid field — what do you plant?",
+      "ru": "А ты сажаешь рядами или сплошным полем?",
+      "de": "Reihen oder ein volles Feld – was pflanzt du?"
+    }
+  }
+}
