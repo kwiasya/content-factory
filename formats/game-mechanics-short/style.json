@@ -74,7 +74,12 @@
     "name_gap_px": 26,
     "fade_s": 0.2,
     "size_min": 44,
-    "max_lines": 5
+    "max_lines": 5,
+    "photo_size": 340,
+    "photo_gap_px": 36,
+    "photo_in_s": 0.3,
+    "photo_rise_px": 24,
+    "photo_shadow": "0 6px 28px rgba(0,0,0,0.55)"
   },
   "note": {
     "stroke_px": 8,

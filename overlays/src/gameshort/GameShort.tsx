@@ -21,9 +21,16 @@ import { anchorAt } from "./anchors";
 import { checkCues, checkLabelBoxes, clipPagesAt, labelAt, snapPagesToCuts } from "./cues";
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
-import { boomParts, checkLoop, endLen, seamAt, startLen, type Box, type CoverageMap } from "./seam";
+import { quoteCards, quoteTops } from "./quote";
+import { boomParts, checkLoop, endLen, loopFor, seamAt, startLen, type Box, type CoverageMap, type LoopTokens } from "./seam";
 import { dbToGain, gs } from "./tokens";
-import { pick, type Cue, type GameShortProps, type Lang, type Vo, type VoLine } from "./types";
+import { pick, type Cue, type GameShortProps, type Lang, type QuoteCard, type Vo, type VoLine } from "./types";
+
+/** The loop numbers of this Video's explosion clip and its seam frame. */
+const loopOf = (p: GameShortProps): { L: LoopTokens; seam: number } => {
+  const L = loopFor(gs.loop, p.explosion?.loop);
+  return { L, seam: p.explosion?.seamFrame ?? L.seam_frame };
+};
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const ramp = (t: number, a: number, len: number): number => clamp01((t - a) / len);
@@ -94,7 +101,7 @@ type Layout = {
   pages: (TimedPage & { words: string[]; times: { s: number; e: number }[] })[];
   title: { words: string[]; block: Block } | null;
   question: { words: string[]; block: Block } | null;
-  quote: { words: string[]; block: Block; times: { s: number; e: number }[] | null; name: string; nameW: number } | null;
+  quotes: { q: QuoteCard; words: string[]; block: Block; times: { s: number; e: number }[] | null; name: string; nameW: number }[];
   /** Per cue: the widest of its texts (w, for placement and the overlap check) and each text's own width. */
   labels: Record<string, { w: number; h: number; widths: Record<string, number> }>;
 };
@@ -110,9 +117,11 @@ const tokens = (text: string): string[] =>
 const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure, measureHand: Measure): Layout => {
   const lang = p.lang;
   // Text is gone when the end explosion starts: the last page's hold is cut there.
-  const textEnd = (p.durationInFrames - (p.explosion ? endLen(gs.loop, p.explosion.seamFrame ?? gs.loop.seam_frame) : 0)) / gs.canvas.fps;
+  const { L, seam } = loopOf(p);
+  const textEnd = (p.durationInFrames - (p.explosion ? endLen(L, seam) : 0)) / gs.canvas.fps;
+  const cards = quoteCards(p);
   const lines = (vo?.lines ?? []).slice().sort((a, b) => a.start - b.start);
-  const skip = new Set([...(p.noCaption ?? []), ...(p.quote ? [p.quote.line] : [])]);
+  const skip = new Set([...(p.noCaption ?? []), ...cards.map((q) => q.line)]);
   const shown = lines.filter((l) => !skip.has(l.id));
   const pages: Layout["pages"] = [];
   shown.forEach((l, n) => {
@@ -131,16 +140,15 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
     const words = tokens(pick(p.question.text, lang, "question"));
     return { words, block: fitBlock(words, measureHand, gs.question) };
   })() : null;
-  const quote = p.quote ? (() => {
-    const q = p.quote;
+  const quotes = cards.map((q) => {
     const line: VoLine | undefined = lines.find((l) => l.id === q.line);
     const raw = line ? line.words.map((w) => w.w) : [];
     if (!raw.length) throw new Error(`gameshort: quote line "${q.line}" is not in the ${lang} voice-over`);
     const [o, c] = QUOTES[lang];
     const words = raw.map((w, i) => (i === 0 ? o : "") + w + (i === raw.length - 1 ? c : ""));
     const name = pick(q.name, lang, "quote name");
-    return { words, block: fitBlock(words, measureCap, gs.quote), times: line ? line.words : null, name, nameW: measureHand(name, gs.quote.name_size) };
-  })() : null;
+    return { q, words, block: fitBlock(words, measureCap, gs.quote), times: line ? line.words : null, name, nameW: measureHand(name, gs.quote.name_size) };
+  });
   const labels: Layout["labels"] = {};
   for (const c of p.cues) {
     if (!c.label) continue;
@@ -148,7 +156,7 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
     const widths = Object.fromEntries(texts.map((tx) => [tx, measureHand(tx, gs.note.label_size)]));
     labels[c.id] = { w: Math.max(...Object.values(widths)), h: gs.note.label_size * 1.1, widths };
   }
-  return { pages, title, question, quote, labels };
+  return { pages, title, question, quotes, labels };
 };
 
 /** Load a gameshort-coverage/1 file (see gameshort.mjs coverage). */
@@ -220,22 +228,40 @@ const Captions: React.FC<{ t: number; l: Layout }> = ({ t, l }) => {
   );
 };
 
-const Quote: React.FC<{ t: number; p: GameShortProps; l: NonNullable<Layout["quote"]> }> = ({ t, p, l }) => {
+const Quote: React.FC<{ t: number; l: Layout["quotes"][number] }> = ({ t, l }) => {
   const Q = gs.quote;
-  const q = p.quote!;
+  const q = l.q;
   const op = Math.min(ramp(t, q.from, Q.fade_s), 1 - ramp(t, q.to, Q.fade_s));
   if (op <= 0) return null;
   const h = l.block.lines.length * l.block.size * Q.line_height;
-  const nameTop = Q.top_y + h + Q.name_gap_px;
+  const tops = quoteTops(q.photo, Q);
+  const nameTop = tops.words + h + Q.name_gap_px;
   const write = ramp(t, q.from + 0.1, gs.note.label_write_s);
+  const rise = easeOut(ramp(t, q.from, Q.photo_in_s));
   return (
     <AbsoluteFill style={{ opacity: op }}>
+      {q.photo && tops.photo !== null ? (
+        <Img
+          src={src(q.photo)}
+          style={{
+            position: "absolute",
+            left: gs.caption.center_x - Q.photo_size / 2,
+            top: tops.photo,
+            width: Q.photo_size,
+            height: Q.photo_size,
+            objectFit: "cover",
+            opacity: rise,
+            translate: `0px ${(1 - rise) * Q.photo_rise_px}px`,
+            boxShadow: Q.photo_shadow,
+          }}
+        />
+      ) : null}
       <BlockLines
         words={l.words}
         block={l.block}
         lh={Q.line_height}
         cx={gs.caption.center_x}
-        top={Q.top_y}
+        top={tops.words}
         width={Q.max_w + 80}
         font={capFont}
         wordStyle={(i) => ({ opacity: l.times ? wordOpacity(l.times[i], t, gs.caption.dim_opacity, gs.caption.word_ramp_s) : 1 })}
@@ -378,17 +404,20 @@ const Explosion: React.FC<{ p: GameShortProps }> = ({ p }) => {
   const { durationInFrames: dur, fps } = useVideoConfig();
   const ex = p.explosion;
   if (!ex) return null;
-  const seam = ex.seamFrame ?? gs.loop.seam_frame;
-  const s = seamAt(frame, dur, gs.loop, seam);
+  const { L, seam } = loopOf(p);
+  const s = seamAt(frame, dur, L, seam);
   const scale = gs.canvas.height / 1080;
   const w = 1920 * scale;
-  const vstyle: React.CSSProperties = { position: "absolute", top: 0, height: gs.canvas.height, width: w, left: (gs.canvas.width - w) / 2 };
+  const vstyle: React.CSSProperties = {
+    position: "absolute", top: 0, height: gs.canvas.height, width: w, left: (gs.canvas.width - w) / 2,
+    ...(ex.pixelated ? { imageRendering: "pixelated" } : {}),
+  };
   return (
     <>
-      <Sequence name="Explosion out" durationInFrames={startLen(gs.loop, seam)} premountFor={fps}>
+      <Sequence name="Explosion out" durationInFrames={startLen(L, seam)} premountFor={fps}>
         <OffthreadVideo src={src(ex.video)} trimBefore={seam} transparent muted style={vstyle} />
       </Sequence>
-      <Sequence name="Explosion in" from={dur - endLen(gs.loop, seam)} durationInFrames={endLen(gs.loop, seam)} premountFor={fps}>
+      <Sequence name="Explosion in" from={dur - endLen(L, seam)} durationInFrames={endLen(L, seam)} premountFor={fps}>
         <OffthreadVideo src={src(ex.video)} transparent muted style={vstyle} />
       </Sequence>
       <AbsoluteFill style={{ backgroundColor: gs.color.smoke, opacity: s.plate }} />
@@ -399,7 +428,7 @@ const Explosion: React.FC<{ p: GameShortProps }> = ({ p }) => {
 const Sound: React.FC<{ p: GameShortProps; vo?: Vo }> = ({ p, vo }) => {
   const { durationInFrames: dur, fps } = useVideoConfig();
   const ex = p.explosion;
-  const seam = ex?.seamFrame ?? gs.loop.seam_frame;
+  const { seam } = loopOf(p);
   // Without boom audio (a final mix that already carries it) there is nothing to place.
   const boom = ex?.audio ? boomParts(dur, seam, ex.audioPadFrames ?? 0, fps) : null;
   const gain = dbToGain(gs.loop.boom_gain_db);
@@ -454,7 +483,7 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
     const textOff = [
       ...layout.pages.map((pg) => ({ what: `caption ${pg.lineId}`, t: pg.end })),
       ...(p.title ? [{ what: "hook title", t: p.title.to + T.fade_s }] : []),
-      ...(p.quote ? [{ what: "quote", t: p.quote.to + gs.quote.fade_s }] : []),
+      ...layout.quotes.map((l) => ({ what: `quote ${l.q.line}`, t: l.q.to + gs.quote.fade_s })),
       ...(p.question ? [{ what: "closing question", t: p.question.to + gs.question.fade_s }] : []),
       ...p.cues.map((c) => ({ what: `note ${c.id}`, t: c.until + gs.note.fade_s })),
     ];
@@ -462,10 +491,11 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
     const titleIn = layout.title && p.title ? p.title.from + (layout.title.words.length - 1) * T.word_stagger_s + T.word_in_s : null;
     const title = layout.title && p.title ? { box: titleBox(layout.title, measureWith("caption")), outAt: p.title.to } : null;
     const firstTextOn = layout.pages.length ? Math.min(...layout.pages.map((pg) => pg.start)) : null;
+    const { L, seam } = loopOf(p);
     const problems = checkLoop(
       { fps, dur, words, textOff, titleIn, firstTextOn: p.explosion ? firstTextOn : null, title: p.explosion ? title : null, coverage: ready?.coverage ?? null },
-      gs.loop,
-      p.explosion?.seamFrame ?? gs.loop.seam_frame,
+      L,
+      seam,
     );
     problems.push(...checkCues(p.cues, p.cuts ?? [], gs.note.fade_s));
     const safeX = gs.safe.content_x as [number, number];
@@ -491,7 +521,9 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
       {layout ? (
         <AbsoluteFill>
           {layout.title ? <Title t={t} p={p} l={layout.title} /> : null}
-          {layout.quote ? <Quote t={t} p={p} l={layout.quote} /> : null}
+          {layout.quotes.map((l) => (
+            <Quote key={l.q.line} t={t} l={l} />
+          ))}
           {p.cues.map((c) => (
             <Note key={c.id} t={t} f={frame} cue={c} p={p} label={layout.labels[c.id]} />
           ))}
