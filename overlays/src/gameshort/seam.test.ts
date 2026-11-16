@@ -68,13 +68,15 @@ test("text above the explosion waits until the opening smoke plate is gone", () 
 });
 
 test("a clip's own loop numbers replace style.json's, the rest stays", () => {
-  const d = loopFor(t, { seam_frame: 24, start_until_frame: 79, plate_rise: [24, 25], plate_fall: [23, 24] });
+  const d = loopFor(t, { seam_frame: 24, start_until_frame: 79, plate: false });
   assert.equal(d.voice_clear_after_s, 0.5);
   assert.equal(startLen(d, d.seam_frame), 56);
   assert.equal(endLen(d, d.seam_frame), 25);
   // no flat plate on either side of the seam: the clip covers the frame by itself
   for (const f of [0, 10, 55]) assert.equal(seamAt(f, 2818, d, 24).plate, 0);
   for (const f of [2793, 2810, 2817]) assert.equal(seamAt(f, 2818, d, 24).plate, 0);
+  assert.equal(seamAt(0, 2818, loopFor(t, { seam_frame: 24, start_until_frame: 79 }), 24).plate, 1);
+  assert.deepEqual(checkLoop({ fps: 30, dur: 2818, words: [], textOff: [], titleIn: null, firstTextOn: 0.1 }, d, 24), []);
   assert.deepEqual(loopFor(t, null), t);
   assert.deepEqual(loopFor(t, { seam_frame: undefined }), t);
   assert.throws(() => loopFor(t, { start_until_frame: 20 }), /not after seam_frame/);

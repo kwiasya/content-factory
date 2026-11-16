@@ -40,7 +40,7 @@ Every Video loops through an explosion seam: the explosion's tail opens the Vide
 
 ## Files per Video
 
-In `videos/<slug>/`: `brief.md`, `beats.md` (one row per beat: time, VO line id, scene and camera, the infographics with their colours, labels, why), `cues-<lang>.json` (the GameShort `quote` and `cues` fragment: the handwritten labels), `scheme-spec.json` (the infographics, for video-motion), `sfx-keep.json` (scene sound cues kept or muted against what is drawn), `video.json`; a later version adds `-v<n>` to these names and keeps the earlier files, and the plates (`plates/scene-<lang>.mp4`, `anchors-<lang>.jsonl`, `vo-<lang>.json`).
+In `videos/<slug>/`: `brief.md`, `beats.md` (one row per beat: time, VO line id, scene and camera, the infographics with their colours, labels, why), `cues-<lang>.json` (the GameShort `quote` or `quotes` and `cues` fragment: the quote cards with an optional photo, and the handwritten labels), `scheme-spec.json` (the infographics, for video-motion), `sfx-keep.json` (scene sound cues kept or muted against what is drawn), `video.json`; a later version adds `-v<n>` to these names and keeps the earlier files, and the plates (`plates/scene-<lang>.mp4`, `anchors-<lang>.jsonl`, `vo-<lang>.json`).
 
 ## Languages
 

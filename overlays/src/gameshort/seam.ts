@@ -14,10 +14,12 @@ export type LoopTokens = {
   last_word_before_explosion_s: number;
   title_readable_by_s: number;
   title_cover_max: number;
+  /** false: no flat smoke plate at the seam (a clip that covers the whole frame by itself). */
+  plate?: boolean;
 };
 
 /** style.json `loop` with one clip's own numbers over it (types.ts LoopOverride). */
-export const loopFor = (base: LoopTokens, o?: Partial<Pick<LoopTokens, "seam_frame" | "start_until_frame" | "plate_rise" | "plate_fall">> | null): LoopTokens => {
+export const loopFor = (base: LoopTokens, o?: Partial<Pick<LoopTokens, "seam_frame" | "start_until_frame" | "plate_rise" | "plate_fall" | "plate">> | null): LoopTokens => {
   const t = { ...base, ...Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== null)) };
   if (t.start_until_frame <= t.seam_frame) throw new Error(`gameshort: loop start_until_frame ${t.start_until_frame} is not after seam_frame ${t.seam_frame}`);
   return t;
@@ -34,13 +36,14 @@ export const endLen = (t: LoopTokens, seam = t.seam_frame): number => seam + 1;
 
 export const seamAt = (f: number, dur: number, t: LoopTokens, seam = t.seam_frame): SeamFrame => {
   const endFrom = dur - endLen(t, seam);
+  const on = t.plate !== false;
   if (f >= endFrom) {
     const src = f - endFrom;
-    return { src, plate: lerp01(src, t.plate_rise[0], t.plate_rise[1]) };
+    return { src, plate: on ? lerp01(src, t.plate_rise[0], t.plate_rise[1]) : 0 };
   }
   if (f < startLen(t, seam)) {
     const src = seam + f;
-    return { src, plate: 1 - lerp01(src, t.plate_fall[0], t.plate_fall[1]) };
+    return { src, plate: on ? 1 - lerp01(src, t.plate_fall[0], t.plate_fall[1]) : 0 };
   }
   return { src: null, plate: 0 };
 };
@@ -109,7 +112,7 @@ export const checkLoop = (x: TimelineFacts, t: LoopTokens, seam = t.seam_frame):
   const T = x.dur / x.fps;
   const endStart = (x.dur - endLen(t, seam)) / x.fps;
   // The opening smoke plate is gone on the first frame whose source frame reaches plate_fall's end.
-  const plateGone = (t.plate_fall[1] - seam) / x.fps;
+  const plateGone = t.plate === false ? 0 : (t.plate_fall[1] - seam) / x.fps;
   if (x.dur < startLen(t, seam) + endLen(t, seam)) out.push(`duration ${x.dur} f is shorter than both explosion segments`);
   const lastE = Math.max(0, ...x.words.map((w) => w.e));
   if (x.words.length && lastE > endStart - t.last_word_before_explosion_s + 1e-9)
