@@ -11,36 +11,39 @@
 
 ## Structure
 
-Hook → era → puzzle → mechanism → test → quote → callback → closing question. The quote may sit early as the setup (minecraft-wheat quotes the creator right after the era line); the callback returns to the hook's claim with the count that proves it.
+Hook → era → puzzle → mechanism → test → quote → callback. The quote may sit early as the setup (minecraft-wheat quotes the creator right after the era line); the callback returns to the hook's claim with the count that proves it, and the thesis line ends the Video.
 
-1. **Hook**: the paradox as a statement in the first sentence; the hook title says it on screen during the opening explosion.
+1. **Hook**: the paradox as a statement in the first sentence, spoken right after the opening explosion (first word at about 0.6 s, the scene under the explosion's tail).
 2. **Era**: when and how the mechanic entered the game.
 3. **Puzzle**: a visible experiment whose result needs explaining.
 4. **Mechanism**: how the code decides, step by step, on one object.
 5. **Test**: the mechanism shown on a controlled setup, one change at a time.
 6. **Quote**: the designer's own words as a card.
-7. **Callback**: the hook's claim, now counted.
-8. **Closing question**: a choice the viewer makes in their own game.
+7. **Callback**: the hook's claim, now counted; the end explosion starts right after its last word.
 
 ## On screen
 
-The minimum per beat: the word-by-word caption, plus at most ONE marker note (loop, arrow, underline or handwritten figure; label ≤ 3 words) pointing at a named anchor. A note earns its place only where it explains the mechanic: a number the voice says, an object the scene no longer draws, a state change. Most beats carry none. A note may come back on the same anchor to follow the game's real state (minecraft-wheat's `×½`); that is still one note.
+Per beat: the word-by-word caption, plus the **infographics** the mechanic needs, drawn in marker over the scene: outlines of fields and cells, the section box, marks on every affected object, roll strips, hand-drawn bar counters. Each one shows something the voice says at that moment (a number, an object the game does not draw, a state change) and leaves when the voice moves on. Infographics stay pictures: every label on screen is ≤ 3 words and handwritten (field names, "1 in 3", "≈ 68 s"); a label may follow the game's real state ("1 in 3" → "1 in 6" → "1 in 3").
 
-- Hook title only on the hook; statement, ≤ 7 words, no exclamation mark.
+- Colour: two marker colours, the accent for what the voice points at now and white for the structure around it (`STYLE.md`, Colour).
 - Quote card: the quoted line built word by word plus the name in handwriting; no photo, no panel.
-- Closing question: handwritten, ≤ 7 words, balanced lines, at the end before the explosion.
-- No end card, code cards, panels, chips or counters.
+- The picture holds only scene, infographics, short labels, the quote card and captions: no hook title, closing question, end card, code cards, text plaques or chips.
+- Per Video, `scheme-spec-<version>.json` maps each infographic to the scene code that draws it, its colour and its word anchors (for video-motion).
+
+## Camera
+
+One continuous move between the scene's own cuts (dips to black at a replant, a rewind or a new set). A cutaway is rare and motivated by a scene event the move cannot show (minecraft-wheat: a low flyover over the beds while the replanted crop starts to grow); it cuts out on that event and returns to the exact camera pose it left, so the continuous move resumes unbroken. Each cutaway's cut out and cut back are anchored to words and listed in the Video's `cuts`.
 
 ## Loop
 
-Every Video loops through an explosion seam: the explosion's tail opens the Video under the hook title, its attack ends it, and the last frame flows into the first. Seam frames and clearances: `STYLE.md`, Loop seam.
+Every Video loops through an explosion seam: the explosion's tail opens the Video under the first spoken line, its attack starts right after the last word and ends the Video, and the last frame flows into the first. Seam frames and clearances: `STYLE.md`, Loop seam.
 
 ## Files per Video
 
-In `videos/<slug>/`: `brief.md`, `beats.md` (one row per beat: time, VO line id, scene, the note or none, why), `cues-<lang>.json` (the GameShort `title`, `quote`, `question`, `cues` fragment), `sfx-keep.json` (scene sound cues kept or muted against the notes), `video.json`, and the plates (`plates/scene-<lang>.mp4`, `anchors-<lang>.jsonl`, `vo-<lang>.json`).
+In `videos/<slug>/`: `brief.md`, `beats.md` (one row per beat: time, VO line id, scene and camera, the infographics with their colours, labels, why), `cues-<lang>.json` (the GameShort `quote` and `cues` fragment: the handwritten labels), `scheme-spec.json` (the infographics, for video-motion), `sfx-keep.json` (scene sound cues kept or muted against what is drawn), `video.json`; a later version adds `-v<n>` to these names and keeps the earlier files, and the plates (`plates/scene-<lang>.mp4`, `anchors-<lang>.jsonl`, `vo-<lang>.json`).
 
 ## Languages
 
-English is the master. Russian and German are adaptations with the same line ids, beats, anchors and note times; only the words, the labels and the title, quote and question texts change, and caption timing comes from each language's own voice-over.
+English is the master. Russian and German are adaptations with the same line ids, beats, anchors and note times; only the words, the labels and the quote name change, and caption timing comes from each language's own voice-over.
 
 Voices: RU and DE voice-overs use a narrator voice of our own; the voice of a quoted real person is never imitated, and their line is voiced by the narrator or a neutral second voice (to revisit with the author).
