@@ -6,13 +6,14 @@
 //
 //   node gameshort.mjs public   --slug <slug>
 //       (re)build that public dir
-//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2]
+//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>]
 //       full GameShort props from video.json, cues-<lang>.json, the vo and the plate's per-frame
 //       anchors (each note's anchor keyed on every frame it is drawn, src/gameshort/props.ts).
 //       The plate and the audio must be in assets/ (hard links) so they reach gs-media/<slug>/.
 //       --audio sets vo.<lang>.audio (default: none); explosion.audio is added only with --boom
 //       (leave it out when --audio is a final mix that already carries the boom); --cuts lists
-//       the scene's cuts (s), see cues.ts.
+//       the scene's cuts (s), see cues.ts (default: video.json "cuts"); --captions (relative to the
+//       Video folder; default: video.json paths.captions[lang]) gives caption-only word times.
 //   node gameshort.mjs coverage --slug <slug> [--video explosion-keyed.mov]
 //       write assets/explosion-coverage.json: the keyed explosion's alpha per source frame on a
 //       27×48 grid of the 1080×1920 frame (scaled ×1.78, centred), for the title-area rule
@@ -25,6 +26,9 @@
 //       with --x2, <out>/<base>-x2.mp4 (the master twice, encoded once: the join is inside one AAC
 //       stream). The single MP4 gets a half-sine fade of --edge-fade-ms at both ends of its audio
 //       (0 = off) so a player that loops the file with AAC priming or a gap gets a dip, not a click.
+//       Refuses to overwrite an existing output without --force.
+//       --upload [crf] also writes <out>/<base>-upload.mp4: the same as <base>.mp4 (edge fade included)
+//       at H.264 High CRF 18 (or the given CRF) instead of 12, small enough to upload.
 //
 // Every external command is bounded.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -103,7 +107,11 @@ if (cmd === "props") {
       ? { video: media(ex.video), coverage: media(ex.coverage), seamFrame: ex.seam_frame,
           ...(flag("boom") ? { audio: media(ex.audio), audioPadFrames: ex.audio_pad_frames } : {}) }
       : undefined,
-    cuts: opt("cuts") ? opt("cuts").split(",").map(Number) : [],
+    cuts: opt("cuts") ? opt("cuts").split(",").map(Number) : (video.cuts?.[lang] ?? []),
+    captions: (() => {
+      const c = opt("captions") ?? P.captions?.[lang];
+      return c ? JSON.parse(readFileSync(resolve(v, c), "utf8")) : undefined;
+    })(),
   });
   const out = resolve(opt("out"));
   writeFileSync(out, JSON.stringify(props));
@@ -151,6 +159,10 @@ if (cmd === "props") {
   const name = opt("name");
   const fps = 30;
   const fadeMs = Number(opt("edge-fade-ms", "5"));
+  // Renders are versioned by name; an existing one is never overwritten (new version, new name).
+  const outs = [`${name}-master.mov`, `${name}.mp4`, ...(flag("x2") ? [`${name}-x2.mp4`] : []), ...(flag("upload") ? [`${name}-upload.mp4`] : [])];
+  const taken = outs.filter((f) => existsSync(join(out, f)));
+  if (taken.length && !flag("force")) throw new Error(`${taken.join(", ")} already in ${out}: pick a new --name (or --force)`);
   const pub = pubFlag();
   const work = join(tmpdir(), `gs-master-${process.pid}`);
   rmSync(work, { recursive: true, force: true });
@@ -166,17 +178,20 @@ if (cmd === "props") {
   run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames - 1)}d.png`), "-i", join(work, "a.wav"),
     "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24",
     "-af", `aresample=48000,apad,atrim=end_sample=${samples}`, "-c:a", "pcm_s24le", "-ar", "48000", master]);
-  const enc = (input, file, extra = []) =>
-    run("ffmpeg", ["-v", "error", "-y", ...input, ...extra, "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-pix_fmt", "yuv420p",
+  const enc = (input, file, extra = [], crf = "12") =>
+    run("ffmpeg", ["-v", "error", "-y", ...input, ...extra, "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", crf, "-pix_fmt", "yuv420p",
       "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
       "-c:a", "aac", "-b:a", "256k", "-ar", "48000", join(out, file)]);
   const d = fadeMs / 1000;
-  enc(["-i", master], `${name}.mp4`, fadeMs > 0 ? ["-af", `afade=t=in:st=0:d=${d}:curve=hsin,afade=t=out:st=${(secs - d).toFixed(6)}:d=${d}:curve=hsin`] : []);
+  const fade = fadeMs > 0 ? ["-af", `afade=t=in:st=0:d=${d}:curve=hsin,afade=t=out:st=${(secs - d).toFixed(6)}:d=${d}:curve=hsin`] : [];
+  enc(["-i", master], `${name}.mp4`, fade);
+  const up = opt("upload");
+  if (flag("upload")) enc(["-i", master], `${name}-upload.mp4`, fade, up && !up.startsWith("--") ? up : "18");
   if (flag("x2")) {
     enc(["-i", master, "-i", master], `${name}-x2.mp4`, ["-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]"]);
   }
   rmSync(work, { recursive: true, force: true });
-  console.log(JSON.stringify({ master, mp4: join(out, `${name}.mp4`), x2: flag("x2") ? join(out, `${name}-x2.mp4`) : null }));
+  console.log(JSON.stringify({ master, mp4: join(out, `${name}.mp4`), x2: flag("x2") ? join(out, `${name}-x2.mp4`) : null, upload: flag("upload") ? join(out, `${name}-upload.mp4`) : null }));
 } else {
   console.error("usage: node gameshort.mjs props|public|coverage|studio|stills|master ...  (see the header)");
   process.exit(2);
