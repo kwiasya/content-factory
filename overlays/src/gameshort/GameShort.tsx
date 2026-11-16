@@ -507,7 +507,7 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
       return labelBox(a, c.label_dx ?? 0, c.label_dy ?? 0, lb.w, lb.h, gs.note.label_tilt_deg, safeX, safeY).box;
     };
     problems.push(...checkLabelBoxes(p.cues, fps, gs.note.fade_s, boxAt, p.keepOut ?? []));
-    if (problems.length) throw new Error(`gameshort loop rules:\n- ${problems.join("\n- ")}`);
+    if (problems.length) throw new Error(`gameshort loop rules: ${problems.join(" || ")}`);
   }, [layout, p, vo, fps, dur, ready]);
   const t = frame / fps;
   return (
