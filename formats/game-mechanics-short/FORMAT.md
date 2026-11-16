@@ -26,7 +26,7 @@ Hook → era → puzzle → mechanism → test → quote → callback. The quote
 Per beat: the word-by-word caption, plus the **infographics** the mechanic needs, drawn in marker over the scene: outlines of fields and cells, the section box, marks on every affected object, roll strips, hand-drawn bar counters. Each one shows something the voice says at that moment (a number, an object the game does not draw, a state change) and leaves when the voice moves on. Infographics stay pictures: every label on screen is ≤ 3 words and handwritten (field names, "1 in 3", "≈ 68 s"); a label may follow the game's real state ("1 in 3" → "1 in 6" → "1 in 3").
 
 - Colour: two marker colours, the accent for what the voice points at now and white for the structure around it (`STYLE.md`, Colour).
-- Quote card: the quoted line built word by word plus the name in handwriting; no photo, no panel.
+- Quote card: the quoted line built word by word plus the name in handwriting; no panel. A photo of the quoted person is allowed on the quote card; use a silhouette when none exists. A Video may have several quote cards (GameShort `quotes`).
 - The picture holds only scene, infographics, short labels, the quote card and captions: no hook title, closing question, end card, code cards, text plaques or chips.
 - Per Video, `scheme-spec-<version>.json` maps each infographic to the scene code that draws it, its colour and its word anchors (for video-motion).
 
