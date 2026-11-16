@@ -66,7 +66,8 @@ const buildPublic = () => {
   const media = join(pub, "gs-media", slug);
   mkdirSync(media, { recursive: true });
   for (const f of readdirSync(join(v, "assets"))) {
-    if (f.endsWith(".md")) continue;
+    // Only files reach the public dir (a folder of source images stays behind).
+    if (f.endsWith(".md") || !statSync(join(v, "assets", f)).isFile()) continue;
     try {
       linkSync(join(v, "assets", f), join(media, f));
     } catch {
@@ -89,7 +90,7 @@ if (cmd === "props") {
   // (names may differ, e.g. plates-v3/scene-en.mp4 -> assets/scene-en-v3.mp4).
   const media = (rel) => {
     const ino = statSync(join(v, rel)).ino;
-    const f = readdirSync(join(v, "assets")).find((n) => statSync(join(v, "assets", n)).ino === ino);
+    const f = readdirSync(join(v, "assets")).find((n) => statSync(join(v, "assets", n)).isFile() && statSync(join(v, "assets", n)).ino === ino);
     if (!f) throw new Error(`${rel} has no hard link in ${join(v, "assets")} (ln it there)`);
     return `gs-media/${slug}/${f}`;
   };
@@ -97,17 +98,22 @@ if (cmd === "props") {
   const audio = opt("audio");
   if (audio) vo.audio = audio;
   const ex = P.explosion;
+  // Quote photos are Video-folder paths in the cue fragment; they reach the render as public paths.
+  const fragment = JSON.parse(readFileSync(join(v, P.cues[lang]), "utf8"));
+  const withPhoto = (q) => (q && q.photo ? { ...q, photo: media(q.photo) } : q);
+  fragment.quote = withPhoto(fragment.quote);
+  if (fragment.quotes) fragment.quotes = fragment.quotes.map(withPhoto);
   const props = buildProps({
     lang,
     fps: video.fps,
     durationInFrames: video.duration_frames,
-    fragment: JSON.parse(readFileSync(join(v, P.cues[lang]), "utf8")),
+    fragment,
     vo,
     rows: parseAnchorRows(readFileSync(join(v, P.anchors[lang]), "utf8")),
     noteFade: style.note.fade_s,
     plate: { src: media(P.plate[lang]), kind: "video" },
     explosion: ex
-      ? { video: media(ex.video), coverage: media(ex.coverage), seamFrame: ex.seam_frame,
+      ? { video: media(ex.video), coverage: media(ex.coverage), seamFrame: ex.seam_frame, loop: ex.loop ?? null, pixelated: ex.pixelated ?? null,
           ...(flag("boom") ? { audio: media(ex.audio), audioPadFrames: ex.audio_pad_frames } : {}) }
       : undefined,
     cuts: opt("cuts") ? opt("cuts").split(",").map(Number) : (video.cuts?.[lang] ?? []),
