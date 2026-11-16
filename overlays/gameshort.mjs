@@ -81,6 +81,7 @@ const pubFlag = () => `--public-dir=${buildPublic()}`;
 if (cmd === "props") {
   const { buildProps } = await import("./src/gameshort/props.ts");
   const { parseAnchorRows } = await import("./src/gameshort/anchors.ts");
+  const { frameEnvelope } = await import("./src/gameshort/quote.ts");
   const style = JSON.parse(readFileSync(join(here, "../formats/game-mechanics-short/style.json"), "utf8"));
   const v = videoDir();
   const lang = opt("lang", "en");
@@ -107,7 +108,19 @@ if (cmd === "props") {
     const [w, h] = String(r.stdout).trim().split(",").map(Number);
     return [w, h];
   };
+  // waveform: true -> the quote line's loudness per frame from the voice track (paths.vo_track, else --audio's file)
+  const waveEnv = (q) => {
+    const rel = P.vo_track?.[lang] ?? (opt("audio") ? join("assets", opt("audio").split("/").pop()) : null);
+    if (!rel) throw new Error(`quote ${q.line}: waveform needs paths.vo_track.${lang} or --audio`);
+    const r = spawnSync("node", [bounded, "120", "--", "ffmpeg", "-v", "error", "-ss", String(q.from), "-t", String(q.to - q.from), "-i", join(v, rel),
+      "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], { maxBuffer: 1 << 28 });
+    if (r.status !== 0) throw new Error(`ffmpeg failed on ${rel}: ${r.stderr}`);
+    const b = r.stdout;
+    const n = Math.floor(b.length / 4);
+    return frameEnvelope(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 4)), 48000 / video.fps);
+  };
   const withPhoto = (q) => {
+    if (q && q.waveform === true) return { ...q, photo: null, photoSize: null, waveform: { env: waveEnv(q) } };
     if (!q || !q.photo) return q;
     const size = pxSize(q.photo);
     const box = Math.min(style.quote.max_w / size[0], style.quote.photo_size / size[1]);

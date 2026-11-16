@@ -21,7 +21,7 @@ import { anchorAt } from "./anchors";
 import { checkCues, checkLabelBoxes, clipPagesAt, labelAt, snapPagesToCuts } from "./cues";
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
-import { photoBox, quoteCards, quoteTops } from "./quote";
+import { photoBox, quoteCards, quoteTops, waveLine } from "./quote";
 import { boomParts, checkLoop, endLen, loopFor, seamAt, startLen, type Box, type CoverageMap, type LoopTokens } from "./seam";
 import { dbToGain, gs } from "./tokens";
 import { pick, type Cue, type GameShortProps, type Lang, type QuoteCard, type Vo, type VoLine } from "./types";
@@ -234,14 +234,36 @@ const Quote: React.FC<{ t: number; l: Layout["quotes"][number] }> = ({ t, l }) =
   const op = Math.min(ramp(t, q.from, Q.fade_s), 1 - ramp(t, q.to, Q.fade_s));
   if (op <= 0) return null;
   const h = l.block.lines.length * l.block.size * Q.line_height;
-  const box = photoBox(q.photoSize, Q);
-  const tops = quoteTops(q.photo ? box.h : null, Q);
+  const wave = q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
+  const box = wave ? { w: Q.max_w, h: Q.wave_h } : photoBox(q.photoSize, Q);
+  const tops = quoteTops(wave || q.photo ? box.h : null, Q);
+  const N = gs.note;
+  const wstroke = { fill: "none", stroke: gs.color.marker_white, strokeWidth: N.stroke_px, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const whalo = { ...wstroke, stroke: gs.color.marker_halo, strokeOpacity: N.halo_alpha, strokeWidth: N.stroke_px * (1 + 2 * N.halo_ratio) };
   const nameTop = tops.words + h + Q.name_gap_px;
   const write = ramp(t, q.from + 0.1, gs.note.label_write_s);
   const rise = easeOut(ramp(t, q.from, Q.photo_in_s));
   return (
     <AbsoluteFill style={{ opacity: op }}>
-      {q.photo && tops.photo !== null ? (
+      {wave && tops.photo !== null ? (
+        <svg
+          width={box.w + 40}
+          height={box.h + 40}
+          style={{ position: "absolute", left: gs.caption.center_x - box.w / 2 - 20, top: tops.photo - 20, opacity: rise }}
+        >
+          {(() => {
+            const pts = waveLine(wave, Math.floor((t - q.from) * gs.canvas.fps), box.w, box.h, Q);
+            const d = pts.map((pt, i) => `${i ? "L" : "M"}${(pt.x + 20).toFixed(1)} ${(pt.y + 20).toFixed(1)}`).join(" ");
+            return (
+              <>
+                <path d={d} {...whalo} />
+                <path d={d} {...wstroke} />
+              </>
+            );
+          })()}
+        </svg>
+      ) : null}
+      {!wave && q.photo && tops.photo !== null ? (
         <Img
           src={src(q.photo)}
           style={{

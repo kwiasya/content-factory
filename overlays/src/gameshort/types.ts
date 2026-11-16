@@ -62,6 +62,10 @@ export type QuoteCard = Timed & {
   photoSize?: [number, number] | null;
   /** Scale the photo with nearest-neighbour sampling (a small old image blown up). */
   photoPixelated?: boolean | null;
+  /** A live voice waveform in white marker where the photo would be (for a person with no usable photo).
+   * In the cue fragment `true`; gameshort.mjs props replaces it with the line's loudness per frame
+   * (`env`, 0..1, frame 0 = `from`). Takes precedence over `photo`. */
+  waveform?: boolean | { env: number[] } | null;
 };
 
 /** Loop numbers of one explosion clip, over style.json `loop` (frames of the clip). */

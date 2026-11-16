@@ -79,7 +79,10 @@
     "photo_gap_px": 36,
     "photo_in_s": 0.3,
     "photo_rise_px": 24,
-    "photo_shadow": "0 6px 28px rgba(0,0,0,0.55)"
+    "photo_shadow": "0 6px 28px rgba(0,0,0,0.55)",
+    "wave_h": 180,
+    "wave_window_f": 24,
+    "wave_pts_per_f": 1
   },
   "note": {
     "stroke_px": 8,

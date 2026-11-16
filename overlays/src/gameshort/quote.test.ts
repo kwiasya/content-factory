@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { photoBox, quoteCards, quoteTops } from "./quote.ts";
+import { frameEnvelope, photoBox, quoteCards, quoteTops, waveLine } from "./quote.ts";
 
 const a = { from: 3, to: 6, line: "q1", name: { en: "A" } };
 const b = { from: 20, to: 24, line: "q2", name: { en: "B" }, photo: "gs-media/x/b.jpg" };
@@ -28,4 +28,20 @@ test("the photo box keeps a known image's aspect inside max_w × photo_size, els
   assert.deepEqual(photoBox(null, Q), { w: 340, h: 340 });
   assert.deepEqual(photoBox([438, 194], Q), { w: 696, h: 308 });
   assert.deepEqual(photoBox([240, 280], Q), { w: 291, h: 340 });
+});
+
+test("frameEnvelope is the per-frame loudness, normalised to the loudest frame", () => {
+  const s = [...Array(4).fill(0), ...Array(4).fill(0.5), ...Array(4).fill(-0.25), 0.9];
+  assert.deepEqual(frameEnvelope(s, 4, 1), [0, 1, 0.5]);
+});
+
+test("waveLine scrolls the last frames' loudness as a zigzag across the box, flat before the line", () => {
+  const W = { wave_h: 200, wave_window_f: 2, wave_pts_per_f: 2 };
+  const env = [1, 0.5, 0];
+  const at2 = waveLine(env, 2, 400, 200, W);
+  assert.equal(at2.length, 5);
+  assert.deepEqual(at2.map((p) => p.x), [0, 100, 200, 300, 400]);
+  // frames 0, 0, 1, 1, 2: full, full, half, half, floor; alternating sides of y = 100
+  assert.deepEqual(at2.map((p) => p.y), [200, 0, 150, 50, 103]);
+  assert.ok(waveLine(env, -1, 400, 200, W).every((p) => Math.abs(p.y - 100) === 3));
 });
