@@ -77,3 +77,16 @@ test("keep-out boxes come from the anchors' boxes as runs of frames", () => {
     { what: "counter", from_f: 7, to_f: 9, box: [120, 300, 888, 472] },
   ]);
 });
+
+test("buildProps carries several quote cards and their photos, null when there are none", () => {
+  const quotes = [
+    { from: 3, to: 5, line: "q1", name: { en: "A" }, photo: "gs-media/x/a.png" },
+    { from: 8, to: 9, line: "q2", name: { en: "B" } },
+  ];
+  const base = { lang: "en" as const, fps: 30, durationInFrames: 300, vo, rows, noteFade: 0.2, plate: { src: "s", kind: "video" as const } };
+  const p = buildProps({ ...base, fragment: { cues: [], quotes } });
+  assert.deepEqual(p.quotes, quotes);
+  assert.equal(p.quote, null);
+  assert.equal(buildProps({ ...base, fragment: { cues: [], quotes: [] } }).quotes, null);
+  assert.equal(buildProps({ ...base, fragment: { cues: [] } }).quotes, null);
+});

@@ -5,7 +5,7 @@
 import { keyAnchors, type AnchorRow } from "./anchors.ts";
 import type { Cue, GameShortProps, KeepOut, Lang, Vo } from "./types.ts";
 
-export type CueFragment = Pick<GameShortProps, "title" | "quote" | "question" | "cues">;
+export type CueFragment = Pick<GameShortProps, "title" | "quote" | "quotes" | "question" | "cues">;
 
 export type BuildInput = {
   lang: Lang;
@@ -126,6 +126,7 @@ export const buildProps = (x: BuildInput): GameShortProps => {
     keepOut: keepOut.length ? keepOut : null,
     title: x.fragment.title ?? null,
     quote: x.fragment.quote ?? null,
+    quotes: x.fragment.quotes?.length ? x.fragment.quotes : null,
     question: x.fragment.question ?? null,
     explosion: x.explosion ?? null,
     music: x.music ?? null,

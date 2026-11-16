@@ -49,7 +49,14 @@ export type Timed = { from: number; to: number };
 /** Optional top-level fields may be null. Remotion merges input props over the Studio's
  * default props, so a field left out of a render's props would come back from the sample;
  * real props (props.ts buildProps) write every optional field, null when absent. */
-export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", "question", "cuts", "keepOut", "noCaption"] as const;
+export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", "quotes", "question", "cuts", "keepOut", "noCaption"] as const;
+
+/** One quote card: the quoted person's voice-over line built word by word, the name in handwriting
+ * and, optionally, their photo above the words (a public path; a silhouette when none exists). */
+export type QuoteCard = Timed & { name: L10n; line: string; photo?: string | null };
+
+/** Loop numbers of one explosion clip, over style.json `loop` (frames of the clip). */
+export type LoopOverride = { seam_frame?: number; start_until_frame?: number; plate_rise?: number[]; plate_fall?: number[] };
 
 export type GameShortProps = {
   lang: Lang;
@@ -60,10 +67,18 @@ export type GameShortProps = {
   plate?: { src: string; kind: "image" | "video" } | null;
   /** `audio`: the boom as PCM with `audioPadFrames` (>= 2) silent frames in front (see seam.ts boomParts).
    * `coverage`: gameshort-coverage/1 map of the keyed video (gameshort.mjs coverage); required with a title. */
-  explosion?: { video: string; audio?: string; audioPadFrames?: number; seamFrame?: number; coverage?: string } | null;
+  explosion?: {
+    video: string; audio?: string; audioPadFrames?: number; seamFrame?: number; coverage?: string;
+    /** This clip's own loop numbers (style.json `loop` holds the creeper clip's). */
+    loop?: LoopOverride | null;
+    /** Scale the clip with nearest-neighbour sampling (a pixel-art sprite). */
+    pixelated?: boolean | null;
+  } | null;
   music?: { src: string } | null;
   title?: (Timed & { text: L10n }) | null;
-  quote?: (Timed & { name: L10n; line: string }) | null;
+  quote?: QuoteCard | null;
+  /** More quote cards (each its own line); `quote` and `quotes` add up. */
+  quotes?: QuoteCard[] | null;
   question?: (Timed & { text: L10n }) | null;
   /** Scene cuts (s), such as dips to black: no note lives across one, and a caption page
    * leaves or arrives on the cut instead of a moment beside it (cues.ts). */
