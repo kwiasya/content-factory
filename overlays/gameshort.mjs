@@ -6,7 +6,7 @@
 //
 //   node gameshort.mjs public   --slug <slug>
 //       (re)build that public dir
-//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>]
+//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>] [--plate <file>]
 //       full GameShort props from video.json, cues-<lang>.json, the vo and the plate's per-frame
 //       anchors (each note's anchor keyed on every frame it is drawn, src/gameshort/props.ts).
 //       The plate and the audio must be in assets/ (hard links) so they reach gs-media/<slug>/.
@@ -19,9 +19,13 @@
 //       27×48 grid of the 1080×1920 frame (scaled ×1.78, centred), for the title-area rule
 //   node gameshort.mjs studio   --slug <slug> [--port 3000]
 //       Remotion Studio on that public dir
-//   node gameshort.mjs stills   --slug <slug> --props <props.json> --out <dir> --frames hook=50,note=158 [--langs en,ru,de]
+//   node gameshort.mjs stills   --slug <slug> --props <props.json> --out <dir> --frames hook=50,note=158 [--langs en,ru,de] [--scale 2]
 //       one composition, only `lang` changes: <dir>/<lang>/<name>.png
 //   node gameshort.mjs master   --slug <slug> --props <props.json> --out <dir> --name <base> [--x2] [--edge-fade-ms 5]
+//       [--scale 2] [--chunk 300] [--upload-bitrate 40]
+//       --scale 2 renders the same 1080×1920 layout at 2160×3840 (build the props with a 4K --plate);
+//       --chunk N renders N frames at a time straight into the master (a 4K PNG sequence would not fit
+//       twice on disk); --upload-bitrate M encodes the upload file at M Mbit/s average instead of a CRF.
 //       <out>/<base>-master.mov (lossless: PNG video + PCM 48 kHz), <out>/<base>.mp4 (H.264/AAC) and,
 //       with --x2, <out>/<base>-x2.mp4 (the master twice, encoded once: the join is inside one AAC
 //       stream). The single MP4 gets a half-sine fade of --edge-fade-ms at both ends of its audio
@@ -31,7 +35,7 @@
 //       at H.264 High CRF 18 (or the given CRF) instead of 12, small enough to upload.
 //
 // Every external command is bounded.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -136,7 +140,8 @@ if (cmd === "props") {
     vo,
     rows: parseAnchorRows(readFileSync(join(v, P.anchors[lang]), "utf8")),
     noteFade: style.note.fade_s,
-    plate: { src: media(P.plate[lang]), kind: "video" },
+    // --plate <file in the Video folder> replaces paths.plate.<lang> (e.g. the 2160×3840 plate for a --scale 2 master)
+    plate: { src: media(opt("plate") ?? P.plate[lang]), kind: "video" },
     explosion: ex
       ? { video: media(ex.video), coverage: media(ex.coverage), seamFrame: ex.seam_frame, loop: ex.loop ?? null, pixelated: ex.pixelated ?? null,
           ...(flag("boom") ? { audio: media(ex.audio), audioPadFrames: ex.audio_pad_frames } : {}) }
@@ -170,6 +175,7 @@ if (cmd === "props") {
 } else if (cmd === "studio") {
   run("npx", ["remotion", "studio", "--no-open", `--port=${opt("port", "3000")}`, pubFlag()], 4 * 3600);
 } else if (cmd === "stills") {
+  const { scaleArgs } = await import("./src/gameshort/render.ts");
   const props = JSON.parse(readFileSync(resolve(opt("props")), "utf8"));
   const out = resolve(opt("out"));
   const frames = opt("frames").split(",").map((kv) => kv.split("="));
@@ -182,11 +188,14 @@ if (cmd === "props") {
     mkdirSync(tmp, { recursive: true });
     const p = join(tmp, "props.json");
     writeFileSync(p, JSON.stringify({ ...props, lang }));
-    run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(tmp, "f"), "--sequence", "--image-format=png", `--frames=${frames.map((f) => f[1]).join(",")}`, `--props=${p}`]);
+    run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(tmp, "f"), "--sequence", "--image-format=png", `--frames=${frames.map((f) => f[1]).join(",")}`, `--props=${p}`, ...scaleArgs(opt("scale"))]);
     for (const [name, f] of frames) renameSync(join(tmp, "f", `element-${String(f).padStart(frameDigits(Math.max(...frames.map((x) => Number(x[1])))), "0")}.png`), join(out, lang, `${name}.png`));
   }
   rmSync(tmp, { recursive: true, force: true });
 } else if (cmd === "master") {
+  const { chunks, levelFor, rateArgs, scaleArgs } = await import("./src/gameshort/render.ts");
+  const scale = scaleArgs(opt("scale"));
+  const k = Number(opt("scale", "1"));
   const propsPath = resolve(opt("props"));
   const props = JSON.parse(readFileSync(propsPath, "utf8"));
   const out = resolve(opt("out"));
@@ -202,25 +211,50 @@ if (cmd === "props") {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   mkdirSync(out, { recursive: true });
-  run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(work, "f"), "--sequence", "--image-format=png", "--concurrency=6", `--props=${propsPath}`], 3600);
   run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(work, "a.wav"), "--codec=wav", `--props=${propsPath}`], 1800);
   const master = join(out, `${name}-master.mov`);
   const dur = props.durationInFrames;
   const secs = dur / fps;
   // The WAV is cut or padded to exactly the video length (sample-exact at 48 kHz).
   const samples = Math.round(secs * 48000);
-  run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames - 1)}d.png`), "-i", join(work, "a.wav"),
-    "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24",
-    "-af", `aresample=48000,apad,atrim=end_sample=${samples}`, "-c:a", "pcm_s24le", "-ar", "48000", master]);
-  const enc = (input, file, extra = [], crf = "12") =>
-    run("ffmpeg", ["-v", "error", "-y", ...input, ...extra, "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", crf, "-pix_fmt", "yuv420p",
+  const audioOut = ["-af", `aresample=48000,apad,atrim=end_sample=${samples}`, "-c:a", "pcm_s24le", "-ar", "48000"];
+  const chunk = opt("chunk");
+  if (!chunk) {
+    run("npx", ["remotion", "render", "GameShort", CONFIG, pub, join(work, "f"), "--sequence", "--image-format=png", "--concurrency=6", `--props=${propsPath}`, ...scale], 3600);
+    run("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(work, "f", `element-%0${frameDigits(props.durationInFrames - 1)}d.png`), "-i", join(work, "a.wav"),
+      "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24", ...audioOut, master]);
+  } else {
+    // --chunk N: render N frames at a time and stream them into the master, so at most N PNG frames sit on disk
+    // (a 2160×3840 sequence would need the master's size again in the temp folder).
+    const ff = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-", "-i", join(work, "a.wav"),
+      "-map", "0:v", "-map", "1:a", "-c:v", "png", "-pix_fmt", "rgb24", ...audioOut, master], { stdio: ["pipe", "inherit", "inherit"] });
+    const limit = setTimeout(() => ff.kill("SIGKILL"), 4 * 3600 * 1000);
+    const exited = new Promise((ok, no) => ff.on("exit", (c) => (c === 0 ? ok() : no(new Error(`ffmpeg (master) exit ${c}`)))));
+    for (const [a, b] of chunks(dur, Number(chunk))) {
+      const fdir = join(work, "f");
+      rmSync(fdir, { recursive: true, force: true });
+      run("npx", ["remotion", "render", "GameShort", CONFIG, pub, fdir, "--sequence", "--image-format=png", "--concurrency=6", `--frames=${a}-${b}`, `--props=${propsPath}`, ...scale], 3600);
+      const files = readdirSync(fdir).filter((f) => f.endsWith(".png")).sort((x, y) => Number(x.match(/(\d+)\.png$/)[1]) - Number(y.match(/(\d+)\.png$/)[1]));
+      if (files.length !== b - a + 1) throw new Error(`chunk ${a}-${b}: ${files.length} frames rendered`);
+      for (const f of files) if (!ff.stdin.write(readFileSync(join(fdir, f)))) await new Promise((r) => ff.stdin.once("drain", r));
+    }
+    rmSync(join(work, "f"), { recursive: true, force: true });
+    ff.stdin.end();
+    await exited;
+    clearTimeout(limit);
+  }
+  // A frame larger than 1080×1920 (--scale) needs H.264 level 5.1; 1080 encodes stay as they were.
+  const level = k > 1 ? ["-level:v", levelFor(1080 * k, 1920 * k)] : [];
+  const enc = (input, file, extra = [], crf = "12", bitrate) =>
+    run("ffmpeg", ["-v", "error", "-y", ...input, ...extra, "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", ...level, ...rateArgs({ crf, bitrate }), "-pix_fmt", "yuv420p", "-r", String(fps),
       "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
       "-c:a", "aac", "-b:a", "256k", "-ar", "48000", join(out, file)]);
   const d = fadeMs / 1000;
   const fade = fadeMs > 0 ? ["-af", `afade=t=in:st=0:d=${d}:curve=hsin,afade=t=out:st=${(secs - d).toFixed(6)}:d=${d}:curve=hsin`] : [];
   enc(["-i", master], `${name}.mp4`, fade);
   const up = opt("upload");
-  if (flag("upload")) enc(["-i", master], `${name}-upload.mp4`, fade, up && !up.startsWith("--") ? up : "18");
+  // --upload-bitrate M: the upload file at an average M Mbit/s (capped 1.25×) instead of the CRF, e.g. 40 for 4K
+  if (flag("upload")) enc(["-i", master], `${name}-upload.mp4`, fade, up && !up.startsWith("--") ? up : "18", opt("upload-bitrate"));
   if (flag("x2")) {
     enc(["-i", master, "-i", master], `${name}-x2.mp4`, ["-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]"]);
   }
