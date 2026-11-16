@@ -27,3 +27,19 @@ test("no Math.random or clocks in gameshort sources", async () => {
     assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(s), `hex colour literal in ${f}`);
   }
 });
+
+test("two marker colours and no third: red-orange and white, both with the dark halo", async () => {
+  const { gs } = await import("./tokens.ts");
+  const markers = Object.keys(gs.color).filter((k) => k.startsWith("marker"));
+  assert.deepEqual(markers.sort(), ["marker", "marker_halo", "marker_white"]);
+  assert.equal(gs.color.marker.toUpperCase(), "#FF5A36");
+  assert.equal(gs.color.marker_white.toUpperCase(), "#FFFFFF");
+  assert.equal(gs.color.marker_halo, "#000000");
+  assert.equal(gs.note.halo_alpha, 0.72);
+  assert.equal(gs.note.halo_ratio, 0.4);
+  // strokes in the composition take only these tokens
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./GameShort.tsx", import.meta.url), "utf8");
+  const used = new Set([...src.matchAll(/gs\.color\.(marker\w*)/g)].map((m) => m[1]));
+  assert.deepEqual([...used].sort(), ["marker", "marker_halo", "marker_white"]);
+});
