@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boomParts, boxCoverage, checkLoop, endLen, seamAt, startLen, type CoverageMap } from "./seam.ts";
+import { boomParts, boxCoverage, checkLoop, endLen, loopFor, seamAt, startLen, type CoverageMap } from "./seam.ts";
 
 const t = {
   seam_frame: 26, start_until_frame: 103, plate_rise: [23, 26], plate_fall: [26, 30],
@@ -65,4 +65,17 @@ test("text above the explosion waits until the opening smoke plate is gone", () 
   const at = (on: number) => checkLoop({ fps: 30, dur: 360, words: [], textOff: [], titleIn: null, firstTextOn: on }, t);
   assert.deepEqual(at(0.134), []);
   assert.match(at(0.1).join(), /seam frame must be fully covered/);
+});
+
+test("a clip's own loop numbers replace style.json's, the rest stays", () => {
+  const d = loopFor(t, { seam_frame: 24, start_until_frame: 79, plate_rise: [24, 25], plate_fall: [23, 24] });
+  assert.equal(d.voice_clear_after_s, 0.5);
+  assert.equal(startLen(d, d.seam_frame), 56);
+  assert.equal(endLen(d, d.seam_frame), 25);
+  // no flat plate on either side of the seam: the clip covers the frame by itself
+  for (const f of [0, 10, 55]) assert.equal(seamAt(f, 2818, d, 24).plate, 0);
+  for (const f of [2793, 2810, 2817]) assert.equal(seamAt(f, 2818, d, 24).plate, 0);
+  assert.deepEqual(loopFor(t, null), t);
+  assert.deepEqual(loopFor(t, { seam_frame: undefined }), t);
+  assert.throws(() => loopFor(t, { start_until_frame: 20 }), /not after seam_frame/);
 });

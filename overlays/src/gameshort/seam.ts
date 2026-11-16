@@ -16,6 +16,13 @@ export type LoopTokens = {
   title_cover_max: number;
 };
 
+/** style.json `loop` with one clip's own numbers over it (types.ts LoopOverride). */
+export const loopFor = (base: LoopTokens, o?: Partial<Pick<LoopTokens, "seam_frame" | "start_until_frame" | "plate_rise" | "plate_fall">> | null): LoopTokens => {
+  const t = { ...base, ...Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== null)) };
+  if (t.start_until_frame <= t.seam_frame) throw new Error(`gameshort: loop start_until_frame ${t.start_until_frame} is not after seam_frame ${t.seam_frame}`);
+  return t;
+};
+
 export type SeamFrame = { src: number | null; plate: number };
 
 const lerp01 = (v: number, a: number, b: number): number => (v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a));
