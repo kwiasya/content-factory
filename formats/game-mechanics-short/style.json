@@ -1,5 +1,5 @@
 {
-  "$comment": "Marker style for the game-mechanics short (how games really work). Read by overlays/src/gameshort/tokens.ts. The marker colour is the only accent and is defined only here.",
+  "$comment": "Marker style for the game-mechanics short (how games really work). Read by overlays/src/gameshort/tokens.ts. Two marker colours and no third: marker (red-orange, what the voice points at now) and marker_white (structure), both with the dark halo; they are defined only here.",
   "id": "game-mechanics-short/marker",
   "canvas": {
     "width": 1080,
@@ -8,6 +8,8 @@
   },
   "color": {
     "marker": "#FF5A36",
+    "marker_white": "#FFFFFF",
+    "marker_halo": "#000000",
     "ink": "#FFFFFF",
     "outline": "#000000",
     "smoke": "#C8C8C8"
@@ -83,7 +85,10 @@
     "label_write_s": 0.35,
     "fade_s": 0.2,
     "arrow_gap_px": 14,
-    "arrow_head_px": 26
+    "arrow_head_px": 26,
+    "$comment_halo": "every marker stroke (red or white) carries a dark halo: marker_halo at halo_alpha, halo_ratio x the stroke width on each side",
+    "halo_alpha": 0.72,
+    "halo_ratio": 0.4
   },
   "question": {
     "size": 92,
@@ -111,7 +116,7 @@
     "music_duck_db": -10,
     "voice_clear_before_s": 0.3,
     "voice_clear_after_s": 0.5,
-    "last_word_before_end_s": 1.2,
+    "last_word_before_explosion_s": 0,
     "title_readable_by_s": 1.2,
     "title_cover_max": 0.01
   },

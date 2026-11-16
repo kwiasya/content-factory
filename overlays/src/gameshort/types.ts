@@ -33,9 +33,23 @@ export type Cue = {
   label_dx?: number;
   label_dy?: number;
   seed?: number;
+  /** The label's text changes in place at these times (no fade, no rewrite): one label that
+   * follows the game's state ("1 in 3" → "1 in 6"). Times lie inside (at, until). */
+  steps?: { at: number; label: L10n }[];
+  /** Stroke colour of a loop, arrow or underline: red-orange (`marker`, default) for what the
+   * voice points at now, `white` for structure. */
+  color?: "marker" | "white";
 };
 
+/** A screen box labels must not cover (a counter drawn in the plate), frames from..to inclusive. */
+export type KeepOut = { what: string; from_f: number; to_f: number; box: [number, number, number, number] };
+
 export type Timed = { from: number; to: number };
+
+/** Optional top-level fields may be null. Remotion merges input props over the Studio's
+ * default props, so a field left out of a render's props would come back from the sample;
+ * real props (props.ts buildProps) write every optional field, null when absent. */
+export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", "question", "cuts", "keepOut", "noCaption"] as const;
 
 export type GameShortProps = {
   lang: Lang;
@@ -43,19 +57,21 @@ export type GameShortProps = {
   vo: Partial<Record<Lang, Vo>>;
   cues: Cue[];
   anchors: Record<string, Anchor>;
-  plate?: { src: string; kind: "image" | "video" };
+  plate?: { src: string; kind: "image" | "video" } | null;
   /** `audio`: the boom as PCM with `audioPadFrames` (>= 2) silent frames in front (see seam.ts boomParts).
    * `coverage`: gameshort-coverage/1 map of the keyed video (gameshort.mjs coverage); required with a title. */
-  explosion?: { video: string; audio?: string; audioPadFrames?: number; seamFrame?: number; coverage?: string };
-  music?: { src: string };
-  title?: Timed & { text: L10n };
-  quote?: Timed & { name: L10n; line: string };
-  question?: Timed & { text: L10n };
+  explosion?: { video: string; audio?: string; audioPadFrames?: number; seamFrame?: number; coverage?: string } | null;
+  music?: { src: string } | null;
+  title?: (Timed & { text: L10n }) | null;
+  quote?: (Timed & { name: L10n; line: string }) | null;
+  question?: (Timed & { text: L10n }) | null;
   /** Scene cuts (s), such as dips to black: no note lives across one, and a caption page
    * leaves or arrives on the cut instead of a moment beside it (cues.ts). */
-  cuts?: number[];
+  cuts?: number[] | null;
+  /** Screen boxes labels must not cover (plate counters), from the anchors file's `boxes`. */
+  keepOut?: KeepOut[] | null;
   /** Word-level display overrides are already in vo; these ids get no bottom caption. */
-  noCaption?: string[];
+  noCaption?: string[] | null;
 };
 
 export const pick = (t: L10n, lang: Lang, what: string): string => {

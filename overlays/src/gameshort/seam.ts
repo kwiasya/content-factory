@@ -10,7 +10,8 @@ export type LoopTokens = {
   plate_fall: number[];
   voice_clear_before_s: number;
   voice_clear_after_s: number;
-  last_word_before_end_s: number;
+  /** The last word ends at least this long before the end explosion starts. */
+  last_word_before_explosion_s: number;
   title_readable_by_s: number;
   title_cover_max: number;
 };
@@ -87,6 +88,8 @@ export type TimelineFacts = {
   /** Times (s) when on-screen text elements are fully gone. */
   textOff: { what: string; t: number }[];
   titleIn: number | null;
+  /** When the first text above the explosion (the first caption page) starts to show. */
+  firstTextOn?: number | null;
   /** The hook title's ink box and the time it starts to fade; with the coverage map, the
    * title must be clear of the explosion from title_readable_by_s on. */
   title?: { box: Box; outAt: number } | null;
@@ -98,10 +101,14 @@ export const checkLoop = (x: TimelineFacts, t: LoopTokens, seam = t.seam_frame):
   const out: string[] = [];
   const T = x.dur / x.fps;
   const endStart = (x.dur - endLen(t, seam)) / x.fps;
+  // The opening smoke plate is gone on the first frame whose source frame reaches plate_fall's end.
+  const plateGone = (t.plate_fall[1] - seam) / x.fps;
   if (x.dur < startLen(t, seam) + endLen(t, seam)) out.push(`duration ${x.dur} f is shorter than both explosion segments`);
   const lastE = Math.max(0, ...x.words.map((w) => w.e));
-  if (x.words.length && lastE > T - t.last_word_before_end_s + 1e-9)
-    out.push(`last word ends at ${lastE.toFixed(3)} s, later than ${t.last_word_before_end_s} s before the end (${(T - t.last_word_before_end_s).toFixed(3)} s)`);
+  if (x.words.length && lastE > endStart - t.last_word_before_explosion_s + 1e-9)
+    out.push(`last word ends at ${lastE.toFixed(3)} s, later than ${t.last_word_before_explosion_s} s before the end explosion starts (${endStart.toFixed(3)} s)`);
+  if (x.firstTextOn !== undefined && x.firstTextOn !== null && x.firstTextOn < plateGone - 1e-9)
+    out.push(`text is on screen at ${x.firstTextOn.toFixed(3)} s, before the opening smoke plate is gone (${plateGone.toFixed(3)} s): the seam frame must be fully covered`);
   for (const w of x.words) {
     if (w.e > T - t.voice_clear_before_s + 1e-9 || w.s < t.voice_clear_after_s - 1e-9)
       out.push(`voice in ${w.line} at ${w.s.toFixed(3)}–${w.e.toFixed(3)} s falls in the seam's quiet window`);

@@ -7,7 +7,12 @@ import type { Anchor } from "./types.ts";
 
 export type Pt = { x: number; y: number };
 
-export type AnchorRow = { frame: number; points: Record<string, { x: number; y: number; ok?: boolean }> };
+export type AnchorRow = {
+  frame: number;
+  points: Record<string, { x: number; y: number; ok?: boolean }>;
+  /** Screen boxes drawn in the plate on this frame (counters), labels must avoid them. */
+  boxes?: { cls: string; r: [number, number, number, number] }[];
+};
 
 /** Parse anchors-<lang>.jsonl; rows must be frames 0..n-1 in order. */
 export const parseAnchorRows = (text: string): AnchorRow[] => {

@@ -32,7 +32,7 @@
 //
 // Every external command is bounded.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -85,9 +85,12 @@ if (cmd === "props") {
   const lang = opt("lang", "en");
   const video = JSON.parse(readFileSync(join(v, "video.json"), "utf8"));
   const P = video.paths;
+  // A file reaches the public dir only through assets/: find its hard link there by inode
+  // (names may differ, e.g. plates-v3/scene-en.mp4 -> assets/scene-en-v3.mp4).
   const media = (rel) => {
-    const f = rel.split("/").pop();
-    if (!existsSync(join(v, "assets", f))) throw new Error(`${f} is not in ${join(v, "assets")} (hard-link it there)`);
+    const ino = statSync(join(v, rel)).ino;
+    const f = readdirSync(join(v, "assets")).find((n) => statSync(join(v, "assets", n)).ino === ino);
+    if (!f) throw new Error(`${rel} has no hard link in ${join(v, "assets")} (ln it there)`);
     return `gs-media/${slug}/${f}`;
   };
   const vo = JSON.parse(readFileSync(join(v, P.vo[lang]), "utf8"));

@@ -4,7 +4,7 @@ import { boomParts, boxCoverage, checkLoop, endLen, seamAt, startLen, type Cover
 
 const t = {
   seam_frame: 26, start_until_frame: 103, plate_rise: [23, 26], plate_fall: [26, 30],
-  voice_clear_before_s: 0.3, voice_clear_after_s: 0.5, last_word_before_end_s: 1.2, title_readable_by_s: 1.2, title_cover_max: 0.01,
+  voice_clear_before_s: 0.3, voice_clear_after_s: 0.5, last_word_before_explosion_s: 0, title_readable_by_s: 1.2, title_cover_max: 0.01,
 };
 
 test("frame 0 and the last frame both show source frame 26 under a full plate", () => {
@@ -51,4 +51,18 @@ test("the hook title area must be clear of the explosion from 1.2 s", () => {
   assert.match(checkLoop({ ...base, title: top, coverage: m }, t).join(), /covered by the explosion at frame 36/);
   assert.deepEqual(checkLoop({ ...base, title: low, coverage: m }, t), []);
   assert.match(checkLoop({ ...base, title: low, coverage: null }, t).join(), /no explosion coverage map/);
+});
+
+test("the last word may end right up to the end explosion's start, not after it", () => {
+  // dur 360: the end explosion starts at frame 333 = 11.1 s
+  const at = (e: number) => checkLoop({ fps: 30, dur: 360, words: [{ s: 1, e, line: "a" }], textOff: [], titleIn: null }, t);
+  assert.deepEqual(at(11.1), []);
+  assert.match(at(11.15).join(), /before the end explosion starts \(11.100 s\)/);
+});
+
+test("text above the explosion waits until the opening smoke plate is gone", () => {
+  // plate_fall ends at source 30 = output frame 4 = 0.133 s
+  const at = (on: number) => checkLoop({ fps: 30, dur: 360, words: [], textOff: [], titleIn: null, firstTextOn: on }, t);
+  assert.deepEqual(at(0.134), []);
+  assert.match(at(0.1).join(), /seam frame must be fully covered/);
 });

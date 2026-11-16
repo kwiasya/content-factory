@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AnchorRow } from "./anchors.ts";
-import { buildProps, cueFrames, withCaptionTimes } from "./props.ts";
-import type { Cue } from "./types.ts";
+import { buildProps, cueFrames, keepOutFrom, mergeSwaps, withCaptionTimes } from "./props.ts";
+import { OPTIONAL_PROPS, type Cue } from "./types.ts";
 
 const rows: AnchorRow[] = Array.from({ length: 300 }, (_, f) => ({ frame: f, points: { CA: { x: 400 + f, y: 700, ok: true } } }));
 const cue: Cue = { id: "n", kind: "figure", anchor: "CA", at: 2.0, until: 3.0, label: { en: "×½" } };
@@ -24,7 +24,10 @@ test("buildProps keys the cue's anchor over its life and carries the rest throug
   assert.deepEqual(p.cuts, [4, 8]);
   assert.equal(p.vo.en?.audio, "gs-media/x/mix.wav");
   assert.equal(p.title?.text.en, "T");
-  assert.equal(p.music, undefined);
+  assert.equal(p.music, null);
+  // every optional field is present, so the Studio's defaults can never fill one in
+  for (const k of OPTIONAL_PROPS) assert.ok(k in p, k);
+  assert.equal(p.question, null);
 });
 
 test("buildProps refuses anchors of another length", () => {
@@ -43,4 +46,34 @@ test("caption times replace word s/e only and must match the vo word for word", 
   const wrong = { lines: [{ ...vo.lines[0], words: [{ w: "Hello", s: 1, e: 1.2 }, { w: "there.", s: 1.4, e: 2 }] }] };
   assert.throws(() => withCaptionTimes(vo, wrong), /word 0 is "Hi", its caption time is for "Hello"/);
   assert.throws(() => withCaptionTimes(vo, { lines: [{ ...vo.lines[0], id: "l9" }] }), /no line l1/);
+});
+
+test("touching cues on one anchor become one label whose text steps in place", () => {
+  const base = { kind: "figure" as const, anchor: "PLOT", label_dx: -240, label_dy: -190, seed: 9 };
+  const cues: Cue[] = [
+    { ...base, id: "plot-odds-2", at: 69.106, until: 71.474, label: { en: "1 in 6" } },
+    { ...base, id: "plot-odds-1", at: 62.2, until: 69.106, label: { en: "1 in 3" } },
+    { ...base, id: "plot-odds-3", at: 71.474, until: 72.054, label: { en: "1 in 3" } },
+    { id: "other", kind: "figure", anchor: "CA", at: 70, until: 71, label: { en: "x" } },
+  ];
+  const m = mergeSwaps(cues);
+  assert.equal(m.length, 2);
+  const plot = m.find((c) => c.anchor === "PLOT")!;
+  assert.equal(plot.id, "plot-odds");
+  assert.equal(plot.at, 62.2);
+  assert.equal(plot.until, 72.054);
+  assert.equal(plot.label?.en, "1 in 3");
+  assert.deepEqual(plot.steps, [{ at: 69.106, label: { en: "1 in 6" } }, { at: 71.474, label: { en: "1 in 3" } }]);
+  // a gap, another placement or another anchor keeps cues apart
+  assert.equal(mergeSwaps([{ ...base, id: "a", at: 1, until: 2, label: { en: "a" } }, { ...base, id: "b", at: 2.5, until: 3, label: { en: "b" } }]).length, 2);
+  assert.equal(mergeSwaps([{ ...base, id: "a", at: 1, until: 2, label: { en: "a" } }, { ...base, label_dx: 0, id: "b", at: 2, until: 3, label: { en: "b" } }]).length, 2);
+});
+
+test("keep-out boxes come from the anchors' boxes as runs of frames", () => {
+  const box = { cls: "counter", r: [120, 300, 888, 472] as [number, number, number, number] };
+  const rs: AnchorRow[] = Array.from({ length: 10 }, (_, f) => ({ frame: f, points: {}, boxes: f >= 2 && f <= 4 || f >= 7 ? [box] : [] }));
+  assert.deepEqual(keepOutFrom(rs), [
+    { what: "counter", from_f: 2, to_f: 4, box: [120, 300, 888, 472] },
+    { what: "counter", from_f: 7, to_f: 9, box: [120, 300, 888, 472] },
+  ]);
 });

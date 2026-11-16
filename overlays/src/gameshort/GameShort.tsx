@@ -18,9 +18,9 @@ import {
 } from "remotion";
 import { fitBlock, pageOpacity, paginate, timePages, wordOpacity, type Block, type Measure, type TimedPage } from "./captionFit";
 import { anchorAt } from "./anchors";
-import { checkCues, snapPagesToCuts } from "./cues";
+import { checkCues, checkLabelBoxes, clipPagesAt, labelAt, snapPagesToCuts } from "./cues";
 import { css, loadGsFonts, measureWith } from "./fonts";
-import { arrowPaths, boxExit, clampBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
+import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
 import { boomParts, checkLoop, endLen, seamAt, startLen, type Box, type CoverageMap } from "./seam";
 import { dbToGain, gs } from "./tokens";
 import { pick, type Cue, type GameShortProps, type Lang, type Vo, type VoLine } from "./types";
@@ -95,7 +95,8 @@ type Layout = {
   title: { words: string[]; block: Block } | null;
   question: { words: string[]; block: Block } | null;
   quote: { words: string[]; block: Block; times: { s: number; e: number }[] | null; name: string; nameW: number } | null;
-  labels: Record<string, { text: string; w: number; h: number }>;
+  /** Per cue: the widest of its texts (w, for placement and the overlap check) and each text's own width. */
+  labels: Record<string, { w: number; h: number; widths: Record<string, number> }>;
 };
 
 /** Split display text into words; a lone dash sticks to the word before it. */
@@ -108,6 +109,8 @@ const tokens = (text: string): string[] =>
 
 const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure, measureHand: Measure): Layout => {
   const lang = p.lang;
+  // Text is gone when the end explosion starts: the last page's hold is cut there.
+  const textEnd = (p.durationInFrames - (p.explosion ? endLen(gs.loop, p.explosion.seamFrame ?? gs.loop.seam_frame) : 0)) / gs.canvas.fps;
   const lines = (vo?.lines ?? []).slice().sort((a, b) => a.start - b.start);
   const skip = new Set([...(p.noCaption ?? []), ...(p.quote ? [p.quote.line] : [])]);
   const shown = lines.filter((l) => !skip.has(l.id));
@@ -118,7 +121,7 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
     const next = shown[n + 1];
     const nextStart = next ? Math.min(...next.words.map((w) => w.s)) : null;
     const timed = timePages(l.id, pg, l.words, l.end, nextStart, gs.caption.lead_s, gs.caption.hold_s).map((tp) => ({ ...tp, words, times: l.words }));
-    pages.push(...snapPagesToCuts(timed, p.cuts ?? [], CUT_SNAP_S));
+    pages.push(...clipPagesAt(snapPagesToCuts(timed, p.cuts ?? [], CUT_SNAP_S), textEnd));
   });
   const title = p.title ? (() => {
     const words = tokens(pick(p.title.text, lang, "title"));
@@ -141,8 +144,9 @@ const buildLayout = (p: GameShortProps, vo: Vo | undefined, measureCap: Measure,
   const labels: Layout["labels"] = {};
   for (const c of p.cues) {
     if (!c.label) continue;
-    const text = pick(c.label, lang, `cue ${c.id} label`);
-    labels[c.id] = { text, w: measureHand(text, gs.note.label_size), h: gs.note.label_size * 1.1 };
+    const texts = [c.label, ...(c.steps ?? []).map((s) => s.label)].map((l, i) => pick(l, lang, `cue ${c.id} label${i ? ` step ${i}` : ""}`));
+    const widths = Object.fromEntries(texts.map((tx) => [tx, measureHand(tx, gs.note.label_size)]));
+    labels[c.id] = { w: Math.max(...Object.values(widths)), h: gs.note.label_size * 1.1, widths };
   }
   return { pages, title, question, quote, labels };
 };
@@ -276,12 +280,11 @@ const Note: React.FC<{ t: number; f: number; cue: Cue; p: GameShortProps; label?
   const safeY = gs.safe.content_y as [number, number];
   let lc: Pt | null = null;
   let arrow: { shaft: string; head: string } | null = null;
+  const text = label ? pick(labelAt(cue, t) ?? {}, p.lang, `cue ${cue.id} label`) : "";
   if (label) {
-    // The label box as drawn: padded for glyph overhang, then tilted.
-    const tilt = (Math.abs(N.label_tilt_deg) * Math.PI) / 180;
-    const bw = (label.w + 48) * Math.cos(tilt) + label.h * Math.sin(tilt);
-    const bh = (label.w + 48) * Math.sin(tilt) + label.h * Math.cos(tilt);
-    lc = clampBox({ x: a.x + (cue.label_dx ?? 0), y: a.y + (cue.label_dy ?? 0) }, bw, bh, safeX, safeY);
+    // The label box as drawn (padded for glyph overhang, tilted), sized by the widest text so a
+    // label that changes in place keeps its place; the same box the overlap check uses.
+    lc = labelBox(a, cue.label_dx ?? 0, cue.label_dy ?? 0, label.w, label.h, N.label_tilt_deg, safeX, safeY).c;
     if (cue.kind === "loop" || cue.kind === "arrow") {
       const hit = cue.kind === "loop" ? nearest(pts, lc) : a;
       const dx = lc.x - hit.x;
@@ -298,23 +301,31 @@ const Note: React.FC<{ t: number; f: number; cue: Cue; p: GameShortProps; label?
   const pWrite = ramp(t, tWrite, N.label_write_s);
   const stroke = {
     fill: "none",
-    stroke: gs.color.marker,
+    stroke: cue.color === "white" ? gs.color.marker_white : gs.color.marker,
     strokeWidth: N.stroke_px,
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
   };
+  // The dark halo under every marker stroke: halo_ratio × the stroke width on each side.
+  const halo = { ...stroke, stroke: gs.color.marker_halo, strokeOpacity: N.halo_alpha, strokeWidth: N.stroke_px * (1 + 2 * N.halo_ratio) };
+  const pen = (d: string, prog: number, key: string) => (
+    <React.Fragment key={key}>
+      <path d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - prog} {...halo} />
+      <path d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - prog} {...stroke} />
+    </React.Fragment>
+  );
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <svg width={gs.canvas.width} height={gs.canvas.height} style={{ position: "absolute", left: 0, top: 0 }}>
-        {shape ? <path d={shape} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - pShape} {...stroke} /> : null}
-        {arrow && pShaft > 0 ? <path d={arrow.shaft} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - pShaft} {...stroke} /> : null}
-        {arrow && pHead > 0 ? <path d={arrow.head} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - pHead} {...stroke} /> : null}
+        {shape ? pen(shape, pShape, "shape") : null}
+        {arrow && pShaft > 0 ? pen(arrow.shaft, pShaft, "shaft") : null}
+        {arrow && pHead > 0 ? pen(arrow.head, pHead, "head") : null}
       </svg>
       {label && lc && pWrite > 0 ? (
         <div
           style={{
             position: "absolute",
-            left: lc.x - label.w / 2 - 24,
+            left: lc.x - label.widths[text] / 2 - 24,
             top: lc.y - label.h / 2,
             padding: "0 24px",
             rotate: `${N.label_tilt_deg}deg`,
@@ -322,7 +333,7 @@ const Note: React.FC<{ t: number; f: number; cue: Cue; p: GameShortProps; label?
             clipPath: `inset(-20% ${(1 - pWrite) * 100}% -20% 0)`,
           }}
         >
-          {label.text}
+          {text}
         </div>
       ) : null}
     </AbsoluteFill>
@@ -450,12 +461,22 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
     const words = (vo?.lines ?? []).flatMap((l) => l.words.map((w) => ({ ...w, line: l.id })));
     const titleIn = layout.title && p.title ? p.title.from + (layout.title.words.length - 1) * T.word_stagger_s + T.word_in_s : null;
     const title = layout.title && p.title ? { box: titleBox(layout.title, measureWith("caption")), outAt: p.title.to } : null;
+    const firstTextOn = layout.pages.length ? Math.min(...layout.pages.map((pg) => pg.start)) : null;
     const problems = checkLoop(
-      { fps, dur, words, textOff, titleIn, title: p.explosion ? title : null, coverage: ready?.coverage ?? null },
+      { fps, dur, words, textOff, titleIn, firstTextOn: p.explosion ? firstTextOn : null, title: p.explosion ? title : null, coverage: ready?.coverage ?? null },
       gs.loop,
       p.explosion?.seamFrame ?? gs.loop.seam_frame,
     );
     problems.push(...checkCues(p.cues, p.cuts ?? [], gs.note.fade_s));
+    const safeX = gs.safe.content_x as [number, number];
+    const safeY = gs.safe.content_y as [number, number];
+    const boxAt = (c: Cue, f: number) => {
+      const lb = layout.labels[c.id];
+      if (!lb) return null;
+      const a = anchorAt(p.anchors[c.anchor], c.anchor, f);
+      return labelBox(a, c.label_dx ?? 0, c.label_dy ?? 0, lb.w, lb.h, gs.note.label_tilt_deg, safeX, safeY).box;
+    };
+    problems.push(...checkLabelBoxes(p.cues, fps, gs.note.fade_s, boxAt, p.keepOut ?? []));
     if (problems.length) throw new Error(`gameshort loop rules:\n- ${problems.join("\n- ")}`);
   }, [layout, p, vo, fps, dur, ready]);
   const t = frame / fps;
@@ -474,11 +495,13 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
           {p.cues.map((c) => (
             <Note key={c.id} t={t} f={frame} cue={c} p={p} label={layout.labels[c.id]} />
           ))}
-          <Captions t={t} l={layout} />
           {layout.question ? <Question t={t} p={p} l={layout.question} /> : null}
         </AbsoluteFill>
       ) : null}
       <Explosion p={p} />
+      {/* Captions ride above the explosion: the voice starts under the opening tail, and the
+          first page must read there. checkLoop keeps them off the seam frames. */}
+      {layout ? <Captions t={t} l={layout} /> : null}
       <Sound p={p} vo={vo} />
     </AbsoluteFill>
   );

@@ -107,3 +107,20 @@ export const boxExit = (c: Pt, w: number, h: number, t: Pt, gap: number): Pt => 
   const len = Math.hypot(dx, dy) || 1;
   return { x: c.x + dx * s + (dx / len) * gap, y: c.y + dy * s + (dy / len) * gap };
 };
+
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** The drawn label of a note: its centre (offset from the anchor, kept inside the safe zone)
+ * and its box, padded for glyph overhang (`pad` each side) and tilted by `tiltDeg`. */
+export const labelBox = (
+  a: Pt, dx: number, dy: number, w: number, h: number, tiltDeg: number,
+  safeX: [number, number], safeY: [number, number], pad = 24,
+): { c: Pt; w: number; h: number; box: Box } => {
+  const tilt = (Math.abs(tiltDeg) * Math.PI) / 180;
+  const bw = (w + 2 * pad) * Math.cos(tilt) + h * Math.sin(tilt);
+  const bh = (w + 2 * pad) * Math.sin(tilt) + h * Math.cos(tilt);
+  const c = clampBox({ x: a.x + dx, y: a.y + dy }, bw, bh, safeX, safeY);
+  return { c, w: bw, h: bh, box: { x0: c.x - bw / 2, y0: c.y - bh / 2, x1: c.x + bw / 2, y1: c.y + bh / 2 } };
+};
+
+export const boxesOverlap = (a: Box, b: Box): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
