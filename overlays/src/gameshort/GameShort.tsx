@@ -21,7 +21,7 @@ import { anchorAt } from "./anchors";
 import { checkCues, checkLabelBoxes, clipPagesAt, labelAt, snapPagesToCuts } from "./cues";
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
-import { quoteCards, quoteTops } from "./quote";
+import { photoBox, quoteCards, quoteTops } from "./quote";
 import { boomParts, checkLoop, endLen, loopFor, seamAt, startLen, type Box, type CoverageMap, type LoopTokens } from "./seam";
 import { dbToGain, gs } from "./tokens";
 import { pick, type Cue, type GameShortProps, type Lang, type QuoteCard, type Vo, type VoLine } from "./types";
@@ -234,7 +234,8 @@ const Quote: React.FC<{ t: number; l: Layout["quotes"][number] }> = ({ t, l }) =
   const op = Math.min(ramp(t, q.from, Q.fade_s), 1 - ramp(t, q.to, Q.fade_s));
   if (op <= 0) return null;
   const h = l.block.lines.length * l.block.size * Q.line_height;
-  const tops = quoteTops(q.photo, Q);
+  const box = photoBox(q.photoSize, Q);
+  const tops = quoteTops(q.photo ? box.h : null, Q);
   const nameTop = tops.words + h + Q.name_gap_px;
   const write = ramp(t, q.from + 0.1, gs.note.label_write_s);
   const rise = easeOut(ramp(t, q.from, Q.photo_in_s));
@@ -245,11 +246,12 @@ const Quote: React.FC<{ t: number; l: Layout["quotes"][number] }> = ({ t, l }) =
           src={src(q.photo)}
           style={{
             position: "absolute",
-            left: gs.caption.center_x - Q.photo_size / 2,
+            left: gs.caption.center_x - box.w / 2,
             top: tops.photo,
-            width: Q.photo_size,
-            height: Q.photo_size,
+            width: box.w,
+            height: box.h,
             objectFit: "cover",
+            ...(q.photoPixelated ? { imageRendering: "pixelated" as const } : {}),
             opacity: rise,
             translate: `0px ${(1 - rise) * Q.photo_rise_px}px`,
             boxShadow: Q.photo_shadow,

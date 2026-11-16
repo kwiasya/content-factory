@@ -53,7 +53,16 @@ export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", 
 
 /** One quote card: the quoted person's voice-over line built word by word, the name in handwriting
  * and, optionally, their photo above the words (a public path; a silhouette when none exists). */
-export type QuoteCard = Timed & { name: L10n; line: string; photo?: string | null };
+export type QuoteCard = Timed & {
+  name: L10n;
+  line: string;
+  photo?: string | null;
+  /** The photo's own size in pixels (gameshort.mjs props reads it): the card keeps its aspect, so a wide image
+   * such as a 1996 FAQ header fits. Without it the photo is cropped to a square. */
+  photoSize?: [number, number] | null;
+  /** Scale the photo with nearest-neighbour sampling (a small old image blown up). */
+  photoPixelated?: boolean | null;
+};
 
 /** Loop numbers of one explosion clip, over style.json `loop` (frames of the clip). */
 export type LoopOverride = { seam_frame?: number; start_until_frame?: number; plate_rise?: number[]; plate_fall?: number[] };

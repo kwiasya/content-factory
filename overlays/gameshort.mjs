@@ -100,7 +100,19 @@ if (cmd === "props") {
   const ex = P.explosion;
   // Quote photos are Video-folder paths in the cue fragment; they reach the render as public paths.
   const fragment = JSON.parse(readFileSync(join(v, P.cues[lang]), "utf8"));
-  const withPhoto = (q) => (q && q.photo ? { ...q, photo: media(q.photo) } : q);
+  // The photo's pixel size (the card keeps its aspect); a small image blown up 1.5x or more is scaled pixelated.
+  const pxSize = (rel) => {
+    const r = spawnSync("node", [bounded, "60", "--", "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(v, rel)]);
+    if (r.status !== 0) throw new Error(`ffprobe failed on ${rel}: ${r.stderr}`);
+    const [w, h] = String(r.stdout).trim().split(",").map(Number);
+    return [w, h];
+  };
+  const withPhoto = (q) => {
+    if (!q || !q.photo) return q;
+    const size = pxSize(q.photo);
+    const box = Math.min(style.quote.max_w / size[0], style.quote.photo_size / size[1]);
+    return { ...q, photo: media(q.photo), photoSize: size, photoPixelated: box >= 1.5 };
+  };
   fragment.quote = withPhoto(fragment.quote);
   if (fragment.quotes) fragment.quotes = fragment.quotes.map(withPhoto);
   const props = buildProps({

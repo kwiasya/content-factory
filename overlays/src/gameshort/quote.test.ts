@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { quoteCards, quoteTops } from "./quote.ts";
+import { photoBox, quoteCards, quoteTops } from "./quote.ts";
 
 const a = { from: 3, to: 6, line: "q1", name: { en: "A" } };
 const b = { from: 20, to: 24, line: "q2", name: { en: "B" }, photo: "gs-media/x/b.jpg" };
@@ -16,9 +16,16 @@ test("two cards may not quote one line or overlap", () => {
   assert.throws(() => quoteCards({ quotes: [a, { ...b, from: 5 }] }), /overlap in time/);
 });
 
-test("a photo pushes the words down by its size and gap", () => {
-  const Q = { top_y: 330, photo_size: 340, photo_gap_px: 36 };
-  assert.deepEqual(quoteTops(b.photo, Q), { photo: 330, words: 706 });
-  assert.deepEqual(quoteTops(undefined, Q), { photo: null, words: 330 });
+test("a photo pushes the words down by its height and gap", () => {
+  const Q = { top_y: 330, photo_size: 340, photo_gap_px: 36, max_w: 696 };
+  assert.deepEqual(quoteTops(340, Q), { photo: 330, words: 706 });
+  assert.deepEqual(quoteTops(308, Q), { photo: 330, words: 674 });
   assert.deepEqual(quoteTops(null, Q), { photo: null, words: 330 });
+});
+
+test("the photo box keeps a known image's aspect inside max_w × photo_size, else a square", () => {
+  const Q = { top_y: 330, photo_size: 340, photo_gap_px: 36, max_w: 696 };
+  assert.deepEqual(photoBox(null, Q), { w: 340, h: 340 });
+  assert.deepEqual(photoBox([438, 194], Q), { w: 696, h: 308 });
+  assert.deepEqual(photoBox([240, 280], Q), { w: 291, h: 340 });
 });
