@@ -17,24 +17,53 @@ import {
   useVideoConfig,
   type CalculateMetadataFunction,
 } from "remotion";
-import { pageOpacity, paginate, timePages, wordOpacity, type Block, type Measure, type TimedPage } from "../gameshort/captionFit";
+import {
+  pageOpacity,
+  paginate,
+  timePages,
+  wordOpacity,
+  type Block,
+  type Measure,
+  type TimedPage,
+} from "../gameshort/captionFit";
 import { anchorAt } from "../gameshort/anchors";
 import { checkLabelBoxes, labelAt, snapPagesToCuts } from "../gameshort/cues";
 import { css, loadGsFonts, measureWith } from "../gameshort/fonts";
-import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "../gameshort/marker";
+import {
+  arrowPaths,
+  boxExit,
+  labelBox,
+  loopPoints,
+  nearest,
+  smoothPath,
+  underlinePath,
+  type Pt,
+} from "../gameshort/marker";
 import { photoBox, quoteCards, quoteTops, waveLine } from "../gameshort/quote";
-import { pick, type Cue, type Lang, type QuoteCard, type Vo } from "../gameshort/types";
+import {
+  pick,
+  type Cue,
+  type Lang,
+  type QuoteCard,
+  type Vo,
+} from "../gameshort/types";
 import { blackAt, clamp01, easeInOut, moveAt } from "./geom";
 import { gl } from "./tokens";
 import type { Diagram, GameLongProps, Shot } from "./types";
 
 const W = gl.canvas.width;
 const H = gl.canvas.height;
-const ramp = (t: number, a: number, len: number): number => clamp01((t - a) / len);
+const ramp = (t: number, a: number, len: number): number =>
+  clamp01((t - a) / len);
 const easeOut = (v: number): number => 1 - Math.pow(1 - v, 3);
-const src = (p: string): string => (/^(https?:|data:|blob:)/.test(p) ? p : staticFile(p));
+const src = (p: string): string =>
+  /^(https?:|data:|blob:)/.test(p) ? p : staticFile(p);
 const CUT_SNAP_S = 0.25;
-const QUOTES: Record<Lang, [string, string]> = { en: ["“", "”"], ru: ["«", "»"], de: ["„", "“"] };
+const QUOTES: Record<Lang, [string, string]> = {
+  en: ["“", "”"],
+  ru: ["«", "»"],
+  de: ["„", "“"],
+};
 const SAFE_X = gl.safe.content_x as [number, number];
 const SAFE_Y = gl.safe.content_y as [number, number];
 const N = gl.note;
@@ -70,21 +99,50 @@ const strokeOf = (color: "marker" | "white" | undefined) => ({
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
 });
-const haloOf = (s: ReturnType<typeof strokeOf>) => ({ ...s, stroke: gl.color.marker_halo, strokeOpacity: N.halo_alpha, strokeWidth: N.stroke_px * (1 + 2 * N.halo_ratio) });
+const haloOf = (s: ReturnType<typeof strokeOf>) => ({
+  ...s,
+  stroke: gl.color.marker_halo,
+  strokeOpacity: N.halo_alpha,
+  strokeWidth: N.stroke_px * (1 + 2 * N.halo_ratio),
+});
 
 /** A marker stroke drawn on to `prog` (0..1), dark halo under it. */
-const Pen: React.FC<{ d: string; prog: number; color?: "marker" | "white" }> = ({ d, prog, color }) => {
+const Pen: React.FC<{
+  d: string;
+  prog: number;
+  color?: "marker" | "white";
+}> = ({ d, prog, color }) => {
   const s = strokeOf(color);
   return (
     <>
-      <path d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - prog} {...haloOf(s)} />
-      <path d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - prog} {...s} />
+      <path
+        d={d}
+        pathLength={1}
+        strokeDasharray="1 1"
+        strokeDashoffset={1 - prog}
+        {...haloOf(s)}
+      />
+      <path
+        d={d}
+        pathLength={1}
+        strokeDasharray="1 1"
+        strokeDashoffset={1 - prog}
+        {...s}
+      />
     </>
   );
 };
 
 /** Handwritten text centred on (x, y), written left to right over `p` (0..1). */
-const Hand: React.FC<{ text: string; x: number; y: number; w: number; size: number; p: number; tilt?: number }> = ({ text, x, y, w, size, p, tilt }) =>
+const Hand: React.FC<{
+  text: string;
+  x: number;
+  y: number;
+  w: number;
+  size: number;
+  p: number;
+  tilt?: number;
+}> = ({ text, x, y, w, size, p, tilt }) =>
   p > 0 ? (
     <div
       style={{
@@ -112,11 +170,22 @@ const BlockLines: React.FC<{
 }> = ({ words, block, lh, cx, top, width, wordStyle }) => (
   <>
     {block.lines.map((line, li) => (
-      <div key={li} style={{ position: "absolute", left: cx - width / 2, width, top: top + li * block.size * lh, ...capFont(block.size, lh) }}>
+      <div
+        key={li}
+        style={{
+          position: "absolute",
+          left: cx - width / 2,
+          width,
+          top: top + li * block.size * lh,
+          ...capFont(block.size, lh),
+        }}
+      >
         {line.map((wi, j) => (
           <React.Fragment key={wi}>
             {j > 0 ? " " : ""}
-            <span style={{ display: "inline-block", ...wordStyle(wi) }}>{words[wi]}</span>
+            <span style={{ display: "inline-block", ...wordStyle(wi) }}>
+              {words[wi]}
+            </span>
           </React.Fragment>
         ))}
       </div>
@@ -128,13 +197,28 @@ type Page = TimedPage & { words: string[]; times: { s: number; e: number }[] };
 
 type Layout = {
   pages: Page[];
-  quotes: { q: QuoteCard; words: string[]; pages: Page[]; name: string; nameW: number; size: number; lines: number }[];
-  labels: Record<string, { w: number; h: number; widths: Record<string, number> }>;
+  quotes: {
+    q: QuoteCard;
+    words: string[];
+    pages: Page[];
+    name: string;
+    nameW: number;
+    size: number;
+    lines: number;
+  }[];
+  labels: Record<
+    string,
+    { w: number; h: number; widths: Record<string, number> }
+  >;
   /** Width of each diagram text at its size. */
   texts: Record<string, number>;
 };
 
-const buildLayout = (p: GameLongProps, measureCap: Measure, measureHand: Measure): Layout => {
+const buildLayout = (
+  p: GameLongProps,
+  measureCap: Measure,
+  measureHand: Measure,
+): Layout => {
   const lang = p.lang;
   const fps = gl.canvas.fps;
   const cards = quoteCards(p);
@@ -144,48 +228,132 @@ const buildLayout = (p: GameLongProps, measureCap: Measure, measureHand: Measure
   const skip = new Set([...(p.noCaption ?? []), ...cards.map((q) => q.line)]);
   const shown = lines.filter((l) => !skip.has(l.id) && l.words.length);
   const C = gl.caption;
-  const clip = (pg: Page[], t: number) => pg.map((x) => (x.end > t ? { ...x, end: Math.max(x.start, t) } : x));
+  const clip = (pg: Page[], t: number) =>
+    pg.map((x) => (x.end > t ? { ...x, end: Math.max(x.start, t) } : x));
   const pages: Page[] = [];
   shown.forEach((l, n) => {
     const words = l.words.map((w) => w.w);
     const pg = paginate(words, measureCap, C, `${lang}/${l.id}`);
     const next = shown[n + 1];
     const nextStart = next ? Math.min(...next.words.map((w) => w.s)) : null;
-    const timed = timePages(l.id, pg, l.words, l.end, nextStart, C.lead_s, C.hold_s).map((tp) => ({ ...tp, words, times: l.words }));
+    const timed = timePages(
+      l.id,
+      pg,
+      l.words,
+      l.end,
+      nextStart,
+      C.lead_s,
+      C.hold_s,
+    ).map((tp) => ({ ...tp, words, times: l.words }));
     pages.push(...clip(snapPagesToCuts(timed, cuts, CUT_SNAP_S), textEnd));
   });
   const Q = gl.quote;
   const quotes = cards.map((q) => {
     const line = lines.find((l) => l.id === q.line);
-    if (!line || !line.words.length) throw new Error(`gamelong: quote line "${q.line}" is not in the ${lang} voice-over`);
+    if (!line || !line.words.length)
+      throw new Error(
+        `gamelong: quote line "${q.line}" is not in the ${lang} voice-over`,
+      );
     const [o, c] = QUOTES[lang];
-    const raw = line.words.map((w) => w.w);
-    const words = raw.map((w, i) => (i === 0 ? o : "") + w + (i === raw.length - 1 ? c : ""));
+    // The card shows the source's own words (`text`, verbatim: "2 years", "(real)", "[…]") when the voice reads
+    // them differently; each shown word takes the time of the spoken word at the same relative place.
+    const shownText = (q as QuoteCard & { text?: string | null }).text;
+    const raw = shownText
+      ? shownText.split(/\s+/).filter(Boolean)
+      : line.words.map((w) => w.w);
+    const M = line.words.length;
+    const times = shownText
+      ? raw.map(
+          (_, i) =>
+            line.words[Math.min(M - 1, Math.floor((i * M) / raw.length))],
+        )
+      : line.words;
+    const words = raw.map(
+      (w, i) => (i === 0 ? o : "") + w + (i === raw.length - 1 ? c : ""),
+    );
     // A long quote pages the way captions do; the photo (or waveform) and the name stay.
-    const pg = paginate(words, measureCap, { size: Q.size, size_soft_min: Q.size_soft_min, size_min: Q.size_min, max_w: Q.max_w, max_lines: Q.max_lines }, `quote ${q.line}`);
-    const timed = timePages(q.line, pg, line.words, line.end, null, Q.page_lead_s, Q.page_hold_s)
-      .map((tp, i) => ({ ...tp, start: i === 0 ? q.from : tp.start, end: i === pg.length - 1 ? q.to : Math.min(tp.end, q.to), words, times: line.words }));
+    const pg = paginate(
+      words,
+      measureCap,
+      {
+        size: Q.size,
+        size_soft_min: Q.size_soft_min,
+        size_min: Q.size_min,
+        max_w: Q.max_w,
+        max_lines: Q.max_lines,
+      },
+      `quote ${q.line}`,
+    );
+    const timed = timePages(
+      q.line,
+      pg,
+      times,
+      line.end,
+      null,
+      Q.page_lead_s,
+      Q.page_hold_s,
+    ).map((tp, i) => ({
+      ...tp,
+      start: i === 0 ? q.from : tp.start,
+      end: i === pg.length - 1 ? q.to : Math.min(tp.end, q.to),
+      words,
+      times,
+    }));
     const name = pick(q.name, lang, "quote name");
     const size = Math.min(...pg.map((x) => x.size));
-    return { q, words, pages: timed, name, nameW: measureHand(name, Q.name_size), size, lines: Math.max(...pg.map((x) => x.lines.length)) };
+    return {
+      q,
+      words,
+      pages: timed,
+      name,
+      nameW: measureHand(name, Q.name_size),
+      size,
+      lines: Math.max(...pg.map((x) => x.lines.length)),
+    };
   });
   const labels: Layout["labels"] = {};
   for (const c of p.cues) {
     if (!c.label) continue;
-    const texts = [c.label, ...(c.steps ?? []).map((s) => s.label)].map((l, i) => pick(l, lang, `cue ${c.id} label${i ? ` step ${i}` : ""}`));
-    const widths = Object.fromEntries(texts.map((tx) => [tx, measureHand(tx, N.label_size)]));
-    labels[c.id] = { w: Math.max(...Object.values(widths)), h: N.label_size * 1.1, widths };
+    const texts = [c.label, ...(c.steps ?? []).map((s) => s.label)].map(
+      (l, i) => pick(l, lang, `cue ${c.id} label${i ? ` step ${i}` : ""}`),
+    );
+    const widths = Object.fromEntries(
+      texts.map((tx) => [tx, measureHand(tx, N.label_size)]),
+    );
+    labels[c.id] = {
+      w: Math.max(...Object.values(widths)),
+      h: N.label_size * 1.1,
+      widths,
+    };
   }
   const texts: Record<string, number> = {};
   const T = gl.timeline;
   const D = gl.diagram;
   for (const d of p.diagrams) {
-    if (d.kind === "timeline") for (const k of d.ticks) {
-      texts[pick(k.label, lang, `${d.id} tick`)] = measureHand(pick(k.label, lang, `${d.id} tick`), N.label_size);
-      if (k.sub) texts[`sub:${pick(k.sub, lang, `${d.id} sub`)}`] = measureHand(pick(k.sub, lang, `${d.id} sub`), T.sub_size);
-    }
-    if (d.kind === "rename") for (const s of [d.a, d.b]) texts[pick(s, lang, d.id)] = measureHand(pick(s, lang, d.id), D.text_size);
-    if (d.kind === "strike") texts[pick(d.text, lang, d.id)] = measureHand(pick(d.text, lang, d.id), D.text_size);
+    if (d.kind === "timeline")
+      for (const k of d.ticks) {
+        if (k.label)
+          texts[pick(k.label, lang, `${d.id} tick`)] = measureHand(
+            pick(k.label, lang, `${d.id} tick`),
+            N.label_size,
+          );
+        if (k.sub)
+          texts[`sub:${pick(k.sub, lang, `${d.id} sub`)}`] = measureHand(
+            pick(k.sub, lang, `${d.id} sub`),
+            T.sub_size,
+          );
+      }
+    if (d.kind === "rename")
+      for (const s of [d.a, d.b])
+        texts[pick(s, lang, d.id)] = measureHand(
+          pick(s, lang, d.id),
+          D.text_size,
+        );
+    if (d.kind === "strike")
+      texts[pick(d.text, lang, d.id)] = measureHand(
+        pick(d.text, lang, d.id),
+        D.text_size,
+      );
   }
   return { pages, quotes, labels, texts };
 };
@@ -198,18 +366,49 @@ const Plate: React.FC<{ sh: Shot }> = ({ sh }) => {
   if (!p) return null;
   const cam = moveAt(sh.move, f, W, H);
   const moved: React.CSSProperties = sh.move
-    ? { transformOrigin: "0 0", translate: `${W / 2 - cam.x * cam.zoom}px ${H / 2 - cam.y * cam.zoom}px`, scale: String(cam.zoom) }
+    ? {
+        transformOrigin: "0 0",
+        translate: `${W / 2 - cam.x * cam.zoom}px ${H / 2 - cam.y * cam.zoom}px`,
+        scale: String(cam.zoom),
+      }
     : {};
-  const box: React.CSSProperties = { position: "absolute", left: 0, top: 0, width: W, height: H, objectFit: "cover", ...moved };
+  const box: React.CSSProperties = {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: W,
+    height: H,
+    objectFit: "cover",
+    ...moved,
+  };
   return (
     <AbsoluteFill>
-      {p.kind === "video" ? <OffthreadVideo src={src(p.src)} muted playbackRate={p.rate ?? 1} style={box} /> : <Img src={src(p.src)} style={box} />}
-      {sh.dim > 0 ? <AbsoluteFill style={{ backgroundColor: gl.color.outline, opacity: sh.dim }} /> : null}
+      {p.kind === "video" ? (
+        <OffthreadVideo
+          src={src(p.src)}
+          muted
+          playbackRate={p.rate ?? 1}
+          style={box}
+        />
+      ) : (
+        <Img src={src(p.src)} style={box} />
+      )}
+      {sh.dim > 0 ? (
+        <AbsoluteFill
+          style={{ backgroundColor: gl.color.outline, opacity: sh.dim }}
+        />
+      ) : null}
     </AbsoluteFill>
   );
 };
 
-const Note: React.FC<{ t: number; f: number; cue: Cue; p: GameLongProps; label?: Layout["labels"][string] }> = ({ t, f, cue, p, label }) => {
+const Note: React.FC<{
+  t: number;
+  f: number;
+  cue: Cue;
+  p: GameLongProps;
+  label?: Layout["labels"][string];
+}> = ({ t, f, cue, p, label }) => {
   const out = 1 - ramp(t, cue.until, N.fade_s);
   if (t < cue.at || out <= 0) return null;
   const a = anchorAt(p.anchors[cue.anchor], cue.anchor, f);
@@ -229,34 +428,80 @@ const Note: React.FC<{ t: number; f: number; cue: Cue; p: GameLongProps; label?:
   const tLabel = cue.at + shapeDraw;
   let lc: Pt | null = null;
   let arrow: { shaft: string; head: string } | null = null;
-  const text = label ? pick(labelAt(cue, t) ?? {}, p.lang, `cue ${cue.id} label`) : "";
+  const text = label
+    ? pick(labelAt(cue, t) ?? {}, p.lang, `cue ${cue.id} label`)
+    : "";
   if (label) {
-    lc = labelBox(a, cue.label_dx ?? 0, cue.label_dy ?? 0, label.w, label.h, N.label_tilt_deg, SAFE_X, SAFE_Y).c;
+    lc = labelBox(
+      a,
+      cue.label_dx ?? 0,
+      cue.label_dy ?? 0,
+      label.w,
+      label.h,
+      N.label_tilt_deg,
+      SAFE_X,
+      SAFE_Y,
+    ).c;
     if (cue.kind === "loop" || cue.kind === "arrow") {
       const hit = cue.kind === "loop" ? nearest(pts, lc) : a;
       const dx = lc.x - hit.x;
       const dy = lc.y - hit.y;
       const len = Math.hypot(dx, dy) || 1;
-      const tip = { x: hit.x + (dx / len) * N.arrow_gap_px, y: hit.y + (dy / len) * N.arrow_gap_px };
-      arrow = arrowPaths(boxExit(lc, label.w * 0.9, label.h * 0.8, tip, N.arrow_gap_px), tip, N.arrow_head_px);
+      const tip = {
+        x: hit.x + (dx / len) * N.arrow_gap_px,
+        y: hit.y + (dy / len) * N.arrow_gap_px,
+      };
+      arrow = arrowPaths(
+        boxExit(lc, label.w * 0.9, label.h * 0.8, tip, N.arrow_gap_px),
+        tip,
+        N.arrow_head_px,
+      );
     }
   }
   const pShaft = arrow ? ramp(t, tLabel, N.arrow_draw_s * 0.7) : 1;
-  const pHead = arrow ? ramp(t, tLabel + N.arrow_draw_s * 0.7, N.arrow_draw_s * 0.3) : 1;
-  const pWrite = ramp(t, arrow ? tLabel + N.arrow_draw_s : tLabel, N.label_write_s);
+  const pHead = arrow
+    ? ramp(t, tLabel + N.arrow_draw_s * 0.7, N.arrow_draw_s * 0.3)
+    : 1;
+  const pWrite = ramp(
+    t,
+    arrow ? tLabel + N.arrow_draw_s : tLabel,
+    N.label_write_s,
+  );
   return (
     <AbsoluteFill style={{ opacity: out }}>
-      <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>
+      <svg
+        width={W}
+        height={H}
+        style={{ position: "absolute", left: 0, top: 0 }}
+      >
         {shape ? <Pen d={shape} prog={pShape} color={cue.color} /> : null}
-        {arrow && pShaft > 0 ? <Pen d={arrow.shaft} prog={pShaft} color={cue.color} /> : null}
-        {arrow && pHead > 0 ? <Pen d={arrow.head} prog={pHead} color={cue.color} /> : null}
+        {arrow && pShaft > 0 ? (
+          <Pen d={arrow.shaft} prog={pShaft} color={cue.color} />
+        ) : null}
+        {arrow && pHead > 0 ? (
+          <Pen d={arrow.head} prog={pHead} color={cue.color} />
+        ) : null}
       </svg>
-      {label && lc ? <Hand text={text} x={lc.x} y={lc.y} w={label.widths[text]} size={N.label_size} p={pWrite} /> : null}
+      {label && lc ? (
+        <Hand
+          text={text}
+          x={lc.x}
+          y={lc.y}
+          w={label.widths[text]}
+          size={N.label_size}
+          p={pWrite}
+        />
+      ) : null}
     </AbsoluteFill>
   );
 };
 
-const DiagramView: React.FC<{ t: number; d: Diagram; lang: Lang; texts: Layout["texts"] }> = ({ t, d, lang, texts }) => {
+const DiagramView: React.FC<{
+  t: number;
+  d: Diagram;
+  lang: Lang;
+  texts: Layout["texts"];
+}> = ({ t, d, lang, texts }) => {
   const out = 1 - ramp(t, d.until, N.fade_s);
   if (t < d.from || out <= 0) return null;
   const D = gl.diagram;
@@ -267,21 +512,50 @@ const DiagramView: React.FC<{ t: number; d: Diagram; lang: Lang; texts: Layout["
     return (
       <AbsoluteFill style={{ opacity: out }}>
         <svg width={W} height={H} style={{ position: "absolute" }}>
-          <Pen d={axis} prog={easeInOut(ramp(t, d.from, T.axis_draw_s))} color="white" />
+          <Pen
+            d={axis}
+            prog={easeInOut(ramp(t, d.from, T.axis_draw_s))}
+            color="white"
+          />
           {d.ticks.map((k, i) =>
             t >= k.at ? (
-              <Pen key={i} d={`M${k.x} ${d.y - T.tick_px} L${k.x} ${d.y + T.tick_px}`} prog={ramp(t, k.at, T.tick_draw_s)} color={i === latest ? "marker" : "white"} />
+              <Pen
+                key={i}
+                d={`M${k.x} ${d.y - T.tick_px} L${k.x} ${d.y + T.tick_px}`}
+                prog={ramp(t, k.at, T.tick_draw_s)}
+                color={k.color ?? (i === latest ? "marker" : "white")}
+              />
             ) : null,
           )}
         </svg>
         {d.ticks.map((k, i) => {
           if (t < k.at) return null;
-          const lab = pick(k.label, lang, `${d.id} tick`);
+          const lab = k.label ? pick(k.label, lang, `${d.id} tick`) : null;
           const sub = k.sub ? pick(k.sub, lang, `${d.id} sub`) : null;
           return (
             <React.Fragment key={i}>
-              <Hand text={lab} x={k.x} y={d.y + T.label_dy} w={texts[lab]} size={N.label_size} p={ramp(t, k.at + 0.05, N.label_write_s)} tilt={0} />
-              {sub ? <Hand text={sub} x={k.x} y={d.y + T.sub_dy} w={texts[`sub:${sub}`]} size={T.sub_size} p={ramp(t, k.at + 0.2, N.label_write_s)} tilt={0} /> : null}
+              {lab ? (
+                <Hand
+                  text={lab}
+                  x={k.x}
+                  y={d.y + T.label_dy}
+                  w={texts[lab]}
+                  size={N.label_size}
+                  p={ramp(t, k.at + 0.05, N.label_write_s)}
+                  tilt={0}
+                />
+              ) : null}
+              {sub ? (
+                <Hand
+                  text={sub}
+                  x={k.x}
+                  y={d.y + T.sub_dy}
+                  w={texts[`sub:${sub}`]}
+                  size={T.sub_size}
+                  p={ramp(t, k.at + 0.2, N.label_write_s)}
+                  tilt={0}
+                />
+              ) : null}
             </React.Fragment>
           );
         })}
@@ -298,16 +572,45 @@ const DiagramView: React.FC<{ t: number; d: Diagram; lang: Lang; texts: Layout["
     const bx = d.x + total / 2 - texts[b] / 2;
     const s0 = ax + texts[a] / 2 + 28;
     const s1 = bx - texts[b] / 2 - 28;
-    const pa = arrowPaths({ x: s0, y: d.y }, { x: s1, y: d.y }, N.arrow_head_px, 0.06);
+    const pa = arrowPaths(
+      { x: s0, y: d.y },
+      { x: s1, y: d.y },
+      N.arrow_head_px,
+      0.06,
+    );
     const pArrow = ramp(t, d.swap, N.arrow_draw_s * 2);
     return (
       <AbsoluteFill style={{ opacity: out }}>
-        <Hand text={a} x={ax} y={d.y} w={texts[a]} size={D.text_size} p={ramp(t, d.from, N.label_write_s)} tilt={0} />
+        <Hand
+          text={a}
+          x={ax}
+          y={d.y}
+          w={texts[a]}
+          size={D.text_size}
+          p={ramp(t, d.from, N.label_write_s)}
+          tilt={0}
+        />
         <svg width={W} height={H} style={{ position: "absolute" }}>
-          {t >= d.swap ? <Pen d={pa.shaft} prog={clamp01(pArrow / 0.7)} color="marker" /> : null}
-          {t >= d.swap ? <Pen d={pa.head} prog={clamp01((pArrow - 0.7) / 0.3)} color="marker" /> : null}
+          {t >= d.swap ? (
+            <Pen d={pa.shaft} prog={clamp01(pArrow / 0.7)} color="marker" />
+          ) : null}
+          {t >= d.swap ? (
+            <Pen
+              d={pa.head}
+              prog={clamp01((pArrow - 0.7) / 0.3)}
+              color="marker"
+            />
+          ) : null}
         </svg>
-        <Hand text={b} x={bx} y={d.y} w={texts[b]} size={D.text_size} p={ramp(t, d.swap + N.arrow_draw_s * 2, N.label_write_s)} tilt={0} />
+        <Hand
+          text={b}
+          x={bx}
+          y={d.y}
+          w={texts[b]}
+          size={D.text_size}
+          p={ramp(t, d.swap + N.arrow_draw_s * 2, N.label_write_s)}
+          tilt={0}
+        />
       </AbsoluteFill>
     );
   }
@@ -317,34 +620,85 @@ const DiagramView: React.FC<{ t: number; d: Diagram; lang: Lang; texts: Layout["
     const line = `M${d.x - w / 2 - 16} ${d.y + 8} Q${d.x} ${d.y - 6} ${d.x + w / 2 + 16} ${d.y - 10}`;
     return (
       <AbsoluteFill style={{ opacity: out }}>
-        <Hand text={s} x={d.x} y={d.y} w={w} size={D.text_size} p={ramp(t, d.from, N.label_write_s)} tilt={0} />
+        <Hand
+          text={s}
+          x={d.x}
+          y={d.y}
+          w={w}
+          size={D.text_size}
+          p={ramp(t, d.from, N.label_write_s)}
+          tilt={0}
+        />
         <svg width={W} height={H} style={{ position: "absolute" }}>
-          {t >= d.strike ? <Pen d={line} prog={easeInOut(ramp(t, d.strike, D.strike_draw_s))} color="marker" /> : null}
+          {t >= d.strike ? (
+            <Pen
+              d={line}
+              prog={easeInOut(ramp(t, d.strike, D.strike_draw_s))}
+              color="marker"
+            />
+          ) : null}
         </svg>
       </AbsoluteFill>
+    );
+  }
+  if (d.kind === "image") {
+    const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
+    const w = d.w ?? d.h;
+    return (
+      <Img
+        src={src(d.src)}
+        style={{
+          position: "absolute",
+          left: d.x - w / 2,
+          top: d.y - d.h / 2,
+          width: w,
+          height: d.h,
+          objectFit: "cover",
+          ...(d.pixelated ? { imageRendering: "pixelated" as const } : {}),
+          opacity: rise * out,
+          translate: `0px ${(1 - rise) * gl.quote.photo_rise_px}px`,
+          boxShadow: gl.quote.photo_shadow,
+        }}
+      />
     );
   }
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <svg width={W} height={H} style={{ position: "absolute" }}>
-        <Pen d={d.d} prog={easeInOut(ramp(t, d.from, d.draw_s))} color={d.color} />
+        <Pen
+          d={d.d}
+          prog={easeInOut(ramp(t, d.from, d.draw_s))}
+          color={d.color}
+        />
       </svg>
     </AbsoluteFill>
   );
 };
 
-const QuoteView: React.FC<{ t: number; f: number; l: Layout["quotes"][number] }> = ({ t, f, l }) => {
+const QuoteView: React.FC<{
+  t: number;
+  f: number;
+  l: Layout["quotes"][number];
+}> = ({ t, f, l }) => {
   const Q = gl.quote;
   const q = l.q;
   const op = Math.min(ramp(t, q.from, Q.fade_s), 1 - ramp(t, q.to, Q.fade_s));
   if (op <= 0) return null;
-  const wave = q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
-  const box = wave ? { w: Q.max_w * 0.7, h: Q.wave_h } : photoBox(q.photoSize, Q);
+  const wave =
+    q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
+  const box = wave
+    ? { w: Q.max_w * 0.7, h: Q.wave_h }
+    : photoBox(q.photoSize, Q);
   const wordsH = l.lines * l.size * Q.line_height;
   // Without a photo or waveform the words and the name sit centred in the picture above the captions.
   const bare = !(wave || q.photo);
   const tops = bare
-    ? { photo: null, words: Math.round(Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2) }
+    ? {
+        photo: null,
+        words: Math.round(
+          Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2,
+        ),
+      }
     : quoteTops(box.h, Q);
   const nameTop = tops.words + wordsH + Q.name_gap_px;
   const write = ramp(t, q.from + 0.1, N.label_write_s);
@@ -352,12 +706,34 @@ const QuoteView: React.FC<{ t: number; f: number; l: Layout["quotes"][number] }>
   const ws = strokeOf("white");
   return (
     <AbsoluteFill style={{ opacity: op }}>
-      <AbsoluteFill style={{ backgroundColor: gl.color.outline, opacity: Q.dim_bg }} />
+      <AbsoluteFill
+        style={{ backgroundColor: gl.color.outline, opacity: Q.dim_bg }}
+      />
       {wave && tops.photo !== null ? (
-        <svg width={box.w + 40} height={box.h + 40} style={{ position: "absolute", left: Q.center_x - box.w / 2 - 20, top: tops.photo - 20, opacity: rise }}>
+        <svg
+          width={box.w + 40}
+          height={box.h + 40}
+          style={{
+            position: "absolute",
+            left: Q.center_x - box.w / 2 - 20,
+            top: tops.photo - 20,
+            opacity: rise,
+          }}
+        >
           {(() => {
-            const pts = waveLine(wave, Math.floor(f - q.from * gl.canvas.fps), box.w, box.h, Q);
-            const d = pts.map((pt, i) => `${i ? "L" : "M"}${(pt.x + 20).toFixed(1)} ${(pt.y + 20).toFixed(1)}`).join(" ");
+            const pts = waveLine(
+              wave,
+              Math.floor(f - q.from * gl.canvas.fps),
+              box.w,
+              box.h,
+              Q,
+            );
+            const d = pts
+              .map(
+                (pt, i) =>
+                  `${i ? "L" : "M"}${(pt.x + 20).toFixed(1)} ${(pt.y + 20).toFixed(1)}`,
+              )
+              .join(" ");
             return (
               <>
                 <path d={d} {...haloOf(ws)} />
@@ -377,7 +753,9 @@ const QuoteView: React.FC<{ t: number; f: number; l: Layout["quotes"][number] }>
             width: box.w,
             height: box.h,
             objectFit: "cover",
-            ...(q.photoPixelated ? { imageRendering: "pixelated" as const } : {}),
+            ...(q.photoPixelated
+              ? { imageRendering: "pixelated" as const }
+              : {}),
             opacity: rise,
             translate: `0px ${(1 - rise) * Q.photo_rise_px}px`,
             boxShadow: Q.photo_shadow,
@@ -397,7 +775,14 @@ const QuoteView: React.FC<{ t: number; f: number; l: Layout["quotes"][number] }>
               cx={Q.center_x}
               top={tops.words + (wordsH - h) / 2}
               width={Q.max_w + 80}
-              wordStyle={(wi) => ({ opacity: wordOpacity(pg.times[wi], t, gl.caption.dim_opacity, gl.caption.word_ramp_s) })}
+              wordStyle={(wi) => ({
+                opacity: wordOpacity(
+                  pg.times[wi],
+                  t,
+                  gl.caption.dim_opacity,
+                  gl.caption.word_ramp_s,
+                ),
+              })}
             />
           </AbsoluteFill>
         );
@@ -436,7 +821,14 @@ const Captions: React.FC<{ t: number; l: Layout }> = ({ t, l }) => {
               cx={C.center_x}
               top={C.center_y - h / 2}
               width={C.max_w + 80}
-              wordStyle={(i) => ({ opacity: wordOpacity(pg.times[i], t, C.dim_opacity, C.word_ramp_s) })}
+              wordStyle={(i) => ({
+                opacity: wordOpacity(
+                  pg.times[i],
+                  t,
+                  C.dim_opacity,
+                  C.word_ramp_s,
+                ),
+              })}
             />
           </AbsoluteFill>
         );
@@ -449,13 +841,28 @@ const Captions: React.FC<{ t: number; l: Layout }> = ({ t, l }) => {
 const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
   const fps = gl.canvas.fps;
   const r = p.checkRange;
-  const cues = r ? p.cues.filter((c) => Math.ceil((c.until + N.fade_s) * fps) >= r[0] && Math.floor(c.at * fps) <= r[1]) : p.cues;
+  const cues = r
+    ? p.cues.filter(
+        (c) =>
+          Math.ceil((c.until + N.fade_s) * fps) >= r[0] &&
+          Math.floor(c.at * fps) <= r[1],
+      )
+    : p.cues;
   if (!cues.length) return [];
   const boxAt = (c: Cue, f: number) => {
     const lb = layout.labels[c.id];
     if (!lb) return null;
     const a = anchorAt(p.anchors[c.anchor], c.anchor, f);
-    return labelBox(a, c.label_dx ?? 0, c.label_dy ?? 0, lb.w, lb.h, N.label_tilt_deg, SAFE_X, SAFE_Y).box;
+    return labelBox(
+      a,
+      c.label_dx ?? 0,
+      c.label_dy ?? 0,
+      lb.w,
+      lb.h,
+      N.label_tilt_deg,
+      SAFE_X,
+      SAFE_Y,
+    ).box;
   };
   return checkLabelBoxes(cues, fps, N.fade_s, boxAt, p.keepOut ?? []);
 };
@@ -473,38 +880,111 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
       })
       .catch((e) => cancelRender(e));
   }, [handle]);
-  const layout = useMemo(() => (ready ? buildLayout(p, measureWith("caption"), measureWith("hand")) : null), [ready, p]);
+  const layout = useMemo(
+    () =>
+      ready
+        ? buildLayout(p, measureWith("caption"), measureWith("hand"))
+        : null,
+    [ready, p],
+  );
   useMemo(() => {
     if (!layout) return;
     const problems = checkLayout(p, layout);
-    if (problems.length) throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
+    if (problems.length)
+      throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
   }, [layout, p]);
   const t = frame / fps;
+  // A quote card covers the frame's middle: the diagrams and notes under it fade out with its fade-in.
+  const Qf = gl.quote.fade_s;
+  const card = p.quotes.reduce(
+    (m, q) => Math.max(m, Math.min(ramp(t, q.from, Qf), 1 - ramp(t, q.to, Qf))),
+    0,
+  );
   const near = (a: number, b: number) => frame >= a - fps && frame < b;
   return (
     <AbsoluteFill style={{ backgroundColor: gl.color.outline }}>
       {p.shots.map((sh) =>
         sh.plate && near(sh.from_f, sh.to_f) ? (
-          <Sequence key={sh.id} name={sh.id} from={sh.from_f} durationInFrames={sh.to_f - sh.from_f} premountFor={fps}>
+          <Sequence
+            key={sh.id}
+            name={sh.id}
+            from={sh.from_f}
+            durationInFrames={sh.to_f - sh.from_f}
+            premountFor={fps}
+          >
             <Plate sh={sh} />
           </Sequence>
         ) : null,
       )}
       {layout ? (
         <AbsoluteFill>
-          {p.diagrams.map((d) => (t >= d.from - 0.1 && t <= d.until + 1 ? <DiagramView key={d.id} t={t} d={d} lang={p.lang} texts={layout.texts} /> : null))}
-          {p.cues.map((c) => (t >= c.at - 0.1 && t <= c.until + 1 ? <Note key={c.id} t={t} f={frame} cue={c} p={p} label={layout.labels[c.id]} /> : null))}
-          {layout.quotes.map((l) => (t >= l.q.from - 0.1 && t <= l.q.to + 1 ? <QuoteView key={l.q.line} t={t} f={frame} l={l} /> : null))}
+          <AbsoluteFill style={{ opacity: 1 - card }}>
+            {p.diagrams.map((d) =>
+              t >= d.from - 0.1 && t <= d.until + 1 ? (
+                <DiagramView
+                  key={d.id}
+                  t={t}
+                  d={d}
+                  lang={p.lang}
+                  texts={layout.texts}
+                />
+              ) : null,
+            )}
+            {p.cues.map((c) =>
+              t >= c.at - 0.1 && t <= c.until + 1 ? (
+                <Note
+                  key={c.id}
+                  t={t}
+                  f={frame}
+                  cue={c}
+                  p={p}
+                  label={layout.labels[c.id]}
+                />
+              ) : null,
+            )}
+          </AbsoluteFill>
+          {layout.quotes.map((l) =>
+            t >= l.q.from - 0.1 && t <= l.q.to + 1 ? (
+              <QuoteView key={l.q.line} t={t} f={frame} l={l} />
+            ) : null,
+          )}
           <Captions t={t} l={layout} />
         </AbsoluteFill>
       ) : null}
-      <AbsoluteFill style={{ backgroundColor: gl.color.outline, opacity: blackAt(frame, p.dips, gl.chapter.dip_s * fps, p.blackFrom_f) }} />
+      {p.flashes.map((fl) => {
+        const a = Math.round(fl.at * fps);
+        const b = Math.max(a + 1, Math.round(fl.until * fps));
+        const op = frame < a ? 0 : frame < b ? 1 : 1 - (frame - b + 1) / 3;
+        return op > 0 ? (
+          <AbsoluteFill
+            key={fl.id}
+            style={{
+              backgroundColor:
+                fl.color === "white" ? gl.color.marker_white : gl.color.marker,
+              opacity: op,
+            }}
+          />
+        ) : null;
+      })}
+      <AbsoluteFill
+        style={{
+          backgroundColor: gl.color.outline,
+          opacity: blackAt(
+            frame,
+            p.dips,
+            gl.chapter.dip_s * fps,
+            p.blackFrom_f,
+          ),
+        }}
+      />
       {p.audio ? <Audio src={src(p.audio)} /> : null}
     </AbsoluteFill>
   );
 };
 
-export const calculateGameLongMetadata: CalculateMetadataFunction<GameLongProps> = ({ props }) => ({
+export const calculateGameLongMetadata: CalculateMetadataFunction<
+  GameLongProps
+> = ({ props }) => ({
   durationInFrames: props.durationInFrames,
   fps: gl.canvas.fps,
   width: W,

@@ -498,6 +498,7 @@
      "sub": {
       "en": "Build"
      },
+     "color": null,
      "x": 713.3333333333333
     },
     {
@@ -506,6 +507,7 @@
       "en": "1996"
      },
      "sub": null,
+     "color": null,
      "x": 1453.3333333333335
     }
    ]
@@ -538,6 +540,7 @@
    }
   }
  ],
+ "flashes": [],
  "keepOut": null,
  "noCaption": null,
  "checkRange": null,

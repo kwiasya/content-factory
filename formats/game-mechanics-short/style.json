@@ -229,6 +229,21 @@
       "gop": 60,
       "jpeg_quality": 95,
       "level": "5.1"
+    },
+    "screen_anchors": {
+      "$comment": "Named screen points every GameLong shot has (layout px); a plate's own point of the same name wins. The writer's cues use them for labels that point at the whole frame.",
+      "CENTER": [
+        960,
+        420
+      ],
+      "CENTER_B": [
+        960,
+        720
+      ],
+      "TOP": [
+        960,
+        150
+      ]
     }
   }
 }

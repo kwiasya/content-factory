@@ -8,7 +8,7 @@ import type { Anchor, Cue, KeepOut, L10n, Lang, QuoteCard, Vo } from "../gamesho
 
 /** A time on the VO clock named by words (keys.ts): `"c03.l02"`, `"c03.l02$"`, `"c03.l02@Real"`,
  * `"c03.l02@Real#2~e+0.3"`, or the object form. */
-export type KeyObj = { line: string; word?: string | number; nth?: number; edge?: "s" | "e"; at?: "start" | "end"; dt?: number };
+export type KeyObj = { line: string; word?: string | number; nth?: number; n?: number; edge?: "s" | "e"; at?: "start" | "end"; dt?: number };
 export type Key = string | KeyObj;
 
 // ---------- source (gamelong-chapter/1) ----------
@@ -42,15 +42,20 @@ export type SrcCue = Omit<Cue, "at" | "until" | "steps"> & {
   steps?: { at: Key; label: L10n }[];
 };
 
-export type SrcQuote = Omit<QuoteCard, "from" | "to"> & { from?: Key; to?: Key };
+/** `text`: the source's verbatim words shown on the card when the voice reads them differently. */
+export type SrcQuote = Omit<QuoteCard, "from" | "to"> & { from?: Key; to?: Key; text?: string | null };
 
-export type SrcTick = { at: Key; label: L10n; sub?: L10n | null; x?: number; year?: number };
+/** A tick on a timeline: drawn at `at`; `label`/`sub` handwritten above/below it (omit them when the writer's labels sit on
+ * anchors of their own); `color` fixes the tick's colour (default: the newest tick red, older ones white). */
+export type SrcTick = { at: Key; label?: L10n | null; sub?: L10n | null; x?: number; year?: number; color?: "marker" | "white" };
 
 export type SrcDiagram =
   | { kind: "timeline"; id: string; shot?: string; from: Key; until: Key; y?: number; x?: [number, number]; range?: [number, number]; ticks: SrcTick[] }
   | { kind: "rename"; id: string; shot?: string; from: Key; swap: Key; until: Key; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; shot?: string; from: Key; strike: Key; until: Key; x: number; y: number; text: L10n }
-  | { kind: "path"; id: string; shot?: string; from: Key; until: Key; d?: string; points?: [number, number][]; closed?: boolean; color?: "marker" | "white"; draw_s?: number };
+  | { kind: "path"; id: string; shot?: string; from: Key; until: Key; d?: string; points?: [number, number][]; closed?: boolean; color?: "marker" | "white"; draw_s?: number }
+  /** A picture (Video-folder path) centred on (x, y), `h` px high, rising in at `from`. */
+  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean };
 
 export type ChapterFile = {
   schema: "gamelong-chapter/1";
@@ -61,6 +66,12 @@ export type ChapterFile = {
   diagrams?: SrcDiagram[];
   /** VO line ids that get no bottom caption (quote lines never get one). */
   noCaption?: string[];
+  /** Full-frame flashes (a one-tick cut marker): full colour from `at` to `until`, then 2 frames out. */
+  flashes?: { id: string; at: Key; until: Key; color?: "white" | "marker" }[];
+  /** Writer marks drawn by the plate itself (listed for the record). */
+  plateDrawn?: string[];
+  /** The cut from the chapter before (the dip's centre); default: the middle of the gap between the chapters' words. */
+  dip?: Key | null;
   /** Last chapter only: the cut to black (default: its last word's end + 1 s); the tail follows. */
   end?: Key;
 };
@@ -81,13 +92,14 @@ export type Shot = {
   move: [number, number, number, number][] | null;
 };
 
-export type Tick = { at: number; label: L10n; sub: L10n | null; x: number };
+export type Tick = { at: number; label: L10n | null; sub: L10n | null; x: number; color: "marker" | "white" | null };
 
 export type Diagram =
   | { kind: "timeline"; id: string; from: number; until: number; y: number; x: [number, number]; ticks: Tick[] }
   | { kind: "rename"; id: string; from: number; swap: number; until: number; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; from: number; strike: number; until: number; x: number; y: number; text: L10n }
-  | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number };
+  | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number }
+  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean };
 
 export type Chapter = { n: number; from_f: number; to_f: number };
 
@@ -110,6 +122,7 @@ export type GameLongProps = {
   anchors: Record<string, Anchor>;
   quotes: QuoteCard[];
   diagrams: Diagram[];
+  flashes: { id: string; at: number; until: number; color: "white" | "marker" }[];
   keepOut: KeepOut[] | null;
   noCaption: string[] | null;
   /** Only cues living in these frames are checked (a section render); null checks all. */

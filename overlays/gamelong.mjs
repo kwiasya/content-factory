@@ -5,7 +5,7 @@
 // only added to, never wiped, so parallel renders of one Video share it safely.
 //
 //   node gamelong.mjs props   --slug <slug> --out <props.json> [--lang en] [--vo <file>] [--captions <file>]
-//                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>]
+//                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>] [--overlays <dir>]
 //       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
 //       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
 //       --vo (Video-folder path) default: plates/vo-<lang>-draft.json when it exists, else vo-est-<lang>.json
@@ -88,6 +88,7 @@ const linkInto = (pub, rel) => {
 const propsMedia = (props) => [
   ...props.shots.filter((s) => s.plate).map((s) => s.plate.src),
   ...props.quotes.filter((q) => q.photo).map((q) => q.photo),
+  ...props.diagrams.filter((d) => d.kind === "image").map((d) => d.src),
   ...(props.audio ? [props.audio] : []),
 ].map((p) => p.slice(MEDIA.length + 1));
 
@@ -112,12 +113,22 @@ if (cmd === "props") {
   const voRel = opt("vo") ?? (!flag("est") && existsSync(join(v, measured)) ? measured : `vo-est-${lang}.json`);
   const provisional = /vo-est/.test(voRel);
   const vo = JSON.parse(readFileSync(join(v, voRel), "utf8"));
+  // Chapter files: the writer's (duke-build-long/cues-v2) merged with the motion owners' overlays
+  // (cues-motion/chNN-<lang>.<owner>.json, gamelong-overlay/1), or a gamelong-chapter/1 file as is.
+  const { fromWriter } = await import("./src/gamelong/writer.ts");
   const cueDir = join(v, opt("cues", "cues"));
+  const ovDir = join(v, opt("overlays", "cues-motion"));
+  const lastCh = Math.max(...vo.lines.map((l) => Number(/^c(\d+)\./.exec(l.id)?.[1] ?? 0)));
   const chapters = existsSync(cueDir)
     ? readdirSync(cueDir).filter((f) => new RegExp(`^ch\\d+-${lang}\\.json$`).test(f)).sort().map((f) => {
       const c = JSON.parse(readFileSync(join(cueDir, f), "utf8"));
-      if (c.schema !== "gamelong-chapter/1") throw new Error(`cues/${f}: schema is ${c.schema}, not gamelong-chapter/1`);
-      return c;
+      if (c.schema === "gamelong-chapter/1") return c;
+      if (c.schema !== "duke-build-long/cues-v2") throw new Error(`cues/${f}: schema ${c.schema} is neither duke-build-long/cues-v2 nor gamelong-chapter/1`);
+      const nn = f.slice(0, 4);
+      const ovs = existsSync(ovDir)
+        ? readdirSync(ovDir).filter((g) => g.startsWith(`${nn}-${lang}.`) && g.endsWith(".json")).sort().map((g) => JSON.parse(readFileSync(join(ovDir, g), "utf8")))
+        : [];
+      return fromWriter(c, ovs, c.chapter === lastCh);
     })
     : [];
   const plate = (s) => {
@@ -181,6 +192,7 @@ if (cmd === "props") {
       tailBlack: L.tail.black_s,
       timelineX: L.timeline.x,
       timelineY: L.timeline.axis_y,
+      screenAnchors: Object.fromEntries(Object.entries(L.screen_anchors).filter(([k]) => !k.startsWith("$"))),
     },
   });
   // Quote photos are Video-folder paths in the chapter file; they reach the render as public paths.
@@ -190,6 +202,15 @@ if (cmd === "props") {
     const size = [j.streams[0].width, j.streams[0].height];
     const box = Math.min(L.quote.max_w / size[0], style.quote.photo_size / size[1]);
     Object.assign(q, { photo: pubPath(q.photo), photoSize: size, photoPixelated: box >= 1.5 });
+  }
+  for (const d of props.diagrams) {
+    if (d.kind !== "image") continue;
+    if (!existsSync(join(v, d.src))) throw new Error(`diagram ${d.id}: no ${d.src} in the Video folder`);
+    if (d.w === null) {
+      const j = probe(join(v, d.src), "stream=width,height");
+      d.w = Math.round((d.h * j.streams[0].width) / j.streams[0].height);
+    }
+    d.src = pubPath(d.src);
   }
   if (opt("audio")) props.audio = pubPath(opt("audio"));
   const out = resolve(opt("out"));
@@ -216,8 +237,18 @@ if (cmd === "props") {
   const pub = buildPublic(JSON.parse(readFileSync(propsPath, "utf8")));
   const out = resolve(opt("out"));
   mkdirSync(out, { recursive: true });
-  for (const [name, f] of opt("frames").split(",").map((kv) => kv.split("="))) {
-    run("npx", ["remotion", "still", "GameLong", join(out, `${name}.png`), CONFIG, `--public-dir=${pub}`, `--frame=${f}`, `--props=${propsPath}`, ...scaleArgs(opt("scale"))], 600);
+  // Each still checks only the notes alive on its own frame (another chapter's open problem does not stop it).
+  const tmp = join(tmpdir(), `gl-stills-${process.pid}`);
+  mkdirSync(tmp, { recursive: true });
+  const props = JSON.parse(readFileSync(propsPath, "utf8"));
+  try {
+    for (const [name, f] of opt("frames").split(",").map((kv) => kv.split("="))) {
+      const p = join(tmp, "props.json");
+      writeFileSync(p, JSON.stringify({ ...props, checkRange: [Number(f), Number(f)] }));
+      run("npx", ["remotion", "still", "GameLong", join(out, `${name}.png`), CONFIG, `--public-dir=${pub}`, `--frame=${f}`, `--props=${p}`, ...scaleArgs(opt("scale"))], 600);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
   }
 } else if (cmd === "section") {
   const { scaleArgs } = await import("./src/gameshort/render.ts");
