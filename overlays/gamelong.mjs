@@ -1,0 +1,304 @@
+#!/usr/bin/env node
+// GameLong (16:9 long video, Marker style) helper. Media never enters the repo: renders use a public dir
+// in the Video folder (<local root>/videos/<slug>/build/public-gl): the fonts plus hard links, under
+// gl-media/, to every Video-folder file the props name (gl-media/<path in the Video folder>). The dir is
+// only added to, never wiped, so parallel renders of one Video share it safely.
+//
+//   node gamelong.mjs props   --slug <slug> --out <props.json> [--lang en] [--vo <file>] [--captions <file>]
+//                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>]
+//       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
+//       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
+//       --vo (Video-folder path) default: plates/vo-<lang>-draft.json when it exists, else vo-est-<lang>.json
+//       (then the props are marked provisional). --captions: caption-only word times (same lines/words).
+//       --vo-audio: the voice track for waveform quote cards (default audio/vo-<lang>-draft.wav when present).
+//       --audio: a voice/mix for Studio preview only (sections are video only). --loose: a plate outside the
+//       rate tolerance is a warning, not an error (provisional renders). Prints the chapter frame ranges.
+//   node gamelong.mjs ranges  --props <props.json>
+//       the chapters' `--frames a-b` ranges as JSON
+//   node gamelong.mjs public  --slug <slug> [--props <props.json>]
+//       (re)link the public dir (all media the props name)
+//   node gamelong.mjs studio  --slug <slug> --props <props.json> [--port 3010]
+//   node gamelong.mjs stills  --slug <slug> --props <props.json> --out <dir> --frames name=F,name2=F2 [--scale 1]
+//       lossless PNGs of single frames, <dir>/<name>.png
+//   node gamelong.mjs section --slug <slug> --props <props.json> --frames a-b [--out <dir>] [--scale 2]
+//                             [--concurrency N] [--no-lock] [--lock-wait 7200] [--force]
+//       frames a..b (inclusive) of the composition rendered straight to H.264 (High 5.1, 40 Mbps, yuv420p,
+//       BT.709, fixed closed GOP, video only, the same settings every time: the concat demuxer joins sections
+//       with -c copy). Out: <out>/s<aaaaaa>-<bbbbbb>.mp4 plus .json (props hash, clock, provisional), default
+//       <video>/renders/sections. Only the cues living in a..b are checked. Holds one of two mkdir slots in
+//       <video>/build/locks/ (heavy-1, heavy-2) for the render. Stops when free disk is under 4 GB.
+//   node gamelong.mjs sample
+//       rewrite src/gamelong/sample.json (Studio default) from src/gamelong/fixture.ts
+//
+// Every external command is bounded.
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, hostname, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+
+const here = new URL(".", import.meta.url).pathname;
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+const opt = (k, d) => {
+  const i = argv.indexOf(`--${k}`);
+  return i < 0 ? d : argv[i + 1];
+};
+const flag = (k) => argv.includes(`--${k}`);
+const bounded = join(homedir(), ".claude/scripts/bounded.mjs");
+const run = (bin, args, secs = 1800) => execFileSync("node", [bounded, String(secs), "--", bin, ...args], { cwd: here, stdio: "inherit" });
+const CONFIG = "--config=remotion.gamelong.config.ts";
+const style = JSON.parse(readFileSync(join(here, "../formats/game-mechanics-short/style.json"), "utf8"));
+const L = style.long_16x9;
+
+const localRoot = process.env.CF_LOCAL_ROOT || join(homedir(), "Movies/content-factory");
+const slug = opt("slug");
+const videoDir = () => {
+  if (!slug) throw new Error("--slug is required");
+  return join(localRoot, "videos", slug);
+};
+const MEDIA = "gl-media";
+const pubPath = (rel) => `${MEDIA}/${rel}`;
+
+const probe = (file, entries, extra = []) => {
+  const r = spawnSync("node", [bounded, "120", "--", "ffprobe", "-v", "error", ...extra, "-select_streams", "v:0", "-show_entries", entries, "-of", "json", file]);
+  if (r.status !== 0) throw new Error(`ffprobe failed on ${file}: ${r.stderr}`);
+  return JSON.parse(String(r.stdout));
+};
+
+const freeGB = (p) => {
+  const s = statfsSync(p);
+  return (s.bavail * s.bsize) / 1e9;
+};
+
+/** Link one Video-folder file into the public dir (replaced only when it is a different file). */
+const linkInto = (pub, rel) => {
+  const from = join(videoDir(), rel);
+  const to = join(pub, MEDIA, rel);
+  mkdirSync(dirname(to), { recursive: true });
+  if (existsSync(to) && statSync(to).ino === statSync(from).ino) return;
+  if (existsSync(to)) unlinkSync(to);
+  try {
+    linkSync(from, to);
+  } catch {
+    copyFileSync(from, to);
+  }
+};
+
+const propsMedia = (props) => [
+  ...props.shots.filter((s) => s.plate).map((s) => s.plate.src),
+  ...props.quotes.filter((q) => q.photo).map((q) => q.photo),
+  ...(props.audio ? [props.audio] : []),
+].map((p) => p.slice(MEDIA.length + 1));
+
+const buildPublic = (props) => {
+  const pub = join(videoDir(), "build", "public-gl");
+  mkdirSync(join(pub, "fonts"), { recursive: true });
+  for (const f of readdirSync(join(here, "public/fonts"))) {
+    if (!existsSync(join(pub, "fonts", f))) copyFileSync(join(here, "public/fonts", f), join(pub, "fonts", f));
+  }
+  if (props) for (const rel of propsMedia(props)) linkInto(pub, rel);
+  return pub;
+};
+
+if (cmd === "props") {
+  const { buildLongProps } = await import("./src/gamelong/build.ts");
+  const { parseAnchorRows } = await import("./src/gameshort/anchors.ts");
+  const { frameEnvelope } = await import("./src/gameshort/quote.ts");
+  const { chapterRanges } = await import("./src/gamelong/geom.ts");
+  const v = videoDir();
+  const lang = opt("lang", "en");
+  const measured = `plates/vo-${lang}-draft.json`;
+  const voRel = opt("vo") ?? (!flag("est") && existsSync(join(v, measured)) ? measured : `vo-est-${lang}.json`);
+  const provisional = /vo-est/.test(voRel);
+  const vo = JSON.parse(readFileSync(join(v, voRel), "utf8"));
+  const cueDir = join(v, opt("cues", "cues"));
+  const chapters = existsSync(cueDir)
+    ? readdirSync(cueDir).filter((f) => new RegExp(`^ch\\d+-${lang}\\.json$`).test(f)).sort().map((f) => {
+      const c = JSON.parse(readFileSync(join(cueDir, f), "utf8"));
+      if (c.schema !== "gamelong-chapter/1") throw new Error(`cues/${f}: schema is ${c.schema}, not gamelong-chapter/1`);
+      return c;
+    })
+    : [];
+  const plate = (s) => {
+    if (!s.plate) return null;
+    const file = join(v, s.plate);
+    if (!existsSync(file)) return null;
+    const still = /\.(png|jpe?g|webp)$/i.test(s.plate);
+    let frames = null;
+    if (!still) {
+      const j = probe(file, "stream=nb_frames,width,height,r_frame_rate");
+      const st = j.streams[0];
+      frames = Number(st.nb_frames);
+      if (!(frames > 0)) {
+        const c = probe(file, "stream=nb_read_packets", ["-count_packets"]);
+        frames = Number(c.streams[0].nb_read_packets);
+      }
+      if (st.r_frame_rate !== "30/1") console.warn(`warning: ${s.plate} is ${st.r_frame_rate} fps, not 30`);
+      if (st.width !== 3840 || st.height !== 2160) console.warn(`warning: ${s.plate} is ${st.width}×${st.height}, not 3840×2160`);
+    }
+    return { src: pubPath(s.plate), kind: still ? "image" : "video", frames };
+  };
+  const anchorRows = (s) => {
+    if (!s.plate) return null;
+    const stem = join(v, s.plate.replace(/\.[^.]+$/, ""));
+    if (existsSync(`${stem}.anchors.jsonl`)) return parseAnchorRows(readFileSync(`${stem}.anchors.jsonl`, "utf8"));
+    if (existsSync(`${stem}.anchors.json`)) {
+      const j = JSON.parse(readFileSync(`${stem}.anchors.json`, "utf8"));
+      return [{ frame: 0, points: j.points, boxes: j.boxes ?? [], space: j.space }];
+    }
+    return null;
+  };
+  const voAudioRel = opt("vo-audio") ?? (existsSync(join(v, `audio/vo-${lang}-draft.wav`)) ? `audio/vo-${lang}-draft.wav` : null);
+  const wave = voAudioRel
+    ? (line, from, to) => {
+      const r = spawnSync("node", [bounded, "120", "--", "ffmpeg", "-v", "error", "-ss", String(from), "-t", String(to - from), "-i", join(v, voAudioRel),
+        "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], { maxBuffer: 1 << 28 });
+      if (r.status !== 0) throw new Error(`ffmpeg failed on ${voAudioRel}: ${r.stderr}`);
+      const b = r.stdout;
+      const n = Math.floor(b.length / 4);
+      return frameEnvelope(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + n * 4)), 48000 / 30);
+    }
+    : undefined;
+  const captionsRel = opt("captions");
+  const { props, warnings } = buildLongProps({
+    lang,
+    fps: L.canvas.fps,
+    vo,
+    clock: voRel,
+    provisional,
+    captions: captionsRel ? JSON.parse(readFileSync(join(v, captionsRel), "utf8")) : undefined,
+    chapters,
+    plate,
+    anchorRows,
+    wave,
+    strictPlates: !flag("loose"),
+    tokens: {
+      noteFade: style.note.fade_s,
+      quotePadBefore: L.quote.pad_before_s,
+      quotePadAfter: L.quote.pad_after_s,
+      rateTolerance: L.plate.rate_tolerance,
+      tailBlack: L.tail.black_s,
+      timelineX: L.timeline.x,
+      timelineY: L.timeline.axis_y,
+    },
+  });
+  // Quote photos are Video-folder paths in the chapter file; they reach the render as public paths.
+  for (const q of props.quotes) {
+    if (!q.photo) continue;
+    const j = probe(join(v, q.photo), "stream=width,height");
+    const size = [j.streams[0].width, j.streams[0].height];
+    const box = Math.min(L.quote.max_w / size[0], style.quote.photo_size / size[1]);
+    Object.assign(q, { photo: pubPath(q.photo), photoSize: size, photoPixelated: box >= 1.5 });
+  }
+  if (opt("audio")) props.audio = pubPath(opt("audio"));
+  const out = resolve(opt("out"));
+  writeFileSync(out, JSON.stringify(props));
+  for (const w of warnings) console.warn(`warning: ${w}`);
+  const missing = props.shots.filter((s) => !s.plate).map((s) => s.id);
+  console.log(JSON.stringify({
+    props: out, clock: voRel, provisional, frames: props.durationInFrames, chapters: chapterRanges(props.chapters, props.durationInFrames),
+    shots: props.shots.length, cues: props.cues.length, quotes: props.quotes.length, diagrams: props.diagrams.length, shots_without_plate: missing,
+  }, null, 1));
+} else if (cmd === "ranges") {
+  const { chapterRanges } = await import("./src/gamelong/geom.ts");
+  const props = JSON.parse(readFileSync(resolve(opt("props")), "utf8"));
+  console.log(JSON.stringify(chapterRanges(props.chapters, props.durationInFrames)));
+} else if (cmd === "public") {
+  console.log(buildPublic(opt("props") ? JSON.parse(readFileSync(resolve(opt("props")), "utf8")) : null));
+} else if (cmd === "studio") {
+  const props = resolve(opt("props"));
+  const pub = buildPublic(JSON.parse(readFileSync(props, "utf8")));
+  run("npx", ["remotion", "studio", "--no-open", `--port=${opt("port", "3010")}`, `--public-dir=${pub}`, `--props=${props}`, CONFIG], 4 * 3600);
+} else if (cmd === "stills") {
+  const { scaleArgs } = await import("./src/gameshort/render.ts");
+  const propsPath = resolve(opt("props"));
+  const pub = buildPublic(JSON.parse(readFileSync(propsPath, "utf8")));
+  const out = resolve(opt("out"));
+  mkdirSync(out, { recursive: true });
+  for (const [name, f] of opt("frames").split(",").map((kv) => kv.split("="))) {
+    run("npx", ["remotion", "still", "GameLong", join(out, `${name}.png`), CONFIG, `--public-dir=${pub}`, `--frame=${f}`, `--props=${propsPath}`, ...scaleArgs(opt("scale"))], 600);
+  }
+} else if (cmd === "section") {
+  const { scaleArgs } = await import("./src/gameshort/render.ts");
+  const v = videoDir();
+  const propsPath = resolve(opt("props"));
+  const props = JSON.parse(readFileSync(propsPath, "utf8"));
+  const m = /^(\d+)-(\d+)$/.exec(opt("frames") ?? "");
+  if (!m) throw new Error("--frames a-b is required");
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (!(a <= b && b < props.durationInFrames)) throw new Error(`--frames ${a}-${b} is outside the composition's 0-${props.durationInFrames - 1}`);
+  const outDir = resolve(opt("out", join(v, "renders", "sections")));
+  mkdirSync(outDir, { recursive: true });
+  const name = `s${String(a).padStart(6, "0")}-${String(b).padStart(6, "0")}`;
+  const file = join(outDir, `${name}.mp4`);
+  if (existsSync(file) && !flag("force")) throw new Error(`${file} exists (pass --force to replace it)`);
+  if (freeGB(outDir) < 4) throw new Error(`only ${freeGB(outDir).toFixed(1)} GB free: stopping (needs 4 GB)`);
+  const pub = buildPublic(props);
+  // The section's own props: only its cues are checked.
+  const tmp = join(tmpdir(), `gl-section-${process.pid}`);
+  mkdirSync(tmp, { recursive: true });
+  const secProps = join(tmp, "props.json");
+  writeFileSync(secProps, JSON.stringify({ ...props, checkRange: [a, b] }));
+  // One of two heavy-render slots (mkdir is atomic), held until the render ends.
+  const locks = join(v, "build", "locks");
+  mkdirSync(locks, { recursive: true });
+  let slot = null;
+  const release = () => {
+    if (slot) rmSync(slot, { recursive: true, force: true });
+    slot = null;
+  };
+  if (!flag("no-lock")) {
+    const wait = Number(opt("lock-wait", "7200")) * 1000;
+    const t0 = Date.now();
+    while (!slot) {
+      for (const n of [1, 2]) {
+        const d = join(locks, `heavy-${n}`);
+        try {
+          mkdirSync(d);
+          writeFileSync(join(d, "owner.json"), JSON.stringify({ by: "gamelong.mjs section", frames: `${a}-${b}`, pid: process.pid, host: hostname(), since: new Date().toISOString() }));
+          slot = d;
+          break;
+        } catch {
+          /* taken */
+        }
+      }
+      if (slot) break;
+      if (Date.now() - t0 > wait) throw new Error(`no free render slot in ${locks} after ${wait / 1000} s`);
+      await new Promise((r) => setTimeout(r, 15000));
+    }
+    for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => { release(); process.exit(130); });
+    process.on("exit", release);
+  }
+  const part = join(outDir, `${name}.part.mp4`);
+  const S = L.section;
+  const t0 = Date.now();
+  try {
+    run("npx", ["remotion", "render", "GameLong", part, CONFIG, `--public-dir=${pub}`, `--props=${secProps}`, `--frames=${a}-${b}`,
+      "--codec=h264", "--muted", `--video-bitrate=${S.video_bitrate}`, `--encoding-max-rate=${S.maxrate}`, `--encoding-buffer-size=${S.bufsize}`,
+      `--x264-preset=${S.x264_preset}`, "--pixel-format=yuv420p", `--jpeg-quality=${S.jpeg_quality}`, ...scaleArgs(opt("scale", String(L.canvas.scale))),
+      ...(opt("concurrency") ? [`--concurrency=${opt("concurrency")}`] : [])], 6 * 3600);
+  } finally {
+    release();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  const secs = (Date.now() - t0) / 1000;
+  const j = probe(part, "stream=width,height,codec_name,profile,level,pix_fmt,nb_frames,r_frame_rate,color_primaries,color_transfer,color_space,bit_rate");
+  const st = j.streams[0];
+  const want = b - a + 1;
+  if (Number(st.nb_frames) !== want) throw new Error(`${part}: ${st.nb_frames} frames, expected ${want}`);
+  renameSync(part, file);
+  const hash = createHash("sha256").update(readFileSync(propsPath)).digest("hex").slice(0, 16);
+  const meta = { file: basename(file), frames: `${a}-${b}`, count: want, props: propsPath, props_sha: hash, clock: props.clock, provisional: props.provisional, render_s: Math.round(secs), s_per_frame: Math.round((secs / want) * 1000) / 1000, stream: st };
+  writeFileSync(join(outDir, `${name}.json`), JSON.stringify(meta, null, 1));
+  console.log(JSON.stringify(meta));
+} else if (cmd === "sample") {
+  const { buildLongProps } = await import("./src/gamelong/build.ts");
+  const f = await import("./src/gamelong/fixture.ts");
+  const { props } = buildLongProps({ lang: "en", fps: 30, vo: f.fixtureVo, clock: "fixture (150 wpm)", provisional: true, chapters: f.fixtureChapters, plate: () => null, anchorRows: () => null, tokens: f.fixtureTokens });
+  writeFileSync(join(here, "src/gamelong/sample.json"), JSON.stringify(props, null, 1) + "\n");
+  console.log(`src/gamelong/sample.json: ${props.durationInFrames} frames`);
+} else {
+  console.error("usage: node gamelong.mjs props|ranges|public|studio|stills|section|sample ...  (see the header)");
+  process.exit(2);
+}

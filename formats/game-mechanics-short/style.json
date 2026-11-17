@@ -134,5 +134,101 @@
     "stroke_px": 7,
     "stroke": "outline",
     "shadow": "0 3px 0 rgba(0,0,0,.85), 0 4px 16px rgba(0,0,0,.6)"
+  },
+  "long_16x9": {
+    "$comment": "GameLong (overlays/src/gamelong): the 16:9 long video in the same Marker style. A 1920x1080 layout rendered with --scale 2 to 3840x2160. Colours, fonts and hand_text come from the keys above; these override canvas, safe zone and text placement only. No loop seam: chapters are separated by a dip to black and the video ends on a black tail.",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "scale": 2
+    },
+    "safe": {
+      "content_x": [
+        96,
+        1824
+      ],
+      "content_y": [
+        72,
+        860
+      ]
+    },
+    "caption": {
+      "size": 50,
+      "size_soft_min": 46,
+      "size_min": 40,
+      "line_height": 1.1,
+      "max_lines": 2,
+      "center_x": 960,
+      "center_y": 952,
+      "max_w": 1240,
+      "dim_opacity": 0.5,
+      "word_ramp_s": 0.1,
+      "lead_s": 0.15,
+      "hold_s": 0.5,
+      "fade_s": 0.13
+    },
+    "quote": {
+      "size": 52,
+      "size_soft_min": 48,
+      "size_min": 42,
+      "line_height": 1.16,
+      "max_lines": 4,
+      "top_y": 150,
+      "center_x": 960,
+      "max_w": 1180,
+      "photo_size": 300,
+      "photo_gap_px": 34,
+      "name_size": 64,
+      "name_gap_px": 22,
+      "page_lead_s": 0.15,
+      "page_hold_s": 0.4,
+      "pad_before_s": 0.3,
+      "pad_after_s": 0.45,
+      "wave_h": 150,
+      "dim_bg": 0.55,
+      "bare_center_y": 450
+    },
+    "note": {
+      "label_size": 84,
+      "stroke_px": 7,
+      "arrow_head_px": 24
+    },
+    "timeline": {
+      "axis_y": 540,
+      "x": [
+        220,
+        1700
+      ],
+      "tick_px": 26,
+      "label_dy": -74,
+      "sub_dy": 64,
+      "axis_draw_s": 0.45,
+      "tick_draw_s": 0.3,
+      "sub_size": 56
+    },
+    "diagram": {
+      "draw_s": 0.45,
+      "text_size": 96,
+      "strike_draw_s": 0.3
+    },
+    "chapter": {
+      "dip_s": 0.5
+    },
+    "tail": {
+      "black_s": 2.0
+    },
+    "plate": {
+      "rate_tolerance": 0.08
+    },
+    "section": {
+      "video_bitrate": "40M",
+      "maxrate": "48M",
+      "bufsize": "80M",
+      "x264_preset": "medium",
+      "gop": 60,
+      "jpeg_quality": 95,
+      "level": "5.1"
+    }
   }
 }

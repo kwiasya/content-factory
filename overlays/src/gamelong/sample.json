@@ -1,0 +1,546 @@
+{
+ "lang": "en",
+ "durationInFrames": 987,
+ "vo": {
+  "lines": [
+   {
+    "id": "c10.l01",
+    "text": "Ken started the engine in 1993 and called it construction.",
+    "start": 0.6,
+    "end": 4.55,
+    "words": [
+     {
+      "w": "Ken",
+      "s": 0.6,
+      "e": 0.95
+     },
+     {
+      "w": "started",
+      "s": 1,
+      "e": 1.35
+     },
+     {
+      "w": "the",
+      "s": 1.4,
+      "e": 1.75
+     },
+     {
+      "w": "engine",
+      "s": 1.8,
+      "e": 2.15
+     },
+     {
+      "w": "in",
+      "s": 2.2,
+      "e": 2.55
+     },
+     {
+      "w": "1993",
+      "s": 2.6,
+      "e": 2.95
+     },
+     {
+      "w": "and",
+      "s": 3,
+      "e": 3.35
+     },
+     {
+      "w": "called",
+      "s": 3.4,
+      "e": 3.75
+     },
+     {
+      "w": "it",
+      "s": 3.8,
+      "e": 4.15
+     },
+     {
+      "w": "construction.",
+      "s": 4.2,
+      "e": 4.55
+     }
+    ]
+   },
+   {
+    "id": "c10.l02",
+    "text": "Apogee shortened that to Build.",
+    "start": 4.85,
+    "end": 6.8,
+    "words": [
+     {
+      "w": "Apogee",
+      "s": 4.85,
+      "e": 5.2
+     },
+     {
+      "w": "shortened",
+      "s": 5.25,
+      "e": 5.6
+     },
+     {
+      "w": "that",
+      "s": 5.65,
+      "e": 6
+     },
+     {
+      "w": "to",
+      "s": 6.05,
+      "e": 6.4
+     },
+     {
+      "w": "Build.",
+      "s": 6.45,
+      "e": 6.8
+     }
+    ]
+   },
+   {
+    "id": "c10.q01",
+    "text": "I wrote the first version of Build on my own, at home, and it took far longer than any of us thought it would, nearly three years of evenings.",
+    "start": 7.45,
+    "end": 19,
+    "words": [
+     {
+      "w": "I",
+      "s": 7.45,
+      "e": 7.8
+     },
+     {
+      "w": "wrote",
+      "s": 7.85,
+      "e": 8.2
+     },
+     {
+      "w": "the",
+      "s": 8.25,
+      "e": 8.6
+     },
+     {
+      "w": "first",
+      "s": 8.65,
+      "e": 9
+     },
+     {
+      "w": "version",
+      "s": 9.05,
+      "e": 9.4
+     },
+     {
+      "w": "of",
+      "s": 9.45,
+      "e": 9.8
+     },
+     {
+      "w": "Build",
+      "s": 9.85,
+      "e": 10.2
+     },
+     {
+      "w": "on",
+      "s": 10.25,
+      "e": 10.6
+     },
+     {
+      "w": "my",
+      "s": 10.65,
+      "e": 11
+     },
+     {
+      "w": "own,",
+      "s": 11.05,
+      "e": 11.4
+     },
+     {
+      "w": "at",
+      "s": 11.45,
+      "e": 11.8
+     },
+     {
+      "w": "home,",
+      "s": 11.85,
+      "e": 12.2
+     },
+     {
+      "w": "and",
+      "s": 12.25,
+      "e": 12.6
+     },
+     {
+      "w": "it",
+      "s": 12.65,
+      "e": 13
+     },
+     {
+      "w": "took",
+      "s": 13.05,
+      "e": 13.4
+     },
+     {
+      "w": "far",
+      "s": 13.45,
+      "e": 13.8
+     },
+     {
+      "w": "longer",
+      "s": 13.85,
+      "e": 14.2
+     },
+     {
+      "w": "than",
+      "s": 14.25,
+      "e": 14.6
+     },
+     {
+      "w": "any",
+      "s": 14.65,
+      "e": 15
+     },
+     {
+      "w": "of",
+      "s": 15.05,
+      "e": 15.4
+     },
+     {
+      "w": "us",
+      "s": 15.45,
+      "e": 15.8
+     },
+     {
+      "w": "thought",
+      "s": 15.85,
+      "e": 16.2
+     },
+     {
+      "w": "it",
+      "s": 16.25,
+      "e": 16.6
+     },
+     {
+      "w": "would,",
+      "s": 16.65,
+      "e": 17
+     },
+     {
+      "w": "nearly",
+      "s": 17.05,
+      "e": 17.4
+     },
+     {
+      "w": "three",
+      "s": 17.45,
+      "e": 17.8
+     },
+     {
+      "w": "years",
+      "s": 17.85,
+      "e": 18.2
+     },
+     {
+      "w": "of",
+      "s": 18.25,
+      "e": 18.6
+     },
+     {
+      "w": "evenings.",
+      "s": 18.65,
+      "e": 19
+     }
+    ]
+   },
+   {
+    "id": "c10.l03",
+    "text": "It was never a raycaster.",
+    "start": 19.65,
+    "end": 21.6,
+    "words": [
+     {
+      "w": "It",
+      "s": 19.65,
+      "e": 20
+     },
+     {
+      "w": "was",
+      "s": 20.05,
+      "e": 20.4
+     },
+     {
+      "w": "never",
+      "s": 20.45,
+      "e": 20.8
+     },
+     {
+      "w": "a",
+      "s": 20.85,
+      "e": 21.2
+     },
+     {
+      "w": "raycaster.",
+      "s": 21.25,
+      "e": 21.6
+     }
+    ]
+   },
+   {
+    "id": "c11.l01",
+    "text": "Modern ports draw it with true tilt.",
+    "start": 22.85,
+    "end": 25.6,
+    "words": [
+     {
+      "w": "Modern",
+      "s": 22.85,
+      "e": 23.2
+     },
+     {
+      "w": "ports",
+      "s": 23.25,
+      "e": 23.6
+     },
+     {
+      "w": "draw",
+      "s": 23.65,
+      "e": 24
+     },
+     {
+      "w": "it",
+      "s": 24.05,
+      "e": 24.4
+     },
+     {
+      "w": "with",
+      "s": 24.45,
+      "e": 24.8
+     },
+     {
+      "w": "true",
+      "s": 24.85,
+      "e": 25.2
+     },
+     {
+      "w": "tilt.",
+      "s": 25.25,
+      "e": 25.6
+     }
+    ]
+   },
+   {
+    "id": "c11.l02",
+    "text": "But the mirror is still a hole in the wall.",
+    "start": 26.15,
+    "end": 30.1,
+    "words": [
+     {
+      "w": "But",
+      "s": 26.15,
+      "e": 26.5
+     },
+     {
+      "w": "the",
+      "s": 26.55,
+      "e": 26.9
+     },
+     {
+      "w": "mirror",
+      "s": 26.95,
+      "e": 27.3
+     },
+     {
+      "w": "is",
+      "s": 27.35,
+      "e": 27.7
+     },
+     {
+      "w": "still",
+      "s": 27.75,
+      "e": 28.1
+     },
+     {
+      "w": "a",
+      "s": 28.15,
+      "e": 28.5
+     },
+     {
+      "w": "hole",
+      "s": 28.55,
+      "e": 28.9
+     },
+     {
+      "w": "in",
+      "s": 28.95,
+      "e": 29.3
+     },
+     {
+      "w": "the",
+      "s": 29.35,
+      "e": 29.7
+     },
+     {
+      "w": "wall.",
+      "s": 29.75,
+      "e": 30.1
+     }
+    ]
+   }
+  ]
+ },
+ "audio": null,
+ "chapters": [
+  {
+   "n": 10,
+   "from_f": 0,
+   "to_f": 667
+  },
+  {
+   "n": 11,
+   "from_f": 667,
+   "to_f": 927
+  }
+ ],
+ "dips": [
+  667
+ ],
+ "blackFrom_f": 927,
+ "shots": [
+  {
+   "id": "c10s01",
+   "chapter": 10,
+   "from_f": 0,
+   "to_f": 590,
+   "plate": null,
+   "dim": 0,
+   "move": null
+  },
+  {
+   "id": "c10s02",
+   "chapter": 10,
+   "from_f": 590,
+   "to_f": 667,
+   "plate": null,
+   "dim": 0,
+   "move": null
+  },
+  {
+   "id": "c11s01",
+   "chapter": 11,
+   "from_f": 667,
+   "to_f": 927,
+   "plate": null,
+   "dim": 0,
+   "move": null
+  }
+ ],
+ "cues": [
+  {
+   "id": "ken",
+   "kind": "figure",
+   "anchor": "c10s01/KEN",
+   "at": 0.6,
+   "until": 4.55,
+   "label": {
+    "en": "Ken Silverman"
+   },
+   "label_dx": 0,
+   "label_dy": 0
+  },
+  {
+   "id": "tilt",
+   "kind": "loop",
+   "anchor": "c11s01/CAM",
+   "at": 24.85,
+   "until": 26,
+   "label": {
+    "en": "true tilt"
+   },
+   "label_dx": 380,
+   "label_dy": -40,
+   "rx": 150,
+   "ry": 90
+  }
+ ],
+ "anchors": {
+  "c10s01/KEN": {
+   "x": 960,
+   "y": 300
+  },
+  "c11s01/CAM": {
+   "x": 700,
+   "y": 420
+  }
+ },
+ "quotes": [
+  {
+   "line": "c10.q01",
+   "name": {
+    "en": "Ken Silverman"
+   },
+   "photo": null,
+   "from": 7.15,
+   "to": 19.45
+  }
+ ],
+ "diagrams": [
+  {
+   "kind": "timeline",
+   "id": "dates",
+   "from": 1.8,
+   "until": 6.8,
+   "y": 540,
+   "x": [
+    220,
+    1700
+   ],
+   "ticks": [
+    {
+     "at": 2.6,
+     "label": {
+      "en": "1993"
+     },
+     "sub": {
+      "en": "Build"
+     },
+     "x": 713.3333333333333
+    },
+    {
+     "at": 6.45,
+     "label": {
+      "en": "1996"
+     },
+     "sub": null,
+     "x": 1453.3333333333335
+    }
+   ]
+  },
+  {
+   "kind": "rename",
+   "id": "rename",
+   "from": 4.2,
+   "swap": 6.45,
+   "until": 7.1,
+   "x": 960,
+   "y": 800,
+   "a": {
+    "en": "construction"
+   },
+   "b": {
+    "en": "Build"
+   }
+  },
+  {
+   "kind": "strike",
+   "id": "raycaster",
+   "from": 21.25,
+   "strike": 21.6,
+   "until": 22,
+   "x": 960,
+   "y": 500,
+   "text": {
+    "en": "raycaster"
+   }
+  }
+ ],
+ "keepOut": null,
+ "noCaption": null,
+ "checkRange": null,
+ "provisional": true,
+ "clock": "fixture (150 wpm)"
+}
