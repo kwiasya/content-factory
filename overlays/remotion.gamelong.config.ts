@@ -7,8 +7,11 @@
  */
 import { Config } from "@remotion/cli/config";
 import styleJson from "../formats/game-mechanics-short/style.json";
+import { RATE_ENV, sectionRate } from "./src/gamelong/rate";
 
 const S = styleJson.long_16x9.section;
+// `gamelong.mjs section --bitrate 16M` (drafts) passes its rate in the environment; otherwise the style's.
+const R = sectionRate(S, process.env[RATE_ENV]);
 
 Config.setRspack(true);
 Config.setOverwriteOutput(true);
@@ -22,7 +25,7 @@ Config.overrideFfmpegCommand(({ type, args }) => {
     "-profile:v", "high", "-level:v", S.level,
     "-g", String(S.gop), "-keyint_min", String(S.gop), "-sc_threshold", "0", "-flags", "+cgop",
     // Remotion 4.0.534 does not pass --encoding-max-rate/--encoding-buffer-size to this encoder: set the VBV here.
-    "-b:v", S.video_bitrate, "-minrate", S.minrate, "-maxrate", S.maxrate, "-bufsize", S.bufsize,
+    "-b:v", R.video_bitrate, "-minrate", R.minrate, "-maxrate", R.maxrate, "-bufsize", R.bufsize,
     "-x264-params", "open-gop=0:nal-hrd=cbr:filler=1",
     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
     out,

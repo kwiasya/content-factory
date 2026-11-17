@@ -6,13 +6,16 @@
 //
 //   node gamelong.mjs props   --slug <slug> --out <props.json> [--lang en] [--vo <file>] [--captions <file>]
 //                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>] [--overlays <dir>]
+//                             [--plate-wait 900]
 //       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
 //       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
 //       --vo (Video-folder path) default: plates/vo-<lang>-draft.json when it exists, else vo-est-<lang>.json
 //       (then the props are marked provisional). --captions: caption-only word times (same lines/words).
 //       --vo-audio: the voice track for waveform quote cards (default audio/vo-<lang>-draft.wav when present).
 //       --audio: a voice/mix for Studio preview only (sections are video only). --loose: a plate outside the
-//       rate tolerance is a warning, not an error (provisional renders). Prints the chapter frame ranges.
+//       rate tolerance is a warning, not an error (provisional renders), and a plate that is still being written
+//       (unreadable) is drawn as missing; without it props waits up to --plate-wait s for such a plate.
+//       Prints the chapter frame ranges.
 //   node gamelong.mjs ranges  --props <props.json>
 //       the chapters' `--frames a-b` ranges as JSON
 //   node gamelong.mjs public  --slug <slug> [--props <props.json>]
@@ -21,11 +24,12 @@
 //   node gamelong.mjs stills  --slug <slug> --props <props.json> --out <dir> --frames name=F,name2=F2 [--scale 1]
 //       lossless PNGs of single frames, <dir>/<name>.png
 //   node gamelong.mjs section --slug <slug> --props <props.json> --frames a-b [--out <dir>] [--scale 2]
-//                             [--concurrency N] [--no-lock] [--lock-wait 7200] [--force]
-//       frames a..b (inclusive) of the composition rendered straight to H.264 (High 5.1, 40 Mbps, yuv420p,
+//                             [--concurrency N] [--no-lock] [--lock-wait 7200] [--force] [--bitrate 16M]
+//       frames a..b (inclusive) of the composition rendered straight to H.264 (High 5.1, constant 45 Mbit/s, yuv420p,
 //       BT.709, fixed closed GOP, video only, the same settings every time: the concat demuxer joins sections
 //       with -c copy). Out: <out>/s<aaaaaa>-<bbbbbb>.mp4 plus .json (props hash, clock, provisional), default
-//       <video>/renders/sections. Only the cues living in a..b are checked. Holds one of two mkdir slots in
+//       <video>/renders/sections. --bitrate (drafts, e.g. 16M for a 1080 draft) replaces the style's constant
+//       45 Mbit/s; sections joined by -c copy must share it. Only the cues living in a..b are checked. Holds one of two mkdir slots in
 //       <video>/build/locks/ (heavy-1, heavy-2) for the render. Stops when free disk is under 4 GB.
 //   node gamelong.mjs sample
 //       rewrite src/gamelong/sample.json (Studio default) from src/gamelong/fixture.ts
@@ -131,6 +135,25 @@ if (cmd === "props") {
       return fromWriter(c, ovs, c.chapter === lastCh);
     })
     : [];
+  // A plate another agent is still writing (no moov atom yet) is not a crash: under --loose it counts as
+  // missing (black, with a warning); otherwise props waits for it to become readable, up to --plate-wait s.
+  const plateWait = Number(opt("plate-wait", "900")) * 1000;
+  const readablePlate = (file, rel) => {
+    const t0 = Date.now();
+    for (;;) {
+      try {
+        return probe(file, "stream=nb_frames,width,height,r_frame_rate");
+      } catch (e) {
+        if (flag("loose")) {
+          console.warn(`warning: ${rel} is unreadable (still being written?): drawn as a missing plate`);
+          return null;
+        }
+        if (Date.now() - t0 > plateWait) throw new Error(`${rel} is still unreadable after ${plateWait / 1000} s (--plate-wait): ${e.message}`);
+        console.warn(`waiting for ${rel} (unreadable, still being written?)`);
+        execFileSync("sleep", ["10"]);
+      }
+    }
+  };
   const plate = (s) => {
     if (!s.plate) return null;
     const file = join(v, s.plate);
@@ -138,7 +161,8 @@ if (cmd === "props") {
     const still = /\.(png|jpe?g|webp)$/i.test(s.plate);
     let frames = null;
     if (!still) {
-      const j = probe(file, "stream=nb_frames,width,height,r_frame_rate");
+      const j = readablePlate(file, s.plate);
+      if (!j) return null;
       const st = j.streams[0];
       frames = Number(st.nb_frames);
       if (!(frames > 0)) {
@@ -302,7 +326,9 @@ if (cmd === "props") {
     process.on("exit", release);
   }
   const part = join(outDir, `${name}.part.mp4`);
-  const S = L.section;
+  const { RATE_ENV, sectionRate } = await import("./src/gamelong/rate.ts");
+  const S = { ...L.section, ...sectionRate(L.section, opt("bitrate")) };
+  if (opt("bitrate")) process.env[RATE_ENV] = opt("bitrate");
   const t0 = Date.now();
   try {
     run("npx", ["remotion", "render", "GameLong", part, CONFIG, `--public-dir=${pub}`, `--props=${secProps}`, `--frames=${a}-${b}`,
@@ -320,7 +346,7 @@ if (cmd === "props") {
   if (Number(st.nb_frames) !== want) throw new Error(`${part}: ${st.nb_frames} frames, expected ${want}`);
   renameSync(part, file);
   const hash = createHash("sha256").update(readFileSync(propsPath)).digest("hex").slice(0, 16);
-  const meta = { file: basename(file), frames: `${a}-${b}`, count: want, props: propsPath, props_sha: hash, clock: props.clock, provisional: props.provisional, render_s: Math.round(secs), s_per_frame: Math.round((secs / want) * 1000) / 1000, stream: st };
+  const meta = { file: basename(file), frames: `${a}-${b}`, count: want, props: propsPath, props_sha: hash, clock: props.clock, provisional: props.provisional, bitrate: S.video_bitrate, render_s: Math.round(secs), s_per_frame: Math.round((secs / want) * 1000) / 1000, stream: st };
   writeFileSync(join(outDir, `${name}.json`), JSON.stringify(meta, null, 1));
   console.log(JSON.stringify(meta));
 } else if (cmd === "sample") {
