@@ -27,7 +27,7 @@ import {
   type TimedPage,
 } from "../gameshort/captionFit";
 import { anchorAt } from "../gameshort/anchors";
-import { checkLabelBoxes, labelAt, snapPagesToCuts } from "../gameshort/cues";
+import { checkCues, checkLabelBoxes, labelAt, snapPagesToCuts } from "../gameshort/cues";
 import { css, loadGsFonts, measureWith } from "../gameshort/fonts";
 import {
   arrowPaths,
@@ -837,7 +837,8 @@ const Captions: React.FC<{ t: number; l: Layout }> = ({ t, l }) => {
   );
 };
 
-/** Label-box rule over the checked range (a section checks only its own frames). */
+/** Label rules over the checked range (a section checks only its own frames): no label across a cut
+ * (again here, since a loose props build only warns about it) and no overlapping label boxes. */
 const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
   const fps = gl.canvas.fps;
   const r = p.checkRange;
@@ -849,6 +850,9 @@ const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
       )
     : p.cues;
   if (!cues.length) return [];
+  const cuts = [...new Set(p.shots.slice(1).map((s) => s.from_f / fps))];
+  const cutProblems = checkCues(cues, cuts, N.fade_s);
+  if (cutProblems.length) return cutProblems;
   const boxAt = (c: Cue, f: number) => {
     const lb = layout.labels[c.id];
     if (!lb) return null;

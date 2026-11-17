@@ -63,6 +63,9 @@ test("build: a label across a cut is refused", () => {
   const ch = structuredClone(fixtureChapters);
   ch[0].cues![0].until = "c10.l03$";
   assert.throws(() => buildLongProps({ ...base, chapters: ch }), /across the cut/);
+  // A loose build only warns (the composition re-checks the rule over its own frames).
+  const w = buildLongProps({ ...base, strictPlates: false, chapters: ch });
+  assert.ok(w.warnings.some((x) => /label rules: .*across the cut/.test(x)));
 });
 
 test("build: a video plate fits by rate within the tolerance, else it is refused (or warned)", () => {

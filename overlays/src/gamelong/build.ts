@@ -316,7 +316,10 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
   }
   const cutsS = [...new Set(shots.slice(1).map((s) => s.from_f / fps))];
   const problems = checkCues(cues, cutsS, x.tokens.noteFade);
-  if (problems.length) throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
+  // A loose (provisional) build reports them and goes on, so one chapter's open problem does not stop every
+  // owner's props: the composition checks the same rule again over each section's or still's own frames.
+  if (problems.length && x.strictPlates !== false) throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
+  for (const pr of x.strictPlates === false ? problems : []) warnings.push(`label rules: ${pr}`);
 
   const noCaption = [...new Set(x.chapters.flatMap((c) => c.noCaption ?? []))];
   const props: GameLongProps = {
