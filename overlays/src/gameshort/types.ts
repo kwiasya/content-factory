@@ -69,7 +69,7 @@ export type QuoteCard = Timed & {
 };
 
 /** Loop numbers of one explosion clip, over style.json `loop` (frames of the clip). */
-export type LoopOverride = { seam_frame?: number; start_until_frame?: number; plate_rise?: number[]; plate_fall?: number[]; plate?: boolean };
+export type LoopOverride = { seam_frame?: number; start_until_frame?: number; start_from_frame?: number; plate_rise?: number[]; plate_fall?: number[]; plate?: boolean };
 
 export type GameShortProps = {
   lang: Lang;

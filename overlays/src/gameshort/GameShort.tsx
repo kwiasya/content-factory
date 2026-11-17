@@ -22,7 +22,7 @@ import { checkCues, checkLabelBoxes, clipPagesAt, labelAt, snapPagesToCuts } fro
 import { css, loadGsFonts, measureWith } from "./fonts";
 import { arrowPaths, boxExit, labelBox, loopPoints, nearest, smoothPath, underlinePath, type Pt } from "./marker";
 import { photoBox, quoteCards, quoteTops, waveLine } from "./quote";
-import { boomParts, checkLoop, endLen, loopFor, seamAt, startLen, type Box, type CoverageMap, type LoopTokens } from "./seam";
+import { boomParts, checkLoop, endLen, loopFor, seamAt, startFrom, startLen, type Box, type CoverageMap, type LoopTokens } from "./seam";
 import { dbToGain, gs } from "./tokens";
 import { pick, type Cue, type GameShortProps, type Lang, type QuoteCard, type Vo, type VoLine } from "./types";
 
@@ -439,7 +439,7 @@ const Explosion: React.FC<{ p: GameShortProps }> = ({ p }) => {
   return (
     <>
       <Sequence name="Explosion out" durationInFrames={startLen(L, seam)} premountFor={fps}>
-        <OffthreadVideo src={src(ex.video)} trimBefore={seam} transparent muted style={vstyle} />
+        <OffthreadVideo src={src(ex.video)} trimBefore={startFrom(L, seam)} transparent muted style={vstyle} />
       </Sequence>
       <Sequence name="Explosion in" from={dur - endLen(L, seam)} durationInFrames={endLen(L, seam)} premountFor={fps}>
         <OffthreadVideo src={src(ex.video)} transparent muted style={vstyle} />

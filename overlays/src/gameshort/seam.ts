@@ -16,10 +16,13 @@ export type LoopTokens = {
   title_cover_max: number;
   /** false: no flat smoke plate at the seam (a clip that covers the whole frame by itself). */
   plate?: boolean;
+  /** Source frame shown on frame 0 (default seam_frame). seam_frame + 1 shows the seam frame only once, at the end:
+   * for a clip that holds each picture n frames, the seam picture then holds n frames, not n + 1. */
+  start_from_frame?: number;
 };
 
 /** style.json `loop` with one clip's own numbers over it (types.ts LoopOverride). */
-export const loopFor = (base: LoopTokens, o?: Partial<Pick<LoopTokens, "seam_frame" | "start_until_frame" | "plate_rise" | "plate_fall" | "plate">> | null): LoopTokens => {
+export const loopFor = (base: LoopTokens, o?: Partial<Pick<LoopTokens, "seam_frame" | "start_until_frame" | "plate_rise" | "plate_fall" | "plate" | "start_from_frame">> | null): LoopTokens => {
   const t = { ...base, ...Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined && v !== null)) };
   if (t.start_until_frame <= t.seam_frame) throw new Error(`gameshort: loop start_until_frame ${t.start_until_frame} is not after seam_frame ${t.seam_frame}`);
   return t;
@@ -30,7 +33,9 @@ export type SeamFrame = { src: number | null; plate: number };
 const lerp01 = (v: number, a: number, b: number): number => (v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a));
 
 /** Start segment length in frames (source seam..until inclusive). */
-export const startLen = (t: LoopTokens, seam = t.seam_frame): number => t.start_until_frame - seam + 1;
+export const startLen = (t: LoopTokens, seam = t.seam_frame): number => t.start_until_frame - startFrom(t, seam) + 1;
+/** Source frame shown on frame 0. */
+export const startFrom = (t: LoopTokens, seam = t.seam_frame): number => t.start_from_frame ?? seam;
 /** End segment length in frames (source 0..seam inclusive). */
 export const endLen = (t: LoopTokens, seam = t.seam_frame): number => seam + 1;
 
@@ -42,7 +47,7 @@ export const seamAt = (f: number, dur: number, t: LoopTokens, seam = t.seam_fram
     return { src, plate: on ? lerp01(src, t.plate_rise[0], t.plate_rise[1]) : 0 };
   }
   if (f < startLen(t, seam)) {
-    const src = seam + f;
+    const src = startFrom(t, seam) + f;
     return { src, plate: on ? 1 - lerp01(src, t.plate_fall[0], t.plate_fall[1]) : 0 };
   }
   return { src: null, plate: 0 };

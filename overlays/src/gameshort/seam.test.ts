@@ -81,3 +81,12 @@ test("a clip's own loop numbers replace style.json's, the rest stays", () => {
   assert.deepEqual(loopFor(t, { seam_frame: undefined }), t);
   assert.throws(() => loopFor(t, { start_until_frame: 20 }), /not after seam_frame/);
 });
+
+test("start_from_frame shows the seam frame once, at the end", () => {
+  const d = loopFor(t, { seam_frame: 24, start_until_frame: 79, start_from_frame: 25, plate: false });
+  assert.equal(seamAt(2849, 2850, d).src, 24);
+  assert.equal(seamAt(0, 2850, d).src, 25);
+  assert.equal(startLen(d), 55);
+  assert.equal(seamAt(54, 2850, d).src, 79);
+  assert.equal(seamAt(55, 2850, d).src, null);
+});
