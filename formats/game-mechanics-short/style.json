@@ -222,13 +222,15 @@
       "rate_tolerance": 0.08
     },
     "section": {
-      "video_bitrate": "40M",
-      "maxrate": "48M",
-      "bufsize": "80M",
+      "video_bitrate": "45M",
+      "maxrate": "45M",
+      "bufsize": "90M",
       "x264_preset": "medium",
       "gop": 60,
       "jpeg_quality": 95,
-      "level": "5.1"
+      "level": "5.1",
+      "minrate": "45M",
+      "$comment": "Constant rate (x264 HRD CBR with filler) at 45 Mbit/s nominal, which measures about 40-41 Mbit/s in the MP4 on black or still frames (the delivery floor is 40); every section has the same encoder settings so the concat demuxer joins them with -c copy."
     },
     "screen_anchors": {
       "$comment": "Named screen points every GameLong shot has (layout px); a plate's own point of the same name wins. The writer's cues use them for labels that point at the whole frame.",

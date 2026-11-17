@@ -2,7 +2,8 @@
  * Config for GameLong section renders (gamelong.mjs section): H.264 straight from Remotion, with the
  * same encoder settings for every section so the concat demuxer joins them with -c copy. Remotion's own
  * flags set the bitrate, preset and colour space; the override pins the level and a closed fixed GOP
- * (style.json long_16x9.section) so every section starts on an IDR frame with identical SPS/PPS.
+ * (style.json long_16x9.section) so every section starts on an IDR frame with identical SPS/PPS, and makes the
+ * rate constant (HRD CBR with filler) so a black or still section still carries the delivery bitrate.
  */
 import { Config } from "@remotion/cli/config";
 import styleJson from "../formats/game-mechanics-short/style.json";
@@ -20,7 +21,9 @@ Config.overrideFfmpegCommand(({ type, args }) => {
     ...args.slice(0, -1),
     "-profile:v", "high", "-level:v", S.level,
     "-g", String(S.gop), "-keyint_min", String(S.gop), "-sc_threshold", "0", "-flags", "+cgop",
-    "-x264-params", "open-gop=0",
+    // Remotion 4.0.534 does not pass --encoding-max-rate/--encoding-buffer-size to this encoder: set the VBV here.
+    "-b:v", S.video_bitrate, "-minrate", S.minrate, "-maxrate", S.maxrate, "-bufsize", S.bufsize,
+    "-x264-params", "open-gop=0:nal-hrd=cbr:filler=1",
     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
     out,
   ];
