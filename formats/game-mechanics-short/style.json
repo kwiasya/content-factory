@@ -195,17 +195,20 @@
       "arrow_head_px": 24
     },
     "timeline": {
-      "axis_y": 540,
+      "axis_y": 770,
       "x": [
         220,
         1700
       ],
       "tick_px": 26,
       "label_dy": -74,
-      "sub_dy": 64,
+      "sub_dy": 58,
       "axis_draw_s": 0.45,
       "tick_draw_s": 0.3,
-      "sub_size": 56
+      "sub_size": 56,
+      "$comment": "v3: timelines are a lower strip over a moving plate (axis at y 770, labels above, subs below, all above y 870); `strip` darkens the plate softly under it, from strip_from_y to the caption band.",
+      "strip_from_y": 600,
+      "strip_alpha": 0.4
     },
     "diagram": {
       "draw_s": 0.45,
@@ -213,7 +216,8 @@
       "strike_draw_s": 0.3
     },
     "chapter": {
-      "dip_s": 0.5
+      "dip_s": 0.5,
+      "$comment": "dip_s: a dip to black, only where a chapter file asks for one (dip_in); v3 parts cut plainly, with a card over the previous part's slowed last frames."
     },
     "tail": {
       "black_s": 2.0
@@ -246,6 +250,32 @@
         960,
         150
       ]
+    },
+    "card": {
+      "$comment": "Part cards (v3): 'lie N/6' small on top, the title under it, the small trick map with this part's pin lit, all handwritten, no panel, over the previous part's last shot played at `slow` x its rate; at most max_s long. `dim` darkens the plate a little under the writing.",
+      "slow": 0.25,
+      "max_s": 2.0,
+      "fade_s": 0.18,
+      "dim": 0.18,
+      "top_size": 72,
+      "top_y": 190,
+      "title_size": 150,
+      "title_y": 320,
+      "map_h": 380,
+      "map_cy": 640,
+      "map_line_px": 4,
+      "pin_r": 14,
+      "pin_lit_r": 46,
+      "pin_pop_s": 0.3,
+      "write_s": 0.35
+    },
+    "corner_tag": {
+      "$comment": "The corner tag after a card: small handwriting top left inside the safe area, only for its 4 s; labels keep out of its box.",
+      "x": 112,
+      "y": 112,
+      "size": 58,
+      "fade_s": 0.25,
+      "write_s": 0.4
     }
   }
 }

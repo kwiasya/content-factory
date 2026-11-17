@@ -9,7 +9,8 @@
 //                             [--plate-wait 900]
 //       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
 //       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
-//       --vo (Video-folder path) default: plates/vo-<lang>-draft.json when it exists, else vo-est-<lang>.json
+//       --vo (Video-folder path) default: video.json paths.vo.<lang> (else plates/vo-<lang>-draft.json) when it exists,
+//       else paths.vo_est (else vo-est-<lang>.json)
 //       (then the props are marked provisional). --captions: caption-only word times (same lines/words).
 //       --vo-audio: the voice track for waveform quote cards (default audio/vo-<lang>-draft.wav when present).
 //       --audio: a voice/mix for Studio preview only (sections are video only). --loose: a plate outside the
@@ -93,6 +94,7 @@ const propsMedia = (props) => [
   ...props.shots.filter((s) => s.plate).map((s) => s.plate.src),
   ...props.quotes.filter((q) => q.photo).map((q) => q.photo),
   ...props.diagrams.filter((d) => d.kind === "image").map((d) => d.src),
+  ...(props.cardMap ? [props.cardMap.src] : []),
   ...(props.audio ? [props.audio] : []),
 ].map((p) => p.slice(MEDIA.length + 1));
 
@@ -113,16 +115,27 @@ if (cmd === "props") {
   const { chapterRanges } = await import("./src/gamelong/geom.ts");
   const v = videoDir();
   const lang = opt("lang", "en");
-  const measured = `plates/vo-${lang}-draft.json`;
-  const voRel = opt("vo") ?? (!flag("est") && existsSync(join(v, measured)) ? measured : `vo-est-${lang}.json`);
+  // The clock: video.json paths.vo.<lang> (measured) and paths.vo_est when the Video names them, else the v2 names.
+  const vj = existsSync(join(v, "video.json")) ? JSON.parse(readFileSync(join(v, "video.json"), "utf8")) : {};
+  const measured = vj.paths?.vo?.[lang] ?? `plates/vo-${lang}-draft.json`;
+  const estRel = vj.paths?.vo_est ?? `vo-est-${lang}.json`;
+  const voRel = opt("vo") ?? (!flag("est") && existsSync(join(v, measured)) ? measured : estRel);
   const provisional = /vo-est/.test(voRel);
   const vo = JSON.parse(readFileSync(join(v, voRel), "utf8"));
   // Chapter files: the writer's (duke-build-long/cues-v2) merged with the motion owners' overlays
   // (cues-motion/chNN-<lang>.<owner>.json, gamelong-overlay/1), or a gamelong-chapter/1 file as is.
   const { fromWriter } = await import("./src/gamelong/writer.ts");
-  const cueDir = join(v, opt("cues", "cues"));
-  const ovDir = join(v, opt("overlays", "cues-motion"));
-  const lastCh = Math.max(...vo.lines.map((l) => Number(/^c(\d+)\./.exec(l.id)?.[1] ?? 0)));
+  const cueDir = resolve(v, opt("cues", "cues"));
+  const ovDir = resolve(v, opt("overlays", "cues-motion"));
+  // The last chapter is the one spoken last (v3 plays 12 before 7), not the highest number.
+  const chStart = new Map();
+  for (const l of vo.lines) {
+    if (!l.words.length) continue;
+    const n = Number(/^c(\d+)\./.exec(l.id)?.[1] ?? 0);
+    const s0 = Math.min(...l.words.map((w) => w.s));
+    if (!(chStart.get(n) <= s0)) chStart.set(n, s0);
+  }
+  const lastCh = [...chStart.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const chapters = existsSync(cueDir)
     ? readdirSync(cueDir).filter((f) => new RegExp(`^ch\\d+-${lang}\\.json$`).test(f)).sort().map((f) => {
       const c = JSON.parse(readFileSync(join(cueDir, f), "utf8"));
@@ -170,7 +183,7 @@ if (cmd === "props") {
         frames = Number(c.streams[0].nb_read_packets);
       }
       if (st.r_frame_rate !== "30/1") console.warn(`warning: ${s.plate} is ${st.r_frame_rate} fps, not 30`);
-      if (st.width !== 3840 || st.height !== 2160) console.warn(`warning: ${s.plate} is ${st.width}×${st.height}, not 3840×2160`);
+      if (!((st.width === 3840 && st.height === 2160) || (st.width === 1920 && st.height === 1080))) console.warn(`warning: ${s.plate} is ${st.width}×${st.height}, not 3840×2160 or 1920×1080`);
     }
     return { src: pubPath(s.plate), kind: still ? "image" : "video", frames };
   };
@@ -196,6 +209,15 @@ if (cmd === "props") {
     }
     : undefined;
   const captionsRel = opt("captions");
+  // The cards' small trick map: a still plus its pins (<stem>.anchors.json points, layout px of the still).
+  const cardMapRel = opt("card-map", "plates/trickmap/card.png");
+  let cardMap = null;
+  if (existsSync(join(v, cardMapRel))) {
+    const j = probe(join(v, cardMapRel), "stream=width,height");
+    const pj = join(v, cardMapRel.replace(/\.[^.]+$/, ".anchors.json"));
+    const pts = existsSync(pj) ? JSON.parse(readFileSync(pj, "utf8")).points : {};
+    cardMap = { src: pubPath(cardMapRel), size: [j.streams[0].width, j.streams[0].height], pins: Object.fromEntries(Object.entries(pts).map(([k, p]) => [k, [p.x, p.y]])) };
+  }
   const { props, warnings } = buildLongProps({
     lang,
     fps: L.canvas.fps,
@@ -217,7 +239,15 @@ if (cmd === "props") {
       timelineX: L.timeline.x,
       timelineY: L.timeline.axis_y,
       screenAnchors: Object.fromEntries(Object.entries(L.screen_anchors).filter(([k]) => !k.startsWith("$"))),
+      quoteFade: L.quote.fade_s ?? style.quote.fade_s,
+      cardSlow: L.card.slow,
+      cardMax: L.card.max_s,
+      bandTop: L.safe.content_y[1] + 10,
+      timelineSub: [L.timeline.sub_dy, L.timeline.sub_size],
+      blackMax: 1,
+      dipS: L.chapter.dip_s,
     },
+    cardMap,
   });
   // Quote photos are Video-folder paths in the chapter file; they reach the render as public paths.
   for (const q of props.quotes) {
@@ -243,6 +273,8 @@ if (cmd === "props") {
   const missing = props.shots.filter((s) => !s.plate).map((s) => s.id);
   console.log(JSON.stringify({
     props: out, clock: voRel, provisional, frames: props.durationInFrames, chapters: chapterRanges(props.chapters, props.durationInFrames),
+    parts: (props.parts ?? []).map((p) => ({ key: p.key, title: p.title, from_f: p.from_f, card_f: p.card_f, at: `${Math.floor(p.from_f / 1800)}:${String(Math.floor((p.from_f % 1800) / 30)).padStart(2, "0")}` })),
+    cards: (props.cards ?? []).length, tags: (props.tags ?? []).length, card_map: props.cardMap ? cardMapRel : null,
     shots: props.shots.length, cues: props.cues.length, quotes: props.quotes.length, diagrams: props.diagrams.length, shots_without_plate: missing,
   }, null, 1));
 } else if (cmd === "ranges") {

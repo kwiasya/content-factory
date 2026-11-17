@@ -5,7 +5,7 @@
 // label placement, a still's move, diagrams, and drops or retimes of the writer's marks. Pure (node --test).
 
 import type { L10n, NoteKind } from "../gameshort/types.ts";
-import type { ChapterFile, Key, SrcCue, SrcDiagram, SrcQuote, SrcShot } from "./types.ts";
+import type { ChapterFile, Key, SrcCard, SrcCue, SrcDiagram, SrcPart, SrcQuote, SrcShot, SrcTag } from "./types.ts";
 
 export type WriterShot = { id: string; from: Key; to: Key; plate: string | null; anchors?: string | null; render?: string; [k: string]: unknown };
 export type WriterCue = { id: string; shot: string | null; kind: string; anchor: string | null; at: Key; until: Key; color: "red" | "white" | "marker"; label?: L10n; [k: string]: unknown };
@@ -14,7 +14,11 @@ export type WriterQuote = SrcQuote & { [k: string]: unknown };
 export type WriterChapter = {
   schema: "duke-build-long/cues-v2";
   chapter: number;
+  /** null (v3): no dip, a plain cut on the first shot; an object: a dip centred on `centre`. */
   dip_in: { centre: Key; length_s: number } | null;
+  part?: SrcPart | null;
+  card?: (SrcCard & { [k: string]: unknown }) | null;
+  corner_tag?: (SrcTag & { [k: string]: unknown }) | null;
   shots: WriterShot[];
   quotes: WriterQuote[];
   cues: WriterCue[];
@@ -110,7 +114,10 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
     noCaption: overlays.flatMap((o) => o.noCaption ?? []),
     flashes,
     plateDrawn,
-    dip: w.dip_in?.centre ?? null,
+    dip: w.dip_in === null ? null : w.dip_in?.centre,
+    part: w.part ?? null,
+    card: w.card ? { text: w.card.text, title: w.card.title ?? null, from: w.card.from, until: w.card.until, pin: w.card.pin ?? null } : null,
+    corner_tag: w.corner_tag ? { text: w.corner_tag.text, from: w.corner_tag.from, until: w.corner_tag.until } : null,
     ...(last && w.shots.length ? { end: w.shots[w.shots.length - 1].to } : {}),
   };
 };

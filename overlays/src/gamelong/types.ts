@@ -32,7 +32,20 @@ export type SrcShot = {
   move?: SrcMoveKey[];
   /** Static anchors of this shot in layout px (a diagram shot or a still; on a still they move with `move`). */
   anchors?: Record<string, { x: number; y: number }>;
+  /** Cuts inside the plate (its own hard changes of picture, e.g. lava → tunnel → canyon): no label lives across
+   * them, as across a shot's cut. A plate can also flag them per frame (`"cut": true` on its anchors row). */
+  cuts?: Key[];
 };
+
+/** A part card: handwritten `text` ("lie 3/6", or "the rule" alone) plus `title` (≤ 3 words) over the previous
+ * part's last shot, whose last frames play slowed (never black), with `pin` lighting up on the small trick map. */
+export type SrcCard = { text: L10n; title?: L10n | null; from: Key; until: Key; pin?: string | null };
+
+/** The corner tag: small handwriting top left, only from `from` to `until` (4 s after the card). */
+export type SrcTag = { text: L10n; from: Key; until: Key };
+
+/** A part of the video (one or more chapter files shown as one, e.g. the rule = files 2 + 3). */
+export type SrcPart = { key: string; order?: number; title?: string; files?: number[] };
 
 export type SrcCue = Omit<Cue, "at" | "until" | "steps"> & {
   at: Key;
@@ -70,10 +83,16 @@ export type ChapterFile = {
   flashes?: { id: string; at: Key; until: Key; color?: "white" | "marker" }[];
   /** Writer marks drawn by the plate itself (listed for the record). */
   plateDrawn?: string[];
-  /** The cut from the chapter before (the dip's centre); default: the middle of the gap between the chapters' words. */
+  /** The cut from the chapter before: a key = a dip to black centred there; null = no dip, a plain cut at this
+   * file's first shot `from`; left out = a dip in the middle of the gap between the chapters' words. */
   dip?: Key | null;
   /** Last chapter only: the cut to black (default: its last word's end + 1 s); the tail follows. */
   end?: Key;
+  /** The part this file belongs to; files of one part follow each other with a plain cut. */
+  part?: SrcPart | null;
+  /** The card that opens this file's part (only on the part's first file). */
+  card?: SrcCard | null;
+  corner_tag?: SrcTag | null;
 };
 
 // ---------- resolved props ----------
@@ -90,7 +109,15 @@ export type Shot = {
   dim: number;
   /** A still's camera per key: [frame, x, y, zoom] (eased in-out between keys, held past the ends). */
   move: [number, number, number, number][] | null;
+  /** Under a part card: from `from_f` on, the plate advances at `k` × its fitted rate (its last frames slowed). */
+  slow: { from_f: number; k: number } | null;
 };
+
+export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null };
+export type Tag = { id: string; chapter: number; text: L10n; from: number; until: number };
+export type Part = { key: string; title: string; order: number | null; files: number[]; from_f: number; card_f: number | null };
+/** The small trick map inside the cards: a still (public path), its size in px, and its pins in its own px. */
+export type CardMap = { src: string; size: [number, number]; pins: Record<string, [number, number]> };
 
 export type Tick = { at: number; label: L10n | null; sub: L10n | null; x: number; color: "marker" | "white" | null };
 
@@ -112,8 +139,14 @@ export type GameLongProps = {
   audio: string | null;
   /** Chapters on the clock, `to_f` exclusive; consecutive. */
   chapters: Chapter[];
-  /** Frames of the cuts between chapters: the centre of each dip to black. */
+  /** Frames of the dips to black between chapters (their centres); chapters without a dip are a plain cut. */
   dips: number[];
+  /** Every cut a label must not live across (s): shot cuts plus cuts inside plates. */
+  cuts: number[] | null;
+  parts: Part[] | null;
+  cards: Card[] | null;
+  tags: Tag[] | null;
+  cardMap: CardMap | null;
   /** From this frame the picture is black to the end (the tail). */
   blackFrom_f: number;
   shots: Shot[];

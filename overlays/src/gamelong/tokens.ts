@@ -16,6 +16,8 @@ export const gl = {
   timeline: L.timeline,
   diagram: L.diagram,
   chapter: L.chapter,
+  card: L.card,
+  corner_tag: L.corner_tag,
   tail: L.tail,
   plate: L.plate,
   section: L.section,

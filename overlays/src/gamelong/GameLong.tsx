@@ -9,6 +9,7 @@ import {
   cancelRender,
   continueRender,
   delayRender,
+  Freeze,
   Img,
   OffthreadVideo,
   Sequence,
@@ -47,9 +48,9 @@ import {
   type QuoteCard,
   type Vo,
 } from "../gameshort/types";
-import { blackAt, clamp01, easeInOut, moveAt } from "./geom";
+import { blackAt, clamp01, easeInOut, moveAt, plateFrameAt } from "./geom";
 import { gl } from "./tokens";
-import type { Diagram, GameLongProps, Shot } from "./types";
+import type { Card, CardMap, Diagram, GameLongProps, Shot, Tag } from "./types";
 
 const W = gl.canvas.width;
 const H = gl.canvas.height;
@@ -355,7 +356,91 @@ const buildLayout = (
         D.text_size,
       );
   }
+  const K = gl.card;
+  for (const c of p.cards ?? []) {
+    texts[`card:${pick(c.text, lang, c.id)}`] = measureHand(pick(c.text, lang, c.id), c.title ? K.top_size : K.title_size);
+    if (c.title) texts[`card:${pick(c.title, lang, c.id)}`] = measureHand(pick(c.title, lang, c.id), K.title_size);
+  }
+  for (const g of p.tags ?? []) texts[`tag:${pick(g.text, lang, g.id)}`] = measureHand(pick(g.text, lang, g.id), gl.corner_tag.size);
   return { pages, quotes, labels, texts };
+};
+
+/** The corner tag's box (layout px) for the label check. */
+const tagBox = (g: Tag, lang: Lang, texts: Layout["texts"]): [number, number, number, number] => {
+  const T = gl.corner_tag;
+  const w = texts[`tag:${pick(g.text, lang, g.id)}`] ?? 400;
+  return [T.x - 16, T.y - T.size * 0.65, T.x + w + 24, T.y + T.size * 0.65];
+};
+
+/** The small trick map inside a card, its pins, and this part's pin lit red. */
+const CardMapView: React.FC<{ t: number; c: Card; m: CardMap }> = ({ t, c, m }) => {
+  const K = gl.card;
+  const h = K.map_h;
+  const w = (h * m.size[0]) / m.size[1];
+  const x0 = W / 2 - w / 2;
+  const y0 = K.map_cy - h / 2;
+  const k = h / m.size[1];
+  const rise = easeOut(ramp(t, c.from, gl.quote.photo_in_s));
+  const lit = c.pin ? m.pins[c.pin] : null;
+  const pop = ramp(t, c.from + 0.15, K.pin_pop_s);
+  const ring = lit ? loopPoints({ x: x0 + lit[0] * k, y: y0 + lit[1] * k }, K.pin_lit_r, K.pin_lit_r * 0.9, 0, 11) : null;
+  return (
+    <AbsoluteFill style={{ opacity: rise, translate: `0px ${(1 - rise) * gl.quote.photo_rise_px}px` }}>
+      <Img
+        src={src(m.src)}
+        style={{ position: "absolute", left: x0, top: y0, width: w, height: h, boxShadow: gl.quote.photo_shadow }}
+      />
+      <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>
+        {Object.entries(m.pins).map(([name, q]) =>
+          name === c.pin ? null : (
+            <circle key={name} cx={x0 + q[0] * k} cy={y0 + q[1] * k} r={K.pin_r} fill={gl.color.marker_white} stroke={gl.color.marker_halo} strokeWidth={4} />
+          ),
+        )}
+        {lit && pop > 0 ? (
+          <>
+            <circle cx={x0 + lit[0] * k} cy={y0 + lit[1] * k} r={K.pin_r * (1 + 0.6 * easeOut(pop))} fill={gl.color.marker} stroke={gl.color.marker_halo} strokeWidth={4} />
+            {ring ? <Pen d={smoothPath(ring)} prog={easeInOut(pop)} color="marker" /> : null}
+          </>
+        ) : null}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+/** A part card: "lie N/6" small, the title big, the trick map with the pin; handwritten, no panel. */
+const CardView: React.FC<{ t: number; c: Card; p: GameLongProps; texts: Layout["texts"] }> = ({ t, c, p, texts }) => {
+  const K = gl.card;
+  const op = Math.min(ramp(t, c.from, K.fade_s), 1 - ramp(t, c.until - K.fade_s, K.fade_s));
+  if (op <= 0) return null;
+  const top = pick(c.text, p.lang, c.id);
+  const title = c.title ? pick(c.title, p.lang, c.id) : null;
+  return (
+    <AbsoluteFill style={{ opacity: op }}>
+      <AbsoluteFill style={{ backgroundColor: gl.color.outline, opacity: K.dim }} />
+      {title ? (
+        <>
+          <Hand text={top} x={W / 2} y={K.top_y} w={texts[`card:${top}`]} size={K.top_size} p={ramp(t, c.from, K.write_s)} tilt={-2} />
+          <Hand text={title} x={W / 2} y={K.title_y} w={texts[`card:${title}`]} size={K.title_size} p={ramp(t, c.from + 0.12, K.write_s * 1.4)} tilt={-2} />
+        </>
+      ) : (
+        <Hand text={top} x={W / 2} y={K.title_y} w={texts[`card:${top}`]} size={K.title_size} p={ramp(t, c.from, K.write_s * 1.4)} tilt={-2} />
+      )}
+      {p.cardMap && c.pin ? <CardMapView t={t} c={c} m={p.cardMap} /> : null}
+    </AbsoluteFill>
+  );
+};
+
+const TagView: React.FC<{ t: number; g: Tag; lang: Lang; texts: Layout["texts"] }> = ({ t, g, lang, texts }) => {
+  const T = gl.corner_tag;
+  const op = 1 - ramp(t, g.until, T.fade_s);
+  if (t < g.from || op <= 0) return null;
+  const s = pick(g.text, lang, g.id);
+  const w = texts[`tag:${s}`];
+  return (
+    <AbsoluteFill style={{ opacity: op }}>
+      <Hand text={s} x={T.x + w / 2} y={T.y} w={w} size={T.size} p={ramp(t, g.from, T.write_s)} tilt={-2} />
+    </AbsoluteFill>
+  );
 };
 
 /** Shot plate: a video at its fitted playback rate, or a still moved by its camera keys. */
@@ -384,12 +469,11 @@ const Plate: React.FC<{ sh: Shot }> = ({ sh }) => {
   return (
     <AbsoluteFill>
       {p.kind === "video" ? (
-        <OffthreadVideo
-          src={src(p.src)}
-          muted
-          playbackRate={p.rate ?? 1}
-          style={box}
-        />
+        // The plate frame is chosen here (fitted rate, slowed under a part card), the same function that keys
+        // the anchors, so notes stay on their points.
+        <Freeze frame={plateFrameAt(sh, f)}>
+          <OffthreadVideo src={src(p.src)} muted style={box} />
+        </Freeze>
       ) : (
         <Img src={src(p.src)} style={box} />
       )}
@@ -509,8 +593,21 @@ const DiagramView: React.FC<{
   if (d.kind === "timeline") {
     const axis = `M${d.x[0]} ${d.y} L${d.x[1]} ${d.y}`;
     const latest = d.ticks.reduce((k, tk, i) => (t >= tk.at ? i : k), -1);
+    const sIn = ramp(t, d.from, T.axis_draw_s);
     return (
       <AbsoluteFill style={{ opacity: out }}>
+        {/* The strip: a soft darkening of the moving plate under the timeline, down into the caption band. */}
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            width: W,
+            top: T.strip_from_y,
+            height: H - T.strip_from_y,
+            opacity: sIn * T.strip_alpha,
+            background: `linear-gradient(to bottom, transparent, ${gl.color.outline} 45%)`,
+          }}
+        />
         <svg width={W} height={H} style={{ position: "absolute" }}>
           <Pen
             d={axis}
@@ -850,7 +947,7 @@ const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
       )
     : p.cues;
   if (!cues.length) return [];
-  const cuts = [...new Set(p.shots.slice(1).map((s) => s.from_f / fps))];
+  const cuts = p.cuts ?? [...new Set(p.shots.slice(1).map((s) => s.from_f / fps))];
   const cutProblems = checkCues(cues, cuts, N.fade_s);
   if (cutProblems.length) return cutProblems;
   const boxAt = (c: Cue, f: number) => {
@@ -868,7 +965,67 @@ const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
       SAFE_Y,
     ).box;
   };
-  return checkLabelBoxes(cues, fps, N.fade_s, boxAt, p.keepOut ?? []);
+  // Labels keep out of the corner tags and the diagrams' words (timeline ticks, strike).
+  const lang = p.lang;
+  const keep = [...(p.keepOut ?? [])];
+  for (const g of p.tags ?? [])
+    keep.push({ what: `corner tag ${g.id}`, from_f: Math.floor(g.from * fps), to_f: Math.ceil((g.until + gl.corner_tag.fade_s) * fps), box: tagBox(g, lang, layout.texts) });
+  const T = gl.timeline;
+  const D = gl.diagram;
+  for (const d of p.diagrams) {
+    const life = { from_f: Math.floor(d.from * fps), to_f: Math.ceil((d.until + N.fade_s) * fps) };
+    const word = (s: string, x: number, y: number, size: number, from: number) => {
+      const w = layout.texts[s] ?? 0;
+      keep.push({ what: `${d.id} "${s.replace(/^sub:/, "")}"`, ...life, from_f: Math.floor(from * fps), box: [x - w / 2, y - size * 0.5, x + w / 2, y + size * 0.5] });
+    };
+    if (d.kind === "timeline")
+      for (const k of d.ticks) {
+        if (k.label) word(pick(k.label, lang, d.id), k.x, d.y + T.label_dy, N.label_size, k.at);
+        if (k.sub) word(`sub:${pick(k.sub, lang, d.id)}`, k.x, d.y + T.sub_dy, T.sub_size, k.at);
+      }
+    if (d.kind === "strike") word(pick(d.text, lang, d.id), d.x, d.y, D.text_size, d.from);
+  }
+  return checkLabelBoxes(cues, fps, N.fade_s, boxAt, keep);
+};
+
+/** Diagram words against diagram lines (checker N10: an arc through a tick label), over the checked range. */
+const checkDiagrams = (p: GameLongProps, layout: Layout): string[] => {
+  const fps = gl.canvas.fps;
+  const r = p.checkRange;
+  const ds = p.diagrams.filter((d) => !r || (Math.ceil((d.until + N.fade_s) * fps) >= r[0] && Math.floor(d.from * fps) <= r[1]));
+  const out: string[] = [];
+  const T = gl.timeline;
+  for (const a of ds) {
+    if (a.kind !== "path") continue;
+    const n = (a.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    const pts: [number, number][] = [];
+    for (let i = 1; i < n.length; i += 2) pts.push([n[i - 1], n[i]]);
+    for (const b of ds) {
+      if (b.kind !== "timeline" || b.until < a.from || a.until < b.from) continue;
+      for (const k of b.ticks) {
+        if (!k.label || k.at > a.until) continue;
+        const s = pick(k.label, p.lang, b.id);
+        const w = layout.texts[s] ?? 0;
+        const box = { x0: k.x - w / 2, x1: k.x + w / 2, y0: b.y + T.label_dy - N.label_size * 0.45, y1: b.y + T.label_dy + N.label_size * 0.45 };
+        for (let i = 1; i < pts.length; i++) {
+          const [x0, y0] = pts[i - 1];
+          const [x1, y1] = pts[i];
+          const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10));
+          let hit = false;
+          for (let j = 0; j <= steps && !hit; j++) {
+            const x = x0 + ((x1 - x0) * j) / steps;
+            const y = y0 + ((y1 - y0) * j) / steps;
+            hit = x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1;
+          }
+          if (hit) {
+            out.push(`diagram ${a.id} runs through the tick label "${s}" of ${b.id}`);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return out;
 };
 
 export const GameLong: React.FC<GameLongProps> = (p) => {
@@ -893,16 +1050,18 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
   );
   useMemo(() => {
     if (!layout) return;
-    const problems = checkLayout(p, layout);
+    const problems = [...checkLayout(p, layout), ...checkDiagrams(p, layout)];
     if (problems.length)
       throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
   }, [layout, p]);
   const t = frame / fps;
   // A quote card covers the frame's middle: the diagrams and notes under it fade out with its fade-in.
   const Qf = gl.quote.fade_s;
-  const card = p.quotes.reduce(
-    (m, q) => Math.max(m, Math.min(ramp(t, q.from, Qf), 1 - ramp(t, q.to, Qf))),
-    0,
+  // A part card does the same (it writes over the middle of the frame).
+  const Kf = gl.card.fade_s;
+  const card = Math.max(
+    p.quotes.reduce((m, q) => Math.max(m, Math.min(ramp(t, q.from, Qf), 1 - ramp(t, q.to, Qf))), 0),
+    (p.cards ?? []).reduce((m, c) => Math.max(m, Math.min(ramp(t, c.from, Kf), 1 - ramp(t, c.until - Kf, Kf))), 0),
   );
   const near = (a: number, b: number) => frame >= a - fps && frame < b;
   return (
@@ -951,6 +1110,12 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
             t >= l.q.from - 0.1 && t <= l.q.to + 1 ? (
               <QuoteView key={l.q.line} t={t} f={frame} l={l} />
             ) : null,
+          )}
+          {(p.cards ?? []).map((c) =>
+            t >= c.from - 0.1 && t <= c.until + 0.1 ? <CardView key={c.id} t={t} c={c} p={p} texts={layout.texts} /> : null,
+          )}
+          {(p.tags ?? []).map((g) =>
+            t >= g.from - 0.1 && t <= g.until + 1 ? <TagView key={g.id} t={t} g={g} lang={p.lang} texts={layout.texts} /> : null,
           )}
           <Captions t={t} l={layout} />
         </AbsoluteFill>

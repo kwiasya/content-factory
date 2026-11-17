@@ -3,7 +3,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { buildLongProps } from "./build.ts";
 import { fixtureChapters, fixtureTokens, fixtureVo } from "./fixture.ts";
-import { blackAt, chapterRanges, moveAt, onScreen } from "./geom.ts";
+import { blackAt, chapterRanges, moveAt, onScreen, plateFrameAt } from "./geom.ts";
+import { estVo } from "./fixture.ts";
+import type { ChapterFile } from "./types.ts";
 import { indexVo, parseKey, resolveKey } from "./keys.ts";
 
 const ix = indexVo(fixtureVo);
@@ -77,7 +79,7 @@ test("build: a video plate fits by rate within the tolerance, else it is refused
   assert.ok(Math.abs(len(Math.round(L * 1.05)).props.shots[2].plate!.rate! - 1.05) < 0.01);
   assert.throws(() => len(Math.round(L * 1.2)), /re-render the plate/);
   const w = buildLongProps({ ...base, strictPlates: false, chapters: ch, plate: () => ({ src: "x.mp4", kind: "video", frames: L * 2 }), anchorRows: () => null });
-  assert.equal(w.warnings.length, 1);
+  assert.equal(w.warnings.filter((x) => /plate has/.test(x)).length, 1);
 });
 
 test("build: anchors from plate rows follow the plate frame", () => {
@@ -109,4 +111,108 @@ test("no hex colour literal in src/gamelong outside tests", () => {
     if (!/\.(ts|tsx|json)$/.test(f) || f.endsWith(".test.ts")) continue;
     assert.doesNotMatch(readFileSync(dir + f, "utf8"), /#[0-9a-fA-F]{3,8}\b(?!["\w])/, f);
   }
+});
+
+// ---------- v3: parts in spoken order, plain cuts, cards over slowed frames, corner tags ----------
+
+// Spoken order 1 → 12 → 7 (the recap before the mirror), every boundary a plain cut, 12 and 7 open on cards.
+const vo3 = estVo([
+  { id: "c01.l01", text: "Six lies hide in this one level and here they are.", gap: 0 },
+  { id: "c12.l01", text: "Walls rooms floors look-up and paint are done, one left.", gap: 2.5 },
+  { id: "c07.l01", text: "Lie number six: the mirror is a hole in the wall.", gap: 2.5 },
+  { id: "c07.l02", text: "Duke is drawn twice.", gap: 0.4 },
+]);
+const ix3 = indexVo(vo3);
+const ch3 = (): ChapterFile[] => [
+  { schema: "gamelong-chapter/1", chapter: 1, dip: null, part: { key: "intro" }, shots: [{ id: "ch01-a", from: "c01.l01", plate: "p/a.mp4" }] },
+  {
+    schema: "gamelong-chapter/1", chapter: 12, dip: null, part: { key: "recap", title: "recap" },
+    shots: [{ id: "ch12-a", from: "c12.l01-0.25", plate: "p/b.mp4", anchors: { PIN_6: { x: 900, y: 400 } } }],
+    cues: [{ id: "one", kind: "figure", anchor: "PIN_6", at: "c12.l01@one", until: "c07.l01-0.6", label: { en: "one left" } }],
+  },
+  {
+    schema: "gamelong-chapter/1", chapter: 7, dip: null, part: { key: "lie6", title: "the mirror", order: 8 },
+    card: { text: { en: "lie 6/6" }, title: { en: "the mirror" }, from: "c07.l01-1.9", until: "c07.l01-0.4", pin: "PIN_6" },
+    corner_tag: { text: { en: "6/6 the mirror" }, from: "c07.l01-0.4", until: "c07.l01+3.6" },
+    shots: [{ id: "ch07-a", from: "c07.l01-0.4", plate: "p/c.mp4" }, { id: "ch07-b", from: "c07.l02-0.25", plate: "p/d.mp4" }],
+    quotes: [],
+  },
+];
+const b3 = (over: Partial<Parameters<typeof buildLongProps>[0]> = {}) =>
+  buildLongProps({ lang: "en", fps: 30, vo: vo3, clock: "t", provisional: true, chapters: ch3(), anchorRows: () => null, tokens: { ...fixtureTokens, cardSlow: 0.25, quoteFade: 0.25 },
+    plate: () => ({ src: "x.mp4", kind: "video", frames: 0 }), strictPlates: false, ...over });
+
+test("v3: chapters follow the spoken order, not their numbers; dip null is a plain cut on the first shot", () => {
+  const { props } = b3();
+  assert.deepEqual(props.chapters.map((c) => c.n), [1, 12, 7]);
+  assert.deepEqual(props.dips, []);
+  assert.equal(props.chapters[1].from_f, Math.round(resolveKey("c12.l01-0.25", ix3) * 30));
+  assert.equal(props.chapters[2].from_f, Math.round(resolveKey("c07.l01-0.4", ix3) * 30));
+  assert.equal(props.shots.find((s) => s.id === "ch12-a")!.to_f, props.chapters[2].from_f);
+  assert.deepEqual(props.parts!.map((p) => p.key), ["intro", "recap", "lie6"]);
+  assert.equal(props.parts![2].card_f, Math.round(resolveKey("c07.l01-1.9", ix3) * 30));
+});
+
+test("v3: a card slows the shot under it; plate frames and anchors follow the slowed clock", () => {
+  const pre = b3().props.shots.find((s) => s.id === "ch12-a")!;
+  const L = pre.to_f - pre.from_f;
+  const rows = Array.from({ length: L }, (_, i) => ({ frame: i, points: { P: { x: i, y: 100 } } }));
+  const ch = ch3();
+  ch[1].cues = [{ id: "p", kind: "figure", anchor: "P", at: "c12.l01@one", until: "c07.l01-0.6", label: { en: "p" } }];
+  const { props } = b3({ chapters: ch, plate: (s) => ({ src: s.plate!, kind: "video", frames: L }), anchorRows: (s) => (s.id === "ch12-a" ? rows : null), cardMap: { src: "m.png", size: [1920, 1080], pins: { PIN_6: [900, 400] } } });
+  const sh = props.shots.find((s) => s.id === "ch12-a")!;
+  const cardF = Math.round(resolveKey("c07.l01-1.9", ix3) * 30);
+  assert.deepEqual(sh.slow, { from_f: cardF, k: 0.25 });
+  assert.equal(plateFrameAt(sh, cardF - 1), cardF - 1 - sh.from_f);
+  assert.equal(plateFrameAt(sh, cardF + 8), cardF - sh.from_f + 2);
+  const a = props.anchors["ch12-a/P"];
+  assert.ok("keys" in a);
+  for (const k of a.keys) assert.equal(k[1], plateFrameAt(sh, k[0]));
+  assert.equal(props.cards!.length, 1);
+  assert.equal(props.cards![0].pin, "PIN_6");
+  assert.equal(props.tags![0].until, resolveKey("c07.l01+3.6", ix3));
+  assert.throws(() => b3({ cardMap: { src: "m.png", size: [1, 1], pins: {} } }), /no pin PIN_6/);
+});
+
+test("v3: a card longer than 2 s is refused", () => {
+  const ch = ch3();
+  ch[2].card!.from = "c07.l01-2.6";
+  assert.throws(() => b3({ chapters: ch }), /longer than 2 s/);
+});
+
+test("v3: a quote whose fade ends just past a cut ends before it (N6)", () => {
+  const vo = estVo([
+    { id: "c01.l01", text: "One two three four five six seven eight.", gap: 0 },
+    { id: "c01.q01", text: "A quote of some eight words or so here.", gap: 0.3 },
+    { id: "c01.l02", text: "Next shot starts right here.", gap: 0.3 },
+  ]);
+  const chapters: ChapterFile[] = [{ schema: "gamelong-chapter/1", chapter: 1, shots: [{ id: "a", from: "c01.l01", plate: null }, { id: "b", from: "c01.l02-0.2", plate: null }], quotes: [{ line: "c01.q01", name: { en: "X" }, photo: null }] }];
+  const { props, warnings } = buildLongProps({ lang: "en", fps: 30, vo, clock: "t", provisional: true, chapters, plate: () => null, anchorRows: () => null, tokens: { ...fixtureTokens, quoteFade: 0.25 } });
+  const cut = props.shots[1].from_f / 30;
+  assert.ok(props.quotes[0].to + 0.25 <= cut + 1e-9);
+  assert.ok(warnings.some((w) => /quote c01.q01: ends/.test(w)));
+});
+
+test("v3: cuts inside a plate (shot cuts and anchor rows) count for the label rule (N10)", () => {
+  const ch = ch3();
+  ch[1].shots[0].cuts = ["c12.l01@floors"];
+  ch[1].cues = [{ id: "x", kind: "figure", anchor: "PIN_6", at: "c12.l01@walls", until: "c12.l01@paint", label: { en: "x" } }];
+  assert.throws(() => b3({ chapters: ch, strictPlates: true, plate: () => null }), /across the cut/);
+  const ch2 = ch3();
+  ch2[1].cues = ch[1].cues;
+  const pre = b3().props.shots.find((s) => s.id === "ch12-a")!;
+  const L = pre.to_f - pre.from_f;
+  const mid = Math.round(resolveKey("c12.l01@floors", ix3) * 30) - pre.from_f;
+  const rows = Array.from({ length: L }, (_, i) => ({ frame: i, points: {}, ...(i === mid ? { cut: true } : {}) }));
+  const r = b3({ chapters: ch2, plate: (s) => ({ src: s.plate!, kind: "video", frames: L }), anchorRows: (s) => (s.id === "ch12-a" ? rows : null) });
+  assert.ok(r.props.cuts!.some((t) => Math.abs(t - (pre.from_f + mid) / 30) < 1e-6));
+  assert.ok(r.warnings.some((w) => /label rules: .*x is on across the cut/.test(w)));
+});
+
+test("v3: diagrams keep out of the caption band; plain black over 1 s is reported (N1, N3)", () => {
+  const ch = ch3();
+  ch[2].diagrams = [{ kind: "path", id: "low", from: "c07.l02", until: "c07.l02$", points: [[100, 500], [400, 905]] }];
+  assert.throws(() => b3({ chapters: ch, strictPlates: true, plate: () => null }), /caption band/);
+  const { warnings } = b3({ plate: () => null });
+  assert.ok(warnings.some((w) => /^black: frames/.test(w)));
 });

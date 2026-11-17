@@ -43,3 +43,15 @@ export const shotAt = (shots: Shot[], f: number): Shot | null => shots.find((s) 
 /** Frame ranges of the chapters as `a-b` (inclusive) for `section --frames`. */
 export const chapterRanges = (chapters: Chapter[], total: number): { n: number; frames: string }[] =>
   chapters.map((c, i) => ({ n: c.n, frames: `${c.from_f}-${(i === chapters.length - 1 ? total : c.to_f) - 1}` }));
+
+/** The plate frame a video shot shows on video frame f: floor((f − from) × rate), and under a part card (`slow`)
+ * the plate goes on from where it was at the card's start at `k` × that rate. Clamped to the plate. The composition
+ * and the anchor keying both use this, so notes stay on their points through the slowed frames. */
+export const plateFrameAt = (sh: Pick<Shot, "from_f" | "plate" | "slow">, f: number): number => {
+  const p = sh.plate;
+  const n = p?.frames ?? 1;
+  const r = p?.rate ?? 1;
+  const s = sh.slow;
+  const v = s && f >= s.from_f ? (s.from_f - sh.from_f) * r + (f - s.from_f) * r * s.k : (f - sh.from_f) * r;
+  return Math.min(n - 1, Math.max(0, Math.floor(v + 1e-9)));
+};

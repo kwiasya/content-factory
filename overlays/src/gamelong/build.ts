@@ -7,9 +7,9 @@ import type { AnchorRow } from "../gameshort/anchors.ts";
 import { checkCues } from "../gameshort/cues.ts";
 import { cueFrames, keepOutFrom, mergeSwaps, withCaptionTimes } from "../gameshort/props.ts";
 import type { Anchor, Cue, KeepOut, Lang, QuoteCard, Vo } from "../gameshort/types.ts";
-import { moveAt, onScreen } from "./geom.ts";
+import { moveAt, onScreen, plateFrameAt } from "./geom.ts";
 import { indexVo, resolveKey, type VoIndex } from "./keys.ts";
-import type { Chapter, ChapterFile, Diagram, GameLongProps, Key, PlateRef, Shot, SrcShot } from "./types.ts";
+import type { Card, CardMap, Chapter, ChapterFile, Diagram, GameLongProps, Key, Part, PlateRef, Shot, SrcShot, Tag } from "./types.ts";
 
 export type PlateInfo = { src: string; kind: "video" | "image"; frames: number | null };
 
@@ -39,7 +39,23 @@ export type BuildLongInput = {
     timelineY: number;
     /** Named screen points every shot has (layout px), e.g. CENTER, CENTER_B; a plate's own point of that name wins. */
     screenAnchors?: Record<string, [number, number]>;
+    /** The quote card's fade (s): a card whose fade-out would end up to `cutSnap` s past a cut ends before the cut. */
+    quoteFade?: number;
+    /** Under a part card the previous shot's plate plays at this × its rate (default 0.25). */
+    cardSlow?: number;
+    /** Longest part card (s, default 2). */
+    cardMax?: number;
+    /** Nothing drawn by GameLong below this y (the caption band starts under it; default 870). */
+    bandTop?: number;
+    /** A timeline's sub-label offset and size: [sub_dy, sub_size] (to keep the strip above `bandTop`). */
+    timelineSub?: [number, number];
+    /** A run of plain black (no plate, no diagram, note, quote or card) longer than this (s) is reported (default 1). */
+    blackMax?: number;
+    /** Dip length (s), for the black report. */
+    dipS?: number;
   };
+  /** The small trick map the cards draw, with its pins (null: cards without the map, with a warning). */
+  cardMap?: CardMap | null;
   /** Plate length outside the tolerance: throw (default) or only warn (a provisional render). */
   strictPlates?: boolean;
 };
@@ -69,6 +85,19 @@ export const wordEnvelope = (line: { words: { s: number; e: number }[] }, from: 
 
 export type BuildResult = { props: GameLongProps; warnings: string[] };
 
+/** The lowest y a diagram draws on (layout px): path points, an image's bottom edge, a timeline's axis or subs. */
+export const diagramBottom = (d: Diagram, timelineSub?: [number, number]): number => {
+  if (d.kind === "path") {
+    const nums = (d.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    let m = -Infinity;
+    for (let i = 1; i < nums.length; i += 2) m = Math.max(m, nums[i]);
+    return m;
+  }
+  if (d.kind === "image") return d.y + d.h / 2;
+  if (d.kind === "timeline") return d.ticks.some((t) => t.sub) && timelineSub ? d.y + timelineSub[0] + timelineSub[1] * 0.55 : d.y + 30;
+  return d.y + 50;
+};
+
 export const buildLongProps = (x: BuildLongInput): BuildResult => {
   const warnings: string[] = [];
   const fps = x.fps;
@@ -82,15 +111,29 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     }
   };
 
-  // Chapters come from the VO's line ids (c<NN>.*); a chapter without a file is black with captions.
-  const nums = [...new Set(x.vo.lines.map((l) => chapterOf(l.id)))].sort((a, b) => a - b);
+  // Chapters come from the VO's line ids (c<NN>.*), in the order they are spoken (not by number: v3 plays
+  // 12 before 7); a chapter without a file is black with captions.
+  const spanOf = new Map([...new Set(x.vo.lines.map((l) => chapterOf(l.id)))].map((n) => [n, lineSpan(x.vo, n)!]));
+  const nums = [...spanOf.keys()].sort((a, b) => spanOf.get(a)!.s - spanOf.get(b)!.s);
   const files = new Map(x.chapters.map((c) => [c.chapter, c]));
   for (const c of x.chapters) if (!nums.includes(c.chapter)) throw new Error(`gamelong: chapter file ${c.chapter} has no lines in the voice-over`);
-  const spans = nums.map((n) => lineSpan(x.vo, n)!);
+  const spans = nums.map((n) => spanOf.get(n)!);
+  // Each boundary is a dip to black (a key, or the middle of the gap by default) or, with `dip: null`, a plain
+  // cut on the file's first shot (merged parts, and parts that open on a card over the last frame).
   const dips: number[] = [];
+  const bounds: number[] = [];
   for (let i = 1; i < nums.length; i++) {
-    const dk = files.get(nums[i])?.dip;
-    dips.push(dk ? F(at(dk, `chapter ${nums[i]} dip`)) : F((spans[i - 1].e + spans[i].s) / 2));
+    const fi = files.get(nums[i]);
+    if (fi && fi.dip === null) {
+      const first = fi.shots?.[0];
+      if (!first) throw new Error(`gamelong: chapter ${nums[i]} has no dip and no shot to cut to`);
+      bounds.push(F(at(first.from, `chapter ${nums[i]} shot ${first.id} from (the cut into the chapter)`)));
+    } else {
+      const d = fi?.dip ? F(at(fi.dip, `chapter ${nums[i]} dip`)) : F((spans[i - 1].e + spans[i].s) / 2);
+      dips.push(d);
+      bounds.push(d);
+    }
+    if (bounds.length > 1 && !(bounds[bounds.length - 1] > bounds[bounds.length - 2])) throw new Error(`gamelong: chapter ${nums[i]} starts (frame ${bounds[bounds.length - 1]}) before chapter ${nums[i - 1]}`);
   }
   const lastFile = files.get(nums[nums.length - 1]);
   const endS = lastFile?.end !== undefined
@@ -98,7 +141,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     : spans[spans.length - 1].e + 1.0;
   const blackFrom = F(endS);
   const duration = blackFrom + F(x.tokens.tailBlack);
-  const chapters: Chapter[] = nums.map((n, i) => ({ n, from_f: i === 0 ? 0 : dips[i - 1], to_f: i === nums.length - 1 ? blackFrom : dips[i] }));
+  const chapters: Chapter[] = nums.map((n, i) => ({ n, from_f: i === 0 ? 0 : bounds[i - 1], to_f: i === nums.length - 1 ? blackFrom : bounds[i] }));
 
   const shots: Shot[] = [];
   const srcShots = new Map<string, SrcShot>();
@@ -148,17 +191,39 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         });
         move.sort((a, b) => a[0] - b[0]);
       }
-      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move });
+      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null });
     });
   }
   const shotOf = (f: number) => shots.find((s) => f >= s.from_f && f < s.to_f);
 
+  // Part cards: over the shot before the part (its plate slowed from the card's start), and corner tags.
+  const cards: Card[] = [];
+  const tags: Tag[] = [];
+  for (const ch of x.chapters) {
+    if (ch.card) {
+      const w = `chapter ${ch.chapter} card`;
+      const from = at(ch.card.from, `${w} from`);
+      const until = at(ch.card.until, `${w} until`);
+      if (!(until > from)) throw new Error(`${w}: ends before it starts`);
+      if (until - from > (x.tokens.cardMax ?? 2) + 1e-6) throw new Error(`${w}: ${(until - from).toFixed(2)} s, longer than ${x.tokens.cardMax ?? 2} s`);
+      const sh = shotOf(F(from));
+      if (!sh) throw new Error(`${w}: no shot under it at ${from} s`);
+      if (sh.chapter === ch.chapter) warnings.push(`${w}: lies over its own chapter's shot ${sh.id}, not the previous part's last shot`);
+      if (Math.abs(sh.to_f - F(until)) > 1) warnings.push(`${w}: ends on frame ${F(until)}, but ${sh.id} cuts on ${sh.to_f}`);
+      if (!sh.plate) warnings.push(`${w}: ${sh.id} has no plate (the card is drawn on black)`);
+      sh.slow = { from_f: F(from), k: x.tokens.cardSlow ?? 0.25 };
+      cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: ch.card.pin ?? null });
+      if (ch.card.pin && x.cardMap && !x.cardMap.pins[ch.card.pin]) throw new Error(`${w}: the card map has no pin ${ch.card.pin}`);
+    }
+    if (ch.corner_tag) {
+      const w = `chapter ${ch.chapter} corner tag`;
+      tags.push({ id: `tag-${ch.chapter}`, chapter: ch.chapter, text: ch.corner_tag.text, from: at(ch.corner_tag.from, `${w} from`), until: at(ch.corner_tag.until, `${w} until`) });
+    }
+  }
+  if (cards.some((c) => c.pin) && !x.cardMap) warnings.push("cards: no card map (plates/trickmap/card.png): the cards are drawn without the trick map");
+
   // Plate frame shown on video frame f of a shot.
-  const plateFrame = (sh: Shot, f: number): number => {
-    const p = sh.plate!;
-    const n = p.frames ?? 1;
-    return Math.min(n - 1, Math.max(0, Math.floor((f - sh.from_f) * (p.rate ?? 1))));
-  };
+  const plateFrame = (sh: Shot, f: number): number => plateFrameAt(sh, f);
 
   // Cues: keys → seconds, anchors → `<shot>/<NAME>` keyed per frame of the note's life.
   const cues: Cue[] = [];
@@ -260,8 +325,25 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     }
   }
 
+  // A quote card whose fade-out would end just past a cut (≤ 0.6 s) ends before the cut instead, so it never
+  // hangs over the next shot (checker N6). A card that runs on well past a cut means to: it stays.
+  const shotCuts = [...new Set(shots.slice(1).map((s) => s.from_f / fps))];
+  const qf = x.tokens.quoteFade ?? 0;
+  for (const q of quotes) {
+    const tail = q.to + qf;
+    const c = shotCuts.find((ct) => ct > q.from + 1 && ct < tail && tail - ct <= 0.6 + qf);
+    if (c === undefined) continue;
+    const to = Math.floor((c - qf) * fps - 1) / fps;
+    if (to > q.from + 1) {
+      warnings.push(`quote ${q.line}: ends ${(q.to - to).toFixed(2)} s earlier so its fade is gone on the cut at ${c.toFixed(2)} s`);
+      q.to = Math.round(to * 1000) / 1000;
+    }
+  }
+
   // Diagrams (Remotion-only drawings).
   const diagrams: Diagram[] = [];
+  const bandTop = x.tokens.bandTop ?? 870;
+  const band: string[] = [];
   for (const ch of x.chapters) {
     for (const d of ch.diagrams ?? []) {
       const w = `chapter ${ch.chapter} diagram ${d.id}`;
@@ -292,8 +374,12 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       const dd = diagrams[diagrams.length - 1];
       const sh = shotOf(F(dd.from));
       if (!sh || F(dd.until) >= sh.to_f) throw new Error(`${w}: runs across a cut (${dd.from}–${dd.until} s)`);
+      const low = diagramBottom(dd, x.tokens.timelineSub);
+      if (low > bandTop) band.push(`${w}: reaches y ${Math.round(low)}, into the caption band (keep it above y ${bandTop})`);
     }
   }
+  if (band.length && x.strictPlates !== false) throw new Error(`gamelong caption band: ${band.join(" || ")}`);
+  for (const b of band) warnings.push(`caption band: ${b}`);
 
   const flashes: GameLongProps["flashes"] = x.chapters.flatMap((ch) =>
     (ch.flashes ?? []).map((fl) => ({ id: fl.id, at: at(fl.at, `chapter ${ch.chapter} flash ${fl.id}`), until: at(fl.until, `chapter ${ch.chapter} flash ${fl.id}`), color: fl.color ?? "white" })));
@@ -314,12 +400,61 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       }
     }
   }
-  const cutsS = [...new Set(shots.slice(1).map((s) => s.from_f / fps))];
+  // Cuts inside plates: the shot's `cuts` keys and anchor rows flagged `cut: true` (the first video frame showing one).
+  const inner: number[] = [];
+  for (const sh of shots) {
+    const src = srcShots.get(sh.id)!;
+    for (const [j, k] of (src.cuts ?? []).entries()) inner.push(F(at(k, `shot ${sh.id} cut ${j}`)) / fps);
+    if (!sh.plate || sh.plate.kind !== "video") continue;
+    const rows = rowsOf(sh.id);
+    if (!rows?.some((r) => (r as AnchorRow & { cut?: boolean }).cut)) continue;
+    let prev = -1;
+    for (let f = sh.from_f; f < sh.to_f; f++) {
+      const pf = plateFrame(sh, f);
+      if (pf !== prev && pf > 0 && (rows[pf] as AnchorRow & { cut?: boolean } | undefined)?.cut) inner.push(f / fps);
+      prev = pf;
+    }
+  }
+  const cutsS = [...new Set([...shotCuts, ...inner.map((t) => Math.round(t * 1e6) / 1e6)])].sort((a, b) => a - b);
   const problems = checkCues(cues, cutsS, x.tokens.noteFade);
   // A loose (provisional) build reports them and goes on, so one chapter's open problem does not stop every
   // owner's props: the composition checks the same rule again over each section's or still's own frames.
   if (problems.length && x.strictPlates !== false) throw new Error(`gamelong label rules: ${problems.join(" || ")}`);
   for (const pr of x.strictPlates === false ? problems : []) warnings.push(`label rules: ${pr}`);
+
+  // Parts (for the publish chapters): where each starts, and its card.
+  const partMap = new Map<string, Part>();
+  for (const ch of x.chapters) {
+    if (!ch.part) continue;
+    const c = chapters.find((k) => k.n === ch.chapter)!;
+    const card = cards.find((k) => k.chapter === ch.chapter);
+    const prev = partMap.get(ch.part.key);
+    if (!prev) partMap.set(ch.part.key, { key: ch.part.key, title: ch.part.title ?? ch.part.key, order: ch.part.order ?? null, files: [ch.chapter], from_f: c.from_f, card_f: card ? F(card.from) : null });
+    else {
+      prev.files.push(ch.chapter);
+      prev.from_f = Math.min(prev.from_f, c.from_f);
+      if (card) prev.card_f = F(card.from);
+    }
+  }
+  const parts = [...partMap.values()].sort((a, b) => a.from_f - b.from_f);
+
+  // Plain black (checker N1): no plate and nothing GameLong draws but the caption, for more than blackMax s.
+  const dipHalf = Math.ceil(((x.tokens.dipS ?? 0.5) * fps) / 2);
+  const live = (t: number) =>
+    diagrams.some((d) => t >= d.from && t <= d.until) || cues.some((c) => t >= c.at && t <= c.until) ||
+    quotes.some((q) => t >= q.from && t <= q.to) || cards.some((c) => t >= c.from && t <= c.until);
+  let run0 = -1;
+  const blackRuns: [number, number][] = [];
+  for (let f = 0; f <= blackFrom; f++) {
+    const sh = f < blackFrom ? shotOf(f) : undefined;
+    const black = f < blackFrom && !sh?.plate && !dips.some((d) => Math.abs(f - d) <= dipHalf) && !live(f / fps);
+    if (black && run0 < 0) run0 = f;
+    if (!black && run0 >= 0) {
+      if (f - run0 > (x.tokens.blackMax ?? 1) * fps) blackRuns.push([run0, f - 1]);
+      run0 = -1;
+    }
+  }
+  for (const [a, b] of blackRuns) warnings.push(`black: frames ${a}–${b} (${((b - a + 1) / fps).toFixed(1)} s, ${shotOf(a)?.id ?? "?"}) show nothing but the caption on black`);
 
   const noCaption = [...new Set(x.chapters.flatMap((c) => c.noCaption ?? []))];
   const props: GameLongProps = {
@@ -329,6 +464,11 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     audio: null,
     chapters,
     dips,
+    cuts: cutsS,
+    parts: parts.length ? parts : null,
+    cards: cards.length ? cards : null,
+    tags: tags.length ? tags : null,
+    cardMap: x.cardMap ?? null,
     blackFrom_f: blackFrom,
     shots,
     cues,
