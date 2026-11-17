@@ -212,7 +212,10 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       if (Math.abs(sh.to_f - F(until)) > 1) warnings.push(`${w}: ends on frame ${F(until)}, but ${sh.id} cuts on ${sh.to_f}`);
       if (!sh.plate) warnings.push(`${w}: ${sh.id} has no plate (the card is drawn on black)`);
       sh.slow = { from_f: F(from), k: x.tokens.cardSlow ?? 0.25 };
-      cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: ch.card.pin ?? null });
+      // A card over the trick map itself (the shot's anchors carry the card's pin) needs no small map: the plate's own pin is lit.
+      const src = srcShots.get(sh.id);
+      const own = ch.card.pin && src ? (src.anchors?.[ch.card.pin] ?? x.anchorRows(src)?.[0]?.points?.[ch.card.pin] ?? null) : null;
+      cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: own ? null : (ch.card.pin ?? null) });
       if (ch.card.pin && x.cardMap && !x.cardMap.pins[ch.card.pin]) throw new Error(`${w}: the card map has no pin ${ch.card.pin}`);
     }
     if (ch.corner_tag) {
