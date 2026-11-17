@@ -772,6 +772,19 @@ const DiagramView: React.FC<{
   );
 };
 
+/** The bottom of a quote card's name line (layout px): a note whose label lies wholly below it stays on during the quote. */
+const quoteBottom = (l: Layout["quotes"][number]): number => {
+  const Q = gl.quote;
+  const q = l.q;
+  const wave = q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
+  const box = wave ? { w: Q.max_w * 0.7, h: Q.wave_h } : photoBox(q.photoSize, Q);
+  const wordsH = l.lines * l.size * Q.line_height;
+  const top = !(wave || q.photo)
+    ? Math.round(Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2)
+    : quoteTops(box.h, Q).words;
+  return top + wordsH + Q.name_gap_px + Q.name_size * 1.1;
+};
+
 const QuoteView: React.FC<{
   t: number;
   f: number;
@@ -1059,10 +1072,24 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
   const Qf = gl.quote.fade_s;
   // A part card does the same (it writes over the middle of the frame).
   const Kf = gl.card.fade_s;
-  const card = Math.max(
-    p.quotes.reduce((m, q) => Math.max(m, Math.min(ramp(t, q.from, Qf), 1 - ramp(t, q.to, Qf))), 0),
-    (p.cards ?? []).reduce((m, c) => Math.max(m, Math.min(ramp(t, c.from, Kf), 1 - ramp(t, c.until - Kf, Kf))), 0),
-  );
+  const quoteK = p.quotes.reduce((m, q) => Math.max(m, Math.min(ramp(t, q.from, Qf), 1 - ramp(t, q.to, Qf))), 0);
+  const partK = (p.cards ?? []).reduce((m, c) => Math.max(m, Math.min(ramp(t, c.from, Kf), 1 - ramp(t, c.until - Kf, Kf))), 0);
+  const card = Math.max(quoteK, partK);
+  // Notes whose label box lies wholly below every quote card on screen (a list in the lower strip under the quote)
+  // stay on through the quote, drawn above its dim; a part card still fades them.
+  const qBottom = layout && quoteK > 0
+    ? Math.max(...layout.quotes.filter((l) => t >= l.q.from - Qf && t <= l.q.to + Qf).map(quoteBottom), -1)
+    : -1;
+  const belowQuote = (c: GameLongProps["cues"][number]): boolean => {
+    if (qBottom < 0 || !layout) return false;
+    const lb = layout.labels[c.id];
+    if (!lb) return false;
+    const a = anchorAt(p.anchors[c.anchor], c.anchor, frame);
+    const b = labelBox(a, c.label_dx ?? 0, c.label_dy ?? 0, lb.w, lb.h, N.label_tilt_deg, SAFE_X, SAFE_Y).box;
+    return b.y0 > qBottom + 8 && a.y > qBottom + 8;
+  };
+  const noteOf = (c: GameLongProps["cues"][number]) =>
+    t >= c.at - 0.1 && t <= c.until + 1 ? <Note key={c.id} t={t} f={frame} cue={c} p={p} label={layout!.labels[c.id]} /> : null;
   const near = (a: number, b: number) => frame >= a - fps && frame < b;
   return (
     <AbsoluteFill style={{ backgroundColor: gl.color.outline }}>
@@ -1093,24 +1120,16 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
                 />
               ) : null,
             )}
-            {p.cues.map((c) =>
-              t >= c.at - 0.1 && t <= c.until + 1 ? (
-                <Note
-                  key={c.id}
-                  t={t}
-                  f={frame}
-                  cue={c}
-                  p={p}
-                  label={layout.labels[c.id]}
-                />
-              ) : null,
-            )}
+            {p.cues.filter((c) => !belowQuote(c)).map(noteOf)}
           </AbsoluteFill>
           {layout.quotes.map((l) =>
             t >= l.q.from - 0.1 && t <= l.q.to + 1 ? (
               <QuoteView key={l.q.line} t={t} f={frame} l={l} />
             ) : null,
           )}
+          {qBottom >= 0 ? (
+            <AbsoluteFill style={{ opacity: 1 - partK }}>{p.cues.filter(belowQuote).map(noteOf)}</AbsoluteFill>
+          ) : null}
           {(p.cards ?? []).map((c) =>
             t >= c.from - 0.1 && t <= c.until + 0.1 ? <CardView key={c.id} t={t} c={c} p={p} texts={layout.texts} /> : null,
           )}
