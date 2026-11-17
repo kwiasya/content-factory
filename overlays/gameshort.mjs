@@ -6,14 +6,16 @@
 //
 //   node gameshort.mjs public   --slug <slug>
 //       (re)build that public dir
-//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>] [--plate <file>]
+//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>] [--plate <file>] [--vo <file>]
 //       full GameShort props from video.json, cues-<lang>.json, the vo and the plate's per-frame
 //       anchors (each note's anchor keyed on every frame it is drawn, src/gameshort/props.ts).
 //       The plate and the audio must be in assets/ (hard links) so they reach gs-media/<slug>/.
 //       --audio sets vo.<lang>.audio (default: none); explosion.audio is added only with --boom
 //       (leave it out when --audio is a final mix that already carries the boom); --cuts lists
 //       the scene's cuts (s), see cues.ts (default: video.json "cuts"); --captions (relative to the
-//       Video folder; default: video.json paths.captions[lang]) gives caption-only word times.
+//       Video folder; default: video.json paths.captions[lang]) gives caption-only word times; --vo (relative
+//       to the Video folder) replaces paths.vo[lang], e.g. a caption file with the written words when the vo
+//       holds the spoken forms.
 //   node gameshort.mjs coverage --slug <slug> [--video explosion-keyed.mov]
 //       write assets/explosion-coverage.json: the keyed explosion's alpha per source frame on a
 //       27×48 grid of the 1080×1920 frame (scaled ×1.78, centred), for the title-area rule
@@ -99,7 +101,9 @@ if (cmd === "props") {
     if (!f) throw new Error(`${rel} has no hard link in ${join(v, "assets")} (ln it there)`);
     return `gs-media/${slug}/${f}`;
   };
-  const vo = JSON.parse(readFileSync(join(v, P.vo[lang]), "utf8"));
+  // --vo <file in the Video folder> replaces paths.vo.<lang>: e.g. the caption file when the vo carries spoken forms
+  // ("three D") and the captions the written ones ("3D"); same line ids, its own word times.
+  const vo = JSON.parse(readFileSync(join(v, opt("vo") ?? P.vo[lang]), "utf8"));
   const audio = opt("audio");
   if (audio) vo.audio = audio;
   const ex = P.explosion;
