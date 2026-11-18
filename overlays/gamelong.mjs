@@ -199,7 +199,8 @@ if (cmd === "props") {
     }
     return null;
   };
-  const voAudioRel = opt("vo-audio") ?? (existsSync(join(v, `audio/vo-${lang}-draft.wav`)) ? `audio/vo-${lang}-draft.wav` : null);
+  // The voice track the waveform quote cards follow: --vo-audio, else video.json paths.vo_track.<lang>, else the v2 draft name.
+  const voAudioRel = opt("vo-audio") ?? vj.paths?.vo_track?.[lang] ?? (existsSync(join(v, `audio/vo-${lang}-draft.wav`)) ? `audio/vo-${lang}-draft.wav` : null);
   const wave = voAudioRel
     ? (line, from, to) => {
       const r = spawnSync("node", [bounded, "120", "--", "ffmpeg", "-v", "error", "-ss", String(from), "-t", String(to - from), "-i", join(v, voAudioRel),
