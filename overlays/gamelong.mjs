@@ -239,7 +239,8 @@ if (cmd === "props") {
       quotePadBefore: L.quote.pad_before_s,
       quotePadAfter: L.quote.pad_after_s,
       rateTolerance: L.plate.rate_tolerance,
-      tailBlack: L.tail.black_s,
+      // video.json `tail_black_s` overrides the style's black tail (0 for a Video that ends on an end screen).
+      tailBlack: vj.tail_black_s ?? L.tail.black_s,
       timelineX: L.timeline.x,
       timelineY: L.timeline.axis_y,
       screenAnchors: Object.fromEntries(Object.entries(L.screen_anchors).filter(([k]) => !k.startsWith("$"))),

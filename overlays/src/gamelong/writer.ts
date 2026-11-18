@@ -38,6 +38,8 @@ export type Overlay = {
   diagrams?: SrcDiagram[];
   /** Per quoted line id: fields to change (from, to, photo, waveform). */
   quotes?: Record<string, Partial<SrcQuote>>;
+  /** The last chapter only: the video's end key in place of its last shot's `to` (e.g. a word end, to meet the mix). */
+  end?: Key;
   noCaption?: string[];
 };
 
@@ -118,6 +120,6 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
     part: w.part ?? null,
     card: w.card ? { text: w.card.text, title: w.card.title ?? null, from: w.card.from, until: w.card.until, pin: w.card.pin ?? null } : null,
     corner_tag: w.corner_tag ? { text: w.corner_tag.text, from: w.corner_tag.from, until: w.corner_tag.until } : null,
-    ...(last && w.shots.length ? { end: w.shots[w.shots.length - 1].to } : {}),
+    ...(last && w.shots.length ? { end: overlays.map((o) => o.end).filter((e) => e !== undefined).pop() ?? w.shots[w.shots.length - 1].to } : {}),
   };
 };

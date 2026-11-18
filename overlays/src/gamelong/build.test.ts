@@ -227,3 +227,23 @@ test("showCaptions: on by default, off when asked; the caption data (vo) stays",
   assert.equal(off.showCaptions, false);
   assert.ok(off.vo.lines.length > 0);
 });
+
+test("badge: thumb from, pill and fade keys resolve; a box too small throws; the box bottom counts for the band", () => {
+  const ch = ch3();
+  ch[2].diagrams = [{ kind: "badge", id: "ask", from: "c07.l02", pill: "c07.l02@[2]", until: "c07.l02$", box: [1464, 72, 1824, 232], text: { en: "subscribe" } }];
+  const d = b3({ chapters: ch }).props.diagrams.find((x) => x.id === "ask")!;
+  assert.equal(d.kind, "badge");
+  if (d.kind !== "badge") return;
+  assert.ok(d.from < d.pill && d.pill < d.until);
+  assert.equal(d.write_s, 0.35);
+  assert.equal(d.fade_s, 0.25);
+  ch[2].diagrams = [{ kind: "badge", id: "tiny", from: "c07.l02", pill: "c07.l02", until: "c07.l02$", box: [0, 0, 100, 50], text: { en: "x" } }];
+  assert.throws(() => b3({ chapters: ch }), /too small/);
+  ch[2].diagrams = [{ kind: "badge", id: "low", from: "c07.l02", pill: "c07.l02", until: "c07.l02$", box: [1464, 800, 1824, 960], text: { en: "x" } }];
+  assert.throws(() => b3({ chapters: ch, strictPlates: true, plate: () => null }), /caption band/);
+});
+
+test("tail: tailBlack 0 ends the video on the last chapter's end", () => {
+  const { props } = buildLongProps({ ...base, tokens: { ...fixtureTokens, tailBlack: 0 } });
+  assert.equal(props.durationInFrames, props.blackFrom_f);
+});

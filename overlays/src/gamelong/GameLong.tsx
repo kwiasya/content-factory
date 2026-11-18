@@ -586,7 +586,7 @@ const DiagramView: React.FC<{
   lang: Lang;
   texts: Layout["texts"];
 }> = ({ t, d, lang, texts }) => {
-  const out = 1 - ramp(t, d.until, N.fade_s);
+  const out = 1 - ramp(t, d.until, d.kind === "badge" ? d.fade_s : N.fade_s);
   if (t < d.from || out <= 0) return null;
   const D = gl.diagram;
   const T = gl.timeline;
@@ -738,6 +738,7 @@ const DiagramView: React.FC<{
       </AbsoluteFill>
     );
   }
+  if (d.kind === "badge") return <BadgeView t={t} d={d} lang={lang} out={out} />;
   if (d.kind === "image") {
     const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
     const w = d.w ?? d.h;
@@ -768,6 +769,90 @@ const DiagramView: React.FC<{
           color={d.color}
         />
       </svg>
+    </AbsoluteFill>
+  );
+};
+
+// A thumbs-up in a 100 x 100 box, drawn as one marker line: the cuff, then the fist and the raised thumb, then the knuckles.
+const THUMB = [
+  "M10 50 L27 50 L27 92 L10 92 Z",
+  "M27 54 L39 52 L50 33 Q53 13 62 14 Q71 17 66 40 L86 40 Q97 42 92 53 Q98 59 91 65 Q96 72 89 77 Q93 84 84 89 L42 91 L27 88",
+  "M90 53 L68 53 M90 65 L70 65 M88 77 L68 77",
+];
+
+/** The mid-roll badge: the thumb writes on (its strokes in turn), the pill pops with a small overshoot on its word. */
+const BadgeView: React.FC<{ t: number; d: Extract<Diagram, { kind: "badge" }>; lang: Lang; out: number }> = ({ t, d, lang, out }) => {
+  const [x0, y0, x1, y1] = d.box;
+  const h = y1 - y0;
+  const th = Math.min(h, 150);
+  const k = th / 100;
+  const tx = x0, ty = y0 + (h - th) / 2;
+  const w = ramp(t, d.from, d.write_s);
+  const seg = (i: number) => Math.max(0, Math.min(1, w * THUMB.length - i));
+  const gap = 16;
+  const px0 = x0 + th + gap, px1 = x1, ph = Math.min(84, h * 0.6), pcy = y0 + h / 2;
+  const pu = ramp(t, d.pill, 0.28);
+  // easeOutBack: 0 -> about 1.1 -> 1 over 0.28 s.
+  const sc = pu <= 0 ? 0 : pu >= 1 ? 1 : 1 + 2.7 * Math.pow(pu - 1, 3) + 1.7 * Math.pow(pu - 1, 2);
+  const r = ph / 2;
+  const pill = `M${px0 + r} ${pcy - r} L${px1 - r} ${pcy - r} A${r} ${r} 0 0 1 ${px1 - r} ${pcy + r} L${px0 + r} ${pcy + r} A${r} ${r} 0 0 1 ${px0 + r} ${pcy - r} Z`;
+  const hatch: string[] = [];
+  for (let x = px0 - ph; x < px1; x += 9) hatch.push(`M${x} ${pcy + r} L${x + ph} ${pcy - r}`);
+  const cx = (px0 + px1) / 2;
+  const clipId = `badge-pill-${d.id}`;
+  return (
+    <AbsoluteFill style={{ opacity: out }}>
+      <svg width={W} height={H} style={{ position: "absolute" }}>
+        <g transform={`translate(${tx} ${ty}) scale(${k})`}>
+          {THUMB.map((p, i) => {
+            const s = strokeOf("white");
+            const sw = s.strokeWidth / k;
+            return seg(i) > 0 ? (
+              <g key={i}>
+                <path d={p} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - seg(i)} {...haloOf(s)} strokeWidth={haloOf(s).strokeWidth / k} />
+                <path d={p} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - seg(i)} {...s} strokeWidth={sw} />
+              </g>
+            ) : null;
+          })}
+        </g>
+        {sc > 0 ? (
+          <g transform={`translate(${cx} ${pcy}) scale(${sc}) translate(${-cx} ${-pcy})`}>
+            <defs>
+              <clipPath id={clipId}>
+                <path d={pill} />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${clipId})`}>
+              {hatch.map((p, i) => (
+                <path key={i} d={p} stroke={gl.color.marker} strokeWidth={4} strokeOpacity={0.85} />
+              ))}
+            </g>
+            <path d={pill} {...haloOf(strokeOf("marker"))} />
+            <path d={pill} {...strokeOf("marker")} />
+          </g>
+        ) : null}
+      </svg>
+      {sc > 0 ? (
+        <div
+          style={{
+            position: "absolute",
+            left: px0,
+            width: px1 - px0,
+            top: pcy - ph / 2,
+            height: ph,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: gl.color.marker_white,
+            ...handFont(Math.round(ph * 0.62)),
+            textShadow: `0 0 6px ${gl.color.marker_halo}, 0 0 2px ${gl.color.marker_halo}`,
+            transform: `scale(${sc})`,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {pick(d.text, lang, d.id)}
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };

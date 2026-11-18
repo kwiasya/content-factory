@@ -96,6 +96,7 @@ export const diagramBottom = (d: Diagram, timelineSub?: [number, number]): numbe
     return m;
   }
   if (d.kind === "image") return d.y + d.h / 2;
+  if (d.kind === "badge") return d.box[3];
   if (d.kind === "timeline") return d.ticks.some((t) => t.sub) && timelineSub ? d.y + timelineSub[0] + timelineSub[1] * 0.55 : d.y + 30;
   return d.y + 50;
 };
@@ -371,6 +372,10 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         const path = d.d ?? (d.points ?? []).map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ") + (d.closed ? " Z" : "");
         if (!path) throw new Error(`${w}: a path needs d or points`);
         diagrams.push({ kind: "path", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), d: path, color: d.color ?? "white", draw_s: d.draw_s ?? 0.45 });
+      } else if (d.kind === "badge") {
+        const [x0, y0, x1, y1] = d.box;
+        if (!(x1 - x0 >= 240 && y1 - y0 >= 100)) throw new Error(`${w}: the box ${d.box} is too small for a thumb and a pill`);
+        diagrams.push({ kind: "badge", id: d.id, from: at(d.from, `${w} from`), pill: at(d.pill, `${w} pill`), until: at(d.until, `${w} until`), box: d.box, text: d.text, write_s: d.write_s ?? 0.35, fade_s: d.fade_s ?? 0.25 });
       } else if (d.kind === "image") {
         diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false });
       } else {
