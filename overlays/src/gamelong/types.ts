@@ -71,7 +71,11 @@ export type SrcDiagram =
   | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean }
   /** The mid-roll ask badge inside `box` [x0, y0, x1, y1]: a drawn thumbs-up writes on at `from` (over `write_s`), a red
    *  marker pill with `text` pops at `pill`; both fade over `fade_s` from `until`. Marker style, no platform logo. */
-  | { kind: "badge"; id: string; shot?: string; from: Key; pill: Key; until: Key; box: [number, number, number, number]; text: L10n; write_s?: number; fade_s?: number };
+  | { kind: "badge"; id: string; shot?: string; from: Key; pill: Key; until: Key; box: [number, number, number, number]; text: L10n; write_s?: number; fade_s?: number }
+  /** The mid-roll ask as UI: a like pill and a subscribe pill pop in at `from`, a drawn cursor clicks like at `like` and
+   *  subscribe at `sub` (it turns into "subscribed" with a check, the bell rings), all out by `until`. Style: style.json
+   *  long_16x9.cta. Its event times go to the props' `events` for the sound. */
+  | { kind: "cta"; id: string; shot?: string; from: Key; like: Key; sub: Key; until: Key; cx?: number; cy?: number; text?: { like?: L10n; sub?: L10n; done?: L10n } };
 
 export type ChapterFile = {
   schema: "gamelong-chapter/1";
@@ -130,7 +134,11 @@ export type Diagram =
   | { kind: "strike"; id: string; from: number; strike: number; until: number; x: number; y: number; text: L10n }
   | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number }
   | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean }
-  | { kind: "badge"; id: string; from: number; pill: number; until: number; box: [number, number, number, number]; text: L10n; write_s: number; fade_s: number };
+  | { kind: "badge"; id: string; from: number; pill: number; until: number; box: [number, number, number, number]; text: L10n; write_s: number; fade_s: number }
+  | { kind: "cta"; id: string; from: number; like: number; sub: number; bell: number; out: number; until: number; cx: number; cy: number; text: { like: L10n; sub: L10n; done: L10n } };
+
+/** A named moment of a diagram for the sound (SFX keyed to it): seconds and frame on the clock. */
+export type PictureEvent = { id: string; name: string; t: number; f: number };
 
 export type Chapter = { n: number; from_f: number; to_f: number };
 
@@ -160,6 +168,8 @@ export type GameLongProps = {
   quotes: QuoteCard[];
   diagrams: Diagram[];
   flashes: { id: string; at: number; until: number; color: "white" | "marker" }[];
+  /** Named picture moments for the sound (the mid-roll ask's pop, clicks, bell, out). */
+  events?: PictureEvent[] | null;
   keepOut: KeepOut[] | null;
   noCaption: string[] | null;
   /** false: the captions are not drawn (a Video dubbed into other languages as separate audio tracks); their data stays

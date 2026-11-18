@@ -248,6 +248,7 @@ if (cmd === "props") {
       cardSlow: L.card.slow,
       // video.json `card_max_s` overrides the longest part card (a Video whose card beats breathe longer).
       cardMax: vj.card_max_s ?? L.card.max_s,
+      cta: L.cta ? { cx: L.cta.cx, cy: L.cta.cy, pop_s: L.cta.pop_s, out_s: L.cta.out_s } : undefined,
       bandTop: L.safe.content_y[1] + 10,
       timelineSub: [L.timeline.sub_dy, L.timeline.sub_size],
       blackMax: 1,

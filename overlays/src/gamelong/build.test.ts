@@ -247,3 +247,17 @@ test("tail: tailBlack 0 ends the video on the last chapter's end", () => {
   const { props } = buildLongProps({ ...base, tokens: { ...fixtureTokens, tailBlack: 0 } });
   assert.equal(props.durationInFrames, props.blackFrom_f);
 });
+
+test("cta: the ask's clicks resolve on their words, bell after subscribe, out before until; its events go to the props", () => {
+  const ch = ch3();
+  ch[2].diagrams = [{ kind: "cta", id: "ask", from: "c07.l01", like: "c07.l01@number", sub: "c07.l01@mirror", until: "c07.l02-0.3" }];
+  const { props } = b3({ chapters: ch, tokens: { ...fixtureTokens, cta: { cx: 960, cy: 775, pop_s: 0.1, out_s: 0.35 } } });
+  const d = props.diagrams.find((x) => x.id === "ask")!;
+  assert.equal(d.kind, "cta");
+  if (d.kind !== "cta") return;
+  assert.ok(d.from < d.like && d.like < d.sub && d.sub < d.bell && d.bell < d.out && d.out < d.until);
+  assert.deepEqual(props.events!.map((e) => e.name), ["pop", "like_click", "sub_click", "bell", "out"]);
+  assert.equal(props.events![1].t, d.like);
+  ch[2].diagrams = [{ kind: "cta", id: "bad", from: "c07.l01@mirror", like: "c07.l01@number", sub: "c07.l01@mirror", until: "c07.l02-0.3" }];
+  assert.throws(() => b3({ chapters: ch }), /needs from/);
+});

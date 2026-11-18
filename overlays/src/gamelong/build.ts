@@ -45,6 +45,8 @@ export type BuildLongInput = {
     cardSlow?: number;
     /** Longest part card (s, default 2). */
     cardMax?: number;
+    /** The mid-roll ask's place and timing (style.json long_16x9.cta). */
+    cta?: { cx: number; cy: number; pop_s: number; out_s: number };
     /** Nothing drawn by GameLong below this y (the caption band starts under it; default 870). */
     bandTop?: number;
     /** A timeline's sub-label offset and size: [sub_dy, sub_size] (to keep the strip above `bandTop`). */
@@ -97,6 +99,7 @@ export const diagramBottom = (d: Diagram, timelineSub?: [number, number]): numbe
   }
   if (d.kind === "image") return d.y + d.h / 2;
   if (d.kind === "badge") return d.box[3];
+  if (d.kind === "cta") return d.cy + 48;
   if (d.kind === "timeline") return d.ticks.some((t) => t.sub) && timelineSub ? d.y + timelineSub[0] + timelineSub[1] * 0.55 : d.y + 30;
   return d.y + 50;
 };
@@ -376,6 +379,13 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         const [x0, y0, x1, y1] = d.box;
         if (!(x1 - x0 >= 240 && y1 - y0 >= 100)) throw new Error(`${w}: the box ${d.box} is too small for a thumb and a pill`);
         diagrams.push({ kind: "badge", id: d.id, from: at(d.from, `${w} from`), pill: at(d.pill, `${w} pill`), until: at(d.until, `${w} until`), box: d.box, text: d.text, write_s: d.write_s ?? 0.35, fade_s: d.fade_s ?? 0.25 });
+      } else if (d.kind === "cta") {
+        const C = x.tokens.cta ?? { cx: 960, cy: 775, pop_s: 0.32, out_s: 0.35 };
+        const from = at(d.from, `${w} from`), like = at(d.like, `${w} like`), sub = at(d.sub, `${w} sub`), until = at(d.until, `${w} until`);
+        if (!(from + C.pop_s <= like && like < sub && sub + 0.6 <= until - C.out_s)) throw new Error(`${w}: needs from + pop < like < sub, and 0.6 s after sub before the way out (${from}, ${like}, ${sub}, ${until})`);
+        const r3 = (v: number) => Math.round(v * 1000) / 1000;
+        diagrams.push({ kind: "cta", id: d.id, from, like, sub, bell: r3(sub + 0.22), out: r3(until - C.out_s), until, cx: d.cx ?? C.cx, cy: d.cy ?? C.cy,
+          text: { like: d.text?.like ?? { en: "LIKE" }, sub: d.text?.sub ?? { en: "SUBSCRIBE" }, done: d.text?.done ?? { en: "SUBSCRIBED" } } });
       } else if (d.kind === "image") {
         diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false });
       } else {
@@ -467,6 +477,11 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
   for (const [a, b] of blackRuns) warnings.push(`black: frames ${a}–${b} (${((b - a + 1) / fps).toFixed(1)} s, ${shotOf(a)?.id ?? "?"}) show nothing but the caption on black`);
 
   const noCaption = [...new Set(x.chapters.flatMap((c) => c.noCaption ?? []))];
+  // Named picture moments for the sound: the mid-roll ask's pop-in, the two clicks, the bell and the way out.
+  const events = diagrams.flatMap((d) => d.kind === "cta"
+    ? ([["pop", d.from], ["like_click", d.like], ["sub_click", d.sub], ["bell", d.bell], ["out", d.out]] as [string, number][])
+      .map(([name, t]) => ({ id: `${d.id}.${name}`, name, t, f: F(t) }))
+    : []);
   const props: GameLongProps = {
     lang: x.lang,
     durationInFrames: duration,
@@ -486,6 +501,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     quotes,
     diagrams,
     flashes,
+    events: events.length ? events : null,
     keepOut: keepOut.length ? keepOut : null,
     noCaption: noCaption.length ? noCaption : null,
     showCaptions: x.showCaptions ?? true,

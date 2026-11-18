@@ -251,6 +251,29 @@
         150
       ]
     },
+    "cta": {
+      "$comment": "The mid-roll ask (GameLong diagram kind 'cta'): a like pill and a subscribe pill that a drawn cursor clicks, then a bell rings. Clean UI, not Marker: crisp shapes, soft shadow, press bounce. Drawn here; no platform logo or wordmark.",
+      "cx": 960,
+      "cy": 775,
+      "h": 96,
+      "like_w": 236,
+      "sub_w": 400,
+      "bell_d": 96,
+      "gap": 26,
+      "radius": 48,
+      "text_size": 40,
+      "pop_s": 0.32,
+      "out_s": 0.35,
+      "red": "#E8322B",
+      "done": "#2E2E33",
+      "glass": "rgba(18, 18, 22, 0.78)",
+      "edge": "rgba(255, 255, 255, 0.9)",
+      "ink": "#FFFFFF",
+      "spark": "#FFD45C",
+      "cursor_fill": "#FFFFFF",
+      "cursor_edge": "#111111",
+      "shadow": "drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5))"
+    },
     "card": {
       "$comment": "Part cards (v3): 'lie N/6' small on top, the title under it, the small trick map with this part's pin lit, all handwritten, no panel, over the previous part's last shot played at `slow` x its rate; at most max_s long. `dim` darkens the plate a little under the writing.",
       "slow": 0.25,

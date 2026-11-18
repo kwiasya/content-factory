@@ -586,7 +586,8 @@ const DiagramView: React.FC<{
   lang: Lang;
   texts: Layout["texts"];
 }> = ({ t, d, lang, texts }) => {
-  const out = 1 - ramp(t, d.until, d.kind === "badge" ? d.fade_s : N.fade_s);
+  // the ask (cta) runs its own way out and is gone by `until`
+  const out = d.kind === "cta" ? (t < d.until ? 1 : 0) : 1 - ramp(t, d.until, d.kind === "badge" ? d.fade_s : N.fade_s);
   if (t < d.from || out <= 0) return null;
   const D = gl.diagram;
   const T = gl.timeline;
@@ -742,6 +743,7 @@ const DiagramView: React.FC<{
     );
   }
   if (d.kind === "badge") return <BadgeView t={t} d={d} lang={lang} out={out} />;
+  if (d.kind === "cta") return <CtaView t={t} d={d} lang={lang} />;
   if (d.kind === "image") {
     const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
     const w = d.w ?? d.h;
@@ -856,6 +858,115 @@ const BadgeView: React.FC<{ t: number; d: Extract<Diagram, { kind: "badge" }>; l
           {pick(d.text, lang, d.id)}
         </div>
       ) : null}
+    </AbsoluteFill>
+  );
+};
+
+// The ask's icons (vector, drawn here): a thumbs-up in a 40 x 40 box, a bell in 40 x 40, a check, the cursor arrow.
+const ICON_THUMB = "M4 18 H11 V36 H4 Z M14 18 L21 5 C22.5 2.5 27 3.5 26.5 7 L25 15 H34 C36.5 15 38 17.2 37.4 19.5 L34.2 32 C33.7 33.8 32.2 35 30.4 35 H14 Z";
+const ICON_BELL = "M20 4 C13 4 9.5 9.5 9.5 16 V24 L6 29 V31 H34 V29 L30.5 24 V16 C30.5 9.5 27 4 20 4 Z M16 33 C16.5 36 18 37.5 20 37.5 C22 37.5 23.5 36 24 33 Z";
+const ICON_CHECK = "M3 15 L11 23 L27 6";
+const CURSOR = "M0 0 L0 38 L10 29 L17 45 L24 42 L17 27 L30 27 Z";
+
+const smooth = (u: number) => { const v = clamp01(u); return v * v * (3 - 2 * v); };
+/** easeOutBack 0 → ~1.1 → 1 */
+const back = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 + 2.7 * Math.pow(u - 1, 3) + 1.7 * Math.pow(u - 1, 2));
+/** A button's scale round a click at tc: down to 0.9 just before, then a damped spring back. */
+const press = (t: number, tc: number) => {
+  if (t < tc - 0.06) return 1;
+  if (t < tc + 0.04) return 1 - 0.1 * ((t - tc + 0.06) / 0.1);
+  const v = t - tc - 0.04;
+  return 1 - 0.1 * Math.exp(-v * 12) * Math.cos(v * 26);
+};
+
+/** The mid-roll ask: like + subscribe pills and a bell, clicked by a cursor on the words (style.json long_16x9.cta). */
+const CtaView: React.FC<{ t: number; d: Extract<Diagram, { kind: "cta" }>; lang: Lang }> = ({ t, d, lang }) => {
+  const C = gl.cta;
+  const h = C.h, r = C.radius;
+  const total = C.like_w + C.gap + C.sub_w + C.gap + C.bell_d;
+  const x0 = d.cx - total / 2;
+  const like = { x: x0, w: C.like_w };
+  const sub = { x: x0 + C.like_w + C.gap, w: C.sub_w };
+  const bellC = { x: sub.x + C.sub_w + C.gap + C.bell_d / 2, y: d.cy };
+  const top = d.cy - h / 2;
+  const pop = (i: number) => back(ramp(t, d.from + i * 0.07, C.pop_s));
+  const k = ramp(t, d.out, d.until - d.out);
+  const liked = t >= d.like, subbed = t >= d.sub + 0.06;
+  const flip = smooth(ramp(t, d.sub + 0.06, 0.14));
+  const font: React.CSSProperties = { fontFamily: css("caption"), fontWeight: 700 };
+  const group = (i: number, cx: number, s: number, kids: React.ReactNode) => (
+    <g transform={`translate(${cx} ${d.cy}) scale(${pop(i) * s}) translate(${-cx} ${-d.cy})`}>{kids}</g>
+  );
+  // the burst round the thumb on the like click
+  const bu = ramp(t, d.like + 0.02, 0.45);
+  const thumbX = like.x + 34, thumbY = top + h / 2 - 21;
+  const rays = bu > 0 && bu < 1
+    ? Array.from({ length: 8 }, (_, i) => {
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2, r0 = 26 + 20 * bu, r1 = r0 + 12 * (1 - bu);
+      const cx = thumbX + 20, cy = thumbY + 20;
+      return <line key={i} x1={cx + Math.cos(a) * r0} y1={cy + Math.sin(a) * r0} x2={cx + Math.cos(a) * r1} y2={cy + Math.sin(a) * r1} stroke={C.spark} strokeWidth={5} strokeLinecap="round" opacity={1 - bu} />;
+    })
+    : null;
+  // the bell's ring: a damped wiggle from `bell`
+  const bv = t - d.bell;
+  const swing = bv > 0 && bv < 1.4 ? 22 * Math.sin(bv * 30) * Math.exp(-bv * 3.2) : 0;
+  const rang = t >= d.bell;
+  // the cursor: in from the right, onto like, then subscribe, then away
+  // the tip lands on the thumb and on the pill's right end, so the words stay readable under the arrow
+  const likeP: [number, number] = [like.x + 58, d.cy + 8], subP: [number, number] = [sub.x + sub.w * 0.86, d.cy + 10];
+  const startP: [number, number] = [d.cx + total / 2 + 140, d.cy - 70], endP: [number, number] = [sub.x + sub.w + 60, d.cy + 26];
+  const t0 = Math.max(d.from + 0.35, d.like - 1.4), tA = d.like - 0.12, tB = d.like + 0.12, tC = d.sub - 0.08, tD = d.sub + 0.35, tE = d.sub + 0.85;
+  const lerp = (a: [number, number], b: [number, number], u: number): [number, number] => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  const cp = t < tA ? lerp(startP, likeP, smooth((t - t0) / (tA - t0))) : t < tB ? likeP : t < tC ? lerp(likeP, subP, smooth((t - tB) / (tC - tB))) : t < tD ? subP : lerp(subP, endP, smooth((t - tD) / (tE - tD)));
+  const cAlpha = ramp(t, t0, 0.2) * (1 - ramp(t, tD + 0.1, tE - tD - 0.1));
+  const cScale = Math.min(press(t, d.like), press(t, d.sub)) * 0.9 + 0.1;
+  return (
+    <AbsoluteFill style={{ opacity: 1 - k, translate: `0px ${30 * smooth(k)}px` }}>
+      <svg width={W} height={H} style={{ position: "absolute", filter: C.shadow }}>
+        {group(0, like.x + like.w / 2, press(t, d.like), (
+          <>
+            <rect x={like.x} y={top} width={like.w} height={h} rx={r} fill={C.glass} stroke={C.edge} strokeWidth={3} />
+            <g transform={`translate(${thumbX} ${thumbY}) scale(1.05)`}>
+              <path d={ICON_THUMB} fill={liked ? C.ink : "none"} stroke={C.ink} strokeWidth={3.4} strokeLinejoin="round" />
+            </g>
+            <text x={like.x + 90} y={d.cy + 2} fill={C.ink} fontSize={C.text_size} dominantBaseline="central" style={font}>{pick(d.text.like, lang, d.id)}</text>
+            {rays}
+          </>
+        ))}
+        {group(1, sub.x + sub.w / 2, press(t, d.sub), (
+          <>
+            <rect x={sub.x} y={top} width={sub.w} height={h} rx={r} fill={C.red} opacity={1 - flip} />
+            <rect x={sub.x} y={top} width={sub.w} height={h} rx={r} fill={C.done} stroke={C.edge} strokeWidth={3} opacity={flip} />
+            <text x={sub.x + sub.w / 2} y={d.cy + 2} fill={C.ink} fontSize={C.text_size} textAnchor="middle" dominantBaseline="central" letterSpacing={2} opacity={1 - flip} style={font}>{pick(d.text.sub, lang, d.id)}</text>
+            {subbed ? (
+              <g opacity={flip}>
+                <g transform={`translate(${sub.x + 40} ${d.cy - 15})`}>
+                  <path d={ICON_CHECK} fill="none" stroke={C.ink} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - smooth(ramp(t, d.sub + 0.08, 0.2))} />
+                </g>
+                <text x={sub.x + sub.w / 2 + 20} y={d.cy + 2} fill={C.ink} fontSize={C.text_size} textAnchor="middle" dominantBaseline="central" letterSpacing={2} style={font}>{pick(d.text.done, lang, d.id)}</text>
+              </g>
+            ) : null}
+          </>
+        ))}
+        {group(2, bellC.x, 1, (
+          <>
+            <circle cx={bellC.x} cy={bellC.y} r={C.bell_d / 2} fill={C.glass} stroke={C.edge} strokeWidth={3} />
+            <g transform={`translate(${bellC.x} ${bellC.y - 18}) rotate(${swing}) translate(-20 -2)`}>
+              <path d={ICON_BELL} fill={rang ? C.ink : "none"} stroke={C.ink} strokeWidth={3.2} strokeLinejoin="round" />
+            </g>
+            {bv > 0 && bv < 0.9
+              ? [-1, 1].map((sd) => (
+                <path key={sd} d={`M${bellC.x + sd * 30} ${bellC.y - 18} q${sd * 8} 12 0 24`} fill="none" stroke={C.ink} strokeWidth={3.5} strokeLinecap="round" opacity={1 - bv / 0.9} />
+              ))
+              : null}
+          </>
+        ))}
+        {cAlpha > 0 ? (
+          <g transform={`translate(${cp[0]} ${cp[1]}) scale(${cScale})`} opacity={cAlpha}>
+            <path d={CURSOR} fill={C.cursor_fill} stroke={C.cursor_edge} strokeWidth={3} strokeLinejoin="round" />
+          </g>
+        ) : null}
+      </svg>
     </AbsoluteFill>
   );
 };
