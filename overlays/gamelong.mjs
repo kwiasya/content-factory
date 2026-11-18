@@ -6,7 +6,7 @@
 //
 //   node gamelong.mjs props   --slug <slug> --out <props.json> [--lang en] [--vo <file>] [--captions <file>]
 //                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>] [--overlays <dir>]
-//                             [--plate-wait 900]
+//                             [--plate-wait 900] [--no-captions]
 //       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
 //       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
 //       --vo (Video-folder path) default: video.json paths.vo.<lang> (else plates/vo-<lang>-draft.json) when it exists,
@@ -16,6 +16,8 @@
 //       --audio: a voice/mix for Studio preview only (sections are video only). --loose: a plate outside the
 //       rate tolerance is a warning, not an error (provisional renders), and a plate that is still being written
 //       (unreadable) is drawn as missing; without it props waits up to --plate-wait s for such a plate.
+//       --no-captions (or video.json `"captions": false`): the props say showCaptions false and nothing is drawn
+//       in the caption band (the caption data stays in the props); quote cards, labels, cards and tags still draw.
 //       Prints the chapter frame ranges.
 //   node gamelong.mjs ranges  --props <props.json>
 //       the chapters' `--frames a-b` ranges as JSON
@@ -225,6 +227,8 @@ if (cmd === "props") {
     clock: voRel,
     provisional,
     captions: captionsRel ? JSON.parse(readFileSync(join(v, captionsRel), "utf8")) : undefined,
+    // video.json `captions: false` (or --no-captions): no burned-in captions, e.g. a Video dubbed as separate audio tracks.
+    showCaptions: !flag("no-captions") && vj.captions !== false,
     chapters,
     plate,
     anchorRows,
@@ -272,7 +276,7 @@ if (cmd === "props") {
   for (const w of warnings) console.warn(`warning: ${w}`);
   const missing = props.shots.filter((s) => !s.plate).map((s) => s.id);
   console.log(JSON.stringify({
-    props: out, clock: voRel, provisional, frames: props.durationInFrames, chapters: chapterRanges(props.chapters, props.durationInFrames),
+    props: out, clock: voRel, provisional, captions: props.showCaptions !== false, frames: props.durationInFrames, chapters: chapterRanges(props.chapters, props.durationInFrames),
     parts: (props.parts ?? []).map((p) => ({ key: p.key, title: p.title, from_f: p.from_f, card_f: p.card_f, at: `${Math.floor(p.from_f / 1800)}:${String(Math.floor((p.from_f % 1800) / 30)).padStart(2, "0")}` })),
     cards: (props.cards ?? []).length, tags: (props.tags ?? []).length, card_map: props.cardMap ? cardMapRel : null,
     shots: props.shots.length, cues: props.cues.length, quotes: props.quotes.length, diagrams: props.diagrams.length, shots_without_plate: missing,

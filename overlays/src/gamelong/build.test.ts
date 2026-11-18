@@ -220,3 +220,10 @@ test("v3: diagrams keep out of the caption band; plain black over 1 s is reporte
   const { warnings } = b3({ plate: () => null });
   assert.ok(warnings.some((w) => /^black: frames/.test(w)));
 });
+
+test("showCaptions: on by default, off when asked; the caption data (vo) stays", () => {
+  assert.equal(b3().props.showCaptions, true);
+  const off = b3({ showCaptions: false }).props;
+  assert.equal(off.showCaptions, false);
+  assert.ok(off.vo.lines.length > 0);
+});

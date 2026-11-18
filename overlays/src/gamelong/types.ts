@@ -158,6 +158,9 @@ export type GameLongProps = {
   flashes: { id: string; at: number; until: number; color: "white" | "marker" }[];
   keepOut: KeepOut[] | null;
   noCaption: string[] | null;
+  /** false: the captions are not drawn (a Video dubbed into other languages as separate audio tracks); their data stays
+   *  in `vo`. true or absent: drawn. Quote cards, labels, cards and tags are design text and always drawn. */
+  showCaptions?: boolean | null;
   /** Only cues living in these frames are checked (a section render); null checks all. */
   checkRange: [number, number] | null;
   /** true when the clock is the writer's estimate (vo-est-*.json): renders on it are provisional. */

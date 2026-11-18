@@ -56,6 +56,8 @@ export type BuildLongInput = {
   };
   /** The small trick map the cards draw, with its pins (null: cards without the map, with a warning). */
   cardMap?: CardMap | null;
+  /** false: the composition draws no captions (props.showCaptions); default true. */
+  showCaptions?: boolean;
   /** Plate length outside the tolerance: throw (default) or only warn (a provisional render). */
   strictPlates?: boolean;
 };
@@ -481,6 +483,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     flashes,
     keepOut: keepOut.length ? keepOut : null,
     noCaption: noCaption.length ? noCaption : null,
+    showCaptions: x.showCaptions ?? true,
     checkRange: null,
     provisional: x.provisional,
     clock: x.clock,

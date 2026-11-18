@@ -1136,7 +1136,7 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
           {(p.tags ?? []).map((g) =>
             t >= g.from - 0.1 && t <= g.until + 1 ? <TagView key={g.id} t={t} g={g} lang={p.lang} texts={layout.texts} /> : null,
           )}
-          <Captions t={t} l={layout} />
+          {p.showCaptions !== false ? <Captions t={t} l={layout} /> : null}
         </AbsoluteFill>
       ) : null}
       {p.flashes.map((fl) => {
