@@ -714,7 +714,10 @@ const DiagramView: React.FC<{
   if (d.kind === "strike") {
     const s = pick(d.text, lang, d.id);
     const w = texts[s];
-    const line = `M${d.x - w / 2 - 16} ${d.y + 8} Q${d.x} ${d.y - 6} ${d.x + w / 2 + 16} ${d.y - 10}`;
+    // Through the lowercase middle (Caveat's x-height sits below the box centre: measured y+2..y+28 at 96 px), nearly
+    // flat with a slight rise, scaled with the text size.
+    const z = D.text_size / 96;
+    const line = `M${d.x - w / 2 - 16} ${d.y + 17 * z} Q${d.x} ${d.y + 13 * z} ${d.x + w / 2 + 16} ${d.y + 12 * z}`;
     return (
       <AbsoluteFill style={{ opacity: out }}>
         <Hand
