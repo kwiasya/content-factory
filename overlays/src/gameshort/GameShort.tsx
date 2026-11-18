@@ -504,8 +504,10 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
   useMemo(() => {
     if (!layout) return;
     const T = gs.title;
+    // with captions off (p.showCaptions false) no caption page is drawn, so none enters the loop checks
+    const pages = p.showCaptions === false ? [] : layout.pages;
     const textOff = [
-      ...layout.pages.map((pg) => ({ what: `caption ${pg.lineId}`, t: pg.end })),
+      ...pages.map((pg) => ({ what: `caption ${pg.lineId}`, t: pg.end })),
       ...(p.title ? [{ what: "hook title", t: p.title.to + T.fade_s }] : []),
       ...layout.quotes.map((l) => ({ what: `quote ${l.q.line}`, t: l.q.to + gs.quote.fade_s })),
       ...(p.question ? [{ what: "closing question", t: p.question.to + gs.question.fade_s }] : []),
@@ -514,7 +516,7 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
     const words = (vo?.lines ?? []).flatMap((l) => l.words.map((w) => ({ ...w, line: l.id })));
     const titleIn = layout.title && p.title ? p.title.from + (layout.title.words.length - 1) * T.word_stagger_s + T.word_in_s : null;
     const title = layout.title && p.title ? { box: titleBox(layout.title, measureWith("caption")), outAt: p.title.to } : null;
-    const firstTextOn = layout.pages.length ? Math.min(...layout.pages.map((pg) => pg.start)) : null;
+    const firstTextOn = pages.length ? Math.min(...pages.map((pg) => pg.start)) : null;
     const { L, seam } = loopOf(p);
     const problems = checkLoop(
       { fps, dur, words, textOff, titleIn, firstTextOn: p.explosion ? firstTextOn : null, title: p.explosion ? title : null, coverage: ready?.coverage ?? null },
@@ -557,7 +559,7 @@ export const GameShort: React.FC<GameShortProps> = (p) => {
       <Explosion p={p} />
       {/* Captions ride above the explosion: the voice starts under the opening tail, and the
           first page must read there. checkLoop keeps them off the seam frames. */}
-      {layout ? <Captions t={t} l={layout} /> : null}
+      {layout && p.showCaptions !== false ? <Captions t={t} l={layout} /> : null}
       <Sound p={p} vo={vo} />
     </AbsoluteFill>
   );

@@ -6,7 +6,7 @@
 //
 //   node gameshort.mjs public   --slug <slug>
 //       (re)build that public dir
-//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>] [--plate <file>] [--vo <file>]
+//   node gameshort.mjs props    --slug <slug> --out <props.json> [--lang en] [--audio <public path>] [--boom] [--cuts 28.08,64.2] [--captions <file>] [--plate <file>] [--vo <file>] [--no-captions]
 //       full GameShort props from video.json, cues-<lang>.json, the vo and the plate's per-frame
 //       anchors (each note's anchor keyed on every frame it is drawn, src/gameshort/props.ts).
 //       The plate and the audio must be in assets/ (hard links) so they reach gs-media/<slug>/.
@@ -155,10 +155,12 @@ if (cmd === "props") {
       const c = opt("captions") ?? P.captions?.[lang];
       return c ? JSON.parse(readFileSync(resolve(v, c), "utf8")) : undefined;
     })(),
+    // video.json `"captions": false` (or --no-captions): no burned-in captions, e.g. a Video dubbed as separate audio tracks
+    showCaptions: !flag("no-captions") && video.captions !== false,
   });
   const out = resolve(opt("out"));
   writeFileSync(out, JSON.stringify(props));
-  console.log(`${out}: ${props.cues.length} notes, anchors ${Object.keys(props.anchors).join(", ")}`);
+  console.log(`${out}: ${props.cues.length} notes, captions ${props.showCaptions ? "on" : "off"}, anchors ${Object.keys(props.anchors).join(", ")}`);
 } else if (cmd === "public") {
   console.log(buildPublic());
 } else if (cmd === "coverage") {

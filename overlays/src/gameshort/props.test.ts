@@ -90,3 +90,13 @@ test("buildProps carries several quote cards and their photos, null when there a
   assert.equal(buildProps({ ...base, fragment: { cues: [], quotes: [] } }).quotes, null);
   assert.equal(buildProps({ ...base, fragment: { cues: [] } }).quotes, null);
 });
+
+test("showCaptions: on by default, off when asked; the caption data (vo) stays", () => {
+  const vo = { lines: [{ id: "l01", text: "a b", start: 0, end: 1, words: [{ w: "a", s: 0, e: 0.5 }, { w: "b", s: 0.5, e: 1 }] }] } as never;
+  const rows = Array.from({ length: 30 }, () => ({}) as AnchorRow);
+  const base = { lang: "en" as const, fps: 30, durationInFrames: 30, fragment: { cues: [] } as never, vo, rows, noteFade: 0.2, plate: { src: "s", kind: "video" as const } };
+  assert.equal(buildProps(base).showCaptions, true);
+  const off = buildProps({ ...base, showCaptions: false });
+  assert.equal(off.showCaptions, false);
+  assert.equal(off.vo.en?.lines.length, 1);
+});

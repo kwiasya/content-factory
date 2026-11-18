@@ -49,7 +49,7 @@ export type Timed = { from: number; to: number };
 /** Optional top-level fields may be null. Remotion merges input props over the Studio's
  * default props, so a field left out of a render's props would come back from the sample;
  * real props (props.ts buildProps) write every optional field, null when absent. */
-export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", "quotes", "question", "cuts", "keepOut", "noCaption"] as const;
+export const OPTIONAL_PROPS = ["plate", "explosion", "music", "title", "quote", "quotes", "question", "cuts", "keepOut", "noCaption", "showCaptions"] as const;
 
 /** One quote card: the quoted person's voice-over line built word by word, the name in handwriting
  * and, optionally, their photo above the words (a public path; a silhouette when none exists). */
@@ -100,6 +100,9 @@ export type GameShortProps = {
   keepOut?: KeepOut[] | null;
   /** Word-level display overrides are already in vo; these ids get no bottom caption. */
   noCaption?: string[] | null;
+  /** false: no bottom captions are drawn (a Video dubbed into other languages as separate audio tracks); the caption
+   * data stays in vo, and the quote card, labels and title still draw. Default (null or absent): drawn. */
+  showCaptions?: boolean | null;
 };
 
 export const pick = (t: L10n, lang: Lang, what: string): string => {

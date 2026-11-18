@@ -24,6 +24,8 @@ export type BuildInput = {
    * they replace the words' s/e that captions and the quote card build from. Scene cues keep
    * their own times. */
   captions?: Vo;
+  /** false: the composition draws no bottom captions (video.json `"captions": false` or --no-captions). */
+  showCaptions?: boolean;
 };
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -132,6 +134,7 @@ export const buildProps = (x: BuildInput): GameShortProps => {
     music: x.music ?? null,
     cuts: x.cuts?.length ? [...x.cuts].sort((a, b) => a - b) : null,
     noCaption: null,
+    showCaptions: x.showCaptions ?? true,
   };
   return props;
 };
