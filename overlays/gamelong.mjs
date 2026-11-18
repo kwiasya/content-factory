@@ -246,7 +246,8 @@ if (cmd === "props") {
       screenAnchors: Object.fromEntries(Object.entries(L.screen_anchors).filter(([k]) => !k.startsWith("$"))),
       quoteFade: L.quote.fade_s ?? style.quote.fade_s,
       cardSlow: L.card.slow,
-      cardMax: L.card.max_s,
+      // video.json `card_max_s` overrides the longest part card (a Video whose card beats breathe longer).
+      cardMax: vj.card_max_s ?? L.card.max_s,
       bandTop: L.safe.content_y[1] + 10,
       timelineSub: [L.timeline.sub_dy, L.timeline.sub_size],
       blackMax: 1,
