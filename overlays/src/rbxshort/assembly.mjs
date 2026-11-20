@@ -1,0 +1,81 @@
+import { constants, copyFileSync, linkSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+export const isText = (value) => typeof value === "string" && value.trim().length > 0;
+const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
+
+export function listFrames(directory) {
+  const files = readdirSync(directory).filter((file) => !file.startsWith(".") && /\.png$/i.test(file));
+  if (!files.length) throw new Error(`No PNG frames in ${directory}`);
+
+  const ordered = files.map((file) => {
+    const match = /^(.*?)(\d+)\.png$/i.exec(file);
+    const number = Number(match?.[2]);
+    if (!match || !Number.isSafeInteger(number)) throw new Error(`Expected a frame number at the end of ${file}`);
+    return { prefix: match[1], number, file };
+  }).sort((a, b) => a.number - b.number);
+
+  const first = ordered[0];
+  return ordered.map(({ prefix, number, file }, index) => {
+    if (prefix !== first.prefix) throw new Error(`PNG frame names must share a prefix: ${first.file}, ${file}`);
+    if (number !== first.number + index) {
+      throw new Error(`Expected frame number ${first.number + index}, got ${file}`);
+    }
+    return filePath(directory, file, "PNG frame");
+  });
+}
+
+export function filePath(directory, input, label) {
+  if (!isText(input)) throw new Error(`${label} must name a file`);
+  const file = resolve(directory, input);
+  if (!statSync(file).isFile()) throw new Error(`${label} must name a file: ${file}`);
+  return file;
+}
+
+export function readInputs(data, directory, insertKinds) {
+  if (!isObject(data)) throw new Error("Props must be an object");
+  const { title, fps, frames: framesDir, inserts, audio } = data;
+  if (!isText(title) || /[\r\n\u2028\u2029]/u.test(title)) throw new Error("title must be non-empty and on one line");
+  if (fps !== 30 && fps !== 60) throw new Error("fps must be 30 or 60");
+  if (!isText(framesDir)) throw new Error("frames must name the PNG sequence directory");
+  if (!Array.isArray(inserts)) throw new Error("inserts must be an array");
+
+  const frames = listFrames(resolve(directory, framesDir));
+  const resolvedInserts = inserts.map((insert, index) => {
+    const label = `inserts[${index}]`;
+    if (!isObject(insert)) throw new Error(`${label} must be an object`);
+    const { type, at, frames: length, text, image } = insert;
+    if (!insertKinds.includes(type)) throw new Error(`${label}.type must be one of ${insertKinds.join(", ")}`);
+    if (!Number.isSafeInteger(at) || at < 0 ||
+        !Number.isSafeInteger(length) || length < 1 || at + length > frames.length) {
+      throw new Error(`${label} must cover at least one frame within 0..${frames.length - 1}`);
+    }
+    if (type === "time_card" && !isText(text)) throw new Error(`${label}.text is required for time_card`);
+    if (text !== undefined && !((type === "phone_screen" || type === "time_card") && isText(text))) {
+      throw new Error(`${label}.text must be non-empty and used on phone_screen or time_card`);
+    }
+    if (image !== undefined && type !== "phone_screen") throw new Error(`${label}.image is only for phone_screen`);
+
+    const resolvedImage = image === undefined ? undefined : filePath(directory, image, `${label}.image`);
+    return { type, at, frames: length, text, image: resolvedImage };
+  });
+  return {
+    title,
+    fps,
+    frames,
+    inserts: resolvedInserts,
+    audio: audio == null ? null : filePath(directory, audio, "audio"),
+  };
+}
+
+export function stageFile(source, publicDir, asset) {
+  const path = join(publicDir, asset);
+  mkdirSync(dirname(path), { recursive: true });
+  try {
+    linkSync(source, path);
+  } catch (error) {
+    if (error.code !== "EXDEV") throw error;
+    copyFileSync(source, path, constants.COPYFILE_EXCL);
+  }
+  return asset;
+}

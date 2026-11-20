@@ -1,7 +1,7 @@
 {
-  "$comment": "Stub tokens of the Roblox family Format (STYLE.md has the rules). Layout in canvas px at 1080x1920. The title-and-inserts lane fills in the font files and tunes sizes on rendered frames.",
+  "$comment": "Stub tokens of the Roblox family Format (STYLE.md has the rules). Layout in canvas px at 1080x1920. The title-and-inserts lane fills in the font files and tunes sizes on rendered frames. canvas.fps is the default; an episode's own fps wins.",
   "id": "roblox-family/letterbox",
-  "status": "stub",
+  "status": "v1",
   "canvas": {
     "width": 1080,
     "height": 1920,
@@ -17,8 +17,8 @@
   "title": {
     "font": "title",
     "emoji_font": "emoji",
-    "size": 60,
-    "size_min": 48,
+    "size": 72,
+    "size_min": 56,
     "line_height": 1.15,
     "max_rows": 2,
     "max_w": 960,
@@ -37,15 +37,34 @@
     "opacity": 0.45
   },
   "fonts": {
-    "title": { "family": "Noto Sans", "weight": 800, "file": null },
-    "emoji": { "family": "Noto Color Emoji", "file": null },
-    "card": { "family": "Noto Sans", "weight": 900, "file": null }
+    "title": { "family": "Noto Sans", "weight": 700, "file": "fonts/rbx-noto-sans.ttf" },
+    "emoji": { "family": "Noto Color Emoji", "file": "fonts/rbx-noto-color-emoji.ttf" },
+    "card": { "family": "Noto Sans", "weight": 900, "file": "fonts/rbx-noto-sans.ttf" }
   },
   "color": {
     "band": "#000000",
     "text": "#FFFFFF",
     "outline": "#000000",
     "time_card_fill": "#FFD400",
-    "time_card_text": "#5A2D0C"
+    "time_card_text": "#5A2D0C",
+    "time_card_stripe": "#A64A1426",
+    "time_card_shadow": "#FFF080",
+    "phone_backdrop": "#152436E6",
+    "phone_body": "#141822",
+    "phone_rim": "#536171",
+    "phone_shadow": "#070C15B0",
+    "phone_screen_top": "#E7F2FF",
+    "phone_screen_bottom": "#BCD6F7",
+    "phone_bubble": "#FFFFFF",
+    "phone_bubble_shadow": "#4E68952B",
+    "phone_media": "#D6E3F5",
+    "phone_text": "#162940",
+    "phone_home_bar": "#233952",
+    "shatter_crack": "#E9F4FF",
+    "cloud_shade": "#C5D6EC",
+    "cloud_top": "#FFFFFF",
+    "cloud_mid": "#F0F7FF",
+    "cloud_bottom": "#B8CBE7",
+    "cloud_highlight": "#FFFFFF"
   }
 }
