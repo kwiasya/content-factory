@@ -12,15 +12,15 @@ Rules of the Format. Values live in `style.json` (layout, title, fonts, colours)
 
 ## Cast
 
-Family roles share one body, the Bacon Hair model (skeleton `bacon_hair`, Mixamo bone names), and differ by costume texture, hair and scale only.
+Family roles share one body, the Bacon Hair model (skeleton `bacon_hair`, Mixamo bone names), and differ by costume texture, hair and scale only (scale: `ROLE_SCALE` in `src/cf/rbx/episode.py`; lil bro is 0.72). A cast entry may name another `outfit` (pyjamas, Halloween) from the cast lane.
 
-| Role | Look | Scale |
-|---|---|---|
-| `big_bro` | black shirt, grey pants, brown hair | 1.0 |
-| `lil_bro` | yellow outfit, ginger hair | 0.72 |
-| `mom` | green striped shirt, red bun | 1.0 |
-| `dad` | camo shirt, short hair | 1.0 |
-| `grandma` | later episodes | 1.0 |
+| Role | Look |
+|---|---|
+| `big_bro` | black shirt, grey pants, brown hair |
+| `lil_bro` | yellow outfit, ginger hair |
+| `mom` | green striped shirt, red bun |
+| `dad` | camo shirt, short hair |
+| `grandma` | later episodes |
 
 Guests keep their own models and faces: `noob` (noob_-_roblox, six parts bound to bones), `c00lkid` (c00lkid_forsaken, R6 rig), `roblox_guest` (roblox_-_roblox). Props from the same sources: `cheezburger_roblox` (food), `roblox_bone_armour_with_skull` (Halloween). Not used: Spider-Man, Deadpool, the Halo suit, Noob Experiment. Every model gets a CC-BY credit line in the Video's Asset manifest.
 
@@ -28,11 +28,11 @@ Episode 1 needs `big_bro`, `lil_bro` and `mom`; the others come when an episode 
 
 ## House
 
-One set, `house`, with rooms `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard`; episode 1 needs the kitchen and the living room. Furniture from the Kenney Furniture Kit (CC0) on procedural Roblox-style walls and floors: flat colour, faint stud or plank texture, bright painted walls (striped wallpaper, warm beige, orange), wood or carpet floors. Windows show a Poly Haven HDRI. The yard may use Toon Farm greenery. Seasonal decor comes as swappable collections (Halloween, winter). Each room defines named floor marks that `episode.json` places characters and props on.
+One set, `house`, with rooms `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard`; episode 1 needs the kitchen and the living room. Furniture from the Kenney Furniture Kit (CC0) on procedural Roblox-style walls and floors: flat colour, faint stud or plank texture, bright painted walls (striped wallpaper, warm beige, orange), wood or carpet floors. Windows show a Poly Haven HDRI. The yard may use Toon Farm greenery. Seasonal decor comes as swappable collections (Halloween, winter). Each room has frozen names (`docs/rbx-episode.md`, Sets and rooms): floor marks where characters stand, slots on or in furniture where props sit, and objects (fridge door, sofa cushion, cabinet doors, room doors) that move between named states. The house lane builds each object as a separate named part with a pivot and lists its transform per state in the room manifest; the episode builder tweens between states where `set_state` says.
 
 ## Look
 
-Roblox's own renderer, made a little punchier: saturated colour, a flat key and a soft fill with no deep shadows, bloom on highlights (compositor Glare), no depth of field, no motion blur. Values: `look.json`. The picture is rendered at the picture window size and composited into the 1080×1920 frame.
+Roblox's own renderer, made a little punchier: saturated colour, a flat key and a soft fill with no deep shadows, bloom on highlights (compositor Glare), no depth of field, no motion blur. Each shot is lit `day` (default) or `night`. Values: `look.json`. The picture is rendered at the picture window size and composited into the 1080×1920 frame.
 
 ## Faces
 

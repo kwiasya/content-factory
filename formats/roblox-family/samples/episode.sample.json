@@ -12,6 +12,7 @@
       "room": "kitchen",
       "camera": "face_xcu",
       "frames": 40,
+      "subject": "lil_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -30,6 +31,7 @@
           "facing": 180
         }
       ],
+      "light": "day",
       "sound": [
         {
           "kind": "bed",
@@ -48,6 +50,7 @@
       "room": "kitchen",
       "camera": "pov_hands",
       "frames": 42,
+      "subject": "lil_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -58,16 +61,39 @@
               "at": 0
             }
           ],
-          "mark": "fridge_front"
+          "mark": "fridge_front",
+          "facing": 0
+        }
+      ],
+      "set_state": [
+        {
+          "object": "fridge_door",
+          "state": "open",
+          "at": 0
         }
       ],
       "props": [
         {
           "id": "burger",
-          "mark": "fridge_shelf"
+          "states": [
+            {
+              "at": 0,
+              "slot": "fridge_shelf"
+            },
+            {
+              "at": 30,
+              "held_by": "lil_bro",
+              "hand": "right"
+            }
+          ]
         }
       ],
       "sound": [
+        {
+          "kind": "sfx",
+          "at": 0,
+          "hint": "fridge open"
+        },
         {
           "kind": "hit",
           "at": 30,
@@ -92,13 +118,20 @@
             }
           ],
           "mark": "fridge_front",
-          "facing": 90
+          "facing": 90,
+          "path": [
+            {
+              "mark": "center",
+              "at": 44
+            }
+          ]
         }
       ],
       "props": [
         {
           "id": "burger",
-          "held_by": "lil_bro"
+          "held_by": "lil_bro",
+          "hand": "right"
         }
       ]
     },
@@ -108,6 +141,7 @@
       "room": "kitchen",
       "camera": "doorway",
       "frames": 40,
+      "door": "kitchen_door",
       "cast": [
         {
           "role": "big_bro",
@@ -123,7 +157,20 @@
             }
           ],
           "mark": "kitchen_door",
-          "facing": 0
+          "facing": 180,
+          "path": [
+            {
+              "mark": "center",
+              "at": 30
+            }
+          ]
+        }
+      ],
+      "set_state": [
+        {
+          "object": "kitchen_door",
+          "state": "open",
+          "at": 2
         }
       ],
       "sound": [
@@ -141,6 +188,7 @@
       "room": "kitchen",
       "camera": "face_xcu",
       "frames": 33,
+      "subject": "lil_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -151,7 +199,19 @@
               "at": 0
             }
           ],
-          "mark": "fridge_front"
+          "mark": "center",
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            }
+          ],
+          "mark": "kitchen_door"
         }
       ],
       "impulse": {
@@ -172,6 +232,8 @@
       "room": "kitchen",
       "camera": "ots",
       "frames": 45,
+      "subject": "lil_bro",
+      "over": "big_bro",
       "cast": [
         {
           "role": "big_bro",
@@ -182,7 +244,8 @@
               "at": 0
             }
           ],
-          "mark": "kitchen_door"
+          "mark": "center",
+          "look_at": "lil_bro"
         },
         {
           "role": "lil_bro",
@@ -193,13 +256,15 @@
               "at": 0
             }
           ],
-          "mark": "fridge_front"
+          "mark": "fridge_front",
+          "look_at": "big_bro"
         }
       ],
       "props": [
         {
           "id": "burger",
-          "held_by": "lil_bro"
+          "held_by": "lil_bro",
+          "hand": "right"
         }
       ]
     },
@@ -219,13 +284,21 @@
               "at": 0
             }
           ],
-          "mark": "sofa_side"
+          "mark": "living_door",
+          "path": [
+            {
+              "mark": "sofa_side",
+              "at": 40
+            }
+          ],
+          "facing": 270
         }
       ],
       "props": [
         {
           "id": "burger",
-          "held_by": "lil_bro"
+          "held_by": "lil_bro",
+          "hand": "right"
         }
       ],
       "sound": [
@@ -245,7 +318,17 @@
       "cast": [
         {
           "role": "lil_bro",
-          "clip": "stuff_under_cushion",
+          "clip": [
+            {
+              "clip": "lift_cushion",
+              "at": 0
+            },
+            {
+              "clip": "stuff_under_cushion",
+              "at": 14,
+              "speed": 1.2
+            }
+          ],
           "faces": [
             {
               "key": "evil_grin",
@@ -255,16 +338,39 @@
           "mark": "sofa_side"
         }
       ],
+      "set_state": [
+        {
+          "object": "sofa_cushion",
+          "state": "up",
+          "at": 6
+        },
+        {
+          "object": "sofa_cushion",
+          "state": "down",
+          "at": 34
+        }
+      ],
       "props": [
         {
           "id": "burger",
-          "mark": "sofa_cushion"
+          "states": [
+            {
+              "at": 0,
+              "held_by": "lil_bro",
+              "hand": "right"
+            },
+            {
+              "at": 24,
+              "slot": "sofa_cushion",
+              "visible": false
+            }
+          ]
         }
       ],
       "sound": [
         {
           "kind": "hit",
-          "at": 28
+          "at": 34
         }
       ]
     },
@@ -274,6 +380,7 @@
       "room": "living_room",
       "camera": "doorway",
       "frames": 39,
+      "door": "living_door",
       "cast": [
         {
           "role": "big_bro",
@@ -284,7 +391,20 @@
               "at": 0
             }
           ],
-          "mark": "living_door"
+          "mark": "living_door",
+          "path": [
+            {
+              "mark": "sofa_front",
+              "at": 32
+            }
+          ]
+        }
+      ],
+      "set_state": [
+        {
+          "object": "living_door",
+          "state": "open",
+          "at": 0
         }
       ]
     },
@@ -294,6 +414,7 @@
       "room": "living_room",
       "camera": "face_xcu",
       "frames": 30,
+      "subject": "big_bro",
       "cast": [
         {
           "role": "big_bro",
@@ -350,10 +471,17 @@
           "mark": "sofa_side"
         }
       ],
+      "set_state": [
+        {
+          "object": "sofa_cushion",
+          "state": "up",
+          "at": 12
+        }
+      ],
       "props": [
         {
           "id": "burger",
-          "mark": "sofa_cushion"
+          "slot": "sofa_cushion"
         }
       ],
       "sound": [
@@ -369,6 +497,7 @@
       "room": "living_room",
       "camera": "face_xcu",
       "frames": 30,
+      "subject": "lil_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -388,6 +517,13 @@
           "at": 2,
           "role": "lil_bro",
           "hint": "nooo"
+        },
+        {
+          "kind": "interjection",
+          "at": 16,
+          "role": "big_bro",
+          "offscreen": true,
+          "hint": "evil laugh"
         }
       ]
     },
@@ -397,6 +533,8 @@
       "room": "living_room",
       "camera": "ots",
       "frames": 42,
+      "subject": "lil_bro",
+      "over": "big_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -407,15 +545,20 @@
               "at": 0
             }
           ],
-          "mark": "sofa_side"
+          "mark": "sofa_side",
+          "look_at": "big_bro"
         },
         {
           "role": "big_bro",
           "pose": "stand",
           "faces": [
             {
-              "key": "shocked",
+              "key": "grin_smug",
               "at": 0
+            },
+            {
+              "key": "shocked",
+              "at": 16
             }
           ],
           "mark": "sofa_front"
@@ -424,7 +567,18 @@
       "props": [
         {
           "id": "burger",
-          "held_by": "lil_bro"
+          "states": [
+            {
+              "at": 0,
+              "held_by": "big_bro",
+              "hand": "right"
+            },
+            {
+              "at": 14,
+              "held_by": "lil_bro",
+              "hand": "right"
+            }
+          ]
         }
       ]
     },
@@ -447,10 +601,39 @@
           "mark": "tv_cabinet"
         }
       ],
+      "set_state": [
+        {
+          "object": "tv_cabinet_doors",
+          "state": "open",
+          "at": 6
+        },
+        {
+          "object": "tv_cabinet_doors",
+          "state": "closed",
+          "at": 40
+        }
+      ],
       "props": [
         {
           "id": "burger",
-          "mark": "tv_cabinet_inside"
+          "states": [
+            {
+              "at": 0,
+              "held_by": "lil_bro",
+              "hand": "right"
+            },
+            {
+              "at": 26,
+              "slot": "tv_cabinet_inside"
+            }
+          ]
+        }
+      ],
+      "sound": [
+        {
+          "kind": "sfx",
+          "at": 40,
+          "hint": "cabinet click"
         }
       ]
     },
@@ -483,6 +666,7 @@
       "room": "living_room",
       "camera": "face_xcu",
       "frames": 36,
+      "subject": "big_bro",
       "cast": [
         {
           "role": "big_bro",
@@ -507,6 +691,7 @@
       "room": "living_room",
       "camera": "pov_hands",
       "frames": 42,
+      "subject": "big_bro",
       "cast": [
         {
           "role": "big_bro",
@@ -520,10 +705,17 @@
           "mark": "tv_cabinet"
         }
       ],
+      "set_state": [
+        {
+          "object": "tv_cabinet_doors",
+          "state": "open",
+          "at": 10
+        }
+      ],
       "props": [
         {
           "id": "burger",
-          "mark": "tv_cabinet_inside"
+          "slot": "tv_cabinet_inside"
         }
       ],
       "sound": [
@@ -539,6 +731,7 @@
       "room": "living_room",
       "camera": "face_xcu",
       "frames": 27,
+      "subject": "lil_bro",
       "cast": [
         {
           "role": "lil_bro",
@@ -591,13 +784,15 @@
               "at": 0
             }
           ],
-          "mark": "sofa_side"
+          "mark": "sofa_side",
+          "look_at": "big_bro"
         }
       ],
       "props": [
         {
           "id": "burger",
-          "held_by": "big_bro"
+          "held_by": "big_bro",
+          "hand": "right"
         }
       ],
       "sound": [
@@ -614,6 +809,7 @@
       "room": "living_room",
       "camera": "doorway",
       "frames": 42,
+      "door": "living_door",
       "cast": [
         {
           "role": "mom",
@@ -628,7 +824,32 @@
               "at": 26
             }
           ],
-          "mark": "living_door"
+          "mark": "living_door",
+          "path": [
+            {
+              "mark": "center",
+              "at": 30
+            }
+          ],
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "living_door",
+          "state": "open",
+          "at": 0
         }
       ],
       "sound": [
@@ -644,6 +865,7 @@
       "room": "living_room",
       "camera": "face_xcu",
       "frames": 30,
+      "subject": "big_bro",
       "cast": [
         {
           "role": "big_bro",
@@ -672,6 +894,8 @@
       "room": "living_room",
       "camera": "ots",
       "frames": 45,
+      "subject": "big_bro",
+      "over": "mom",
       "cast": [
         {
           "role": "mom",
@@ -682,7 +906,8 @@
               "at": 0
             }
           ],
-          "mark": "living_door"
+          "mark": "center",
+          "look_at": "big_bro"
         },
         {
           "role": "big_bro",
@@ -699,7 +924,8 @@
       "props": [
         {
           "id": "burger",
-          "held_by": "big_bro"
+          "held_by": "big_bro",
+          "hand": "right"
         }
       ]
     },
@@ -755,7 +981,18 @@
       "props": [
         {
           "id": "burger",
-          "held_by": "mom"
+          "states": [
+            {
+              "at": 0,
+              "held_by": "big_bro",
+              "hand": "right"
+            },
+            {
+              "at": 30,
+              "held_by": "mom",
+              "hand": "left"
+            }
+          ]
         }
       ],
       "sound": [
@@ -771,6 +1008,7 @@
       "room": "kitchen",
       "camera": "face_xcu",
       "frames": 45,
+      "subject": "mom",
       "cast": [
         {
           "role": "mom",
@@ -791,7 +1029,8 @@
       "props": [
         {
           "id": "burger",
-          "held_by": "mom"
+          "held_by": "mom",
+          "hand": "left"
         }
       ],
       "sound": [
@@ -897,6 +1136,7 @@
       "room": "kitchen",
       "camera": "face_xcu",
       "frames": 75,
+      "subject": "mom",
       "cast": [
         {
           "role": "mom",

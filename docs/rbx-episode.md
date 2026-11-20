@@ -1,12 +1,20 @@
 # cf.rbx: Roblox family episode schema
 
-`cf-rbx-episode/1` is the shot list of one Video of the Roblox family Format (`formats/roblox-family/`): which room, which camera, who stands where, which action clip or pose each character plays, which face decal they wear on which frame, and what props, 2D inserts and sound hints the shot carries. video-writer writes it, video-motion locks the cut list in it, and every later lane reads it. Series rules: `formats/roblox-family/STYLE.md`.
+`cf-rbx-episode/1` is the shot list of one Video of the Roblox family Format (`formats/roblox-family/`). For each shot it says:
 
-The frozen names (roles, skeleton, face keys, sets and rooms, cameras, impulses, inserts, sound kinds) live in one place, `src/cf/rbx/episode.py`; every lane imports them from there. This page lists them for reading, and `tests/rbx/test_episode.py` fails when the two drift apart. Adding a name is a change to `episode.py`, this page and the lane that draws it, in one commit.
+- which room and which camera;
+- who stands where, and which action clips or poses they play;
+- which face decal each character wears from which frame;
+- how props and furniture change during the shot;
+- which 2D inserts and sound hints it carries.
+
+video-writer writes it, video-motion locks the cut list in it, and every later lane reads it. Series rules: `formats/roblox-family/STYLE.md`.
+
+The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their scale, the skeleton, face keys, sets and rooms with their marks, slots and objects, cameras, impulses, hands, lights, inserts and sound kinds. Every lane imports them from there. This page lists them for reading, and `tests/rbx/test_episode.py` fails when the two drift apart. Adding a name changes `episode.py`, this page and the lane that draws it, in one commit.
 
 ## Where it lives
 
-`~/Movies/content-factory/videos/<slug>/episode.json`; the Video folder holds data and renders only, never code. A sample built on the episode 1 premise: `formats/roblox-family/samples/episode.sample.json`.
+`~/Movies/content-factory/videos/<slug>/episode.json`. The Video folder holds data and renders only, never code. A sample built on the episode 1 premise: `formats/roblox-family/samples/episode.sample.json`.
 
 ## CLI
 
@@ -14,14 +22,28 @@ The frozen names (roles, skeleton, face keys, sets and rooms, cameras, impulses,
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-Prints one line per problem, then `- WARN` lines, then `N problems, M warnings`. Exit 0 when there are no problems (warnings allowed), 1 with problems, 2 when the file cannot be read (missing, not JSON, not an object, or a folder without `episode.json`). Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro faces[0]: the first face key must be at frame 0, got 6`.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`.
+
+- Exit 0: no problems (warnings are allowed).
+- Exit 1: one or more problems.
+- Exit 2: the file cannot be read: missing, not UTF-8, not JSON, not an object, or a folder without `episode.json`.
+
+Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro faces[0]: the first face key must be at frame 0, got 6`.
 
 ## Conventions
 
-- Time is whole frames at the episode `fps`. A shot's own frames count from 0; every `at` is a frame offset inside its shot, so `0 <= at < frames`.
-- Ids (shot ids, clip and pose ids, marks, prop ids) are lowercase: `a-z`, `0-9`, `_` and `-`, starting with a letter or digit.
-- Every object rejects fields it does not know, so a typo is a problem, not a silent default.
-- Positions: `mark` names a floor anchor that the house lane defines per room; `pos` is `[x, y]` in metres on the room floor, in the room's own coordinates. Exactly one of the two.
+- **Time** is whole frames at the episode `fps`. The episode's `fps` wins over the `canvas.fps` default in `style.json` and the `output.fps` default in `look.json`. Inside a shot, frames count from 0, and every `at` is an offset into that shot: `0 <= at < frames`.
+- **Frame-keyed lists** (`faces`, `clip` lists, prop `states`, `path`, `set_state`) hold entries sorted by `at`, each strictly later than the one before. A keyed value holds until the next key.
+- **Ids** (shot ids, clip, pose and outfit ids, cast ids, prop ids) are lowercase: `a-z`, `0-9`, `_` and `-`, starting with a letter or a digit.
+- **Unknown fields are problems.** Every object rejects fields it does not know, so a typo fails loudly instead of falling back to a default.
+- **Room coordinates** are metres. The origin is the centre of the room floor; seen from the room's `wide` camera, +X points right and +Y points away toward the back wall; Z is up.
+- **`facing`** is degrees in `[0, 360)`, counter-clockwise seen from above (Blender's Z rotation). 0 faces +Y, toward the back wall; 180 faces the `wide` camera. The rig lane imports each model so that its rest pose faces +Y.
+- **Marks, slots and objects** are three separate sets of names per room, frozen below.
+  - A **mark** is a spot on the floor: characters stand on marks, and a prop may lie on one.
+  - A **slot** is an anchor on or inside furniture where a prop sits.
+  - An **object** is a moving part of the furniture with named states.
+  - The same word may appear in two of these sets (the `kitchen_door` mark is the floor spot in the doorway; the `kitchen_door` object is the door leaf).
+- **Handles.** A cast entry's handle is its `id` when it has one, else its `role`. The fields that point at a cast member (`subject`, `over`, `look_at`, `held_by`, a sound hint's `role`) take a handle from the same shot.
 
 ## Episode
 
@@ -30,12 +52,12 @@ Prints one line per problem, then `- WARN` lines, then `N problems, M warnings`.
 | `schema` | yes | `"cf-rbx-episode/1"` |
 | `series` | yes | `roblox-family` |
 | `title` | yes | the one-line burned title, e.g. `"POV: lil bro hides the last burger from big bro 💀"` |
-| `fps` | yes | `30` or `60` (60 is the look preset flag) |
+| `fps` | yes | the whole number `30` or `60` (60 is the look preset flag) |
 | `layout` | yes | `letterbox`: black title band, picture window, black band with the watermark slot (`formats/roblox-family/style.json`) |
 | `shots` | yes | non-empty list of shots, in cut order |
 | `notes` | no | free text |
 
-`title` is a problem when it is empty or holds a line break (the title band wraps it to at most two rows). It warns when it does not open with `POV: ` or `When `, or does not end with 💀 or 😭.
+`title` is a problem when it is empty or holds a line break; the title band wraps it to at most two rows. It warns when it does not open with `POV: ` or `When `, or does not end with 💀 or 😭.
 
 ## Shot
 
@@ -45,45 +67,85 @@ Prints one line per problem, then `- WARN` lines, then `N problems, M warnings`.
 | `set` | yes | a set id (below) |
 | `room` | yes | a room of that set |
 | `camera` | yes | a camera preset (below); the camera is locked for the whole shot |
-| `frames` | yes | length in frames, whole number > 0 |
-| `cast` | yes | list of cast entries (may be empty: an insert-only shot) |
-| `impulse` | no | the shot's one camera impulse: `{kind, at}`, `kind` one of `shake`, `snap_zoom` |
-| `props` | no | list of props |
+| `subject` | `face_xcu`, `ots`, `pov_hands` | handle of the cast member the preset frames; allowed on every preset |
+| `over` | `ots` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
+| `door` | `doorway` | the door object the preset frames (`DOORS`); used only with `doorway` |
+| `camera_override` | no | escape hatch that replaces the preset: `{pos: [x, y, z], rot: [x, y, z], lens}`. `pos` is in room metres, `rot` is Blender XYZ Euler degrees, `lens` is the focal length in mm |
+| `frames` | yes | length in frames, a whole number > 0 |
+| `light` | no | `day` (default) or `night` |
+| `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
+| `impulse` | no | the shot's one camera impulse: `{kind, at}`, where `kind` is `shake` or `snap_zoom` |
+| `set_state` | no | furniture changes (below) |
+| `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
 | `inserts` | no | list of 2D inserts |
 | `sound` | no | list of sound hints for video-sound |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
-Sets and rooms:
-
-| Set | Rooms |
-|---|---|
-| `house` | `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard` |
-
-Camera presets (framing is the look lane's preset; the shot only names it):
+Camera presets (the look lane owns the framing; a shot only names the preset):
 
 | Preset | Shot |
 |---|---|
 | `wide` | the room with everyone in it, eye level |
 | `floor` | lens at floor level, looking along the floor or up |
-| `face_xcu` | extreme close-up of one face; frame 0 of an episode opens on it, in motion |
-| `ots` | over the shoulder of one character onto another |
-| `pov_hands` | first person: the character's own hands in the lower frame |
-| `doorway` | from inside the room onto its door, for entrances and reveals |
+| `face_xcu` | extreme close-up of the subject's face; frame 0 of an episode opens on it, in motion |
+| `ots` | over the shoulder of `over` onto `subject` |
+| `pov_hands` | first person: the subject's own hands in the lower frame |
+| `doorway` | from inside the room onto `door`, for entrances and reveals |
+
+## Sets and rooms
+
+| Set | Rooms |
+|---|---|
+| `house` | `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard` |
+
+Marks, slots and objects are frozen for the rooms that episode 1 uses. The other rooms get theirs when an episode needs them; until then, a `mark`, `slot`, `door` or `set_state` in those rooms is a problem (`pos` still works).
+
+| Room | Marks | Slots | Objects: states (rest state first) |
+|---|---|---|---|
+| `kitchen` | `fridge_front`, `kitchen_door`, `table`, `counter`, `center` | `fridge_shelf`, `table_top`, `counter_top` | `fridge_door`: `closed`, `open`; `kitchen_door`: `closed`, `open` |
+| `living_room` | `sofa_front`, `sofa_side`, `tv_cabinet`, `living_door`, `center` | `sofa_cushion`, `tv_cabinet_inside`, `coffee_table_top` | `sofa_cushion`: `down`, `up`; `tv_cabinet_doors`: `closed`, `open`; `living_door`: `closed`, `open` |
+
+Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `living_door`.
+
+### Set state
+
+`set_state` is a list of `{object, state, at}`. The object must belong to the shot's room, and `at` is strictly increasing for each object.
+
+- Each shot starts with every object in its rest state, the first state listed above. A shot that opens with the fridge already open says so with an entry at frame 0.
+- At `at`, the episode builder starts tweening the object from its current state to the new one over `SET_STATE_TWEEN_S` (0.2 s). An entry at frame 0 is set at once, without a tween.
+- The house lane builds every object as a separate named part with a pivot, and lists in its room manifest the part's transform for each state. The episode builder reads those transforms and does the tweening.
 
 ## Cast entry
 
 | Field | Required | Value |
 |---|---|---|
-| `role` | yes | a role (below), at most once per shot |
-| `clip` / `pose` | exactly one | an action clip id or a held pose id from the action library |
-| `faces` | family roles | list of face keys `{key, at}` (below); guests may omit it and keep their model's own face |
-| `mark` / `pos` | exactly one | where the character stands |
-| `facing` | no | degrees in `[0, 360)`, the room's own bearing |
+| `role` | yes | a role (below) |
+| `id` | when a guest role repeats | the entry's handle; for guests only (a family role appears at most once per shot); must not be a role name |
+| `outfit` | no | an outfit id from the cast lane; the role's default costume when left out |
+| `clip` / `pose` | exactly one | an action clip, or a held pose id, from the action library (below) |
+| `from`, `speed` | no | with a single `clip` id: start this many frames into the clip, and play at this rate (> 0; 1 is normal) |
+| `faces` | family roles | list of face keys `{key, at}` (below); guests may leave it out and keep their model's own face |
+| `mark` / `pos` | exactly one | where the character's root stands at frame 0 |
+| `path` | no | list of `{mark or pos, at}` with `at > 0`: the root walks on (below) |
+| `facing` | no | the root's heading at rest (Conventions) |
+| `look_at` | no | handle of another cast member: the head turns toward that member's head |
 | `notes` | no | free text |
 
-Roles. Family (the shared Bacon Hair body, told apart by costume texture, hair and scale): `big_bro`, `lil_bro`, `mom`, `dad`, `grandma`. Guests (their own models): `noob`, `c00lkid`, `roblox_guest`.
+**Clips and movement.** Clips are in place: the action library strips root motion, so a clip never moves the character. A character starts the shot at its `mark` or `pos`. `path` moves the root. The builder moves it in a straight line, at an even speed, from the previous point (the start mark first) so that it reaches each point at that point's `at`; the walk or run clip plays on top of it. While the root is moving, the character faces the direction it is travelling; after the last point it turns to `facing` when one is given.
 
-Face keys: `faces` is a list of `{key, at}` with `at` strictly increasing; the first one is at frame 0. A key holds until the next one: decals switch on the frame, never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs and are drawn first.
+`clip` takes two forms:
+
+- `"clip": "walk_in"`: one clip for the whole shot, with optional `from` and `speed` on the entry.
+- `"clip": [{"clip": "lift_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from` and `speed` go on each item. The builder blends a few frames across each switch.
+
+A `pose` is one held frame for the whole shot.
+
+Roles and their scale (`ROLE_SCALE`):
+
+- Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.0, `grandma` 0.92.
+- Guests use their own models: `noob` 1.0, `c00lkid` 1.0, `roblox_guest` 1.0.
+
+Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first.
 
 `neutral`*, `smile`*, `grin_smug`*, `side_eye`*, `suspicious`*, `shocked`*, `scream`*, `cry`*, `angry`*, `furious`*, `nervous_sweat`*, `evil_grin`*, `void_eyes`*, `drool`*, `chewing`*, `begging`*, `smirk`, `sob`, `laugh`, `wink`, `sleepy`, `sleeping`, `pain`, `disgust`, `confused`, `proud`, `love`, `sick`, `dizzy`, `blank`
 
@@ -129,15 +191,24 @@ The family roles share one body, `~/Downloads/roblox-bacon-hair.glb` (Sketchfab,
 
 ## Prop
 
+A prop is something a character can pick up, such as `burger`. Furniture is part of the room, not a prop. A prop is rendered only in the shots that list it.
+
 | Field | Required | Value |
 |---|---|---|
-| `id` | yes | prop id from the house or cast library, unique in the shot (e.g. `burger`) |
-| `mark` / `pos` / `held_by` | exactly one | where it is: a floor or furniture anchor, a floor position, or the role holding it (that role must be in the shot's cast) |
+| `id` | yes | prop id from the house or cast library, unique in the shot |
+| `mark` / `slot` / `pos` / `held_by` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot |
+| `hand` | no | with `held_by`: `right` (default) or `left` |
+| `visible` | no | `true` (default) or `false` (the prop is hidden but keeps its place, e.g. under a cushion) |
+| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by, hand?, visible?}`; the first one is at frame 0 |
 | `notes` | no | free text |
+
+- `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip point the prop's library entry defines. The holder must be in the shot's cast.
+- A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame.
+- A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
 
 ## Insert
 
-A 2D layer the title-and-inserts lane draws over the picture window.
+A 2D layer that the title-and-inserts lane draws over the picture window.
 
 | Field | Required | Value |
 |---|---|---|
@@ -147,9 +218,9 @@ A 2D layer the title-and-inserts lane draws over the picture window.
 | `text` | `time_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
 | `notes` | no | free text |
 
-- `phone_screen`: a phone UI filling the window (chat, app, call), optional `text` for the one line it shows.
+- `phone_screen`: a phone UI filling the window (chat, app, call); an optional `text` gives the one line it shows.
 - `shatter_card`: the frame freezes and shatters into shards.
-- `day_night`: clouds sweep across and the window comes back in the other time of day.
+- `day_night`: clouds sweep across, and the window comes back at the other time of day.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 
 ## Sound hint
@@ -158,11 +229,16 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 
 | Field | Required | Value |
 |---|---|---|
-| `kind` | yes | `bed` (the music bed changes here), `hit` (a hit on a cut or action), `interjection` (a character's wordless sound), `stinger` (a karma or reveal sting) |
+| `kind` | yes | `bed` (the music bed changes here), `hit` (a hit on a cut or action), `interjection` (a character's wordless sound), `stinger` (a karma or reveal sting), `sfx` (a sound of the world: a fridge door, a cabinet click) |
 | `at` | yes | frame in the shot |
-| `role` | interjection only | who makes the sound; must be in the shot's cast |
+| `role` | interjection only | who makes the sound: a handle from the shot's cast, or with `offscreen` any role |
+| `offscreen` | no | `true`: the interjection comes from a role that is not in the shot |
 | `hint` | no | free text, e.g. `"vine boom"`, `"nooo"` |
 
 ## Pacing warnings
 
-Measured on the whole episode at its `fps`; they warn, they do not fail: total length outside 38–45 s, median shot length outside 1.2–1.8 s, and a first shot whose camera is not `face_xcu`.
+These are measured on the whole episode at its `fps`. They warn and never fail:
+
+- total length outside 38–45 s;
+- median shot length outside 1.2–1.8 s;
+- a first shot whose camera is not `face_xcu`.
