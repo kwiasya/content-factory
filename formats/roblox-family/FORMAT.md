@@ -1,0 +1,37 @@
+# Format: Roblox family
+
+- id: `roblox-family` (working series name; no watermark until the series is named)
+- Platform: vertical Shorts (YouTube Shorts first)
+- Length: 38–45 s, 1080×1920 at 30 fps (60 fps is a look preset flag, `look.json`)
+- Source: picture first. Wordless family sitcom gags acted by Roblox models in a Roblox-style house, rendered in Blender 5.3 (EEVEE) from rig code; no footage, no AI video
+- Script: `episode.json` in the Video folder (`cf-rbx-episode/1`, `docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
+- Face and voice: no Author face or voice, no narrator, no dialogue; characters speak in interjections only (meme sounds and one ElevenLabs interjection set per character), so there is nothing to caption or dub
+- Look and series bible: `STYLE.md` (rules); tokens in `style.json` (title band, picture window, watermark slot, fonts, colours) and `look.json` (render and look)
+- Reference channel: @Mashles27 (YouTube Shorts); analysis sheets of ten of its Shorts were the ground for `STYLE.md`
+- Pipeline: `/produce`, picture-first chain: video-writer → video-motion (locks the cut list) → video-sound → video-finish → video-checker (`docs/agents/video-chain.md`)
+- First Video: episode 1, "POV: lil bro hides the last burger from big bro 💀"; before it, the pilot shot (two characters in the kitchen, face swaps, title, bed) is the integration gate
+
+## Structure
+
+One premise in the title, played as escalating attempts and a karma end, with no setup card and no outro.
+
+1. **Cold open**: frame 0 is an extreme close-up of a face already moving; the premise is clear from the title and the first two shots.
+2. **Escalation**: three or more attempts at the same goal, each bigger than the last, each answered by the other side (hide → find, find → steal back).
+3. **Authority**: Mom or Dad walks in and changes the game.
+4. **Karma**: the absurd end turns the winner into the loser in one beat; the last shot holds on a face.
+
+Beats are new per episode; a Reference's gag order is never copied.
+
+## On screen
+
+Inside the picture window: the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card). Above it: the one-line title for the whole Video. Below it: black, with the watermark slot (empty until the series is named). Nothing else: no captions, no subtitles, no stickers, no end card.
+
+## Deviations from author-wide rules
+
+- **Burned title.** The author-wide rule keeps burned text off YouTube Videos (no burned captions, minimal on-screen words for dubs). This Format burns its one-line title into the top band for the whole Video: the title is the premise, the band is part of the look, and the Video reads without sound.
+- **No dubs, no subtitle file.** The author-wide rule gives every YouTube Video RU/UK/DE dub tracks and an EN SRT. A wordless Video has no lines to dub or caption, so it ships with neither; the title stays English.
+- **Meme sounds.** Meme sound licences are not checked; each sound's source is still recorded in the Video's Asset manifest. Models carry a CC-BY credit line each.
+
+## Files per Video
+
+In `~/Movies/content-factory/videos/<slug>/` (data and renders only, never code): `brief.md`, `episode.json`, `video.json`, the Asset manifest with every model's CC-BY credit and every sound's source, and `renders/`. Series assets (cast, faces, sets, actions, voices) live once in `~/Movies/content-factory/channels/roblox-family/`.

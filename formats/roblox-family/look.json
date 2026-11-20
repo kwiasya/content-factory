@@ -1,0 +1,24 @@
+{
+  "$comment": "Stub render and look tokens of the Roblox family Format (STYLE.md, Look). The look lane ports the render setup and tunes these on rendered frames.",
+  "id": "roblox-family/look",
+  "status": "stub",
+  "engine": { "app": "blender", "version": "5.3", "render_engine": "EEVEE" },
+  "output": {
+    "resolution": [1080, 1290],
+    "note": "Rendered at the picture window size (style.json layout.picture) and composited into the 1080x1920 canvas.",
+    "fps": 30,
+    "fps_presets": [30, 60]
+  },
+  "color_management": { "view_transform": "Standard", "look": "None", "exposure": 0.0, "gamma": 1.0 },
+  "saturation": 1.15,
+  "lighting": {
+    "key": { "kind": "sun", "strength": 3.0, "angle_deg": [50, 0, 30] },
+    "fill": { "kind": "area", "strength_ratio": 0.6 },
+    "world_strength": 0.8,
+    "shadows": "soft"
+  },
+  "bloom": { "via": "compositor_glare", "type": "bloom", "threshold": 0.9, "size": 6, "mix": 0.0 },
+  "depth_of_field": false,
+  "motion_blur": false,
+  "samples": 32
+}

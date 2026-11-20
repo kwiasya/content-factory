@@ -1,0 +1,86 @@
+# Roblox family: series bible
+
+Rules of the Format. Values live in `style.json` (layout, title, fonts, colours) and `look.json` (render and look); a number quoted here names its token. Names the episode file uses (roles, rooms, cameras, face keys, inserts) are frozen in `src/cf/rbx/episode.py` and listed in `docs/rbx-episode.md`. If a rule and a token disagree, stop and report.
+
+## Principles
+
+1. Picture first. The gag reads with the sound off: the title states the premise, faces and actions carry the rest.
+2. Wordless. Nobody speaks a line; characters react with interjections. No captions.
+3. Faces are the punchline. Every reaction is a face key change, cut on.
+4. Everything is Roblox. Only Roblox models act; the house looks like a Roblox build.
+5. Fast and locked. A shot is short and its camera holds still; energy comes from cuts, faces and sound, not camera moves.
+
+## Cast
+
+Family roles share one body, the Bacon Hair model (skeleton `bacon_hair`, Mixamo bone names), and differ by costume texture, hair and scale only.
+
+| Role | Look | Scale |
+|---|---|---|
+| `big_bro` | black shirt, grey pants, brown hair | 1.0 |
+| `lil_bro` | yellow outfit, ginger hair | 0.72 |
+| `mom` | green striped shirt, red bun | 1.0 |
+| `dad` | camo shirt, short hair | 1.0 |
+| `grandma` | later episodes | 1.0 |
+
+Guests keep their own models and faces: `noob` (noob_-_roblox, six parts bound to bones), `c00lkid` (c00lkid_forsaken, R6 rig), `roblox_guest` (roblox_-_roblox). Props from the same sources: `cheezburger_roblox` (food), `roblox_bone_armour_with_skull` (Halloween). Not used: Spider-Man, Deadpool, the Halo suit, Noob Experiment. Every model gets a CC-BY credit line in the Video's Asset manifest.
+
+Episode 1 needs `big_bro`, `lil_bro` and `mom`; the others come when an episode needs them.
+
+## House
+
+One set, `house`, with rooms `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard`; episode 1 needs the kitchen and the living room. Furniture from the Kenney Furniture Kit (CC0) on procedural Roblox-style walls and floors: flat colour, faint stud or plank texture, bright painted walls (striped wallpaper, warm beige, orange), wood or carpet floors. Windows show a Poly Haven HDRI. The yard may use Toon Farm greenery. Seasonal decor comes as swappable collections (Halloween, winter). Each room defines named floor marks that `episode.json` places characters and props on.
+
+## Look
+
+Roblox's own renderer, made a little punchier: saturated colour, a flat key and a soft fill with no deep shadows, bloom on highlights (compositor Glare), no depth of field, no motion blur. Values: `look.json`. The picture is rendered at the picture window size and composited into the 1080×1920 frame.
+
+## Faces
+
+Faces are decals from our own meme-style library: 512×512 transparent PNG, one file per key, in `~/Movies/content-factory/channels/roblox-family/faces/` with a manifest (key, tags, source). A face switches on a frame and never blends. Exaggerated meme expressions drawn by us; no real trollface or photo meme by default. 30 keys, 16 of them for episode 1 (`docs/rbx-episode.md`). Guests keep their model's face.
+
+## Title and layout
+
+Letterbox layout (`style.json` `layout`): a black band on top holds the title, the picture window sits below it, and a black band under the window holds the watermark slot.
+
+- Title: one line of copy that opens with "POV: " or "When " and ends with 💀 or 😭, e.g. "POV: lil bro hides the last burger from big bro 💀". Bold sans, white with a dark outline, centred in the band, wrapped to at most two rows (`style.json` `title`). Emoji from Noto Color Emoji. It is on screen from frame 0 to the last frame and never moves.
+- Picture window: 1080×1290, centred (`style.json` `layout.picture`); nothing from the scene draws outside it.
+- Watermark slot: in the bottom band, empty until the series is named (`style.json` `watermark`).
+
+## Shot grammar
+
+- One locked camera per shot from a preset: `wide`, `floor`, `face_xcu`, `ots`, `pov_hands`, `doorway`. At most one impulse per shot: a shake or a snap-zoom.
+- Frame 0 of the Video is a `face_xcu` already in motion.
+- Cut on action or on reaction. A face change lands on the cut or on the hit inside the shot.
+- 2D inserts cover the picture window only: `phone_screen` (a phone UI), `shatter_card` (the frame freezes and shatters), `day_night` (clouds wipe to the other time of day), `time_card` ("5 minutes later").
+
+## Sound recipe
+
+- A continuous meme-music bed that changes every 2–4 s, on a cut.
+- A hit every 1–1.5 s, on cuts and actions.
+- Interjections from the myinstants-memes Pack and one ElevenLabs interjection set per character, generated once in one batch.
+- Karma stingers on reveals and the end.
+- Loudness −14 LUFS ±1, true peak ≤ −1 dBTP.
+
+## Templates
+
+Each episode plays one template; the title names it.
+
+- **Hide and find**: one side hides something, the other finds it each time, bigger each time; an authority ends it.
+- **Rule break**: a parent's rule, the kids break it in rising ways; the parent catches the last one.
+- **Swap**: the kids trade places or roles; it backfires on both.
+
+## Length and pacing
+
+38–45 s; median shot 1.2–1.8 s, which gives about 26–32 shots. `python -m cf.rbx validate` warns outside these.
+
+## Acceptance
+
+A finished Video passes all of these:
+
+- `python -m cf.rbx validate` reports no problems and no warnings.
+- Length 38–45 s at 1080×1920; median shot 1.2–1.8 s; frame 0 a `face_xcu` in motion.
+- Title on every frame, at most two rows, inside the top band; no other text except time cards and phone screens.
+- No scene pixel outside the picture window; the watermark slot is empty.
+- Every shot has a locked camera with at most one impulse.
+- Loudness −14 LUFS ±1, true peak ≤ −1 dBTP; a hit at least every 1.5 s and a bed change at least every 4 s.
+- The Asset manifest credits every model (CC-BY) and records the source of every sound.
