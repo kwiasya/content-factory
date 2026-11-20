@@ -1,0 +1,208 @@
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from cf.rbx import cast
+from cf.rbx.cast import (
+    CastError,
+    load_character,
+    paint_clothing,
+    validate_character,
+    write_clothing,
+)
+
+BASE = "bases/bacon/roblox-bacon-hair.glb"
+CC_BY = "https://creativecommons.org/licenses/by/4.0/"
+
+
+def _png(path: Path, size) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGBA", size).save(path)
+
+
+def _glb(path: Path, payload: bytes = b"glTF\x02\x00\x00\x00 rig") -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _manifest(role: str, sha: str) -> dict:
+    return {
+        "schema": "cf-rbx-character/1",
+        "id": role,
+        "role": role,
+        "base_body": {"path": BASE, "sha256": sha, "skeleton": "bacon_hair", "head_bone": "mixamorig:Head",
+                      "normal_height": 1.8, "front_axis": "+Y"},
+        "skin": {"uv_layer": "ClassicClothing", "shirt": f"characters/{role}/textures/shirt.png",
+                 "pants": f"characters/{role}/textures/pants.png"},
+        "hair": {"id": "bacon_brown", "mount": "skinned_base", "mesh_node": "Object_46"},
+        "accessories": [],
+        "colors": {"skin": "#efbf8e", "hair_ramp": ["#25180f", "#604129", "#a4723d"]},
+        "scale": 1.0,
+        "face_set": {"id": "family_v1", "uv_layer": "FaceDecalUV", "fallback": "bases/bacon/face-blank.png"},
+        "voice_set": None,
+        "credits": [{"assets": [BASE], "title": "Roblox-Bacon-Hair", "author": "Roblox (@Robloxs)",
+                     "source": "https://sketchfab.com/3d-models/roblox-bacon-hair-88a62bc6286947e9846c5cd445d2628b",
+                     "license": "CC-BY-4.0", "license_url": CC_BY, "changes": "Recolored."}],
+    }
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    sha = _glb(tmp_path / BASE)
+    monkeypatch.setattr(cast, "BASE_SHA256", sha)
+    _png(tmp_path / "bases/bacon/face-blank.png", (512, 512))
+    for kind in ("shirt", "pants"):
+        _png(tmp_path / f"characters/big_bro/textures/{kind}.png", (585, 559))
+    doc = _manifest("big_bro", sha)
+    (tmp_path / "characters/big_bro/character.json").write_text(json.dumps(doc))
+    return tmp_path, doc
+
+
+def _bun(**changes) -> dict:
+    hair = {"id": "mom_red_bun", "mount": "bone", "mesh_path": "accessories/mom_red_bun.glb",
+            "bone": "mixamorig:Head", "translation": [0, 0, 0], "rotation_degrees_xyz": [0, 0, 0], "scale": 1.0}
+    hair.update(changes)
+    return hair
+
+
+def test_load_character_reads_a_valid_manifest(root):
+    path, doc = root
+    assert load_character("big_bro", cast_root=path) == doc
+
+
+def test_load_character_rejects_a_manifest_for_another_role(root):
+    path, doc = root
+    other = dict(doc, role="lil_bro", id="lil_bro")
+    (path / "characters/big_bro/character.json").write_text(json.dumps(other))
+    with pytest.raises(CastError, match="role"):
+        load_character("big_bro", cast_root=path)
+
+
+def test_load_character_rejects_guest_roles(root):
+    with pytest.raises(CastError, match="unknown family role"):
+        load_character("noob", cast_root=root[0])
+
+
+@pytest.mark.parametrize("value", ["../outside.png", "/abs/shirt.png", "~/shirt.png", "c:/shirt.png", "a\\b.png", ""])
+def test_asset_paths_stay_inside_the_cast(root, value):
+    with pytest.raises(CastError):
+        cast.asset_path(root[0], value)
+
+
+def test_asset_path_rejects_a_symlink_out_of_the_cast(root, tmp_path_factory):
+    path, _ = root
+    outside = tmp_path_factory.mktemp("outside") / "shirt.png"
+    _png(outside, (585, 559))
+    (path / "link.png").symlink_to(outside)
+    with pytest.raises(CastError, match="escapes"):
+        cast.asset_path(path, "link.png")
+
+
+def test_unknown_fields_are_problems(root):
+    path, doc = root
+    with pytest.raises(CastError, match="unknown"):
+        validate_character(dict(doc, nickname="bro"), path)
+
+
+def test_base_body_needs_its_cc_by_credit(root):
+    path, doc = root
+    broken = copy.deepcopy(doc)
+    broken["credits"][0]["license"] = "Project original"
+    with pytest.raises(CastError, match="CC-BY-4.0 credit"):
+        validate_character(broken, path)
+
+
+def test_a_changed_rig_file_is_rejected(root):
+    path, doc = root
+    (path / BASE).write_bytes(b"glTF other rig")
+    with pytest.raises(CastError, match="rig hash"):
+        validate_character(doc, path)
+
+
+def test_clothing_must_be_a_classic_template(root):
+    path, doc = root
+    _png(path / "characters/big_bro/textures/shirt.png", (512, 512))
+    with pytest.raises(CastError, match="585×559"):
+        validate_character(doc, path)
+
+
+def test_skinned_bacon_hair_needs_a_ramp(root):
+    path, doc = root
+    broken = copy.deepcopy(doc)
+    del broken["colors"]["hair_ramp"]
+    with pytest.raises(CastError, match="hair_ramp"):
+        validate_character(broken, path)
+
+
+def test_a_bone_hair_attachment_loads_its_glb(root):
+    path, doc = root
+    _glb(path / "accessories/mom_red_bun.glb")
+    validate_character(dict(doc, hair=_bun()), path)
+
+
+def test_a_bone_attachment_names_a_mixamo_bone(root):
+    path, doc = root
+    _glb(path / "accessories/mom_red_bun.glb")
+    with pytest.raises(CastError, match="unknown Mixamo bone"):
+        validate_character(dict(doc, hair=_bun(bone="mixamorig:Head_06_25")), path)
+
+
+def test_a_bone_attachment_must_be_a_glb(root):
+    path, doc = root
+    (path / "accessories").mkdir()
+    (path / "accessories/mom_red_bun.glb").write_bytes(b"not a glb")
+    with pytest.raises(CastError, match="GLB"):
+        validate_character(dict(doc, hair=_bun()), path)
+
+
+@pytest.mark.parametrize("role", sorted(cast.PALETTES))
+def test_paint_clothing_writes_transparent_classic_templates(role):
+    images = paint_clothing(role)
+    for image in images.values():
+        assert image.size == (585, 559) and image.mode == "RGBA"
+        assert image.getpixel((0, 0))[3] == 0
+    x, y, w, h = cast.TORSO["F"]
+    assert images["shirt"].getpixel((x + w // 2, y + 40))[3] == 255
+    assert images["pants"].getpixel((x + w // 2, y + 40))[3] == 0
+    assert images["pants"].getpixel((x + w // 2, y + h - 4))[3] == 255
+    leg_x, leg_y, leg_w, _ = cast.LEFT["F"]
+    assert images["shirt"].getpixel((leg_x + leg_w // 2, leg_y + 100))[3] == 0
+
+
+def test_paint_clothing_is_reproducible():
+    first, second = paint_clothing("lil_bro"), paint_clothing("lil_bro")
+    assert all(first[kind].tobytes() == second[kind].tobytes() for kind in first)
+
+
+def test_brothers_wear_different_outfits():
+    x, y, _, _ = cast.TORSO["F"]
+    big, lil = paint_clothing("big_bro")["shirt"], paint_clothing("lil_bro")["shirt"]
+    r, g, b, _ = lil.getpixel((x + 20, y + 60))
+    assert r > 200 and g > 180 and b < 80
+    assert max(big.getpixel((x + 20, y + 60))[:3]) < 60
+
+
+def test_write_clothing_writes_both_textures(tmp_path):
+    written = write_clothing("mom", cast_root=tmp_path)
+    assert [p.relative_to(tmp_path).as_posix() for p in written] == [
+        "characters/mom/textures/shirt.png", "characters/mom/textures/pants.png"]
+    assert all(Image.open(p).size == (585, 559) for p in written)
+
+
+def test_paint_clothing_rejects_roles_without_a_palette():
+    with pytest.raises(CastError, match="palette"):
+        paint_clothing("grandma")
+
+
+@pytest.mark.parametrize("role", ["big_bro", "lil_bro", "mom"])
+def test_channel_cast_validates(role):
+    root = cast.default_cast_root()
+    if not (root / "characters" / role / "character.json").is_file():
+        pytest.skip("channel cast not on this machine")
+    doc = load_character(role, cast_root=root)
+    assert any(c["license"] == "CC-BY-4.0" for c in doc["credits"])

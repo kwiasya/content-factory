@@ -1,0 +1,757 @@
+"""Build Blender characters with editable Mixamo rigs and per-character face nodes.
+
+``build_character(role)`` adds a collection named after the role to the current scene and
+returns its collection, placement root, armature, head and mesh names. Move and turn the
+root for blocking (+Y is forward, Z=0 is the floor in the rest pose); the role's scale
+sits on the root. Actions bind to the plain ``mixamorig:*`` names from ``episode.BONES``;
+the imported bone orientations are kept. The torso follows the spine chain only, so it
+stays a rigid Roblox block when the arms or the head move.
+
+``set_face(character, png_path)`` puts a 512×512 PNG on the head material's ``FaceDecal``
+image node; None restores the blank face. ``cast.blend`` holds one collection per role:
+append it (not link) when a shot changes faces or poses.
+
+Face rect: ``FaceDecalUV`` maps the 512×512 PNG onto an upright square in front of the
+head. In the root's space at scale 1 (a scaled role multiplies by its scale), U=0 is at
+x=+0.198 (the viewer's left), U=1 at x=-0.194, V=0 at z=1.260 and V=1 at z=1.652; the
+head front itself fills PNG pixels x 10–502, y 0–479 (y down), so keep face art inside
+that box with a transparent border. Only head polygons whose rest normal points forward
+(+Y > .35) show the decal; the rest of the head is plain skin.
+"""
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+from cf.rbx.cast import (
+    CLOTHING_SIZE,
+    CLOTHING_UV,
+    FACE_SIZE,
+    FACE_UV,
+    HEAD_BONE,
+    LEFT,
+    RIGHT,
+    TORSO,
+    CastError,
+    asset_path,
+    default_cast_root,
+    load_character,
+)
+from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS
+
+FACE_NODE = "FaceDecal"
+BLANK_NODE = "BlankFace"
+PARTS = {
+    "Object_46": "hair", "Object_49": "torso", "Object_52": "right_leg",
+    "Object_55": "right_arm", "Object_58": "left_leg", "Object_61": "left_arm",
+    "Object_64": "head",
+}
+
+STRIPS = {
+    "torso": ((.023625, .116995), (("R", 0, 1), ("F", 1, 3), ("L", 3, 4), ("B", 4, 6)), 484),
+    "right_arm": ((.170175, .263620), (("L", 0, 1), ("B", 1, 2), ("R", 2, 3), ("F", 3, 4)), 142),
+    "left_arm": ((.316420, .409800), (("F", 1, 2), ("L", 2, 3), ("B", 3, 4), ("R", 4, 5)), 142),
+    "right_leg": ((.463150, .557196), (("B", 1, 2), ("R", 2, 3), ("F", 3, 4), ("L", 4, 5)), 200),
+    "left_leg": ((.609500, .703541), (("R", 0, 1), ("F", 1, 2), ("L", 2, 3), ("B", 3, 4)), 200),
+}
+CAPS = {
+    "torso": {"U": (.146, .241, .640, .766), "D": (.245, .340, .640, .766)},
+    "right_arm": {"U": (.661, .710, .640, .766), "D": (.556, .604, .640, .766)},
+    "left_arm": {"U": (.146, .194, .784, .910), "D": (.608, .657, .640, .766)},
+    "right_leg": {"U": (.345, .393, .640, .766), "D": (.451, .499, .640, .766)},
+    "left_leg": {"U": (.397, .446, .640, .766), "D": (.503, .551, .640, .766)},
+}
+TORSO_BONES = ("mixamorig:Hips", "mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2")
+SPINE_TOP = "mixamorig:Spine2"
+CAP_COUNTS = {"torso": (20, 22), "arm": (34, 12), "leg": (82, 52)}
+
+
+@dataclass(frozen=True)
+class Character:
+    role: str
+    collection: str
+    root: str
+    armature: str
+    head: str
+    meshes: tuple[str, ...]
+
+
+def _clamp(value):
+    return min(1.0, max(0.0, value))
+
+
+def _in_box(uv, box):
+    u, v = uv
+    left, right, bottom, top = box
+    return left <= u <= right and bottom <= v <= top
+
+
+def _panel_uv(box, across, down):
+    x, y, width, height = box
+    atlas_width, atlas_height = CLOTHING_SIZE
+    return (
+        (x + .5 + (width - 1) * _clamp(across)) / atlas_width,
+        1 - (y + .5 + (height - 1) * _clamp(down)) / atlas_height,
+    )
+
+
+def _bounds(coords):
+    return tuple(Vector([fn(v[axis] for v in coords) for axis in range(3)]) for fn in (min, max))
+
+
+def _remap_clothing(obj, part, skin_slot):
+    mesh = obj.data
+    category = part.rsplit("_", 1)[-1]
+    panels = TORSO if part == "torso" else RIGHT if part.startswith("right") else LEFT
+    native = mesh.uv_layers["UVMap"].data
+    corners = [[native[i].uv.copy() for i in poly.loop_indices] for poly in mesh.polygons]
+    centers = [sum(uvs, Vector((0, 0))) / len(uvs) for uvs in corners]
+    clothing = mesh.uv_layers.new(name=CLOTHING_UV, do_init=False)
+    cap_bounds = {
+        face: _bounds([mesh.vertices[i].co for poly, uv in zip(mesh.polygons, centers)
+                       if _in_box(uv, box) for i in poly.vertices])
+        for face, box in CAPS[part].items()
+    }
+
+    counts = Counter()
+    (u_min, u_max), sides, expected = STRIPS[part]
+    strip_box = (u_min - .001, u_max + .001, (sides[0][1] - .008) / 8, (sides[-1][2] + .008) / 8)
+    for poly, uvs, mid in zip(mesh.polygons, corners, centers):
+        if _in_box(mid, strip_box):
+            face, first, last = next((s for s in sides if 8 * mid.y < s[2]), sides[-1])
+            for loop, (u, v) in zip(poly.loop_indices, uvs):
+                clothing.data[loop].uv = _panel_uv(panels[face], (8 * v - first) / (last - first),
+                                                  (u_max - u) / (u_max - u_min))
+        else:
+            face = next((face for face, box in CAPS[part].items() if _in_box(mid, box)), None)
+            if face is None:
+                poly.material_index = skin_slot
+                continue
+            lo, hi = cap_bounds[face]
+            for loop, index in zip(poly.loop_indices, poly.vertices):
+                x, y, _ = mesh.vertices[index].co
+                depth = (y - lo.y) / (hi.y - lo.y)
+                clothing.data[loop].uv = _panel_uv(panels[face], (hi.x - x) / (hi.x - lo.x),
+                                                  depth if face == "U" else 1 - depth)
+        counts[face] += 1
+
+    if sum(counts[side] for side in "FRBL") != expected or (counts["U"], counts["D"]) != CAP_COUNTS[category]:
+        raise CastError(f"{part}: unexpected Bacon clothing islands {dict(counts)}")
+
+
+def _face_projection(mesh, skin_slot):
+    uv = mesh.uv_layers.new(name=FACE_UV, do_init=False)
+    lo, hi = _bounds([v.co for v in mesh.vertices])
+    center_x = (lo.x + hi.x) / 2
+    center_z = lo.z + .46 * (hi.z - lo.z)
+    span = 1.04 * (hi.x - lo.x)
+    for poly in mesh.polygons:
+        if poly.normal.y <= .35:
+            poly.material_index = skin_slot
+            continue
+        for loop, index in zip(poly.loop_indices, poly.vertices):
+            vertex = mesh.vertices[index].co
+            uv.data[loop].uv = (_clamp(.5 - (vertex.x - center_x) / span),
+                                _clamp(.5 + (vertex.z - center_z) / span))
+
+
+def _rgba(color):
+    srgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in srgb) + (1,)
+
+
+def _material(name, color, roughness=.82):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    shader = material.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value = _rgba(color)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Specular IOR Level"].default_value = .2
+    return material, shader
+
+
+def _load_image(path, size):
+    image = bpy.data.images.load(str(Path(path).expanduser().resolve()), check_existing=True)
+    if tuple(image.size) != size:
+        raise CastError(f"{path}: expected image dimensions {size}, got {tuple(image.size)}")
+    if not image.packed_file:
+        image.pack()
+    return image
+
+
+def _image_texture(tree, image, uv_map, name):
+    uv = tree.nodes.new("ShaderNodeUVMap")
+    uv.uv_map = uv_map
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.name = texture.label = name
+    texture.image = image
+    texture.extension = "EXTEND"
+    tree.links.new(uv.outputs["UV"], texture.inputs["Vector"])
+    return texture
+
+
+def _over(tree, texture, under):
+    mix = tree.nodes.new("ShaderNodeMixRGB")
+    tree.links.new(texture.outputs["Alpha"], mix.inputs[0])
+    if isinstance(under, bpy.types.NodeSocket):
+        tree.links.new(under, mix.inputs[1])
+    else:
+        mix.inputs[1].default_value = under
+    tree.links.new(texture.outputs["Color"], mix.inputs[2])
+    return mix.outputs[0]
+
+
+def _garment(role, part, skin, images):
+    material, shader = _material(f"{role}.{part}", skin)
+    tree = material.node_tree
+    base = _rgba(skin)
+    for kind in {"torso": ("pants", "shirt"), "arm": ("shirt",), "leg": ("pants",)}[part]:
+        texture = _image_texture(tree, images[kind], CLOTHING_UV, kind.title())
+        base = _over(tree, texture, base)
+    tree.links.new(base, shader.inputs["Base Color"])
+    return material
+
+
+def _head(role, skin, blank):
+    material, shader = _material(f"{role}.face", skin)
+    tree = material.node_tree
+    texture = _image_texture(tree, blank, FACE_UV, FACE_NODE)
+    fallback = tree.nodes.new("ShaderNodeTexImage")
+    fallback.name = fallback.label = BLANK_NODE
+    fallback.image = blank
+    tree.links.new(_over(tree, texture, _rgba(skin)), shader.inputs["Base Color"])
+    return material
+
+
+def _bacon_hair(role, obj, palette):
+    source_image = next(node.image for node in obj.data.materials[0].node_tree.nodes
+                        if node.type == "TEX_IMAGE")
+    material, shader = _material(f"{role}.hair", palette[1], .66)
+    tree = material.node_tree
+    source = _image_texture(tree, source_image, "UVMap", "Bacon atlas")
+    luminance = tree.nodes.new("ShaderNodeRGBToBW")
+    ramp = tree.nodes.new("ShaderNodeValToRGB")
+    stops = ramp.color_ramp.elements
+    stops[0].position, stops[0].color = .008, _rgba(palette[0])
+    stops[1].position, stops[1].color = .49, _rgba(palette[2])
+    stops.new(.13).color = _rgba(palette[1])
+    tree.links.new(source.outputs["Color"], luminance.inputs["Color"])
+    tree.links.new(luminance.outputs[0], ramp.inputs[0])
+    tree.links.new(ramp.outputs[0], shader.inputs["Base Color"])
+    return material
+
+
+def _import_glb(path):
+    existing = set(bpy.data.objects)
+    try:
+        result = bpy.ops.import_scene.gltf(filepath=str(path))
+        if "FINISHED" not in result:
+            raise CastError(f"could not import {path}")
+    except Exception:
+        _remove_objects(set(bpy.data.objects) - existing)
+        raise
+    return set(bpy.data.objects) - existing
+
+
+def _remove_objects(objects):
+    for obj in objects:
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+
+def _move_to_collection(obj, collection):
+    collection.objects.link(obj)
+    for old in tuple(obj.users_collection):
+        if old != collection:
+            old.objects.unlink(obj)
+
+
+def _bone_attachment(spec, directory, armature, collection):
+    imported = _import_glb(asset_path(directory, spec["mesh_path"]))
+    meshes = [obj for obj in imported if obj.type == "MESH"]
+    if not meshes:
+        _remove_objects(imported)
+        raise CastError(f"{spec['id']}: GLB has no mesh")
+    bpy.context.view_layer.update()
+    bone = armature.data.bones[spec["bone"]]
+    offset = Matrix.Translation(spec["translation"])
+    rotation = Euler(tuple(math.radians(x) for x in spec["rotation_degrees_xyz"]), "XYZ").to_matrix().to_4x4()
+    adjustment = offset @ rotation @ Matrix.Scale(spec["scale"], 4)
+    for obj in meshes:
+        local = obj.matrix_world.copy()
+        obj.name = f"{collection.name}.{spec['id']}"
+        obj.parent = armature
+        obj.parent_type = "BONE"
+        obj.parent_bone = bone.name
+        obj.matrix_parent_inverse = Matrix.Translation((0, -bone.length, 0))
+        obj.matrix_basis = adjustment @ local
+        _move_to_collection(obj, collection)
+    _remove_objects(imported - set(meshes))
+    return meshes
+
+
+def _normalized_rig(imported, doc, root, collection):
+    rig, = (obj for obj in imported if obj.type == "ARMATURE")
+    parts = {PARTS[obj.name.split(".")[0]]: obj for obj in imported
+             if obj.type == "MESH" and obj.name.split(".")[0] in PARTS}
+    if set(parts) != set(PARTS.values()) or set(rig.data.bones.keys()) != set(BONES.values()) | set(GLB_ROOT_JOINTS):
+        raise CastError("expected the calibrated seven-part, 35-joint Bacon rig")
+    rig.animation_data_clear()
+    for bone in rig.pose.bones:
+        bone.matrix_basis = Matrix.Identity(4)
+    rig.data.pose_position = "POSE"
+    bpy.context.view_layer.update()
+
+    lo, hi = _bounds([obj.matrix_world @ v.co for obj in parts.values() for v in obj.data.vertices])
+    hips = rig.matrix_world @ rig.data.bones[BONES["mixamorig:Hips"]].head_local
+    floor_origin = Vector((hips.x, hips.y, lo.z))
+    scale = doc["base_body"]["normal_height"] / (hi.z - lo.z)
+    normalize = Matrix.Scale(scale, 4) @ Matrix.Translation(-floor_origin)
+
+    transforms = {obj: normalize @ obj.matrix_world for obj in parts.values()}
+    rig.data.transform(normalize @ rig.matrix_world)
+    rig.parent = root
+    rig.matrix_parent_inverse = Matrix.Identity(4)
+    rig.matrix_basis = Matrix.Identity(4)
+    rig.name = f"{collection.name}.rig"
+    rig.data.name = rig.name
+    rig.show_in_front = True
+    _move_to_collection(rig, collection)
+    for target, source in BONES.items():
+        rig.data.bones[source].name = target
+
+    for part, obj in parts.items():
+        obj.data.transform(transforms[obj])
+        obj.parent = rig
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_basis = Matrix.Identity(4)
+        obj.name = f"{collection.name}.{part}"
+        obj.data.name = obj.name
+        _move_to_collection(obj, collection)
+        if any(group.name not in rig.data.bones for group in obj.vertex_groups):
+            raise CastError(f"{obj.name}: unresolved deform bone")
+    _rigid_torso(parts["torso"])
+    rig.data.update_tag()
+    return rig, parts
+
+
+def _rigid_torso(obj):
+    spine = {group.index for group in obj.vertex_groups if group.name in TORSO_BONES}
+    fallback = obj.vertex_groups[SPINE_TOP].index
+    for vertex in obj.data.vertices:
+        kept = [(g.group, g.weight) for g in vertex.groups if g.group in spine and g.weight > 0]
+        total = sum(weight for _, weight in kept)
+        for group in [g.group for g in vertex.groups]:
+            obj.vertex_groups[group].remove([vertex.index])
+        for group, weight in kept or [(fallback, 1.)]:
+            obj.vertex_groups[group].add([vertex.index], weight / total if kept else 1., "REPLACE")
+
+
+def build_character(role: str, *, cast_root: Path | str | None = None) -> Character:
+    """Build one role in the active scene. Each call creates a fresh character."""
+    directory = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
+    doc = load_character(role, cast_root=directory)
+    scene = bpy.context.scene
+    collection = bpy.data.collections.new(role)
+    scene.collection.children.link(collection)
+    root = bpy.data.objects.new(f"{collection.name}.root", None)
+    root.empty_display_type = "PLAIN_AXES"
+    root.empty_display_size = .2
+    collection.objects.link(root)
+
+    imported = set()
+    try:
+        imported = _import_glb(asset_path(directory, doc["base_body"]["path"]))
+        rig, parts = _normalized_rig(imported, doc, root, collection)
+        skin = doc["colors"]["skin"]
+        exposed, _ = _material(f"{collection.name}.skin", skin)
+        images = {kind: _load_image(asset_path(directory, doc["skin"][kind]), CLOTHING_SIZE)
+                  for kind in ("shirt", "pants")}
+        garments = {part: _garment(collection.name, part, skin, images) for part in ("torso", "arm", "leg")}
+
+        head = parts["head"]
+        blank = _load_image(asset_path(directory, doc["face_set"]["fallback"]), FACE_SIZE)
+        head.data.materials[0] = _head(collection.name, skin, blank)
+        head.data.materials.append(exposed)
+        _face_projection(head.data, skin_slot=1)
+        for part, obj in parts.items():
+            if part in ("head", "hair"):
+                continue
+            obj.data.materials[0] = garments[part.rsplit("_", 1)[-1]]
+            obj.data.materials.append(exposed)
+            _remap_clothing(obj, part, skin_slot=1)
+
+        hair = doc["hair"]
+        attachments = list(doc["accessories"])
+        if hair and hair["mount"] == "skinned_base":
+            obj = parts["hair"]
+            obj.data.materials[0] = _bacon_hair(collection.name, obj, doc["colors"]["hair_ramp"])
+        else:
+            parts.pop("hair")
+            if hair:
+                attachments.append(hair)
+        discarded = imported - {rig, *parts.values()}
+        _remove_objects(discarded)
+        imported -= discarded
+
+        meshes = list(parts.values())
+        for spec in attachments:
+            meshes.extend(_bone_attachment(spec, directory, rig, collection))
+        root.scale = (doc["scale"],) * 3
+        bpy.context.view_layer.update()
+    except Exception:
+        _remove_objects(imported | set(collection.objects))
+        bpy.data.collections.remove(collection)
+        raise
+    return Character(role, collection.name, root.name, rig.name, head.name, tuple(obj.name for obj in meshes))
+
+
+def set_face(character: Character, png_path: Path | str | None) -> None:
+    """Assign a 512×512 face image. Call on the desired frame before rendering."""
+    symbols = bpy.data.objects[character.head].data.materials[0].node_tree.nodes
+    symbols[FACE_NODE].image = _load_image(png_path, FACE_SIZE) if png_path is not None else symbols[BLANK_NODE].image
+
+
+HAIRSTYLES = {
+    "mom_red_bun": {
+        "hem": (-.60, .50), "radius": (.49, .55, .55, .49, .32, .08), "top": (.085, .13, .14),
+        "streaks": (1, 0, 0, 0, 1, 2, 1, 0), "bun": True,
+        "colors": ("#9c3424", "#a83b29", "#b6482e", "#58253c"),
+    },
+    "dad_short_crop": {
+        "hem": (-.40, .30), "radius": (.52, .545, .54, .47, .30, .06), "top": (.06, .09, .10),
+        "streaks": (0, 1, 0, 2, 0, 1), "bun": False,
+        "colors": ("#3a2a1f", "#4a3627", "#2a1e16", "#2a1e16"),
+    },
+}
+
+
+def write_hair(style: str, path: Path | str, *, cast_root: Path | str | None = None) -> None:
+    """Generate one original rigid hairstyle from ``HAIRSTYLES`` as a GLB in head-bone space.
+
+    Use Blender in Object Mode. The recipe fits the calibrated Bacon head. The output is the
+    rigid ``hair`` attachment a manifest references with ``mount: bone`` on ``mixamorig:Head``.
+    """
+    from cf.rbx.cast import BASE_MESH
+
+    directory = Path(cast_root) if cast_root is not None else default_cast_root()
+    scene = bpy.context.scene
+    collection = bpy.data.collections.new("Hair authoring")
+    scene.collection.children.link(collection)
+    root = bpy.data.objects.new("Hair gauge", None)
+    collection.objects.link(root)
+    imported = set()
+    selection = tuple(bpy.context.selected_objects)
+    active = bpy.context.view_layer.objects.active
+    try:
+        imported = _import_glb(asset_path(directory, BASE_MESH))
+        rig, parts = _normalized_rig(imported, {"base_body": {"normal_height": 1.8}}, root, collection)
+        hair_mesh = _hair_mesh(style, parts["head"].data, rig.data.bones[HEAD_BONE].matrix_local.inverted())
+        hair = bpy.data.objects.new(style, hair_mesh)
+        collection.objects.link(hair)
+        bpy.ops.object.select_all(action="DESELECT")
+        hair.select_set(True)
+        bpy.context.view_layer.objects.active = hair
+        if "FINISHED" not in bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True,
+                                                       export_format="GLB", export_animations=False):
+            raise CastError(f"could not write {path}")
+    finally:
+        _remove_objects(imported | set(collection.objects))
+        bpy.data.collections.remove(collection)
+        for obj in selection:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = active
+
+
+def _hair_mesh(style, head_mesh, to_bone):
+    recipe = HAIRSTYLES[style]
+    lo, hi = _bounds([v.co for v in head_mesh.vertices])
+    width = hi.x - lo.x
+    center = (lo + hi) / 2
+    vertices, polygons, material_ids = [], [], []
+    segments = 48
+
+    def add_surface(rings, point_at, material_at):
+        first = len(vertices)
+        for row in range(rings):
+            for i in range(segments):
+                angle = math.tau * i / segments
+                x, y, z = point_at(row, angle)
+                vertices.append(to_bone @ Vector((center.x + x * width, center.y + y * width, hi.z + z * width)))
+        for row in range(rings - 1):
+            start = first + row * segments
+            for i in range(segments):
+                a, b = start + i, start + (i + 1) % segments
+                polygons.append((a, b, b + segments, a + segments))
+                material_ids.append(material_at(row, i))
+        polygons.append(tuple(first + i for i in range(segments - 1, -1, -1)))
+        polygons.append(tuple(first + (rings - 1) * segments + i for i in range(segments)))
+        material_ids.extend((material_at(0, 0), material_at(rings - 1, 0)))
+
+    nape, rise = recipe["hem"]
+    radii = recipe["radius"]
+    streaks = recipe["streaks"]
+
+    def scalp(row, angle):
+        sine, cosine = math.sin(angle), math.cos(angle)
+        front = max(0, cosine)
+        hem = nape + rise * front ** 1.3 + .045 * math.sin(2 * angle) * front
+        rib = 1 + .022 * math.cos(16 * angle + row * .26)
+        exponent = .77
+        x = -math.copysign(abs(sine) ** exponent, sine) * radii[row] * rib - row * .006
+        y = math.copysign(abs(cosine) ** exponent, cosine) * radii[row] * rib
+        z = (hem, hem + .05, .02 + .14 * (hem + .1), *recipe["top"])[row]
+        return x, y, z
+
+    add_surface(6, scalp, lambda row, i: streaks[(i + row // 2) % len(streaks)])
+
+    if recipe["bun"]:
+        def bun(row, angle):
+            lat = -math.pi / 2 + .025 + (math.pi - .050) * row / 14
+            radial = math.cos(lat) * (1 + .065 * math.cos(10 * angle + row * .54))
+            return (.05 - .33 * radial * math.sin(angle),
+                    -.30 + .32 * radial * math.cos(angle), .34 + .30 * math.sin(lat))
+
+        add_surface(15, bun, lambda row, i: (1, 0, 0, 0, 2, 1)[(i + row // 2) % 6])
+
+        def tie(row, angle):
+            radius = (.18, .20, .20, .18)[row]
+            return (.05 - radius * math.sin(angle), -.30 + radius * math.cos(angle), .11 + .025 * row)
+
+        add_surface(4, tie, lambda row, i: 3)
+
+    mesh = bpy.data.meshes.new(style)
+    mesh.from_pydata(vertices, (), polygons)
+    for index, color in enumerate(recipe["colors"]):
+        mesh.materials.append(_material(f"{style} {index + 1}", color, .69)[0])
+    for poly, material_index in zip(mesh.polygons, material_ids):
+        poly.material_index = material_index
+        poly.use_smooth = len(poly.vertices) == 4
+    mesh.update()
+    return mesh
+
+
+def _manifest_roles(directory):
+    return tuple(role for role in FAMILY_ROLES if (directory / "characters" / role / "character.json").is_file())
+
+
+def save_cast_library(*, cast_root: Path | str | None = None) -> tuple[Character, ...]:
+    """Build every role that has a manifest and save them to ``cast.blend``, from an empty scene."""
+    directory = Path(cast_root) if cast_root is not None else default_cast_root()
+    if bpy.context.scene.objects or bpy.context.scene.collection.children:
+        raise CastError("save_cast_library requires a fresh scene; use read_factory_settings(use_empty=True)")
+    characters = tuple(build_character(role, cast_root=directory) for role in _manifest_roles(directory))
+    for character in characters:
+        bpy.data.collections[character.collection].use_fake_user = True
+    bpy.context.scene.unit_settings.system = "METRIC"
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = None
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(directory / "cast.blend"), compress=True)
+    return characters
+
+
+def append_character(role: str, *, cast_root: Path | str | None = None) -> Character:
+    """Append the role's collection from ``cast.blend`` into the current scene; each call adds a copy."""
+    directory = Path(cast_root) if cast_root is not None else default_cast_root()
+    with bpy.data.libraries.load(str(directory / "cast.blend"), link=False) as (source, target):
+        if role not in source.collections:
+            raise CastError(f"{directory / 'cast.blend'}: no collection {role!r}")
+        target.collections = [role]
+    collection = target.collections[0]
+    collection.use_fake_user = False
+    bpy.context.scene.collection.children.link(collection)
+    objects = collection.objects
+    root, = (obj for obj in objects if obj.type == "EMPTY" and obj.parent is None)
+    rig, = (obj for obj in objects if obj.type == "ARMATURE")
+    head, = (obj for obj in objects if obj.type == "MESH" and FACE_UV in obj.data.uv_layers)
+    meshes = tuple(obj.name for obj in objects if obj.type == "MESH")
+    return Character(role, collection.name, root.name, rig.name, head.name, meshes)
+
+
+def _direction(*xyz):
+    return Vector(xyz).normalized()
+
+
+def _leaning(degrees):
+    return _direction(0, math.sin(math.radians(degrees)), math.cos(math.radians(degrees)))
+
+
+POSES = {
+    "rest": {},
+    "arms_up": {
+        "mixamorig:LeftArm": _direction(-.3, 0, 1), "mixamorig:LeftForeArm": _direction(-.15, 0, 1),
+        "mixamorig:RightArm": _direction(.3, 0, 1), "mixamorig:RightForeArm": _direction(.15, 0, 1),
+    },
+    "reach": {
+        "mixamorig:LeftArm": _direction(-.2, 1, 0), "mixamorig:LeftForeArm": _direction(-.05, 1, .1),
+        "mixamorig:RightArm": _direction(.2, 1, 0), "mixamorig:RightForeArm": _direction(.05, 1, .1),
+    },
+    "bow": {
+        "mixamorig:Spine": _leaning(30), "mixamorig:Spine1": _leaning(55), "mixamorig:Spine2": _leaning(70),
+        "mixamorig:LeftArm": _direction(-.15, .4, -1), "mixamorig:RightArm": _direction(.15, .4, -1),
+    },
+    "sit": {
+        "mixamorig:LeftUpLeg": _direction(-.08, 1, -.05), "mixamorig:LeftLeg": _direction(0, .05, -1),
+        "mixamorig:RightUpLeg": _direction(.08, 1, -.05), "mixamorig:RightLeg": _direction(0, .05, -1),
+        "mixamorig:LeftArm": _direction(-.25, .6, -.8), "mixamorig:LeftForeArm": _direction(-.1, 1, -.2),
+        "mixamorig:RightArm": _direction(.25, .6, -.8), "mixamorig:RightForeArm": _direction(.1, 1, -.2),
+    },
+}
+
+
+def pose(character: Character, name: str) -> None:
+    """Hold one test pose from ``POSES``: each listed bone aims along an armature-space direction."""
+    rig = bpy.data.objects[character.armature]
+    for bone in rig.pose.bones:
+        bone.matrix_basis = Matrix.Identity(4)
+    for bone_name, target in POSES[name].items():
+        bpy.context.view_layer.update()
+        bone = rig.pose.bones[bone_name]
+        turn = (bone.tail - bone.head).rotation_difference(target).to_matrix().to_4x4()
+        pivot = Matrix.Translation(bone.head)
+        bone.matrix = pivot @ turn @ pivot.inverted() @ bone.matrix
+    bpy.context.view_layer.update()
+
+
+def _aim(obj, target):
+    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def _studio(scene, width):
+    profile = [(30., 0.), (-2., 0.)]
+    radius = 2.6
+    for step in range(1, 25):
+        angle = math.pi / 2 * step / 24
+        profile.append((-2. - radius * math.sin(angle), radius * (1. - math.cos(angle))))
+    profile.append((-2. - radius, 10.))
+    half = width / 2 + 25
+    vertices = [(x, y, z - .001) for y, z in profile for x in (-half, half)]
+    mesh = bpy.data.meshes.new("Preview cyclorama")
+    mesh.from_pydata(vertices, [], [(i, i + 1, i + 3, i + 2) for i in range(0, len(vertices) - 2, 2)])
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.materials.append(_material("Preview ground", "#4aa8e0", 1.)[0])
+    ground = bpy.data.objects.new("Preview cyclorama", mesh)
+    scene.collection.objects.link(ground)
+
+    scene.world = bpy.data.worlds.new("Preview sky")
+    background = next(node for node in scene.world.node_tree.nodes if node.type == "BACKGROUND")
+    background.inputs["Color"].default_value = (.55, .72, .9, 1.)
+    background.inputs["Strength"].default_value = .8
+    sun = bpy.data.objects.new("Preview key", bpy.data.lights.new("Preview key", "SUN"))
+    sun.data.energy, sun.data.angle = 3., math.radians(12)
+    sun.rotation_euler = (math.radians(50), 0, math.radians(-30))
+    fill = bpy.data.objects.new("Preview fill", bpy.data.lights.new("Preview fill", "AREA"))
+    fill.data.energy, fill.data.size, fill.data.shape = 900., 6., "DISK"
+    fill.location = (3., 5., 3.)
+    _aim(fill, (0, 0, .9))
+    for light in (sun, fill):
+        scene.collection.objects.link(light)
+
+    try:
+        scene.render.engine = "BLENDER_EEVEE"
+    except TypeError:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.eevee.taa_render_samples = 32
+    scene.render.resolution_x, scene.render.resolution_y = 1080, 1290
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.view_settings.view_transform = "Standard"
+    scene.render.use_motion_blur = False
+    camera = bpy.data.objects.new("Preview camera", bpy.data.cameras.new("Preview camera"))
+    camera.data.type = "ORTHO"
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    return camera
+
+
+def _shoot(scene, camera, path, target, offset, ortho_scale):
+    camera.data.ortho_scale = ortho_scale
+    camera.location = Vector(target) + Vector(offset)
+    _aim(camera, target)
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+    return Path(path)
+
+
+FRONT = (0, 17.7, 3.1)
+THREE_QUARTER = (-12.5, 12.5, 3.1)
+
+
+def render_previews(out_dir: Path | str, *, roles: tuple[str, ...] | None = None,
+                    cast_root: Path | str | None = None) -> list[Path]:
+    """Render the lineup, front and three-quarter views and the bend sheet at 1080×1290.
+
+    Each image starts from an empty scene. Returns the written PNG paths.
+    """
+    directory = Path(cast_root) if cast_root is not None else default_cast_root()
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    roles = roles or _manifest_roles(directory)
+    written = []
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    spacing = .95
+    camera = _studio(scene, spacing * len(roles))
+    for index, role in enumerate(roles):
+        character = build_character(role, cast_root=directory)
+        bpy.data.objects[character.root].location.x = spacing * (index - (len(roles) - 1) / 2)
+    width = spacing * len(roles) + .3
+    written.append(_shoot(scene, camera, out / "lineup.png", (0, 0, .95), FRONT,
+                          max(2.3, width * 1290 / 1080)))
+
+    for role in roles:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        camera = _studio(scene, 1.)
+        character = build_character(role, cast_root=directory)
+        height = 1.8 * bpy.data.objects[character.root].scale.z
+        target = (0, 0, height * .52)
+        written.append(_shoot(scene, camera, out / f"{role}-front.png", target, FRONT, height * 1.4))
+        written.append(_shoot(scene, camera, out / f"{role}-three-quarter.png", target, THREE_QUARTER,
+                              height * 1.4))
+
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        names = tuple(name for name in POSES if name != "rest")
+        camera = _studio(scene, 1.1 * len(names))
+        for index, name in enumerate(names):
+            posed = build_character(role, cast_root=directory)
+            root = bpy.data.objects[posed.root]
+            root.location.x = 1.1 * (index - (len(names) - 1) / 2)
+            root.rotation_euler.z = math.radians(-35)
+            pose(posed, name)
+        written.append(_shoot(scene, camera, out / f"{role}-bend.png", (0, 0, height * .5), FRONT,
+                              (1.1 * len(names) + .5) * 1290 / 1080))
+    return written
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Blender entry point; arguments follow ``--``.
+
+    ``hair`` writes every ``HAIRSTYLES`` GLB to ``accessories/``, ``save`` writes ``cast.blend``,
+    ``previews [DIR] [ROLE...]`` renders to DIR (default ``<cast>/previews``).
+    """
+    import sys
+
+    args = argv if argv is not None else sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if not args or args[0] not in ("hair", "save", "previews"):
+        raise SystemExit("usage: blender -b --python-expr '...main()' -- hair | save | previews [DIR] [ROLE...]")
+    directory = default_cast_root()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if args[0] == "hair":
+        for style in HAIRSTYLES:
+            write_hair(style, asset_path(directory, f"accessories/{style}.glb"))
+    elif args[0] == "save":
+        save_cast_library(cast_root=directory)
+    else:
+        out = Path(args[1]) if len(args) > 1 else directory / "previews"
+        for path in render_previews(out, roles=tuple(args[2:]) or None, cast_root=directory):
+            print(path)
