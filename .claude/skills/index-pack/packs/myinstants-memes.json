@@ -1,0 +1,9 @@
+{
+  "schema": "cf-pack/1",
+  "id": "myinstants-memes",
+  "root": "/Users/Shared/content-factory/packs/myinstants-memes",
+  "include": ["sfx"],
+  "folders": {
+    "sfx": {"category": "sfx", "rights": "unknown"}
+  }
+}
