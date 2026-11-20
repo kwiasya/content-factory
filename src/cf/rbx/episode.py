@@ -23,6 +23,8 @@ LAYOUTS = ("letterbox",)
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
 ROLES = FAMILY_ROLES + GUEST_ROLES
+ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 0.92,
+              "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0}
 
 SKELETON = "bacon_hair"
 GLB_ROOT_JOINTS = ("GLTF_created_0_rootJoint", "_rootJoint_5")
@@ -72,11 +74,33 @@ FACE_KEYS = FACE_KEYS_EP1 + (
 )
 
 SETS = {"house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard")}
+ROOM_MARKS = {
+    "kitchen": ("fridge_front", "kitchen_door", "table", "counter", "center"),
+    "living_room": ("sofa_front", "sofa_side", "tv_cabinet", "living_door", "center"),
+}
+ROOM_SLOTS = {
+    "kitchen": ("fridge_shelf", "table_top", "counter_top"),
+    "living_room": ("sofa_cushion", "tv_cabinet_inside", "coffee_table_top"),
+}
+ROOM_OBJECTS = {
+    "kitchen": {"fridge_door": ("closed", "open"), "kitchen_door": ("closed", "open")},
+    "living_room": {
+        "sofa_cushion": ("down", "up"),
+        "tv_cabinet_doors": ("closed", "open"),
+        "living_door": ("closed", "open"),
+    },
+}
+DOORS = ("kitchen_door", "living_door")
+SET_STATE_TWEEN_S = 0.2
+LIGHTS = ("day", "night")
+
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
+CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
 IMPULSES = ("shake", "snap_zoom")
+HANDS = ("right", "left")
 INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card")
 INSERT_TEXT = {"time_card": True, "phone_screen": False}
-SOUND_KINDS = ("bed", "hit", "interjection", "stinger")
+SOUND_KINDS = ("bed", "hit", "interjection", "stinger", "sfx")
 
 TITLE_OPENERS = ("POV: ", "When ")
 TITLE_EMOJI = ("\U0001F480", "\U0001F62D")
@@ -87,13 +111,26 @@ OPENING_CAMERA = "face_xcu"
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 EPISODE_KEYS = ({"schema", "series", "title", "fps", "layout", "shots"}, {"notes"})
-SHOT_KEYS = ({"id", "set", "room", "camera", "frames", "cast"}, {"impulse", "props", "inserts", "sound", "notes"})
-CAST_KEYS = ({"role"}, {"clip", "pose", "faces", "mark", "pos", "facing", "notes"})
+SHOT_KEYS = (
+    {"id", "set", "room", "camera", "frames", "cast"},
+    {"subject", "over", "door", "camera_override", "impulse", "light", "set_state", "props", "inserts", "sound",
+     "notes"},
+)
+CAST_KEYS = (
+    {"role"},
+    {"id", "outfit", "clip", "from", "speed", "pose", "faces", "mark", "pos", "path", "facing", "look_at", "notes"},
+)
+CLIP_KEYS = ({"clip", "at"}, {"from", "speed"})
+PATH_KEYS = ({"at"}, {"mark", "pos"})
 FACE_ENTRY_KEYS = ({"key", "at"}, set())
 IMPULSE_KEYS = ({"kind", "at"}, set())
-PROP_KEYS = ({"id"}, {"mark", "pos", "held_by", "notes"})
+OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
+SET_STATE_KEYS = ({"object", "state", "at"}, set())
+PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
+PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
+PROP_PLACES = ("mark", "slot", "pos", "held_by")
 INSERT_KEYS = ({"type", "at", "frames"}, {"text", "notes"})
-SOUND_KEYS = ({"kind", "at"}, {"role", "hint"})
+SOUND_KEYS = ({"kind", "at"}, {"role", "offscreen", "hint"})
 
 
 class EpisodeError(ValueError):
@@ -122,6 +159,8 @@ def load(path: Path | str) -> dict:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise EpisodeError(f"{path}: not found") from None
+    except UnicodeDecodeError as e:
+        raise EpisodeError(f"{path}: not UTF-8 ({e})") from None
     except json.JSONDecodeError as e:
         raise EpisodeError(f"{path}: not JSON ({e})") from None
     if not isinstance(doc, dict):
@@ -141,8 +180,20 @@ def _num(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
+def _vec(x: Any, n: int) -> bool:
+    return isinstance(x, list) and len(x) == n and all(_num(v) for v in x)
+
+
 def _one_of(values) -> str:
     return ", ".join(str(v) for v in values)
+
+
+@dataclass
+class _Shot:
+    where: str
+    frames: int | None
+    room: str | None
+    cast: dict[str, str]
 
 
 class _Check:
@@ -166,11 +217,19 @@ class _Check:
             self.bad(where, f"unknown field {k!r} (allowed: {_one_of(sorted(required | optional))})")
         return True
 
+    def lst(self, d: dict, key: str, where: str, *, nonempty: bool = False) -> list:
+        v = d.get(key, [])
+        if not isinstance(v, list) or (nonempty and not v):
+            self.bad(where, f"{key} must be a {'non-empty ' if nonempty else ''}list")
+            return []
+        return v
+
     def enum(self, d: dict, key: str, values, where: str) -> bool:
         if key not in d:
             return False
-        if d[key] not in values:
-            self.bad(where, f"{key} {d[key]!r} is not one of {_one_of(values)}")
+        v = d[key]
+        if not isinstance(v, (str, int)) or isinstance(v, bool) or v not in values:
+            self.bad(where, f"{key} {v!r} is not one of {_one_of(values)}")
             return False
         return True
 
@@ -183,32 +242,60 @@ class _Check:
             return False
         return True
 
-    def frame(self, d: dict, key: str, where: str, frames: int | None, *, end: bool = False) -> bool:
+    def frame(self, d: dict, key: str, where: str, frames: int | None) -> bool:
         if key not in d:
             return False
         v = d[key]
         if not _int(v) or v < 0:
             self.bad(where, f"{key} {v!r} must be a whole frame number >= 0")
             return False
-        if frames is not None and (v > frames if end else v >= frames):
+        if frames is not None and v >= frames:
             self.bad(where, f"{key} {v} is outside the shot's {frames} frames")
             return False
         return True
+
+    def keyed(self, items: list, where: str, frames: int | None, *, first_zero: bool, label: str) -> None:
+        last = -1
+        for k, item in enumerate(items):
+            if not isinstance(item, dict) or not self.frame(item, "at", f"{where}[{k}]", frames):
+                continue
+            at = item["at"]
+            if first_zero and k == 0 and at != 0:
+                self.bad(f"{where}[{k}]", f"the first {label} must be at frame 0, got {at}")
+            if at <= last:
+                self.bad(f"{where}[{k}]", f"at {at} must be later than the previous {label}'s {last}")
+            last = at
 
     def notes(self, d: dict, key: str, where: str) -> None:
         if key in d and not isinstance(d[key], str):
             self.bad(where, f"{key} must be a string")
 
-    def place(self, d: dict, where: str, choices: tuple[str, ...]) -> None:
+    def handle(self, d: dict, key: str, where: str, shot: _Shot, *, what: str = "cast") -> bool:
+        if key not in d:
+            return False
+        v = d[key]
+        if not isinstance(v, str) or v not in shot.cast:
+            self.bad(where, f"{key} {v!r} is not in this shot's {what} ({_one_of(sorted(shot.cast)) or 'empty'})")
+            return False
+        return True
+
+    def place(self, d: dict, where: str, choices: tuple[str, ...], shot: _Shot) -> None:
         given = [k for k in choices if k in d]
         if len(given) != 1:
             self.bad(where, f"give exactly one of {_one_of(choices)}" + (f", got {_one_of(given)}" if given else ""))
-        if "mark" in d:
-            self.ident(d, "mark", where)
-        if "pos" in d:
-            p = d["pos"]
-            if not (isinstance(p, list) and len(p) == 2 and all(_num(x) for x in p)):
-                self.bad(where, f"pos {p!r} must be [x, y] in metres on the room floor")
+        for key, table in (("mark", ROOM_MARKS), ("slot", ROOM_SLOTS)):
+            if key in d and self.ident(d, key, where) and shot.room is not None:
+                names = table.get(shot.room, ())
+                if d[key] not in names:
+                    self.bad(where, f"{key} {d[key]!r} is not a {key} of {shot.room} ({_one_of(names) or 'none yet'})")
+        if "pos" in d and not _vec(d["pos"], 2):
+            self.bad(where, f"pos {d['pos']!r} must be [x, y] in metres on the room floor")
+        if "held_by" in d:
+            self.handle(d, "held_by", where, shot)
+        if "hand" in d:
+            if "held_by" not in d:
+                self.bad(where, "hand is only for held_by")
+            self.enum(d, "hand", HANDS, where)
 
 
 def validate(doc: dict) -> Findings:
@@ -221,7 +308,9 @@ def validate(doc: dict) -> Findings:
     c.enum(doc, "layout", LAYOUTS, "")
     c.notes(doc, "notes", "")
     fps = doc.get("fps")
-    fps_ok = c.enum(doc, "fps", FPS, "")
+    fps_ok = "fps" in doc and _int(fps) and c.enum(doc, "fps", FPS, "")
+    if "fps" in doc and not _int(fps):
+        c.bad("", f"fps {fps!r} must be a whole number, one of {_one_of(FPS)}")
     _title(c, doc.get("title"))
     shots = doc.get("shots")
     if "shots" in doc and not (isinstance(shots, list) and shots):
@@ -264,110 +353,222 @@ def _shot(c: _Check, shot: Any, i: int, seen: set[str]) -> int | None:
         if sid in seen:
             c.bad(where, f"id {sid!r} is used by an earlier shot")
         seen.add(sid)
-    if c.enum(shot, "set", tuple(SETS), where):
-        c.enum(shot, "room", SETS[shot["set"]], where)
-    c.enum(shot, "camera", CAMERAS, where)
+    room = None
+    if c.enum(shot, "set", tuple(SETS), where) and c.enum(shot, "room", SETS[shot["set"]], where):
+        room = shot["room"]
+    c.enum(shot, "light", LIGHTS, where)
     c.notes(shot, "notes", where)
     frames = shot.get("frames")
     if "frames" in shot and not (_int(frames) and frames > 0):
         c.bad(where, f"frames {frames!r} must be a whole number > 0")
         frames = None
+    s = _Shot(where, frames, room, {})
+    _cast(c, shot, s)
+    _camera(c, shot, s)
+    _set_state(c, shot, s)
+    _props(c, shot, s)
+    _inserts(c, shot, s)
+    _sound(c, shot, s)
+    return frames
+
+
+def _camera(c: _Check, shot: dict, s: _Shot) -> None:
+    where = s.where
+    if not c.enum(shot, "camera", CAMERAS, where):
+        return
+    cam = shot["camera"]
+    if "subject" in shot:
+        c.handle(shot, "subject", where, s)
+    elif cam in CAMERA_SUBJECT_REQUIRED:
+        c.bad(where, f"camera {cam} needs a subject (the cast member it frames)")
+    if cam == "ots":
+        if "over" not in shot:
+            c.bad(where, "camera ots needs over (whose shoulder)")
+        elif c.handle(shot, "over", where, s) and shot["over"] == shot.get("subject"):
+            c.bad(where, "over and subject must be different cast members")
+    elif "over" in shot:
+        c.bad(where, "over is only for camera ots")
+    if cam == "doorway":
+        if "door" not in shot:
+            c.bad(where, "camera doorway needs door (the door it frames)")
+        elif s.room is not None:
+            doors = [d for d in DOORS if d in ROOM_OBJECTS.get(s.room, {})]
+            if shot["door"] not in doors:
+                c.bad(where, f"door {shot['door']!r} is not a door of {s.room} ({_one_of(doors) or 'none yet'})")
+    elif "door" in shot:
+        c.bad(where, "door is only for camera doorway")
+    if "camera_override" in shot:
+        w = f"{where} camera_override"
+        o = shot["camera_override"]
+        if c.obj(o, w, OVERRIDE_KEYS):
+            if "pos" in o and not _vec(o["pos"], 3):
+                c.bad(w, "pos must be [x, y, z] in room metres")
+            if "rot" in o and not _vec(o["rot"], 3):
+                c.bad(w, "rot must be [x, y, z] Euler degrees")
+            if "lens" in o and not (_num(o["lens"]) and o["lens"] > 0):
+                c.bad(w, "lens must be a focal length in mm > 0")
     if "impulse" in shot:
         imp = shot["impulse"]
         w = f"{where} impulse"
         if c.obj(imp, w, IMPULSE_KEYS):
             c.enum(imp, "kind", IMPULSES, w)
-            c.frame(imp, "at", w, frames)
-    roles = _cast(c, shot.get("cast"), where, frames)
-    _props(c, shot.get("props", []), where, roles)
-    _inserts(c, shot.get("inserts", []), where, frames)
-    _sound(c, shot.get("sound", []), where, frames, roles)
-    return frames
+            c.frame(imp, "at", w, s.frames)
 
 
-def _cast(c: _Check, cast: Any, where: str, frames: int | None) -> set[str]:
-    roles: set[str] = set()
-    if cast is None:
-        return roles
+def _cast(c: _Check, shot: dict, s: _Shot) -> None:
+    if "cast" not in shot:
+        return
+    cast = shot["cast"]
     if not isinstance(cast, list):
-        c.bad(where, "cast must be a list")
-        return roles
+        c.bad(s.where, "cast must be a list")
+        return
+    entries = []
     for j, entry in enumerate(cast):
-        w = f"{where} cast[{j}]"
+        w = f"{s.where} cast[{j}]"
         if not c.obj(entry, w, CAST_KEYS):
             continue
-        role = entry.get("role")
-        if c.enum(entry, "role", ROLES, w):
-            w = f"{where} cast[{j}] {role}"
-            if role in roles:
-                c.bad(w, "role appears twice in this shot")
-            roles.add(role)
-        motion = [k for k in ("clip", "pose") if k in entry]
-        if len(motion) != 1:
-            c.bad(w, "give exactly one of clip, pose" + (", got both" if len(motion) == 2 else ""))
-        for k in motion:
-            c.ident(entry, k, w)
-        c.place(entry, w, ("mark", "pos"))
-        if "facing" in entry and not (_num(entry["facing"]) and 0 <= entry["facing"] < 360):
-            c.bad(w, f"facing {entry['facing']!r} must be degrees in [0, 360)")
-        c.notes(entry, "notes", w)
-        if "faces" in entry:
-            _faces(c, entry["faces"], w, frames)
-        elif role in FAMILY_ROLES:
-            c.bad(w, "missing field 'faces' (a family role shows a face key from frame 0)")
-    return roles
+        if not c.enum(entry, "role", ROLES, w):
+            entries.append((w, entry, None))
+            continue
+        role = entry["role"]
+        handle = role
+        if "id" in entry and c.ident(entry, "id", w):
+            handle = entry["id"]
+            if role in FAMILY_ROLES:
+                c.bad(w, f"id is only for guests; {role} appears at most once")
+            elif handle in ROLES:
+                c.bad(w, f"id {handle!r} must not be a role name")
+        w = f"{s.where} cast[{j}] {handle}"
+        if handle in s.cast:
+            c.bad(w, "appears twice in this shot" + ("; give each guest its own id" if role in GUEST_ROLES else ""))
+        s.cast[handle] = role
+        entries.append((w, entry, handle))
+    for w, entry, handle in entries:
+        _cast_entry(c, entry, w, handle, s)
+
+
+def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) -> None:
+    motion = [k for k in ("clip", "pose") if k in entry]
+    if len(motion) != 1:
+        c.bad(w, "give exactly one of clip, pose" + (", got both" if len(motion) == 2 else ""))
+    if "pose" in entry:
+        c.ident(entry, "pose", w)
+    simple = isinstance(entry.get("clip"), str)
+    for k in ("from", "speed"):
+        if k in entry and not simple:
+            c.bad(w, f"{k} goes with a single clip id; in a clip list it goes on each item")
+    if simple:
+        c.ident(entry, "clip", w)
+        _clip_timing(c, entry, w)
+    elif "clip" in entry:
+        clips = c.lst(entry, "clip", w, nonempty=True)
+        for k, item in enumerate(clips):
+            wk = f"{w} clip[{k}]"
+            if c.obj(item, wk, CLIP_KEYS):
+                c.ident(item, "clip", wk)
+                _clip_timing(c, item, wk)
+        c.keyed(clips, f"{w} clip", s.frames, first_zero=True, label="clip")
+    if "outfit" in entry:
+        c.ident(entry, "outfit", w)
+    c.place(entry, w, ("mark", "pos"), s)
+    if "path" in entry:
+        path = c.lst(entry, "path", w, nonempty=True)
+        for k, point in enumerate(path):
+            wk = f"{w} path[{k}]"
+            if c.obj(point, wk, PATH_KEYS):
+                c.place(point, wk, ("mark", "pos"), s)
+                if point.get("at") == 0:
+                    c.bad(wk, "at 0 is the start mark; a path point comes later")
+        c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
+    if "facing" in entry and not (_num(entry["facing"]) and 0 <= entry["facing"] < 360):
+        c.bad(w, f"facing {entry['facing']!r} must be degrees in [0, 360)")
+    if "look_at" in entry and c.handle(entry, "look_at", w, s) and entry["look_at"] == handle:
+        c.bad(w, "look_at names the character itself")
+    c.notes(entry, "notes", w)
+    if "faces" in entry:
+        _faces(c, entry["faces"], w, s.frames)
+    elif entry.get("role") in FAMILY_ROLES:
+        c.bad(w, "missing field 'faces' (a family role shows a face key from frame 0)")
+
+
+def _clip_timing(c: _Check, d: dict, w: str) -> None:
+    if "from" in d and not (_int(d["from"]) and d["from"] >= 0):
+        c.bad(w, f"from {d['from']!r} must be a whole frame number >= 0 into the clip")
+    if "speed" in d and not (_num(d["speed"]) and d["speed"] > 0):
+        c.bad(w, f"speed {d['speed']!r} must be a number > 0")
 
 
 def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
     if not (isinstance(faces, list) and faces):
         c.bad(where, "faces must be a non-empty list of {key, at}")
         return
-    last = -1
     for k, face in enumerate(faces):
-        w = f"{where} faces[{k}]"
-        if not c.obj(face, w, FACE_ENTRY_KEYS):
-            continue
-        c.enum(face, "key", FACE_KEYS, w)
-        if not c.frame(face, "at", w, frames):
-            continue
-        at = face["at"]
-        if k == 0 and at != 0:
-            c.bad(w, f"the first face key must be at frame 0, got {at}")
-        if at <= last:
-            c.bad(w, f"at {at} must be later than the previous face key's {last}")
-        last = at
+        if c.obj(face, f"{where} faces[{k}]", FACE_ENTRY_KEYS):
+            c.enum(face, "key", FACE_KEYS, f"{where} faces[{k}]")
+    c.keyed(faces, f"{where} faces", frames, first_zero=True, label="face key")
 
 
-def _props(c: _Check, props: Any, where: str, roles: set[str]) -> None:
-    if not isinstance(props, list):
-        c.bad(where, "props must be a list")
-        return
+def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
+    items = c.lst(shot, "set_state", s.where)
+    objects = ROOM_OBJECTS.get(s.room, {}) if s.room else {}
+    per_object: dict[str, list] = {}
+    for j, item in enumerate(items):
+        w = f"{s.where} set_state[{j}]"
+        if not c.obj(item, w, SET_STATE_KEYS):
+            continue
+        obj = item.get("object")
+        if s.room is None or "object" not in item:
+            continue
+        if not isinstance(obj, str) or obj not in objects:
+            c.bad(w, f"object {obj!r} is not an object of {s.room} ({_one_of(objects) or 'none yet'})")
+            continue
+        w = f"{s.where} set_state[{j}] {obj}"
+        c.enum(item, "state", objects[obj], w)
+        per_object.setdefault(obj, []).append(item)
+    for obj, entries in per_object.items():
+        c.keyed(entries, f"{s.where} set_state {obj}", s.frames, first_zero=False, label="state change")
+
+
+def _props(c: _Check, shot: dict, s: _Shot) -> None:
     ids: set[str] = set()
-    for j, prop in enumerate(props):
-        w = f"{where} props[{j}]"
+    for j, prop in enumerate(c.lst(shot, "props", s.where)):
+        w = f"{s.where} props[{j}]"
         if not c.obj(prop, w, PROP_KEYS):
             continue
         if c.ident(prop, "id", w):
             if prop["id"] in ids:
                 c.bad(w, f"id {prop['id']!r} appears twice in this shot")
             ids.add(prop["id"])
-        c.place(prop, w, ("mark", "pos", "held_by"))
-        if "held_by" in prop and prop["held_by"] not in roles:
-            c.bad(w, f"held_by {prop['held_by']!r} is not in this shot's cast ({_one_of(sorted(roles)) or 'empty'})")
+        if "states" in prop:
+            extra = [k for k in (*PROP_PLACES, "hand", "visible") if k in prop]
+            if extra:
+                c.bad(w, f"give states or the single placement, not both (got states and {_one_of(extra)})")
+            states = c.lst(prop, "states", w, nonempty=True)
+            for k, st in enumerate(states):
+                wk = f"{w} states[{k}]"
+                if c.obj(st, wk, PROP_STATE_KEYS):
+                    c.place(st, wk, PROP_PLACES, s)
+                    _visible(c, st, wk)
+            c.keyed(states, f"{w} states", s.frames, first_zero=True, label="state")
+        else:
+            c.place(prop, w, PROP_PLACES, s)
+            _visible(c, prop, w)
         c.notes(prop, "notes", w)
 
 
-def _inserts(c: _Check, inserts: Any, where: str, frames: int | None) -> None:
-    if not isinstance(inserts, list):
-        c.bad(where, "inserts must be a list")
-        return
-    for j, ins in enumerate(inserts):
-        w = f"{where} inserts[{j}]"
+def _visible(c: _Check, d: dict, w: str) -> None:
+    if "visible" in d and not isinstance(d["visible"], bool):
+        c.bad(w, f"visible {d['visible']!r} must be true or false")
+
+
+def _inserts(c: _Check, shot: dict, s: _Shot) -> None:
+    for j, ins in enumerate(c.lst(shot, "inserts", s.where)):
+        w = f"{s.where} inserts[{j}]"
         if not c.obj(ins, w, INSERT_KEYS):
             continue
         kind = ins.get("type")
         if c.enum(ins, "type", INSERTS, w):
-            w = f"{where} inserts[{j}] {kind}"
+            w = f"{s.where} inserts[{j}] {kind}"
             if "text" in ins and kind not in INSERT_TEXT:
                 c.bad(w, f"text is only for {_one_of(INSERT_TEXT)}")
             if INSERT_TEXT.get(kind) and "text" not in ins:
@@ -375,32 +576,37 @@ def _inserts(c: _Check, inserts: Any, where: str, frames: int | None) -> None:
         if "text" in ins and not (isinstance(ins["text"], str) and ins["text"].strip()):
             c.bad(w, "text must be a non-empty string")
         c.notes(ins, "notes", w)
-        at_ok = c.frame(ins, "at", w, frames)
+        at_ok = c.frame(ins, "at", w, s.frames)
         n = ins.get("frames")
         if "frames" in ins and not (_int(n) and n > 0):
             c.bad(w, f"frames {n!r} must be a whole number > 0")
-        elif at_ok and frames is not None and "frames" in ins and ins["at"] + n > frames:
-            c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {frames} frames")
+        elif at_ok and s.frames is not None and "frames" in ins and ins["at"] + n > s.frames:
+            c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {s.frames} frames")
 
 
-def _sound(c: _Check, cues: Any, where: str, frames: int | None, roles: set[str]) -> None:
-    if not isinstance(cues, list):
-        c.bad(where, "sound must be a list")
-        return
-    for j, cue in enumerate(cues):
-        w = f"{where} sound[{j}]"
+def _sound(c: _Check, shot: dict, s: _Shot) -> None:
+    for j, cue in enumerate(c.lst(shot, "sound", s.where)):
+        w = f"{s.where} sound[{j}]"
         if not c.obj(cue, w, SOUND_KEYS):
             continue
         kind = cue.get("kind")
         c.enum(cue, "kind", SOUND_KINDS, w)
-        c.frame(cue, "at", w, frames)
+        c.frame(cue, "at", w, s.frames)
+        if "offscreen" in cue and cue["offscreen"] is not True:
+            c.bad(w, "offscreen is true or left out")
         if kind == "interjection":
             if "role" not in cue:
                 c.bad(w, "an interjection names the role that makes it")
-            elif cue["role"] not in roles:
-                c.bad(w, f"role {cue['role']!r} is not in this shot's cast ({_one_of(sorted(roles)) or 'empty'})")
-        elif "role" in cue:
-            c.bad(w, "role is only for an interjection")
+            elif cue.get("offscreen") is True:
+                if c.enum(cue, "role", ROLES, w) and cue["role"] in s.cast:
+                    c.bad(w, f"role {cue['role']!r} is in this shot; drop offscreen")
+            elif not isinstance(cue["role"], str) or cue["role"] not in s.cast:
+                c.bad(w, f"role {cue['role']!r} is not in this shot's cast "
+                         f"({_one_of(sorted(s.cast)) or 'empty'}); set offscreen: true for a voice from outside")
+        else:
+            for k in ("role", "offscreen"):
+                if k in cue:
+                    c.bad(w, f"{k} is only for an interjection")
         if "hint" in cue and not isinstance(cue["hint"], str):
             c.bad(w, "hint must be a string")
 

@@ -99,7 +99,7 @@ def test_cast_role_and_motion(doc):
 def test_role_twice_in_shot(doc):
     shot = doc["shots"][5]
     shot["cast"][1]["role"] = "big_bro"
-    has(doc, "s06 cast[1] big_bro", "role appears twice")
+    has(doc, "s06 cast[1] big_bro", "appears twice in this shot")
 
 
 def test_family_role_needs_faces_guest_does_not(doc):
@@ -141,7 +141,7 @@ def test_props(doc):
     has(doc, "s03 props[0]", "held_by 'mom' is not in this shot's cast (lil_bro)")
     has(doc, "s03 props[1]", "id 'burger' appears twice")
     has(doc, "s03 props[2]", "id 'Cup' must be a lowercase id")
-    has(doc, "s03 props[2]", "exactly one of mark, pos, held_by")
+    has(doc, "s03 props[2]", "exactly one of mark, slot, pos, held_by")
 
 
 def test_inserts(doc):
@@ -216,6 +216,186 @@ def test_doc_lists_every_frozen_name():
     names = [*ep.ROLES, *ep.FACE_KEYS, *ep.SETS, *ep.CAMERAS, *ep.IMPULSES, *ep.INSERTS, *ep.SOUND_KINDS,
              *ep.GLB_ROOT_JOINTS, ep.SKELETON, *ep.BONES, *ep.BONES.values()]
     names += [r for rooms in ep.SETS.values() for r in rooms]
+    names += [*ep.LIGHTS, *ep.HANDS, *ep.DOORS, *ep.CAMERA_SUBJECT_REQUIRED]
+    names += [n for table in (ep.ROOM_MARKS, ep.ROOM_SLOTS) for room in table.values() for n in room]
+    names += [n for room in ep.ROOM_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
     assert [n for n in names if f"`{n}`" not in text] == []
     starred = {k for k in ep.FACE_KEYS if f"`{k}`*" in text}
     assert starred == set(ep.FACE_KEYS_EP1)
+    for role, scale in ep.ROLE_SCALE.items():
+        assert f"`{role}` {scale:g}" in text, role
+    assert set(ep.ROLE_SCALE) == set(ep.ROLES)
+
+
+def shot_by_id(doc, sid):
+    return next(s for s in doc["shots"] if s["id"] == sid)
+
+
+def test_sample_shows_handoffs_and_furniture(doc):
+    s02, s13, s23 = (shot_by_id(doc, i) for i in ("s02", "s13", "s23"))
+    assert [st.get("held_by") for st in s02["props"][0]["states"]] == [None, "lil_bro"]
+    assert [st["held_by"] for st in s13["props"][0]["states"]] == ["big_bro", "lil_bro"]
+    assert [(st["at"], st["held_by"]) for st in s23["props"][0]["states"]] == [(0, "big_bro"), (30, "mom")]
+    assert s02["set_state"] == [{"object": "fridge_door", "state": "open", "at": 0}]
+
+
+def test_prop_states(doc):
+    prop = shot_by_id(doc, "s13")["props"][0]
+    prop["mark"] = "center"
+    prop["states"][0]["at"] = 3
+    prop["states"][1].update(hand="middle", visible="no")
+    prop["states"].append({"at": 20, "slot": "fridge_shelf"})
+    prop["states"].append({"at": 30, "mark": "center", "hand": "left"})
+    has(doc, "s13 props[0]", "states or the single placement, not both (got states and mark)")
+    has(doc, "s13 props[0] states[0]", "the first state must be at frame 0, got 3")
+    has(doc, "s13 props[0] states[1]", "hand 'middle' is not one of right, left")
+    has(doc, "s13 props[0] states[1]", "visible 'no' must be true or false")
+    has(doc, "s13 props[0] states[2]", "slot 'fridge_shelf' is not a slot of living_room")
+    has(doc, "s13 props[0] states[3]", "hand is only for held_by")
+
+
+def test_set_state(doc):
+    shot = shot_by_id(doc, "s08")
+    shot["set_state"] = [
+        {"object": "fridge_door", "state": "open", "at": 0},
+        {"object": "sofa_cushion", "state": "open", "at": 2},
+        {"object": "sofa_cushion", "state": "up", "at": 10},
+        {"object": "sofa_cushion", "state": "down", "at": 10},
+        {"object": "tv_cabinet_doors", "state": "open", "at": 99},
+    ]
+    has(doc, "s08 set_state[0]", "object 'fridge_door' is not an object of living_room")
+    has(doc, "s08 set_state[1] sofa_cushion", "state 'open' is not one of down, up")
+    has(doc, "s08 set_state sofa_cushion[2]", "must be later than the previous state change's 10")
+    has(doc, "s08 set_state tv_cabinet_doors[0]", "at 99 is outside the shot's 45 frames")
+
+
+def test_camera_subject_over_door(doc):
+    shot_by_id(doc, "s01").pop("subject")
+    s06 = shot_by_id(doc, "s06")
+    s06["over"] = "lil_bro"
+    s04 = shot_by_id(doc, "s04")
+    s04["door"] = "fridge_door"
+    s04["over"] = "big_bro"
+    shot_by_id(doc, "s03")["door"] = "kitchen_door"
+    shot_by_id(doc, "s10")["subject"] = "mom"
+    has(doc, "s01", "camera face_xcu needs a subject")
+    has(doc, "s06", "over and subject must be different")
+    has(doc, "s04", "door 'fridge_door' is not a door of kitchen (kitchen_door)")
+    has(doc, "s04", "over is only for camera ots")
+    has(doc, "s03", "door is only for camera doorway")
+    has(doc, "s10", "subject 'mom' is not in this shot's cast (big_bro)")
+    del s06["over"]
+    has(doc, "s06", "camera ots needs over")
+
+
+def test_camera_override(doc):
+    shot = shot_by_id(doc, "s03")
+    shot["camera_override"] = {"pos": [0, -3, 1.6], "rot": [80, 0, 0], "lens": 35}
+    assert problems(doc) == []
+    shot["camera_override"] = {"pos": [0, 1], "rot": [80, 0, 0], "lens": 0}
+    has(doc, "s03 camera_override", "pos must be [x, y, z]")
+    has(doc, "s03 camera_override", "lens must be a focal length in mm > 0")
+
+
+def test_clip_list_and_timing(doc):
+    entry = shot_by_id(doc, "s08")["cast"][0]
+    entry["clip"][0]["at"] = 2
+    entry["clip"][1].update(speed=0, extra=1)
+    entry["from"] = 5
+    has(doc, "s08 cast[0] lil_bro clip[0]", "the first clip must be at frame 0, got 2")
+    has(doc, "s08 cast[0] lil_bro clip[1]", "speed 0 must be a number > 0")
+    has(doc, "s08 cast[0] lil_bro clip[1]", "unknown field 'extra'")
+    has(doc, "s08 cast[0] lil_bro", "from goes with a single clip id")
+    single = shot_by_id(doc, "s01")["cast"][0]
+    single.update({"from": 12, "speed": 1.5})
+    assert not any("s01" in p for p in problems(doc))
+    single["from"] = -1
+    has(doc, "s01 cast[0] lil_bro", "from -1 must be a whole frame number >= 0")
+
+
+def test_path(doc):
+    entry = shot_by_id(doc, "s07")["cast"][0]
+    entry["path"] = [{"mark": "sofa_front", "at": 0}, {"mark": "fridge_front", "at": 30}, {"pos": [1, 1], "at": 20}]
+    has(doc, "s07 cast[0] lil_bro path[0]", "at 0 is the start mark")
+    has(doc, "s07 cast[0] lil_bro path[1]", "mark 'fridge_front' is not a mark of living_room")
+    has(doc, "s07 cast[0] lil_bro path[2]", "must be later than the previous path point's 30")
+
+
+def test_look_at_and_outfit(doc):
+    entry = shot_by_id(doc, "s06")["cast"][0]
+    entry["look_at"] = "big_bro"
+    entry["outfit"] = "Pajamas"
+    has(doc, "s06 cast[0] big_bro", "look_at names the character itself")
+    has(doc, "s06 cast[0] big_bro", "outfit 'Pajamas' must be a lowercase id")
+    entry["look_at"] = "dad"
+    has(doc, "look_at 'dad' is not in this shot's cast")
+
+
+def test_guest_ids(doc):
+    cast = shot_by_id(doc, "s01")["cast"]
+    cast += [{"role": "noob", "pose": "stand", "mark": "center"}, {"role": "noob", "pose": "stand", "mark": "table"}]
+    has(doc, "s01 cast[2] noob", "appears twice in this shot; give each guest its own id")
+    cast[1]["id"], cast[2]["id"] = "noob_a", "noob_b"
+    shot_by_id(doc, "s01")["props"] = [{"id": "burger", "held_by": "noob_b"}]
+    assert problems(doc) == []
+    cast[1]["id"] = "mom"
+    has(doc, "s01 cast[1]", "id 'mom' must not be a role name")
+    cast[0]["id"] = "bro"
+    has(doc, "s01 cast[0]", "id is only for guests")
+
+
+def test_unknown_mark(doc):
+    shot_by_id(doc, "s01")["cast"][0]["mark"] = "garage"
+    has(doc, "s01 cast[0] lil_bro", "mark 'garage' is not a mark of kitchen")
+    shot = shot_by_id(doc, "s01")
+    shot["room"] = "bedroom"
+    shot["cast"][0]["mark"] = "center"
+    has(doc, "s01 cast[0] lil_bro", "mark 'center' is not a mark of bedroom (none yet)")
+
+
+def test_light(doc):
+    shot_by_id(doc, "s01")["light"] = "dusk"
+    has(doc, "s01", "light 'dusk' is not one of day, night")
+
+
+def test_offscreen_and_sfx(doc):
+    shot = shot_by_id(doc, "s01")
+    shot["sound"] = [
+        {"kind": "interjection", "at": 0, "role": "mom", "offscreen": True},
+        {"kind": "interjection", "at": 1, "role": "lil_bro", "offscreen": True},
+        {"kind": "interjection", "at": 2, "role": "mom"},
+        {"kind": "sfx", "at": 3, "offscreen": True},
+        {"kind": "interjection", "at": 4, "role": "mom", "offscreen": False},
+    ]
+    found = [p for p in problems(doc) if "s01" in p]
+    assert not any("sound[0]" in p for p in found), found
+    has(doc, "sound[1]", "role 'lil_bro' is in this shot; drop offscreen")
+    has(doc, "sound[2]", "set offscreen: true")
+    has(doc, "sound[3]", "offscreen is only for an interjection")
+    has(doc, "sound[4]", "offscreen is true or left out")
+
+
+def test_wrong_types_are_problems_not_crashes(doc):
+    shot = shot_by_id(doc, "s03")
+    shot["props"] = [{"id": "burger", "held_by": ["lil_bro"]}]
+    shot["sound"] = [{"kind": "interjection", "at": 0, "role": {"x": 1}}]
+    shot["cast"][0]["role"] = ["lil_bro"]
+    shot["subject"] = 3
+    found = problems(doc)
+    assert any("held_by ['lil_bro'] is not in this shot's cast" in p for p in found), found
+    assert any("role {'x': 1} is not in this shot's cast" in p for p in found), found
+    assert any("role ['lil_bro'] is not one of" in p for p in found), found
+
+
+def test_fps_must_be_whole(doc):
+    doc["fps"] = 30.0
+    has(doc, "fps 30.0 must be a whole number, one of 30, 60")
+    doc["fps"] = True
+    has(doc, "fps True must be a whole number")
+
+
+def test_cli_not_utf8(tmp_path, capsys):
+    p = tmp_path / "episode.json"
+    p.write_bytes(b"\xff\xfe{}")
+    assert cli.main(["validate", str(p)]) == 2
+    assert "not UTF-8" in capsys.readouterr().out

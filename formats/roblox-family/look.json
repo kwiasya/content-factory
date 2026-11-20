@@ -5,7 +5,7 @@
   "engine": { "app": "blender", "version": "5.3", "render_engine": "EEVEE" },
   "output": {
     "resolution": [1080, 1290],
-    "note": "Rendered at the picture window size (style.json layout.picture) and composited into the 1080x1920 canvas.",
+    "note": "Rendered at the picture window size (style.json layout.picture) and composited into the 1080x1920 canvas. An episode's own fps wins over output.fps.",
     "fps": 30,
     "fps_presets": [30, 60]
   },
@@ -15,7 +15,8 @@
     "key": { "kind": "sun", "strength": 3.0, "angle_deg": [50, 0, 30] },
     "fill": { "kind": "area", "strength_ratio": 0.6 },
     "world_strength": 0.8,
-    "shadows": "soft"
+    "shadows": "soft",
+    "night": { "key_strength_ratio": 0.25, "world_strength": 0.15, "key_tint": "#9DB4FF", "lamps_on": true }
   },
   "bloom": { "via": "compositor_glare", "type": "bloom", "threshold": 0.9, "size": 6, "mix": 0.0 },
   "depth_of_field": false,
