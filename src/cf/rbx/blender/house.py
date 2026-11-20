@@ -5,13 +5,14 @@ From the repository root, with Blender on PATH::
     PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \
         --python src/cf/rbx/blender/house.py
 
-The manifest and each room scene use metres, with Z up and floor at Z=0.
-Facing is measured from +Y toward +X. Append the scene for its preview rig,
-or append the room collection to use separate lighting. Camera locations,
-look-at targets and focal lengths are starting points for shot blocking.
-Floor marks are where characters stand; slots are where props sit. Each
-movable's origin is its pivot, it rests in its first named state, and a
-state is the full location and rotation to give the object.
+The manifest and each room scene use the episode's room axes: metres, origin
+at the centre of the room floor, +Y toward the back wall seen from the wide
+camera, Z up, facing counter-clockwise from +Y. Append the scene for its
+preview rig, or append the room collection to use separate lighting. Floor
+marks are where characters stand; slots are where props sit. Each object
+drives one or more parts; a part's origin is its pivot, it rests in the
+object's first state, and each state gives the part's full location and
+rotation.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from cf.rbx.episode import CAMERAS, SETS
+from cf.rbx.episode import CAMERAS, DOORS, ROOM_MARKS, ROOM_OBJECTS, ROOM_SLOTS, SETS
 
 ROOT = Path.home() / "Movies/content-factory"
 DOWNLOADS = ROOT / "asset-library/downloads"
@@ -37,71 +38,98 @@ PICTURE_SIZE = (1080, 1290)
 SENSOR_WIDTH_MM = 36.0
 PREVIEWS = ("wide", "doorway")
 PIVOT_TOLERANCE_M = 0.002
+DOOR_OPENING = (1.35, 2.42)
 
+SHELLS = {
+    "kitchen": {"width": 6.50, "rear": 2.60, "front": -3.27, "window": (-0.92, 1.03, 1.52, 2.73),
+                "door_x": -1.62, "door": "kitchen_door", "striped": False},
+    "living_room": {"width": 7.20, "rear": 3.0, "front": -3.44, "window": (-2.77, -0.20, 1.34, 2.78),
+                    "door_x": 0.70, "door": "living_door", "striped": True},
+}
 FLOOR_MARKS = {
     "kitchen": {
         "kitchen_door": ((-1.62, -3.27, 0), 0),
         "fridge_front": ((-2.35, 1.10, 0), 0),
-        "counter_front": ((0.38, 0.89, 0), 0),
-        "table": ((0.63, -0.48, 0), 90),
-        "room_center": ((-0.45, -0.58, 0), 180),
+        "counter": ((-0.40, 0.89, 0), 0),
+        "table": ((0.63, -0.48, 0), 270),
+        "center": ((-0.45, -0.58, 0), 180),
     },
     "living_room": {
         "living_door": ((0.70, -3.44, 0), 0),
-        "sofa_front": ((-1.70, 0.66, 0), 270),
-        "sofa_side": ((-2.15, -0.98, 0), 315),
+        "sofa_front": ((-1.70, 0.66, 0), 90),
+        "sofa_side": ((-2.15, -0.98, 0), 45),
         "tv_cabinet": ((1.06, 1.51, 0), 0),
-        "room_center": ((0.18, -0.60, 0), 180),
+        "center": ((0.18, -0.60, 0), 180),
     },
 }
 SLOTS = {
-    "kitchen": {"fridge_shelf": ((-2.38, 2.24, 0.714), "fridge_door")},
+    "kitchen": {
+        "fridge_shelf": ((-2.38, 2.24, 0.714), "fridge_door"),
+        "table_top": ((1.55, -0.50, 0.774), None),
+        "counter_top": ((-0.43, 1.85, 0.952), None),
+    },
     "living_room": {
-        "sofa_cushion": ((-2.65, 0.66, 0.609), "sofa_lift_cushion"),
-        "tv_cabinet_inside": ((1.02, 2.54, 0.257), "tv_cabinet_door"),
+        "sofa_cushion": ((-2.65, 0.66, 0.609), "sofa_cushion"),
+        "tv_cabinet_inside": ((1.02, 2.54, 0.257), "tv_cabinet_doors"),
+        "coffee_table_top": ((-0.70, 0.66, 0.528), None),
     },
 }
 CAMERA_PLACEMENTS = {
     "kitchen": {
-        "wide": ((-0.55, -3.05, 1.76), (0.12, 1.48, 1.19), 25),
+        "wide": ((-0.45, -3.02, 2.62), (0.10, 1.40, 0.10), 26),
         "floor": ((-0.63, -0.44, 0.16), (-1.93, 1.47, 0.95), 27),
         "face_xcu": ((-2.35, 0.42, 1.25), (-2.35, 1.10, 1.25), 57),
         "ots": ((-1.99, -2.91, 1.72), (-2.34, 1.20, 1.09), 44),
         "pov_hands": ((-2.35, 1.15, 1.29), (-2.38, 2.17, 0.74), 31),
-        "doorway": ((-0.51, 0.41, 1.64), (-1.62, -3.05, 1.20), 30),
+        "doorway": ((-0.60, 0.60, 2.25), (-1.62, -3.05, 0.95), 30),
     },
     "living_room": {
-        "wide": ((2.27, -3.18, 1.79), (-0.48, 1.66, 1.20), 23),
+        "wide": ((2.30, -3.15, 2.62), (-0.45, 1.55, -0.30), 25),
         "floor": ((0.73, -1.25, 0.14), (-1.96, 0.74, 0.74), 30),
         "face_xcu": ((-2.34, 0.66, 1.76), (-1.70, 0.66, 1.76), 57),
         "ots": ((0.30, -2.87, 1.73), (1.10, 1.51, 1.12), 41),
         "pov_hands": ((1.06, 1.55, 1.03), (1.02, 2.45, 0.33), 32),
-        "doorway": ((-0.89, 0.20, 1.65), (0.70, -3.27, 1.25), 30),
+        "doorway": ((-0.95, 0.45, 2.25), (0.70, -3.27, 0.95), 30),
     },
 }
-DOOR_STATES = ("closed", "open")
-CUSHION_STATES = ("down", "up")
-MOVABLES = {
+EXTRA_OBJECT_STATES = {"freezer_door": ("closed", "open")}
+OBJECTS = {
     "kitchen": {
-        "fridge_door": ((-2.836, 1.94, 0.208), DOOR_STATES, ((0, 0, 0), (0, 0, -108))),
-        "freezer_door": ((-2.836, 1.94, 1.681), DOOR_STATES, ((0, 0, 0), (0, 0, -108))),
+        "fridge_door": (("fridge_door", (-2.836, 1.94, 0.208), (0, 0, -108)),),
+        "kitchen_door": (("kitchen_door", (-2.30, -3.385, 0), (0, 0, -95)),),
+        "freezer_door": (("freezer_door", (-2.836, 1.94, 1.681), (0, 0, -108)),),
     },
     "living_room": {
-        "sofa_lift_cushion": ((-2.65, 0.66, 0.608), CUSHION_STATES, ((0, 0, 0), (0, 0, 0)),
-                              (0, 0, 0.40)),
-        "tv_cabinet_door": ((0.535, 2.192, 0.272), DOOR_STATES, ((0, 0, 0), (0, 0, -102))),
-        "tv_cabinet_right_door": ((2.781, 2.192, 0.272), DOOR_STATES, ((0, 0, 0), (0, 0, 102))),
+        "sofa_cushion": (("sofa_cushion", (-2.65, 0.66, 0.608), (0, 0, 0), (0, 0, 0.40)),),
+        "tv_cabinet_doors": (
+            ("tv_cabinet_door_left", (0.535, 2.192, 0.272), (0, 0, -102)),
+            ("tv_cabinet_door_right", (2.781, 2.192, 0.272), (0, 0, 102)),
+        ),
+        "living_door": (("living_door", (0.02, -3.555, 0), (0, 0, -95)),),
     },
 }
 
 
-def movable_states(pivot, names, rotations, lift=(0, 0, 0)):
-    """Full transforms of a movable in each named state; the first state is the rest pose."""
-    rest, moved = rotations
+def room_origin(room):
+    """The authoring point that becomes the room origin: the centre of the room floor."""
+    shell = SHELLS[room]
+    return (0.0, (shell["front"] + shell["rear"]) / 2, 0.0)
+
+
+def to_room(room, point):
+    return [round(p - o, 6) for p, o in zip(point, room_origin(room))]
+
+
+def object_states(room, name):
+    return ROOM_OBJECTS[room].get(name) or EXTRA_OBJECT_STATES[name]
+
+
+def part_transforms(pivot, names, rotation, lift=(0, 0, 0)):
+    """Full transforms of a part in each named state; the first state is the rest pose."""
     raised = [round(p + d, 6) for p, d in zip(pivot, lift)]
     return {
-        names[0]: {"location": list(pivot), "rotation_deg": list(rest)},
-        names[1]: {"location": raised, "rotation_deg": list(moved)},
+        names[0]: {"location": list(pivot), "rotation_deg": [0, 0, 0]},
+        names[1]: {"location": raised, "rotation_deg": list(rotation)},
     }
 
 
@@ -111,6 +139,66 @@ def _room_name(room: str) -> str:
 
 def _object_name(room: str, group: str, name: str) -> str:
     return f"{_room_name(room)}.{group}.{name}"
+
+
+def _camera(room, preset, placement):
+    location, target, lens = placement
+    return {
+        "object": _object_name(room, "camera", preset),
+        "location": to_room(room, location),
+        "target": to_room(room, target),
+        "lens_mm": lens,
+        "sensor_width_mm": SENSOR_WIDTH_MM,
+        "sensor_fit": "HORIZONTAL",
+    }
+
+
+def _built_room(room):
+    name = _room_name(room)
+    door = SHELLS[room]["door"]
+    cameras = {camera: _camera(room, camera, CAMERA_PLACEMENTS[room][camera]) for camera in CAMERAS}
+    cameras["doorway"]["door"] = door
+    objects = {}
+    for obj, parts in OBJECTS[room].items():
+        names = object_states(room, obj)
+        objects[obj] = {
+            "states": list(names),
+            "door": obj in DOORS,
+            "parts": [
+                {
+                    "object": _object_name(room, "movable", part),
+                    "pivot": to_room(room, pivot),
+                    "transforms": part_transforms(to_room(room, pivot), names, rotation, *lift),
+                }
+                for part, pivot, rotation, *lift in parts
+            ],
+        }
+    return {
+        "status": "built",
+        "scene": name,
+        "collection": name,
+        "preview_lighting": f"{name}.preview_lights",
+        "floor_marks": {
+            mark: {
+                "object": _object_name(room, "mark", mark),
+                "location": to_room(room, FLOOR_MARKS[room][mark][0]),
+                "facing_deg": FLOOR_MARKS[room][mark][1],
+            }
+            for mark in ROOM_MARKS[room]
+        },
+        "slots": {
+            slot: {
+                "object": _object_name(room, "slot", slot),
+                "location": to_room(room, SLOTS[room][slot][0]),
+                **({"behind": SLOTS[room][slot][1]} if SLOTS[room][slot][1] else {}),
+            }
+            for slot in ROOM_SLOTS[room]
+        },
+        "cameras": cameras,
+        "doorways": {door: "doorway"},
+        "objects": objects,
+        "previews": {camera: f"{room}_{camera}.png" for camera in PREVIEWS},
+    }
 
 
 def make_manifest(character_height_m: float, *, uses_hdri: bool = True) -> dict:
@@ -131,66 +219,22 @@ def make_manifest(character_height_m: float, *, uses_hdri: bool = True) -> dict:
             "url": "https://polyhaven.com/a/bloem_field_sunrise",
         } if uses_hdri else {"name": "Procedural daylight sky"},
     }
-    rooms = {}
-    for room in SETS["house"]:
-        if room not in FLOOR_MARKS:
-            rooms[room] = {"status": "stub", "floor_marks": {}, "slots": {}, "cameras": {}, "movables": {}}
-            continue
-        name = _room_name(room)
-        rooms[room] = {
-            "status": "built",
-            "scene": name,
-            "collection": name,
-            "preview_lighting": f"{name}.preview_lights",
-            "floor_marks": {
-                mark: {
-                    "object": _object_name(room, "mark", mark),
-                    "location": list(location),
-                    "facing_deg": facing,
-                }
-                for mark, (location, facing) in FLOOR_MARKS[room].items()
-            },
-            "slots": {
-                slot: {
-                    "object": _object_name(room, "slot", slot),
-                    "location": list(location),
-                    "behind": movable,
-                }
-                for slot, (location, movable) in SLOTS[room].items()
-            },
-            "cameras": {
-                camera: {
-                    "object": _object_name(room, "camera", camera),
-                    "location": list(location),
-                    "target": list(target),
-                    "lens_mm": lens,
-                    "sensor_width_mm": SENSOR_WIDTH_MM,
-                    "sensor_fit": "HORIZONTAL",
-                }
-                for camera in CAMERAS
-                for location, target, lens in (CAMERA_PLACEMENTS[room][camera],)
-            },
-            "movables": {
-                movable: {
-                    "object": _object_name(room, "movable", movable),
-                    "pivot": list(pivot),
-                    "default": names[0],
-                    "states": movable_states(pivot, names, rotations, *lift),
-                }
-                for movable, (pivot, names, rotations, *lift) in MOVABLES[room].items()
-            },
-            "previews": {camera: f"{room}_{camera}.png" for camera in PREVIEWS},
+    rooms = {
+        room: _built_room(room) if room in SHELLS else {
+            "status": "stub", "floor_marks": {}, "slots": {}, "cameras": {}, "doorways": {}, "objects": {},
         }
+        for room in SETS["house"]
+    }
     return {
         "schema": "cf-rbx-house/1",
         "set": "house",
         "blend": "house.blend",
         "coordinates": {
             "unit": "metres",
-            "up": "+Z",
+            "origin": "centre of the room floor",
+            "axes": "seen from the wide camera, +X right, +Y toward the back wall, +Z up",
             "floor_z": 0,
-            "facing_zero": "+Y",
-            "facing_positive": "toward +X",
+            "facing": "degrees counter-clockwise seen from above; 0 faces +Y, 180 faces the wide camera",
             "rotation": "XYZ euler degrees, room axes",
             "slot_location": "surface point under the prop's bottom centre",
         },
@@ -503,7 +547,7 @@ class HouseBuilder:
             emission.inputs["Color"].default_value = _linear_rgb("80D4FB")
         return mat
 
-    def room_shell(self, *, width, rear, front, window, door_x, striped):
+    def room_shell(self, *, width, rear, front, window, door_x, door, striped):
         hx = width / 2
         x0, x1, z0, z1 = window
         sand = self.material("warm_biscuit_paint", "EBCFA2", 0.72)
@@ -551,6 +595,31 @@ class HouseBuilder:
         self.box("light_switch", (door_right + 0.24, front + 0.111, 1.29),
                  (0.034, 0.020, 0.059), ceiling, edge=0.005)
         self.hall_recess(door_x, front, trim, sand)
+        self.door_leaf(door, OBJECTS[self.room_id][door][0][1])
+
+    def door_leaf(self, door, hinge):
+        """A hinged leaf in the doorway; it rests closed and swings out into the hall."""
+        width, height = DOOR_OPENING
+        parts = (
+            ((width / 2, 0, 0.01 + height / 2), (width, 0.045, height)),
+            ((width - 0.12, 0.045, 1.05), (0.075, 0.045, 0.075)),
+            ((width - 0.12, -0.045, 1.05), (0.075, 0.045, 0.075)),
+        )
+        vertices, faces = [], []
+        for (cx, cy, cz), size in parts:
+            x, y, z = (dimension / 2 for dimension in size)
+            base = len(vertices)
+            vertices.extend((cx + sx * x, cy + sy * y, cz + sz * z) for sz in (-1, 1)
+                            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+            faces.extend(tuple(base + i for i in face) for face in (
+                (3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)))
+        leaf = self.mesh(_object_name(self.room_id, "movable", door), vertices, faces,
+                         self.material("door_paint", "F4EEE4", 0.45), self.furnishings)
+        leaf.data.materials.append(self.material("tv_brass_pulls", "E2B66D", 0.35, 0.22))
+        for polygon in leaf.data.polygons[6:]:
+            polygon.material_index = 1
+        leaf.location = hinge
+        self.bevel(leaf, 0.008)
 
     def hall_recess(self, x, y, trim, sand):
         """Dress the space through the entrance for a reverse-angle reveal."""
@@ -598,8 +667,7 @@ class HouseBuilder:
         return mat
 
     def kitchen(self):
-        self.room_shell(width=6.50, rear=2.60, front=-3.27, window=(-0.92, 1.03, 1.52, 2.73),
-                        door_x=-1.62, striped=False)
+        self.room_shell(**SHELLS["kitchen"])
         cream = self.material("countertop_cream", "F0E3CF", 0.39)
         maple = self.material("maple_cabinet", "AE6639", 0.53)
         inset = self.material("maple_inset", "9A5531", 0.58)
@@ -668,14 +736,13 @@ class HouseBuilder:
             j = (i + 1) % 4
             faces.extend(((i, j, j + 4, i + 4), (j, i, i + 8, j + 8),
                           (j + 8, i + 8, i + 12, j + 12)))
-        name = _object_name(self.room_id, "movable", "sofa_lift_cushion")
+        name = _object_name(self.room_id, "movable", "sofa_cushion")
         cushion = self.mesh(name, vertices, faces, material, self.furnishings)
         cushion.location = location
         self.bevel(cushion, 0.023)
 
     def living_room(self):
-        self.room_shell(width=7.20, rear=3.0, front=-3.44, window=(-2.77, -0.20, 1.34, 2.78),
-                        door_x=0.70, striped=True)
+        self.room_shell(**SHELLS["living_room"])
         self.box("carpet", (0, -0.21, 0.008),
                  (6.83, 5.72, 0.029), self.carpet(), edge=0.010)
         navy = self.material("sofa_ink_blue", "164F8D", 0.61)
@@ -686,15 +753,17 @@ class HouseBuilder:
         for tag, y in (("front", -0.13), ("back", 1.45)):
             self.box(f"sofa_{tag}_cushion", (-2.65, y, 0.718), (0.64, 0.75, 0.22), seat,
                      edge=0.024, collection=self.furnishings)
-        self.lifting_cushion(MOVABLES["living_room"]["sofa_lift_cushion"][0], (0.64, 0.77, 0.22), seat)
+        self.lifting_cushion(OBJECTS["living_room"]["sofa_cushion"][0][1], (0.64, 0.77, 0.22), seat)
 
         walnut = self.material("tv_walnut", "7B4B34", 0.46)
         pull = self.material("tv_brass_pulls", "E2B66D", 0.35, 0.22)
         self.furniture_model(
             "cabinetTelevisionDoors", "tv_cabinet", (0.41, 2.13, 0.0225), 3.12,
             {"wood": walnut, "metal": pull},
-            movers={"doorLeft": "tv_cabinet_door", "doorRight": "tv_cabinet_right_door"},
+            movers={"doorLeft": "tv_cabinet_door_left", "doorRight": "tv_cabinet_door_right"},
         )
+        self.furniture_model("tableCoffee", "coffee_table", (-0.48, 0.95, 0.0225), 2.2,
+                             {"wood": walnut, "woodDark": walnut}, degrees=90)
         bezel = self.material("television_bezel", "202B37", 0.40)
         screen = self.material("television_screen", "202E46", 0.25)
         self.furniture_model("televisionModern", "television", (1.66, 2.58, 0.990), 2.84,
@@ -732,7 +801,7 @@ class HouseBuilder:
             obj.location = value["location"]
             obj.empty_display_type = "ARROWS"
             obj.empty_display_size = 0.20
-            obj.rotation_euler.z = -math.radians(value["facing_deg"])
+            obj.rotation_euler.z = math.radians(value["facing_deg"])
             obj["mark"] = mark
             obj["facing_deg"] = value["facing_deg"]
         for slot, value in spec["slots"].items():
@@ -742,7 +811,8 @@ class HouseBuilder:
             obj.empty_display_type = "SPHERE"
             obj.empty_display_size = 0.095
             obj["slot"] = slot
-            obj["behind"] = value["behind"]
+            if "behind" in value:
+                obj["behind"] = value["behind"]
         for camera, value in spec["cameras"].items():
             data = self.bpy.data.cameras.new(value["object"])
             data.lens = value["lens_mm"]
@@ -755,17 +825,20 @@ class HouseBuilder:
             obj.location = value["location"]
             self.orient(obj, value["target"])
             obj["target"] = value["target"]
+            if "door" in value:
+                obj["door"] = value["door"]
             if camera == "wide":
                 scene.camera = obj
-        for movable, value in spec["movables"].items():
-            obj = self.bpy.data.objects[value["object"]]
-            offset = (obj.location - self.Vector(value["pivot"])).length
-            if offset > PIVOT_TOLERANCE_M:
-                raise ValueError(f"{obj.name} origin {tuple(obj.location)} is {offset:.4f} m off its pivot")
-            obj.location = value["pivot"]
-            obj["movable"] = movable
-            obj["default"] = value["default"]
-            obj["states"] = value["states"]
+        for name, value in spec["objects"].items():
+            for part in value["parts"]:
+                obj = self.bpy.data.objects[part["object"]]
+                offset = (obj.location - self.Vector(part["pivot"])).length
+                if offset > PIVOT_TOLERANCE_M:
+                    raise ValueError(f"{obj.name} origin {tuple(obj.location)} is {offset:.4f} m off its pivot")
+                obj.location = part["pivot"]
+                obj["house_object"] = name
+                obj["default"] = value["states"][0]
+                obj["states"] = part["transforms"]
 
     def area(self, label, location, target, power, size, colour, *, shadows=False):
         name = _object_name(self.room_id, "light", label)
@@ -792,15 +865,15 @@ class HouseBuilder:
                   68, 2.1, (1.0, 0.93, 0.80))
 
     def build(self, manifest):
-        for room, model, door_x, front in (
-            ("kitchen", self.kitchen, -1.62, -3.27),
-            ("living_room", self.living_room, 0.70, -3.44),
-        ):
+        for room, model in (("kitchen", self.kitchen), ("living_room", self.living_room)):
             spec = manifest["rooms"][room]
             scene = self.start_room(room, spec)
             model()
+            self.preview_lights(SHELLS[room]["door_x"], SHELLS[room]["front"])
+            origin = self.Vector(room_origin(room))
+            for obj in scene.objects:
+                obj.location -= origin
             self.placements(scene, spec)
-            self.preview_lights(door_x, front)
         self.bpy.context.window.scene = self.scenes["kitchen"]
         self.bpy.data.scenes.remove(self.empty_scene)
         self.bpy.data.orphans_purge(do_recursive=True)
