@@ -15,6 +15,7 @@ import numpy as np
 
 from cf import render_check as rc
 from cf.library import refs
+from cf.library.errors import RefError
 from cf.rbx.episode import SOUND_KINDS, format_style
 
 SCHEMA = "cf-rbx-sound/2"
@@ -164,7 +165,8 @@ def _anchor(frame: int, episode: dict) -> dict | str:
 
 def _sound_tokens(episode: dict) -> dict:
     fmt = episode.get("format")
-    return format_style(fmt).get("sound", {}) if fmt else {}
+    tokens = format_style(fmt).get("sound", {}) if fmt else {}
+    return {"allow_loop": False, "trim_peak_overshoot": True, **tokens} if tokens else {}
 
 
 def draft(episode: dict, library) -> dict:
@@ -313,29 +315,25 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
         return ["sound.json: loop must be true or false"]
     tokens = _sound_tokens(episode)
     loop = _loops(sheet)
-    if episode.get("format") == "roblox-family-long" and loop:
-        return ["sound.json: roblox-family-long must not loop"]
-    palettes = sheet.get("palettes", {})
-    if tokens and (not isinstance(palettes, dict) or
-                   any(not isinstance(names, list) or not all(isinstance(n, str) for n in names)
-                       for names in palettes.values())):
-        return ["sound.json: palettes must map each role to a list of sound refs"]
+    if loop and not tokens.get("allow_loop", True):
+        return [f"sound.json: Format {episode['format']} does not allow a loop"]
+    palettes, problems = _resolve_palettes(sheet.get("palettes", {}), library) if tokens else ({}, [])
     cues = sheet.get("cues") or []
     if not cues:
-        return ["sound.json: no cues; the mix would be silent"]
+        return [*problems, "sound.json: no cues; the mix would be silent"]
     lengths = {s["id"]: s["frames"] for s in episode["shots"]}
     starts = _starts(episode)
 
     def where(k: int, c: dict) -> str:
         return f"cues[{k}] {c.get('ref')} {c.get('shot')}+{c.get('at')}"
 
-    problems = []
     for k, c in enumerate(cues):
         problem = _cue_problem(c, lengths, starts, episode["fps"], library, loop)
         if not problem and tokens and "role" in c:
             role = c["role"]
-            if c["kind"] == "bed" or not isinstance(role, str) or c["ref"] not in palettes.get(role, []):
-                problem = f"role {role!r} must tag a reaction from that role's palette"
+            allowed = palettes.get(role, set()) if isinstance(role, str) else set()
+            if c["kind"] == "bed" or library.resolve(c["ref"]).ref not in allowed:
+                problem = f"role {role!r} needs a reaction from its palette {sorted(allowed)}"
         if problem:
             problems.append(f"{where(k, c)}: {problem}")
     if problems:
@@ -358,7 +356,7 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
         first = spans[0][0] if spans else frames
         if (first > silence_limit and not (spans and spans[0][3].get("silence_before"))
                 and not any(lo == 0 and first <= hi for lo, hi in marked)):
-            problems.append(f"sound.json: the bed is silent at frames 0-{first}; mark the gap in silence")
+            problems.append(f"sound.json: the bed is silent at frames 0-{first}; cover the gap with silence ranges")
     for j, (a, end, k, c) in enumerate(spans):
         seam = loop and j + 1 == len(spans)
         nc = spans[(j + 1) % len(spans)][3] if j + 1 < len(spans) or loop else None
@@ -381,6 +379,8 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
                             f"{' (' + at + ')' if seam else ''}; anchor its end with until where it should stop")
         elif gap > silence_limit and marks_required and not meant:
             mark = "silence_before on the bed after it" if nc is not None else "silence_after on this bed"
+            if tokens:
+                mark = "silence ranges in sound.json (from, until)"
             if seam and end < frames and nxt > frames:
                 span = f"frames {end}-{frames} and 0-{nxt - frames}, across the loop seam"
             elif seam and end >= frames:
@@ -393,30 +393,64 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     return problems
 
 
+def _resolve_ref(library, ref):
+    try:
+        return library.resolve(ref) if isinstance(ref, str) else None
+    except RefError:
+        return None
+
+
+def _resolve_palettes(palettes, library) -> tuple[dict[str, set[str]], list[str]]:
+    """Resolve all declared refs, including those in palettes unused by the current cut."""
+    if not isinstance(palettes, dict):
+        return {}, ["sound.json: palettes must map each role to a list of sound refs"]
+    resolved, problems = {}, []
+    for role, names in palettes.items():
+        if not isinstance(names, list):
+            problems.append(f"sound.json: palette for role {role!r} must be a list of sound refs")
+            continue
+        resolved[role] = set()
+        for ref in names:
+            asset = _resolve_ref(library, ref)
+            if asset is None:
+                problems.append(f"sound.json: palette for role {role!r}: {ref!r} is not in the Library")
+            else:
+                resolved[role].add(asset.ref)
+    return resolved, problems
+
+
 def _sound_density(cues: list[dict], starts: dict, fps: int, bed_changes: set[int], tokens: dict,
                    library) -> list[str]:
     frames = starts[EPISODE_END]
     ordered = sorted((_abs(c, starts), k) for k, c in enumerate(cues))
     hits = [at for at, k in ordered if cues[k]["kind"] != "bed"]
-    low, high = tokens["hits_per_min"]
-    problems = _hit_windows(hits, frames, fps, 60, low, high)
-    problems.extend(_hit_windows(hits, frames, fps, 1, 0, tokens["max_hits_per_s"]))
+    problems = []
+    if "hits_per_min" in tokens:
+        low, high = tokens["hits_per_min"]
+        problems.extend(_hit_windows(hits, starts, fps, 60, low, high))
+    if "max_hits_per_s" in tokens:
+        problems.extend(_hit_windows(hits, starts, fps, 1, 0, tokens["max_hits_per_s"]))
+    if "no_repeat_s" not in tokens:
+        return problems
 
     last_use = {}
     for at, k in ordered:
         c = cues[k]
-        if c["kind"] == "bed" and at not in bed_changes:
-            continue
         ref, role = c["ref"], c.get("role")
-        canonical = library.resolve(ref).ref
-        if canonical in last_use:
-            previous_at, previous_role = last_use[canonical]
+        asset = library.resolve(ref)
+        start = at * RATE // fps
+        dur = _full(c, asset, starts, fps)["dur"]
+        end = min(start + round(dur * RATE), frames * RATE // fps)
+        previous_end, previous_role = last_use.get(asset.ref, (None, None))
+        continuation = c["kind"] == "bed" and at not in bed_changes
+        if previous_end is not None and not continuation:
             own_palette = role is not None and role == previous_role
-            wait = tokens["palette_repeat_s"] if own_palette else tokens["no_repeat_s"]
-            if at - previous_at < wait * fps:
-                problems.append(f"cues[{k}] {ref} {c['shot']}+{c['at']}: repeat at frame {at}, previously "
-                                f"at {previous_at}; allow {wait:g} s between uses")
-        last_use[canonical] = at, role
+            wait = tokens.get("palette_repeat_s", tokens["no_repeat_s"]) if own_palette else tokens["no_repeat_s"]
+            if start - previous_end < wait * RATE:
+                problems.append(f"cues[{k}] {ref} {c['shot']}+{c['at']}: repeat at {start / RATE:.3f} s; "
+                                f"the previous use ends at {previous_end / RATE:.3f} s; allow {wait:g} s after it")
+        if previous_end is None or end >= previous_end:
+            last_use[asset.ref] = end, role
     return problems
 
 
@@ -451,9 +485,10 @@ def _marked_silence(sheet: dict, starts: dict, lengths: dict) -> list[tuple[int,
     return merged
 
 
-def _hit_windows(hits: list[int], frames: int, fps: int, seconds: int, low: int, high: int) -> list[str]:
+def _hit_windows(hits: list[int], shot_starts: dict, fps: int, seconds: int, low: int, high: int) -> list[str]:
     """Worst low/high counts over half-open frame windows. The count changes only as a hit enters or leaves."""
     width = seconds * fps
+    frames = shot_starts[EPISODE_END]
     last = max(0, frames - width)
     starts = {0, last}
     for at in hits:
@@ -466,8 +501,13 @@ def _hit_windows(hits: list[int], frames: int, fps: int, seconds: int, low: int,
         bad.append(min(counts))
     if max(counts)[0] > high:
         bad.append(max(counts))
-    return [f"sound.json: {n} hits in the {seconds} s window at frame {at}; expected {low}-{high}"
-            for n, at in bad]
+    shots = [shot for shot in shot_starts if shot != EPISODE_END]
+    problems = []
+    for n, at in bad:
+        nearest = min(shots, key=lambda shot: abs(shot_starts[shot] - at))
+        problems.append(f"sound.json: {n} hits in the {seconds} s window starting at {at / fps:.3f} s "
+                        f"(frame {at}, nearest shot {nearest}); expected {low}-{high}")
+    return problems
 
 
 def _ran_out(c: dict, library, fps: int) -> bool:
@@ -534,7 +574,7 @@ def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library, loop: 
         problem = _until_problem(c, lengths, starts, loop)
         if problem:
             return problem
-    a = library.resolve(c["ref"])
+    a = _resolve_ref(library, c["ref"])
     if a is None:
         return "not in the Library"
     if not Path(a.path).is_file():
@@ -694,8 +734,9 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance; the last ``END_FADE_S`` fades out. In a
     loop (``"loop": true``) cues past the end go on at the start, nothing fades at the end, and the limiter and
     ``loudnorm`` run on the mix padded on each side with ``SEAM_PAD_S`` of its other end, so their state is the
-    same on both sides of the seam. For a long episode a measured peak overshoot after a round is trimmed by
-    gain when the adjusted loudness stays within tolerance. Every cue is placed by its shot in ``episode``,
+    same on both sides of the seam. With the Format's ``trim_peak_overshoot`` token, a measured peak overshoot
+    at 48 kHz is trimmed when the adjusted loudness stays within tolerance. The trim leaves 0.02 dB for the
+    two-decimal measurement and final PCM quantization. Every cue is placed by its shot in ``episode``,
     which also sets the length.
     ``sheet`` is checked first (``check``): a problem, or a raw mix at or below ``rc.SILENCE_LUFS``, raises
     ``SheetError`` before anything is written."""
@@ -713,6 +754,7 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     files, graph = audio_graph(placed(sheet, episode, library), frames, episode["fps"], library, loop)
     rounds: list[dict] = []
     peak_trim_db = 0.0
+    trim_peak = _sound_tokens(episode).get("trim_peak_overshoot", False)
     with tempfile.TemporaryDirectory(prefix="cf-rbx-mix-") as tmp:
         raw = Path(tmp) / "raw.wav"
         args = [a for f in files for a in ("-i", f)]
@@ -756,9 +798,7 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
             meas = rc.measure_loudness(cur, rc.TARGET_LUFS, MIX_TP)
             rounds.append({"round": n, "normalization_type": pass2.get("normalization_type"),
                            "i": meas["input_i"], "tp": meas["input_tp"]})
-            if episode.get("format") == "roblox-family-long" and meas["input_tp"] > MIX_TP:
-                # Downsampling a loudnorm pass to 48 kHz can put its measured peak just over target.
-                # Allow for the two-decimal measurement and final PCM quantization.
+            if trim_peak and meas["input_tp"] > MIX_TP:
                 trim_db = MIX_TP - meas["input_tp"] - 0.02
                 if abs(meas["input_i"] + trim_db - rc.TARGET_LUFS) <= rc.LUFS_TOLERANCE / 2:
                     peak_trim_db = trim_db
