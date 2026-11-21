@@ -332,7 +332,7 @@ How `cues` drafts it:
   - a sheet with no cues;
   - each cue that no longer fits: its shot is gone, or `at` is not below the shot's `frames`. Every other cue keeps its place and its hand edits;
   - each bad cue, one line apiece (`cues[k] <ref> <shot>+<at>: …`): a required field missing, an unknown `kind`, a ref not in the Library, a missing file, `at` below 0, a field that is not a number (or is negative), `dur` not above 0, fades longer than `dur`, or a cue that plays past the end of its source;
-  - each bed without `until` that ends past the next bed, or stops short of it in a later shot: a retime has moved it off its boundary. `cues --upgrade` anchors every bed that still ends on the next bed (or the episode end), at or after the end of its own shot; run it before a retime;
+  - each bed without `until` that ends past the next bed, or stops short of it in a later shot: a retime has moved it off its boundary. A bed whose source ran out there is not refused. `cues --upgrade` anchors every bed that ends, at or after the end of its own shot, on the next bed, on the episode end, or on a cut before the next bed (a bed that cuts dead with the picture); run it before a retime;
   - a bed whose `until` is gone or not after its start, or that needs more of its source than there is;
   - a raw mix at or below `cf.render_check.SILENCE_LUFS`, before any gain is applied, so silence never becomes amplified noise.
 - **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to its episode frame, then `amix normalize=0`, padded and trimmed to exactly the episode (`frames` × 48000 / `fps` samples). A cue that runs past the episode end stops there with a fade of at least 15 ms, and the last 15 ms of the mix fade out.

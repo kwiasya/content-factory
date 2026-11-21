@@ -198,9 +198,9 @@ class SheetError(ValueError):
 def upgrade(sheet: dict, episode: dict) -> dict:
     """``sheet`` as ``SCHEMA`` with its bed ends anchored. A ``cf-rbx-sound/1`` sheet, whose frames count from the
     episode start, gets each cue's frame in the shot that holds it, provided the episode still has the length and
-    shot starts it was drafted for; otherwise ``SheetError``. A bed with a ``dur`` that ends on the next bed (or
-    the episode end), at or after the end of the shot it starts in, gets ``until`` there in place of ``dur``, so a
-    later retime moves its end with that boundary. Every other field, hand edits included, is kept; a sheet with
+    shot starts it was drafted for; otherwise ``SheetError``. A bed with a ``dur`` that ends, at or after the end
+    of the shot it starts in, on the next bed, on the episode end or on a cut before the next bed gets ``until``
+    there in place of ``dur``, so a later retime moves its end with that boundary. Every other field, hand edits included, is kept; a sheet with
     nothing to change comes back as it is."""
     if sheet.get("schema") not in (SCHEMA, SCHEMA_V1):
         raise SheetError(f"sound.json: unknown schema {sheet.get('schema')!r}; expected {SCHEMA!r}")
@@ -244,6 +244,7 @@ def _anchor_beds(sheet: dict, episode: dict) -> list[dict]:
     starts = _starts(episode)
     lengths = {s["id"]: s["frames"] for s in episode["shots"]}
     cues = list(sheet.get("cues") or [])
+    boundaries = {*_cuts(episode)[0][1:], frames}
     beds = sorted((a, k) for k, c in enumerate(cues) if c.get("kind") == "bed" and (a := _abs(c, starts)) is not None)
     for j, (a, k) in enumerate(beds):
         c = cues[k]
@@ -251,7 +252,8 @@ def _anchor_beds(sheet: dict, episode: dict) -> list[dict]:
             continue
         end = a + round(c["dur"] * fps)
         nxt = beds[j + 1][0] if j + 1 < len(beds) else frames
-        if end == nxt and end >= starts[c["shot"]] + lengths[c["shot"]]:
+        reaches = end == nxt or (end < nxt and end in boundaries)
+        if reaches and end >= starts[c["shot"]] + lengths[c["shot"]]:
             cues[k] = {**{x: v for x, v in c.items() if x != "dur"}, "until": _anchor(end, episode)}
     return cues
 
@@ -262,7 +264,8 @@ REQUIRED = ("ref", "kind", "shot", "at")
 def check(sheet: dict, episode: dict, library) -> list[str]:
     """One line per reason ``sheet`` cannot be mixed against ``episode``: a sheet that cannot be upgraded or is at
     another fps gives that one reason; otherwise one line per cue that does not fit its shot or is wrong, then one
-    per bed without ``until`` that overlaps the next bed or stops short of it in a later shot."""
+    per bed without ``until`` that overlaps the next bed or stops short of it in a later shot, unless its source
+    ran out there."""
     try:
         sheet = upgrade(sheet, episode)
     except SheetError as e:
@@ -298,10 +301,15 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
         if j + 1 < len(beds) and end > nxt:
             problems.append(f"{where(k, c)}: this bed ends at frame {end}, past {what}; anchor its end with until, "
                             f"or shorten it")
-        elif end < nxt and end > starts[c["shot"]] + lengths[c["shot"]]:
+        elif end < nxt and end > starts[c["shot"]] + lengths[c["shot"]] and not _ran_out(c, library, fps):
             problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}; "
                             f"anchor its end with until where it should stop")
     return problems
+
+
+def _ran_out(c: dict, library, fps: int) -> bool:
+    a = library.resolve(c["ref"])
+    return a.duration_s is not None and a.duration_s - (c["src_start"] + c["dur"]) < 1.5 / fps
 
 
 def _num(x) -> bool:

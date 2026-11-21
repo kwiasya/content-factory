@@ -536,3 +536,19 @@ def test_a_tiny_hand_edited_offset_still_mixes(tmp_path):
     sound.mix(sheet, lib, tmp_path / "mix.wav", ep)
     with wave.open(str(tmp_path / "mix.wav")) as w:
         assert w.getnframes() == 60 * 1600
+
+
+def test_upgrade_anchors_a_bed_that_ends_on_a_later_cut_short_of_the_next_bed():
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 30), _shot("s03", 30)]}
+    sheet = _sheet(_cue("@sfx/a", 9, kind="bed", dur=0.7), _cue("@sfx/b", 9, "s02", kind="bed", dur=0.2))
+    assert [(c.get("dur"), c.get("until")) for c in sound.upgrade(sheet, ep)["cues"]] == [
+        (None, {"shot": "s02", "at": 0}), (0.2, None)]
+
+
+def test_a_bed_that_stops_because_its_source_ran_out_is_not_refused(tmp_path):
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/hit"].duration_s = 2.0
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 32), _shot("s03", 30)]}
+    sheet = _sheet(_cue("@sfx/hit", 0, kind="bed", src_start=0.1, dur=1.9),
+                   _cue("@sfx/hit", 0, "s03", kind="bed", dur=1.0))
+    assert sound.check(sheet, ep, lib) == []
