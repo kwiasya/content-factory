@@ -18,7 +18,8 @@ One premise in the title, played as escalating attempts and a karma end, with no
 1. **Cold open**: frame 0 is an extreme close-up of a face already moving; the premise is clear from the title and the first two shots.
 2. **Escalation**: three or more attempts at the same goal, each bigger than the last, each answered by the other side (hide → find, find → steal back).
 3. **Authority**: Mom or Dad walks in and changes the game.
-4. **Karma**: the absurd end turns the winner into the loser in one beat; the last shot holds on a face.
+4. **Karma**: the absurd end turns the winner into the loser in one beat; the karma shot holds on a face.
+5. **Loop tail**: a story beat motivates the restart, and the last shot hands its last frame back to frame 0, so a Shorts or Reels replay reads as one continuous moment (`STYLE.md`, Loop).
 
 Beats are new per episode; a Reference's gag order is never copied.
 

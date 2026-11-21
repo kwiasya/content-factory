@@ -61,6 +61,16 @@ Letterbox layout (`style.json` `layout`): a black band on top holds the title, t
 - Karma stingers on reveals and the end.
 - Loudness −14 LUFS ±1, true peak ≤ −1 dBTP.
 
+## Loop
+
+Every episode ends on a loop tail: its last frame hands back to frame 0, so the platform's replay reads as one continuous moment. Reference: episode 1 v06 (`rbx-ep01-last-burger`, shots s30, s31, s01).
+
+- **Bridge**: a story beat motivates the restart. Ep 1: the karma shot (s30) ends on `day_night` clouds, and s31 is the next morning, lil bro at it again.
+- **Picture**: the last shot repeats frame 0's shot. It uses the same set, room, mark, pose and face as s01, and a `camera_override` equal to s01's resolved camera (ep 1: s31, 36 frames, `sneak_peek` slowed to a hold). The seam passes when SSIM(last frame, frame 0) is at least the 10th percentile of consecutive-frame SSIM inside those two shots. No face switches in the last 12 frames.
+- **Sound**: `sound.json` has `"loop": true` (`cf.rbx mix` loop mode, branch `rbx-sound`). The last bed wraps across the seam as one cue with no fade there, frame 0 carries no hit, and `cf.rbx mix` prints the seam report.
+- **Length**: the tail counts toward the 38–45 s.
+- **Check**: video-finish renders `seam-test.mp4` (the last 2 s and then the first 2 s, built from the frames and the WAV, never by joining MP4s) and `loop3.mp4` (three plays end to end); video-checker measures the seam on the WAV and on the decoded MP4.
+
 ## Templates
 
 Each episode plays one template; the title names it.
@@ -83,4 +93,5 @@ A finished Video passes all of these:
 - No scene pixel outside the picture window; the watermark slot is empty.
 - Every shot has a locked camera with at most one impulse.
 - Loudness −14 LUFS ±1, true peak ≤ −1 dBTP; a hit at least every 1.5 s and a bed change at least every 4 s.
+- The loop seam passes (Loop): SSIM at the seam, no face switch in the last 12 frames, `"loop": true` with the bed wrapping and no hit on frame 0; `seam-test.mp4` and `loop3.mp4` exist.
 - The Asset manifest credits every model (CC-BY) and records the source of every sound.
