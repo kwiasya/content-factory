@@ -37,7 +37,6 @@ DOOR_IDS = {
     "Front door": "front_door",
 }
 
-# x, y, heading in the source plan. Doorway anchors come from the layout itself.
 MARKS = {
     "living": {
         "keepaway": (0.59, -0.57, 225),
@@ -74,7 +73,6 @@ SLOTS = {
     "big": {"desk_top": (8.42, 3.79, 0.79), "hoop_rim": (9.52, 4.10, 1.70)},
     "dad": {"listening_desk_top": (7.52, 7.80, 0.78), "lp": (8.402, 7.92, 0.856)},
 }
-# Accent paint, side paint. The living room has the house's original orange wallpaper.
 PAINT = {
     "living": ("DC602A", "E7C597"),
     "lil": ("197F98", "EDCC91"),
@@ -169,11 +167,11 @@ def furniture_outline(root):
 
 class FamilyHome(house.HouseBuilder):
     def __init__(self, source, output):
+        """Append the source datablocks to a temporary scene in the new file."""
         super().__init__(house.FURNITURE, house.HDRI)
         self.output = output
         self.picture = landscape_picture()
         self.layout = json.loads((source / "layout.json").read_text(encoding="utf-8"))
-        # Library append reads datablocks without opening the original as the current file.
         with self.bpy.data.libraries.load(str(source / "Family Home.blend"), link=False) as (_, data):
             data.collections = [r.title() for r in ROOMS] + ["Doors", "Structure"]
         self.source = {c.name: c for c in data.collections}
@@ -263,6 +261,10 @@ class FamilyHome(house.HouseBuilder):
         section(cursor, high, 0, 3.4)
 
     def shell(self, room, bounds, doors):
+        """Apply accent and side paint, keeping the source window panes, sashes and sills.
+
+        The look preset finds the pane materials by their window_exterior names.
+        """
         x0, y0, x1, y1 = bounds
         width, depth = x1 - x0, y1 - y0
         self.box(
@@ -281,7 +283,6 @@ class FamilyHome(house.HouseBuilder):
             collection=self.architecture,
             name=f"{self.name}.ceiling",
         )
-        # Keep the packed street photographs and the fitted sashes and sills.
         windows = []
         for obj in self.source["Structure"].objects:
             if not obj.name.startswith(room.title() + " ") or "window" not in obj.name:
@@ -290,8 +291,6 @@ class FamilyHome(house.HouseBuilder):
                 self.duplicate(obj, self.architecture)
             if obj.name.endswith("window daylight"):
                 material = obj.active_material
-                # look.apply_look finds these Emission materials by name when
-                # switching the exterior from daylight to the night tint.
                 if "window_exterior" not in material.name:
                     material.name = f"{self.name}.window_exterior"
                 windows.append(mesh_bounds(obj))
@@ -317,8 +316,8 @@ class FamilyHome(house.HouseBuilder):
             self.wall(axis, edge, sign, lo, hi, holes, paint, lower)
 
     def house_finishes(self, room):
+        """Fit the backsplash below the kitchen window and hang framed prints in the lounge and hall."""
         if room == "kitchen":
-            # Continue the tile behind the taps, leaving the garden window clear.
             tile = self.tile_backsplash()
             for a, b, top in [(-3.85, -2.42, 1.54), (-2.42, 0.42, 1.075), (0.42, 1.37, 1.54)]:
                 self.box(
@@ -331,8 +330,6 @@ class FamilyHome(house.HouseBuilder):
                 )
         if room not in ("living", "hall"):
             return
-        # A small, framed landscape gives the long corridor a point of focus.
-        # The lounge print hangs above the sofa on the adjoining biscuit wall.
         centre = self.Vector(self.local((-3.90, -2.09, 1.91) if room == "living" else (5, 8.50, 1.91)))
         right = self.Vector((0, -1, 0) if room == "living" else (1, 0, 0))
         normal = self.Vector((1, 0, 0) if room == "living" else (0, -1, 0))
@@ -396,9 +393,9 @@ class FamilyHome(house.HouseBuilder):
         self.spec["screens"][name] = {"object": obj.name, "uv_bounds": [0, 0, 1, 1], "default": "black.png"}
 
     def movable(self, name, position, states, rotations, children):
+        """Retain each child's world transform when parenting it to the pivot at its rest angle."""
         pos = self.local(position)
         pivot = new_empty(self.furnishings, f"{self.name}.movable.{name}", pos)
-        # Reparent at the rest angle without changing the children's world transforms.
         self.bpy.context.view_layer.update()
         pivot.rotation_euler = [math.radians(a) for a in rotations[0]]
         self.bpy.context.view_layer.update()
@@ -433,9 +430,12 @@ class FamilyHome(house.HouseBuilder):
         return obj
 
     def furnish(self, room):
+        """Place the source furniture and clear the dining table's centre for the serving slot.
+
+        The source living collection also holds the monitor face and HDMI lead belonging to Lil's desk.
+        """
         items = {}
         sources = list(self.source[room.title()].objects)
-        # The monitor face and HDMI lead are physically in Lil's room in the source library.
         lil_details = {"Desk HDMI", "Bedroom picture"}
         if room == "lil":
             sources += [self.source["Living"].objects[n] for n in sorted(lil_details)]
@@ -448,7 +448,6 @@ class FamilyHome(house.HouseBuilder):
                 continue
             items[src.name] = self.duplicate(src, self.furnishings)
         if room == "kitchen":
-            # Free the centre of the table for the serving dishes.
             items["Dining plant"].location.x += 0.71
         self.bpy.context.view_layer.update()
         for name in FOOTPRINTS[room]:
@@ -482,11 +481,11 @@ class FamilyHome(house.HouseBuilder):
             )
 
     def anchors(self, room, doors):
+        """Convert plan marks (x, y, heading) to room coordinates and face each doorway mark into its room."""
         for mark in FAMILY_HOME_MARKS[room]:
             if mark in doors:
                 x, y = doors[mark]["center"]
                 centre = self.centres[room]
-                # Walk straight into the room, perpendicular to the door leaf.
                 dx, dy = centre.x - x, centre.y - y
                 axis_x = (
                     abs(x - self.layout["rooms"][room.title()][0]) < 0.001
@@ -514,17 +513,18 @@ class FamilyHome(house.HouseBuilder):
                 obj.location = self.Vector(pos) - obj.parent.location
 
     def cameras_for(self, room, doors):
+        """Frame the rug, sofa arm, cabinet and adjoining bedroom in the living wide.
+
+        Subject-free presets use the room focus mark. Doorway cameras face each portal from inside the room.
+        """
         bounds = self.spec["bounds"]
         wide, target = [self.local(point) for point in self.layout["cameras"][room.title()][0]]
-        # Compose for the larger landscape field of view. The keep-away shot
-        # needs the rug, sofa arm, cabinet and both rooms in one locked frame.
         landscape_wides = {
             "living": ((1.90, -2.12, 1.55), (-0.78, 0.95, 0.90), 35),
             "lil": ((-2.25, -1.58, 1.55), (0.35, 0.44, 0.81), 32),
             "kitchen": ((2.55, -2.17, 1.68), (-0.48, 0.27, 0.86), 33),
         }
         placements = {"wide": landscape_wides.get(room, (wide, target, 38 if room == "hall" else 37))}
-        # Each camera has a usable subject-free default in the room.
         focus_mark = {
             "living": "keepaway",
             "lil": "desk",
@@ -549,7 +549,6 @@ class FamilyHome(house.HouseBuilder):
             if name not in FAMILY_HOME_DOORS:
                 continue
             x, y, _ = self.local((*door["center"], 0))
-            # Face the portal straight on from the room side, including the narrow hall.
             door_axis_x = door["center"][0] in (
                 self.layout["rooms"][room.title()][0],
                 self.layout["rooms"][room.title()][2],
@@ -585,9 +584,8 @@ class FamilyHome(house.HouseBuilder):
             self.spec["cameras"][preset]["door"] = name
 
     def door_leaves(self, room, room_doors):
+        """Give the active room its own copy of each physical leaf visible from either side."""
         source = self.source["Doors"]
-        # The reverse side of a doorway must display the same leaf. Each shot
-        # owns exactly one copy of each physical leaf, independent of its neighbours.
         self.furnishings = self.collection(self.name + ".leaves", self.roots[room])
         for name, door in self.door_data.items():
             if not door.get("hinge"):
@@ -607,6 +605,7 @@ class FamilyHome(house.HouseBuilder):
             self.movable(name, src.matrix_world.translation, states, [[0, 0, a] for a in angles], [leaf])
 
     def build_room(self, room):
+        """Build a room in daylight with key, fill, saturation, exposure and bloom from the look preset."""
         self.room_id = room
         self.name = f"family_home.{room}"
         scene = self.bpy.data.scenes.new(self.name)
@@ -657,8 +656,6 @@ class FamilyHome(house.HouseBuilder):
                 obj = self.duplicate(src, root)
                 practicals.append(obj)
                 self.spec["practicals"].append(obj.name)
-        # Use a daylight world as in the original house; the preset controls
-        # its strength and the key, fill, saturation, exposure and bloom.
         scene.world = self.bpy.data.worlds.new(self.name + ".world")
         self.spec["world"] = scene.world.name
         scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.26, 0.31, 0.38, 1)
@@ -675,11 +672,13 @@ class FamilyHome(house.HouseBuilder):
                 scene.collection.objects.unlink(obj)
 
     def package(self):
+        """Instance adjoining interiors so the active room owns its marks, slots, cameras and pivots.
+
+        Remove the temporary source scene and its unused data before saving the package.
+        """
         for room in ROOMS:
             self.build_room(room)
         for room in ROOMS:
-            # Only dressing is instanced. Active marks, slots, hinges, cameras and
-            # movable geometry are actual scene objects in the appended primary room.
             adjacent = self.collection(f"family_home.{room}.surroundings", self.roots[room])
             for other in ROOMS:
                 if other == room:
@@ -688,8 +687,6 @@ class FamilyHome(house.HouseBuilder):
                 obj.instance_type = "COLLECTION"
                 obj.instance_collection = self.interiors[other]
         self.bpy.context.window.scene = self.scenes["living"]
-        # Unlink the temporary source library so unused source geometry and lights
-        # are never saved in the output package.
         self.bpy.data.scenes.remove(self.empty_scene)
         self.bpy.data.orphans_purge(do_recursive=True)
         self.bpy.context.preferences.filepaths.save_version = 0

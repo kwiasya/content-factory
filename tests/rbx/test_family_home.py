@@ -111,8 +111,6 @@ for set_id, rooms in [('family_home', load_set('family_home')['rooms']), ('house
         bpy.context.view_layer.update()
         assert not any(o.type == 'LIGHT' and not o.hide_render for o in scene.objects)
         if set_id == 'family_home':
-            # Check the full wide frustum, including the perimeter: rays through a
-            # doorway or window must reach visible scenery rather than empty world.
             scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
             camera = scene.objects[entry['cameras']['wide']['object']]
             corners = camera.data.view_frame(scene=scene)
@@ -126,7 +124,7 @@ for set_id, rooms in [('family_home', load_set('family_home')['rooms']), ('house
                     assert hit[0], (room, ix, iy)
             for slot, descriptor in entry['slots'].items():
                 if slot == 'hoop_rim':
-                    continue  # The rim anchors the centre of the hoop's aperture.
+                    continue
                 p = Vector(descriptor['location'])
                 hit = scene.ray_cast(depsgraph, p + Vector((0,0,.025)), Vector((0,0,-1)))
                 assert hit[0] and abs(hit[1].z-p.z) < .002, (room, slot, hit[1], p)
@@ -167,6 +165,10 @@ for set_id, rooms in [('family_home', load_set('family_home')['rooms']), ('house
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
 def test_append_each_room_and_move_record_slot(manifest, tmp_path):
+    """Trace the entire wide frame to scenery and check supported slots against furniture.
+
+    The hoop slot sits in the open centre of the rim and needs no supporting surface.
+    """
     script = tmp_path / "probe.py"
     script.write_text(PROBE)
     run = subprocess.run(
