@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from cf.library.files import atomic_write
 from cf.rbx import series_root
-from cf.rbx.screens_art import INK, SCREEN_SIZES, WHITE, _font, draw_screen
+from cf.rbx.screens_art import INK, SCREEN_SIZES, WHITE, draw_screen, font
 
 
 def _save_png(image, path):
@@ -41,7 +41,7 @@ def build_screens(output: Path) -> Path:
             sheet.paste(thumb, (left, top), thumb)
         else:
             sheet.paste(thumb, (left, top))
-        draw.text((x + 12, y + 224), key, fill=WHITE, font=_font(18, "title"))
+        draw.text((x + 12, y + 224), key, fill=WHITE, font=font(18, "title"))
     _save_png(sheet, output / "contact-sheet.png")
     path = output / "screens.json"
     atomic_write(path, (json.dumps(manifest, indent=2) + "\n").encode())

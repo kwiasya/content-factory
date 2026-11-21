@@ -32,16 +32,17 @@ COVER = (720, 900)
 
 
 @cache
-def _font(size: int, role: str = "card") -> ImageFont.FreeTypeFont:
+def font(size: int, role: str = "card") -> ImageFont.FreeTypeFont:
+    """Load the series font at the requested pixel size using the role's weight."""
     spec = _LONG["fonts"][role]
     path = series_root() / "assembler" / spec["file"]
-    font = ImageFont.truetype(str(path), size)
-    font.set_variation_by_axes([spec["weight"], 100])
-    return font
+    face = ImageFont.truetype(str(path), size)
+    face.set_variation_by_axes([spec["weight"], 100])
+    return face
 
 
 def _text(draw, xy, value, size, fill=WHITE, anchor="lm", role="card"):
-    draw.text(xy, value, fill=fill, font=_font(size, role), anchor=anchor)
+    draw.text(xy, value, fill=fill, font=font(size, role), anchor=anchor)
 
 
 def _gradient(size, top, bottom):
@@ -75,7 +76,6 @@ def _sky(draw):
                         if rng.random() < 0.42:
                             draw.rectangle((col, row, col + 4, row + 5), fill=window)
             x += w + rng.randrange(4, 17)
-    # A lit truss sits above the water behind the track.
     draw.rectangle((0, 279, 1280, 285), fill="#63979a")
     for x in range(-20, 1280, 86):
         draw.line([(x, 279), (x + 43, 251), (x + 86, 279)], fill="#739898", width=4)
@@ -83,6 +83,7 @@ def _sky(draw):
 
 
 def _track(bend, travel, stripe_y=None):
+    """Project the track markings at even intervals in world depth as the cars advance."""
     im = Image.new("RGB", TV)
     im.paste(_gradient((TV[0], 307), "#15253e", "#a58486"))
     d = ImageDraw.Draw(im)
@@ -106,8 +107,6 @@ def _track(bend, travel, stripe_y=None):
     strip(horizon, 720, -1.03, 1.03, "#1d3142")
     strip(horizon, 720, -0.95, 0.95, "#435566")
     strip(horizon, 720, -0.88, 0.88, "#394957")
-    # Ground-plane marks are evenly spaced in world depth. Advancing travel
-    # moves nearby stripes farther in screen pixels than distant stripes.
     for segment in range(44, -2, -1):
         z = segment + 2.75 - travel % 2
         y1 = min(740, horizon + 835 / max(z, 0.1))
@@ -178,16 +177,20 @@ def _car(draw, x, y, scale, player, steer=0):
 
 @dataclass(frozen=True)
 class _Race:
+    """Each car tuple gives rear-axle x and y, scale and steering skew.
+
+    The states cover the grid and CPU departure (7.11), launch (7.14),
+    inside pass (7.15–16), turn and tie (7.17–19), and finish (7.25).
+    """
+
     bend: int
     travel: float
-    player: tuple[int, int, float, float]  # x, rear-axle y, scale, skew
+    player: tuple[int, int, float, float]
     cpu: tuple[int, int, float, float]
     speed: int
     line: int | None = None
 
 
-# 7.11 grid and CPU departure, 7.14 launch, 7.15–16 inside pass,
-# 7.17–19 right turn and tie, 7.25 final approach and nose over the line.
 _RACE = (
     _Race(0, 0, (477, 627, 1.25, 0), (801, 627, 1.25, 0), 0, 550),
     _Race(0, 0, (477, 627, 1.25, 0), (735, 479, 0.66, 0), 0, 550),
@@ -228,9 +231,9 @@ def _hud(d, speed):
     d.polygon([(36, 32), (300, 32), (284, 104), (36, 104)], fill=INK)
     d.rectangle((36, 32, 46, 104), fill=GOLD)
     _text(d, (60, 64), "GTI VI", 42)
-    d.polygon([(1015, 32), (1244, 32), (1244, 104), (998, 104)], fill=INK)
-    _text(d, (1145, 63), str(speed), 43, GOLD, "rm")
-    _text(d, (1160, 68), "KM/H", 19, WHITE, role="title")
+    d.polygon([(1042, 32), (1244, 32), (1244, 104), (1025, 104)], fill=INK)
+    _text(d, (1133, 65), str(speed), 43, GOLD, "rm")
+    _text(d, (1144, 68), "KM/H", 32, WHITE, role="title")
 
 
 def _menu(ready):
@@ -253,7 +256,6 @@ def _menu(ready):
 def _sleep():
     im = Image.new("RGB", TV, "#132334")
     d = ImageDraw.Draw(im)
-    # Parked coupe, with eyelids where the tail lights usually glow.
     _car(d, 875, 559, 2.4, True)
     for x in (716, 1007):
         d.line((x, 491, x + 45, 497), fill=INK, width=12)
@@ -270,7 +272,6 @@ def _connect():
     _text(d, (68, 125), "GTI VI", 44, MINT)
     _text(d, (63, 302), "CONNECT", 99)
     _text(d, (63, 414), "CONTROLLER", 91)
-    # An unfilled battery cavity and exposed contacts make the error legible.
     d.rounded_rectangle((831, 239, 1164, 414), radius=23, fill=INK, outline=GOLD, width=16)
     d.rounded_rectangle((1165, 284, 1195, 367), radius=9, fill=GOLD)
     _text(d, (997, 484), "0%", 61, GOLD, "mm")
@@ -313,7 +314,6 @@ def _phone_ui():
     d.rounded_rectangle((37, 52, 211, 111), radius=29, fill=INK)
     d.ellipse((54, 70, 79, 95), fill=CORAL)
     _text(d, (95, 79), "CAM", 28)
-    # Open focus brackets leave the picture and its centre unobstructed.
     for x, y, sx, sy in [(163, 519, 1, 1), (467, 519, -1, 1), (163, 819, 1, -1), (467, 819, -1, -1)]:
         d.line([(x + sx * 43, y), (x, y), (x, y + sy * 43)], fill=GOLD, width=6)
     d.rounded_rectangle((274, 1122, 356, 1172), radius=25, fill=INK)
@@ -381,7 +381,6 @@ def _hall():
     d.polygon([(497, 174), (630, 78), (630, 907), (447, 756)], fill="#719397")
     d.polygon([(0, 0), (94, 0), (130, 1368), (0, 1368)], fill="#9e6850")
     d.polygon([(79, 0), (98, 0), (136, 1368), (113, 1368)], fill="#efc795")
-    # Dad's camouflage hem, trouser legs, and the square toes of his boots.
     d.polygon([(152, 0), (511, 0), (488, 468), (186, 477)], fill="#80825d")
     for x, y in ((161, 74), (352, 39), (265, 236), (414, 318), (182, 370)):
         d.polygon(
@@ -403,7 +402,6 @@ def _hall():
             fill="#393c39",
         )
         d.line((x + offset - 12, 830, x + offset + 102, 834), fill="#555951", width=8)
-    # Short-course truck seen from the rear quarter, tires outside the bed.
     d.ellipse((133, 945, 560, 1052), fill="#a78065")
     for x, y in ((200, 847), (454, 862), (145, 938), (412, 958)):
         d.rounded_rectangle((x, y, x + 72, y + 79), radius=19, fill=INK)
@@ -427,7 +425,6 @@ def _hall():
 def _eye():
     im = Image.new("RGB", PHONE, "#f4d49a")
     d = ImageDraw.Draw(im)
-    # A single slanted brow, dark bacon locks and the off-axis pupil identify Big.
     d.polygon(
         [
             (0, 0),
@@ -499,7 +496,6 @@ def _easel(stage):
     for i in range(9):
         y = 636 + 9 * i
         _brush(d, [(92 + i * 2, y), (300, y - 14), (650, y + 2), (986 - i * 6, y - 19)], "#dac69f", 9, i)
-    # Two brush-and-ink stick figures. The palette and scale follow the cast.
     bx = (219, 278, 316, 316)[stage - 1]
     for x, y, s, lil in [(bx, 287, 1, False), (858, 411, 0.72, True)]:
         shirt = "#d6a32c" if lil else "#394453"
@@ -510,7 +506,6 @@ def _easel(stage):
             pts = [(x + px * s, y + py * s) for px, py in path]
             _brush(d, pts, color, round(width * s), 12)
 
-        # Unequal strides and square brush marks for shoes.
         stroke([(-3, 205), (-21, 263), (-51, 337)], trouser, 22)
         stroke([(3, 207), (24, 265), (54, 335)], trouser, 22)
         stroke([(-53, 338), (-77, 338)], shirt, 17)
@@ -523,7 +518,6 @@ def _easel(stage):
             reach = (89, 176, 485, 485)[stage - 1]
             tip_y = (12, 33, 58, 58)[stage - 1]
             stroke([(0, 86), (reach * 0.55, 93), (reach, tip_y)], shirt, 19)
-        # Square head, a triangular edge to the hair and a painted grin.
         d.rounded_rectangle(
             (x - 48 * s, y - 50 * s, x + 48 * s, y + 49 * s),
             radius=16 * s,
@@ -559,7 +553,6 @@ def _cover():
     _car(d, 357, 670, 2.9, True, 0.60)
     _text(d, (41, 113), "GTI VI", 146)
     _text(d, (48, 225), "NIGHT RUN", 57, MINT)
-    # Checkered finish tape folds across the lower right corner.
     for row in range(2):
         for i in range(8):
             x, y = 455 + i * 40, 839 - row * 17 - i * 8

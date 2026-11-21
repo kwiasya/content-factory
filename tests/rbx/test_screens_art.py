@@ -47,11 +47,11 @@ def test_all_visible_copy_and_library_sources_use_the_invented_title(tmp_path, m
 
     from cf.rbx import screens_art, screens_cli
 
-    # Capture text at the final rasterization boundary, including dynamic labels.
     calls = []
     original_text = ImageDraw.ImageDraw.text
 
     def record_text(draw, xy, text, *args, **kwargs):
+        """Capture the text Pillow actually draws, including dynamic labels."""
         calls.append(text)
         return original_text(draw, xy, text, *args, **kwargs)
 
