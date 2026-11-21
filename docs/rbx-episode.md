@@ -279,6 +279,49 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 | `offscreen` | no | `true`: the interjection comes from a role that is not in the shot |
 | `hint` | no | free text, e.g. `"vine boom"`, `"nooo"` |
 
+## Mix
+
+video-sound turns the sound hints into `audio/mix.wav` with two commands (`src/cf/rbx/sound.py`). The Library is opened read-only; `--shared-root` and `--db` pick another one.
+
+```
+python -m cf.rbx cues <episode.json | video folder> [--force]
+python -m cf.rbx mix <episode.json | video folder> [--out <wav>]
+```
+
+- **`cues`** drafts `sound.json`, the cue sheet, next to `episode.json`. It keeps an existing sheet unless `--force` is given, so hand edits survive. It prints the hints it could not place: a hint whose text has no `@<category>/<name>` ref the Library resolves (a fridge door, a sniff) goes to `unplaced`; add a cue for it by hand.
+- **`mix`** drafts the sheet when it is missing, mixes it, prints the length, loudness and the gap report, and writes the credit of every used sound to `assets.json` `sounds`; every other key of that file stays.
+
+### Cue sheet
+
+`cf-rbx-sound/1`: `fps`, `frames` (the episode length), `cues` and `unplaced`. A cue is:
+
+| Field | Value |
+|---|---|
+| `ref` | the Library ref, e.g. `@sfx/vine-boom-sound-effect-kt89xiq` |
+| `kind` | the hint's kind (`bed`, `hit`, `interjection`, `stinger`, `sfx`) |
+| `at` | the absolute episode frame where it starts |
+| `shot` | the shot it starts in, for reading |
+| `src_start`, `dur` | seconds into the source where it starts, and how long it plays |
+| `gain_db` | the gain applied to the source |
+| `fade_in`, `fade_out` | seconds |
+
+How `cues` drafts it:
+
+- **Refs.** A hint's first resolving ref becomes the cue; a `bed` hint may name several, played in order (`@sfx/a into @sfx/b`).
+- **Onset.** A cue starts at its source's onset, the first moment above −40 dBFS, so a hit lands on its frame.
+- **Gain.** Each source is brought to its kind's target from the Library's measured loudness (a loudnorm measurement of the file when the Library has none): bed −24, hit −16, stinger −15, interjection −14, sfx −18 LUFS. The gain is lowered until the source's true peak stays at −1 dBTP, within −30 to +18 dB. The Pack spans about −26 to +5 LUFS, so this step is what keeps one meme from drowning the next.
+- **Length.** A one-shot plays to its end, at most 1.5 s for a hit, 2.5 s for a stinger and 2 s for an interjection or an sfx, with a 0.05 s fade when it is cut.
+- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end. A span longer than 4 s is cut on shot boundaries into chunks of at most 4 s, leaving at least 2 s after each cut where a boundary allows; each chunk starts the span's music again. A song used again later continues where it stopped. Bed cues fade 0.02 s at both edges.
+
+### Mix
+
+- **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to `at`, then `amix normalize=0`, padded and trimmed to exactly `frames` (`frames` × 48000 / `fps` samples).
+- **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`) until it is within ±0.5 LU. The WAV is 16-bit stereo 48 kHz.
+- **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`.
+- **Credits.** `assets.json` `sounds` lists each used sound in order of first use: `title` and `page_url` from the Pack sidecar `_meta/<file>.json` when there is one, `ref`, `pack`, `file`, `licence` (`unknown` without a sidecar value) and `used_as` (the cue kinds).
+
+Then `python -m cf.rbx props … --audio audio/mix.wav` puts the mix into the assembler props.
+
 ## Episode builder
 
 `src/cf/rbx/blender/build.py` builds and renders the shots in Blender, one fresh file per shot, from the series assets (house, cast, action library, faces, props); `src/cf/rbx/plan.py` holds its per-frame planning without Blender. The episode must validate. Run it from the repository root:
@@ -295,7 +338,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
 - **Night.** At `light: night` the window views darken to the look's night window tint.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
-- **Not built yet:** guest roles (the cast lane builds the family roles only), sound hints, room practicals.
+- **Not built yet:** guest roles (the cast lane builds the family roles only), room practicals. Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
 
 ## Prop library
