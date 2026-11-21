@@ -16,8 +16,17 @@ _LIGHT_TAG = "cf_rbx_look_light"
 WINDOW_MATERIAL = "window_exterior"
 WINDOW_TINT = "cf_window_tint"
 
+
 def load_preset(path: Path | str = LOOK_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+PICTURE_SIZE = {aspect: tuple(spec["resolution"]) for aspect, spec in load_preset()["presets"].items()}
+
+
+def preset(aspect: str) -> dict:
+    """Picture, camera sensor and still format for an episode aspect."""
+    return load_preset()["presets"][aspect]
 
 
 def resolve_fps(preset: dict, fps: int | None = None) -> int:
@@ -121,11 +130,12 @@ def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, 
     return fill
 
 
-def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, origin=(0, 0, 0),
-               light: str = "day", practicals=()):
+def apply_look(scene, preset: dict | str | None = None, fps: int | None = None, aspect: str = "vertical",
+               *, light: str = "day", origin=(0, 0, 0), practicals=(), preview: bool = False):
     """Apply a look preset to a Blender scene and return it.
 
-    Pass fps=60 for a 60 fps episode. Origin is the floor centre of the active
+    The second argument can be a shot light or a custom look document. Preview
+    renders use a quarter of each picture dimension. Origin is the floor centre of the active
     room, in world metres. Call again after switching rooms to move the lights,
     and before each shot with its light, day or night. At night the key and fill
     dim and turn a greyish blue, the picture loses saturation by the night
@@ -135,12 +145,21 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
     Existing scene effects are kept in the stack. A custom world shader controls
     its own brightness unless a Background feeds the active World Output directly.
     """
+    if isinstance(preset, str):
+        light, preset = preset, None
     preset = load_preset() if preset is None else preset
+    if "presets" in preset:
+        picture = preset["presets"][aspect]
+    else:
+        # Older custom look documents only specified a vertical output.
+        picture = load_preset()["presets"][aspect]
+        if aspect == "vertical":
+            picture["resolution"] = preset["output"]["resolution"]
     rate = resolve_fps(preset, fps)
     render = scene.render
     render.engine = "BLENDER_EEVEE"
-    render.resolution_x, render.resolution_y = preset["output"]["resolution"]
-    render.resolution_percentage = 100
+    render.resolution_x, render.resolution_y = picture["resolution"]
+    render.resolution_percentage = 25 if preview else 100
     render.pixel_aspect_x = render.pixel_aspect_y = 1
     render.use_border = False
     render.fps, render.fps_base = rate, 1.0
@@ -148,12 +167,19 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
     render.use_compositing = True
     render.use_sequencer = False
     render.film_transparent = False
-    render.image_settings.file_format = "PNG"
+    render.image_settings.file_format = picture["file_format"]
+    if picture["file_format"] == "WEBP":
+        # Blender's WebP writer selects the lossless encoder at quality 100.
+        render.image_settings.quality = 100
     render.image_settings.color_mode = "RGB"
     render.image_settings.color_depth = "8"
     render.image_settings.color_management = "FOLLOW_SCENE"
     scene.eevee.taa_render_samples = preset["samples"]
     scene.eevee.use_shadows = True
+
+    if scene.camera:
+        scene.camera.data.sensor_fit = picture["sensor_fit"]
+        scene.camera.data.sensor_height = picture["sensor_mm"]
 
     for setting, value in preset["color_management"].items():
         setattr(scene.view_settings, setting, value)

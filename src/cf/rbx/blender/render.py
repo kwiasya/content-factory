@@ -1,15 +1,32 @@
-"""Write the picture as PNGs named by their zero-based episode frame."""
+"""Write PNG or WebP stills named by their zero-based episode frame."""
 
 from __future__ import annotations
 
+import errno
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .clock import bf
 
 
-def frame_path(out: Path | str, frame: int) -> Path:
-    return Path(out) / f"{frame:04d}.png"
+def check_space(path: Path | str, floor_gb: float = 10) -> None:
+    """Require floor_gb GiB free on the filesystem containing the output path."""
+    path = Path(path).expanduser().resolve()
+    existing = path
+    while not existing.exists():
+        existing = existing.parent
+    free = shutil.disk_usage(existing).free
+    gib = 1024 ** 3
+    if free < floor_gb * gib:
+        raise OSError(errno.ENOSPC, f"Insufficient render space: {free / gib:.3f} GiB available, "
+                      f"{floor_gb:g} GiB required", str(path))
+
+
+def frame_path(out: Path | str, frame: int, file_format: str = "PNG") -> Path:
+    if file_format not in ("PNG", "WEBP"):
+        raise ValueError(f"unsupported Roblox family frame format: {file_format!r}")
+    return Path(out) / f"{frame:04d}.{file_format.lower()}"
 
 
 def render_shot(scene, shot: dict, out: Path | str, *, start: int = 0) -> list[Path]:
@@ -21,7 +38,7 @@ def render_frames(scene, frames, out: Path | str) -> list[Path]:
     """Render explicit episode frames from a scene configured by apply_look.
 
     Output paths follow the input order. Each completed still replaces its
-    destination atomically so a failed render leaves any prior PNG intact.
+    destination atomically so a failed render leaves any prior still intact.
     """
     import bpy
 
@@ -30,16 +47,15 @@ def render_frames(scene, frames, out: Path | str) -> list[Path]:
         raise ValueError("render frames must be non-negative episode frame integers")
     if not frames:
         return []
-    if scene.render.image_settings.file_format != "PNG":
-        raise ValueError("apply the PNG look to the scene before rendering")
     out = Path(out).expanduser().resolve()
+    paths = [frame_path(out, frame, scene.render.image_settings.file_format) for frame in frames]
     out.mkdir(parents=True, exist_ok=True)
-    paths = [frame_path(out, frame) for frame in frames]
     restore_frame, subframe = scene.frame_current, scene.frame_subframe
     restore_path, restore_camera = scene.render.filepath, scene.camera
     try:
         with TemporaryDirectory(prefix=".render-", dir=out) as tmp:
             for frame, path in zip(frames, paths):
+                check_space(out)
                 scene.frame_set(bf(frame))
                 target = Path(tmp) / path.name
                 scene.render.filepath = str(target)
