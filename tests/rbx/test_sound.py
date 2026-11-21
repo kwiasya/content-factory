@@ -609,3 +609,67 @@ def test_a_silence_after_a_last_bed_that_ran_out_is_refused_unless_marked(tmp_pa
         "mark it intentional with silence_after on this bed"]
     sheet["cues"][0]["silence_after"] = True
     assert sound.check(sheet, ep, lib) == []
+
+
+def _loop(sheet):
+    return {**sheet, "loop": True}
+
+
+def _long_lib(tmp_path, duration_s=20.0):
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/hit"].duration_s = duration_s
+    return lib
+
+
+def test_in_a_loop_a_bed_whose_until_comes_before_its_start_plays_through_the_end_and_on_from_frame_0(tmp_path):
+    lib = _long_lib(tmp_path)
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    wrapped = {**_cue("@sfx/hit", 0, "s02", kind="bed", silence_after=True), "until": {"shot": "s01", "at": 0}}
+    del wrapped["dur"]
+    sheet = _sheet(wrapped)
+    assert sound.check(sheet, ep, lib) == [
+        "cues[0] @sfx/hit s02+0: until s01+0 is not after the cue's start; set \"loop\": true to let it wrap"]
+    assert sound.check(_loop(sheet), ep, lib) == []
+    assert [(c["at"], c["dur"]) for c in sound.placed(_loop(sheet), ep, lib)] == [(30, 2.0)]
+    wrapped["until"] = {"shot": "s01", "at": 15}
+    assert [(c["at"], c["dur"]) for c in sound.placed(_loop(sheet), ep, lib)] == [(30, 2.5)]
+
+
+def test_in_a_loop_a_bed_ending_where_it_starts_or_a_cue_longer_than_the_loop_is_refused(tmp_path):
+    lib = _long_lib(tmp_path)
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    same = {**_cue("@sfx/hit", 0, "s02", kind="bed"), "until": {"shot": "s02", "at": 0}}
+    del same["dur"]
+    assert sound.check(_loop(_sheet(same)), ep, lib) == [
+        "cues[0] @sfx/hit s02+0: until s02+0 is the cue's own start"]
+    assert sound.check(_loop(_sheet(_cue("@sfx/hit", 0, kind="bed", dur=3.5))), ep, lib) == [
+        "cues[0] @sfx/hit s01+0: dur 3.5 s is longer than the loop (3 s); it would overlap itself"]
+    assert sound.check({**_sheet(_cue("@sfx/hit", 0, kind="bed", dur=3.0)), "loop": "yes"}, ep, lib) == [
+        "sound.json: loop must be true or false"]
+
+
+def _seam_sheet(until_b, **a_flags):
+    a = {**_cue("@sfx/hit", 5, kind="bed", **a_flags), "until": {"shot": "s02", "at": 0}}
+    b = {**_cue("@sfx/hit", 0, "s02", kind="bed", src_start=2.0), "until": until_b}
+    del a["dur"], b["dur"]
+    return _sheet(a, b)
+
+
+def test_in_a_loop_the_silence_on_both_sides_of_the_seam_counts_as_one_stretch(tmp_path):
+    lib = _long_lib(tmp_path)
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    sheet = _seam_sheet({"shot": "s02", "at": 55})
+    assert sound.check(sheet, ep, lib) == []
+    assert sound.check(_loop(sheet), ep, lib) == [
+        "cues[1] @sfx/hit s02+0: the bed is silent for 0.33 s after it (frames 85-90 and 0-5, across the loop seam); "
+        "extend a bed over it, or mark it intentional with silence_before on the bed after it"]
+    assert sound.check(_loop(_seam_sheet({"shot": "s02", "at": 55}, silence_before=True)), ep, lib) == []
+    assert sound.check(_loop(_seam_sheet({"shot": "s01", "at": 5})), ep, lib) == []
+
+
+def test_in_a_loop_a_wrapped_bed_that_runs_past_the_first_bed_is_refused(tmp_path):
+    lib = _long_lib(tmp_path)
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    assert sound.check(_loop(_seam_sheet({"shot": "s01", "at": 10})), ep, lib) == [
+        "cues[1] @sfx/hit s02+0: this bed ends at frame 10 after the loop seam, past the next bed at frame 5; "
+        "move its until, or shorten it"]

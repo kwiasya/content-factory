@@ -285,6 +285,9 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     if sheet.get("fps") != episode["fps"]:
         return [f"sound.json: the sheet is at {sheet.get('fps')} fps and the episode at {episode['fps']}; draft it "
                 f"again with `python -m cf.rbx cues <video> --force`"]
+    if not isinstance(sheet.get("loop", False), bool):
+        return ["sound.json: loop must be true or false"]
+    loop = _loops(sheet)
     cues = sheet.get("cues") or []
     if not cues:
         return ["sound.json: no cues; the mix would be silent"]
@@ -296,7 +299,7 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
 
     problems = []
     for k, c in enumerate(cues):
-        problem = _cue_problem(c, lengths, starts, episode["fps"], library)
+        problem = _cue_problem(c, lengths, starts, episode["fps"], library, loop)
         if problem:
             problems.append(f"{where(k, c)}: {problem}")
     if problems:
@@ -304,25 +307,35 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     frames, fps = _cuts(episode)[1], episode["fps"]
     spans = []
     for a, k in sorted((_abs(c, starts), k) for k, c in enumerate(cues) if c["kind"] == "bed"):
-        c = _full(cues[k], library.resolve(cues[k]["ref"]), starts, fps)
+        c = _full(cues[k], library.resolve(cues[k]["ref"]), starts, fps, loop)
         spans.append((a, a + round(c["dur"] * fps), k, c))
     for j, (a, end, k, c) in enumerate(spans):
-        nc = spans[j + 1][3] if j + 1 < len(spans) else None
-        nxt = spans[j + 1][0] if nc is not None else frames
-        what = f"the next bed at frame {nxt}" if nc is not None else f"the episode end at frame {frames}"
+        seam = loop and j + 1 == len(spans)
+        nc = spans[(j + 1) % len(spans)][3] if j + 1 < len(spans) or loop else None
+        nxt = spans[j + 1][0] if j + 1 < len(spans) else spans[0][0] + frames if loop else frames
+        at = f"frame {nxt - frames} after the loop seam" if seam else f"frame {nxt}"
+        what = f"the next bed at frame {nxt % frames if seam else nxt}" if nc is not None else (
+            f"the episode end at frame {frames}")
         meant = bool(c.get("silence_after") or (nc is not None and nc.get("silence_before")))
         if nc is not None and end > nxt:
-            problems.append(f"{where(k, c)}: this bed ends at frame {end}, past {what}; "
+            ends = f"frame {end - frames} after the loop seam" if end > frames else f"frame {end}"
+            problems.append(f"{where(k, c)}: this bed ends at {ends}, past {what}; "
                             + ("move its until, or shorten it" if "until" in c else
                                "anchor its end with until, or shorten it"))
         elif (end < nxt and not meant and "until" not in c and end > starts[c["shot"]] + lengths[c["shot"]]
               and not _ran_out(c, library, fps)):
-            problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}; "
-                            f"anchor its end with until where it should stop")
+            problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}"
+                            f"{' (' + at + ')' if seam else ''}; anchor its end with until where it should stop")
         elif nxt - end > MIN_PIECE_S * fps and not meant:
             mark = "silence_before on the bed after it" if nc is not None else "silence_after on this bed"
-            problems.append(f"{where(k, c)}: the bed is silent for {(nxt - end) / fps:.2f} s after it (frames "
-                            f"{end}-{nxt}); extend a bed over it, or mark it intentional with {mark}")
+            if seam and end < frames and nxt > frames:
+                span = f"frames {end}-{frames} and 0-{nxt - frames}, across the loop seam"
+            elif seam and end >= frames:
+                span = f"frames {end - frames}-{nxt - frames}, after the loop seam"
+            else:
+                span = f"frames {end}-{nxt}"
+            problems.append(f"{where(k, c)}: the bed is silent for {(nxt - end) / fps:.2f} s after it ({span}); "
+                            f"extend a bed over it, or mark it intentional with {mark}")
     return problems
 
 
@@ -335,20 +348,27 @@ def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-def _full(c: dict, a, starts: dict | None = None, fps: int | None = None) -> dict:
+def _loops(sheet: dict) -> bool:
+    return sheet.get("loop") is True
+
+
+def _full(c: dict, a, starts: dict | None = None, fps: int | None = None, loop: bool = False) -> dict:
     """``c`` with its optional fields filled: no offset, gain or fades, and ``dur`` up to its ``until`` (with
-    ``starts`` and ``fps``) or the source played to its end."""
+    ``starts`` and ``fps``; in a ``loop``, an ``until`` before the start is reached through the episode end) or the
+    source played to its end."""
     out = {"src_start": 0.0, "gain_db": 0.0, "fade_in": 0.0, "fade_out": 0.0, **c}
     if "until" in out and starts is not None:
         end, start = _until_at(out["until"], starts), _abs(out, starts)
         if end is not None and start is not None:
+            if loop and end < start:
+                end += starts[EPISODE_END]
             out["dur"] = (end - start) / fps
     elif "dur" not in out and a is not None and a.duration_s is not None and _num(out["src_start"]):
         out["dur"] = round(a.duration_s - out["src_start"], 3)
     return out
 
 
-def _until_problem(c: dict, lengths: dict, starts: dict) -> str | None:
+def _until_problem(c: dict, lengths: dict, starts: dict, loop: bool) -> str | None:
     u = c["until"]
     if u == "end":
         return None
@@ -356,12 +376,14 @@ def _until_problem(c: dict, lengths: dict, starts: dict) -> str | None:
         return "until must be \"end\" or {shot, at} with a shot of the episode"
     if not 0 <= u["at"] <= lengths[u["shot"]]:
         return f"until {u['shot']}+{u['at']}: {u['shot']} is {lengths[u['shot']]} frames now"
-    if _abs(u, starts) <= _abs(c, starts):
-        return f"until {u['shot']}+{u['at']} is not after the cue's start"
+    if _abs(u, starts) == _abs(c, starts):
+        return f"until {u['shot']}+{u['at']} is the cue's own start"
+    if _abs(u, starts) < _abs(c, starts) and not loop:
+        return f"until {u['shot']}+{u['at']} is not after the cue's start; set \"loop\": true to let it wrap"
     return None
 
 
-def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library) -> str | None:
+def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library, loop: bool = False) -> str | None:
     missing = [k for k in REQUIRED if k not in c]
     if missing:
         return f"{', '.join(missing)} missing ({', '.join(REQUIRED)} are required)"
@@ -378,7 +400,7 @@ def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library) -> str
         if flag in c and (c["kind"] != "bed" or not isinstance(c[flag], bool)):
             return f"{flag} is true or false, on a bed only"
     if "until" in c:
-        problem = _until_problem(c, lengths, starts)
+        problem = _until_problem(c, lengths, starts, loop)
         if problem:
             return problem
     a = library.resolve(c["ref"])
@@ -386,12 +408,15 @@ def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library) -> str
         return "not in the Library"
     if not Path(a.path).is_file():
         return f"its file is missing: {a.path}"
-    c = _full(c, a, starts, fps)
+    c = _full(c, a, starts, fps, loop)
     for key in ("src_start", "dur", "gain_db", "fade_in", "fade_out"):
         if not _num(c.get(key)) or (key != "gain_db" and c[key] < 0):
             return f"{key} must be a number" + ("" if key == "gain_db" else " >= 0")
     if c["dur"] <= 0:
         return "dur must be > 0"
+    if loop and round(c["dur"] * fps) > starts[EPISODE_END]:
+        return (f"dur {round(c['dur'], 3):g} s is longer than the loop ({starts[EPISODE_END] / fps:g} s); it would "
+                f"overlap itself")
     fades = c["fade_in"] + c["fade_out"]
     if fades > c["dur"]:
         return f"fade_in + fade_out ({fades:g} s) is longer than dur ({c['dur']:g} s)"
@@ -411,7 +436,7 @@ def placed(sheet: dict, episode: dict, library=None) -> list[dict]:
     out = []
     for c in sheet["cues"]:
         a = library.resolve(c["ref"]) if library else None
-        full = _full(c, a, starts, episode["fps"]) if library or "until" in c else c
+        full = _full(c, a, starts, episode["fps"], _loops(sheet)) if library or "until" in c else c
         out.append({**full, "at": _abs(c, starts)})
     return sorted(out, key=lambda c: (c["at"], c["kind"] != "bed"))
 
