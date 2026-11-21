@@ -31,13 +31,21 @@ OTS_CLEARANCE_M = 0.45
 OTS_STEP = (0.12, 0.04)
 OTS_STEPS = 12
 SIGHT_MARGIN_M = 0.15
+SIGHT_CONE = 0.2
 MIN_KEEP = 0.5
 SWING_DEG = (25, -25, 50, -50, 75, -75, 90, -90)
 MIN_CAMERA_Z = 0.12
 MIN_LENS_MM = 12.0
 HEAD_SAMPLE_STEP = 3
 LEVEL_LOOK = 0.35
-HEAD_GROUPS = (HEAD_BONE, "mixamorig:Neck", "mixamorig:HeadTop_End")
+PITCH_LIMITS = (-0.45, 0.4)
+POV_MARGIN = 0.84
+POV_DROP_STEP_M = 0.1
+POV_ABOVE_PROP_M = 0.25
+POV_BACK_STEP_M = 0.1
+POV_BACK_MAX_M = 1.0
+POV_NEAR_M = 0.15
+ARM_GROUP_PARTS = ("Shoulder", "Arm", "Hand")
 
 _REST = (0.0, 0.0, 1.0)
 _IMPULSE_SAMPLES = {
@@ -109,16 +117,19 @@ def face_point(head, scale: float = 1.0):
     return _add(head, (0.0, 0.0, FACE_LIFT_M * scale))
 
 
-def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None, hands=None,
-                origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0) -> dict:
+def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None, hands=None, faces=None,
+                pitches=None, origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0) -> dict:
     """Resolve a shot's camera to {location, lens} plus either target or rotation (XYZ radians).
 
     Heads map cast handles to the world Head bone head and
     facings to the root heading in degrees; doors map door objects to world
     points; hands, when given, map handles to the point between their hands, whose
-    height pov_hands looks down to. With a subject the camera frames its head and faces it, scaled by
-    ROLE_SCALE, never lower than MIN_CAMERA_Z above origin. Without one it frames
-    target with bearing and distance_scale.
+    height pov_hands looks down to; faces map handles to the face centre and pitches to
+    the sine of the face's look above level, both from rig_heads. With a subject the
+    camera frames its head and faces it, scaled by ROLE_SCALE, never lower than
+    MIN_CAMERA_Z above origin; face_xcu aims at the face centre and rises or drops onto
+    the line the face looks along, so a face looking down is seen from below. Without
+    one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
     """
     override = shot.get("camera_override")
@@ -141,12 +152,16 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
         bearing = facings[subject] + 180.0
         distance_scale = ROLE_SCALE[roles[subject]]
         if preset == "face_xcu":
-            target = face_point(head, distance_scale)
+            target = faces[subject] if faces else face_point(head, distance_scale)
         else:
             target = (head[0], head[1], origin[2] + (head[2] - origin[2]) * BODY_AIM)
     if target is None:
         raise ValueError(f'{shot["id"]}: a {preset} camera needs a subject or a target')
     offset, lens = camera_framing(preset, bearing, distance_scale)
+    if preset == "face_xcu" and pitches and subject in pitches:
+        low, high = PITCH_LIMITS
+        pitch = max(low, min(high, pitches[subject]))
+        offset = (offset[0], offset[1], offset[2] + math.hypot(offset[0], offset[1]) * pitch / math.sqrt(1 - pitch ** 2))
     location = _add(target, offset)
     location = (location[0], location[1], max(location[2], origin[2] + MIN_CAMERA_Z))
     return {"location": location, "target": tuple(target), "lens": lens}
@@ -194,46 +209,58 @@ def _doorway(door, origin):
             "lens": CAMERA_FRAMING["doorway"][1]}
 
 
-def rig_heads(scene, rigs, start: int, frames: int) -> tuple[dict, dict, dict]:
-    """Average world Head bone points, head headings (degrees) and hand midpoints of the rigs over a shot.
+def rig_heads(scene, rigs, start: int, frames: int) -> dict:
+    """Sample the rigs over a shot: ``{heads, facings, hands, faces, pitches}``, each by handle.
 
-    Rigs map cast handles to armatures whose rest pose faces +Y, as the rig lane imports
-    them. The heading is where the face looks, from the Head bone, so a clip that turns
-    the head away from the body still gets the camera in front of the face. A face that
-    mostly looks up or down (lying on the floor) takes the rig's heading instead.
+    Heads are the mean world Head bone head; facings the heading (degrees) the face looks
+    along, from the Head bone, so a clip that turns the head away from the body still
+    gets the camera in front of the face (a face that mostly looks up or down, lying on
+    the floor, takes the rig's heading instead); hands the mean point between the hands;
+    faces the mean face centre, FACE_LIFT_M up the tilted head; pitches the mean sine of
+    the look above level. Rigs map cast handles to armatures whose rest pose faces +Y.
     """
     from mathutils import Vector
 
     forward = {handle: rig.data.bones[HEAD_BONE].matrix_local.to_3x3().inverted() @ Vector((0.0, 1.0, 0.0))
                for handle, rig in rigs.items()}
-    points = {handle: Vector() for handle in rigs}
-    grips = {handle: Vector() for handle in rigs}
-    looks = {handle: Vector() for handle in rigs}
+    sums = {key: {handle: Vector() for handle in rigs} for key in ("heads", "hands", "faces", "looks")}
+    pitch = {handle: 0.0 for handle in rigs}
     sampled = sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1})
     for f in sampled:
         scene.frame_set(bf(start + f))
         for handle, rig in rigs.items():
             bone = rig.pose.bones[HEAD_BONE]
-            points[handle] += rig.matrix_world @ bone.head
-            grips[handle] += sum((rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()),
-                                 Vector()) / len(HAND_BONES)
-            look = rig.matrix_world.to_3x3() @ bone.matrix.to_3x3() @ forward[handle]
-            looks[handle] += Vector((look.x, look.y, 0.0))
-    heads = {handle: tuple(point / len(sampled)) for handle, point in points.items()}
+            turn = rig.matrix_world.to_3x3() @ bone.matrix.to_3x3()
+            head = rig.matrix_world @ bone.head
+            sums["heads"][handle] += head
+            sums["faces"][handle] += head + (turn @ Vector((0.0, 1.0, 0.0))).normalized() * FACE_LIFT_M * \
+                rig.matrix_world.to_scale().z
+            sums["hands"][handle] += sum((rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()),
+                                         Vector()) / len(HAND_BONES)
+            look = (turn @ forward[handle]).normalized()
+            sums["looks"][handle] += Vector((look.x, look.y, 0.0))
+            pitch[handle] += look.z
     facings = {}
-    for handle, look in looks.items():
+    for handle, look in sums["looks"].items():
         if look.length < LEVEL_LOOK * len(sampled):
             look = rigs[handle].matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))
         facings[handle] = math.degrees(math.atan2(-look.x, look.y)) % 360.0
-    hands = {handle: tuple(point / len(sampled)) for handle, point in grips.items()}
-    return heads, facings, hands
+    mean = {key: {handle: tuple(v / len(sampled)) for handle, v in sums[key].items()}
+            for key in ("heads", "hands", "faces")}
+    return {**mean, "facings": facings, "pitches": {handle: p / len(sampled) for handle, p in pitch.items()}}
 
 
-def head_meshes(objects) -> list:
-    """The meshes of a character that move with its head (head, hair, hats): most weight on HEAD_GROUPS."""
+def body_meshes(objects) -> list:
+    """The meshes of a character other than its arms (most weight off shoulder, arm and hand bones)."""
+    objects = list(objects)
+    arms = _weighted(objects, lambda name: any(part in name for part in ARM_GROUP_PARTS))
+    return [obj for obj in objects if obj not in arms]
+
+
+def _weighted(objects, wanted) -> list:
     out = []
     for obj in objects:
-        groups = {group.index for group in obj.vertex_groups if group.name in HEAD_GROUPS}
+        groups = {group.index for group in obj.vertex_groups if wanted(group.name)}
         heavy = 0
         for vertex in obj.data.vertices:
             weights = sorted(vertex.groups, key=lambda g: g.weight, reverse=True)
@@ -267,7 +294,8 @@ def clear_sightline(scene, plan: dict, solid) -> dict:
     """Keep a planned camera out of walls and furniture between it and its target.
 
     Solid names the room's objects. When the line from the plan's anchor (its target
-    unless it names one) to the camera hits one, the camera moves in to SIGHT_MARGIN_M
+    unless it names one) to the camera, or to one of four points SIGHT_CONE of the
+    distance around the camera (the edge of the view near the lens), hits one, the camera moves in to SIGHT_MARGIN_M
     before the hit and widens its lens so the subject keeps its size. When that leaves
     less than MIN_KEEP of the distance, it swings round the anchor by the smallest
     angle in SWING_DEG that keeps MIN_KEEP, else to the clearest one.
@@ -282,9 +310,16 @@ def clear_sightline(scene, plan: dict, solid) -> dict:
     reach = (home - target).length
 
     def fit(location):
-        hit = _blocked_at(scene, depsgraph, target, location, solid)
-        if hit is None:
+        line = (location - target).normalized()
+        side = line.cross(Vector((0.0, 0.0, 1.0)))
+        side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+        up = side.cross(line)
+        spread = SIGHT_CONE * reach
+        ends = [location] + [location + v * spread for v in (side, -side, up, -up)]
+        hits = [hit for hit in (_blocked_at(scene, depsgraph, target, end, solid) for end in ends) if hit is not None]
+        if not hits:
             return location, 1.0
+        hit = min(hits)
         kept = max(0.0, hit - SIGHT_MARGIN_M)
         return target + (location - target).normalized() * kept, kept / reach
 
@@ -301,9 +336,89 @@ def clear_sightline(scene, plan: dict, solid) -> dict:
     return dict(plan, location=tuple(location), lens=max(MIN_LENS_MM, plan["lens"] * keep))
 
 
+def _bounds_centre(obj):
+    from mathutils import Vector
+
+    corners = [child.matrix_world @ Vector(corner) for child in obj.children_recursive if child.type == "MESH"
+               for corner in child.bound_box]
+    return sum(corners, Vector()) / len(corners) if corners else obj.matrix_world.translation.copy()
+
+
+def _fit(scene, location, points):
+    """The look at the points' mean from location and the lens that keeps them inside
+    POV_MARGIN of the frame, or None when one of them is behind the camera."""
+    from mathutils import Vector
+
+    target = sum(points, Vector()) / len(points)
+    turn = (target - location).to_track_quat("-Z", "Y")
+    back = turn.inverted()
+    half_h = 18.0
+    half_w = half_h * scene.render.resolution_x / scene.render.resolution_y
+    spread_x = spread_y = 1e-6
+    for point in points:
+        seen = back @ (point - location)
+        if seen.z > -POV_NEAR_M:
+            return None
+        spread_x = max(spread_x, abs(seen.x / seen.z))
+        spread_y = max(spread_y, abs(seen.y / seen.z))
+    return turn, min(POV_MARGIN * half_w / spread_x, POV_MARGIN * half_h / spread_y)
+
+
+def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid) -> dict:
+    """Frame a pov_hands shot on what the hands do: ``{location, rotation, lens}``.
+
+    The camera starts at the planned eye. Over the shot it samples both hands and the
+    visible props (their bounding-box centre). When room objects hide most prop samples
+    (a prop inside opened furniture), the camera drops by POV_DROP_STEP_M, down to
+    POV_ABOVE_PROP_M above the lowest prop, until they show. It then steps back from
+    the samples by POV_BACK_STEP_M, up to POV_BACK_MAX_M, until all of them fit inside
+    POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM with the props still
+    showing, aims at their mean and takes the longest lens that keeps them in.
+    """
+    import bpy
+    from mathutils import Vector
+
+    sampled = sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1})
+    hands, stuff = [], []
+    for f in sampled:
+        scene.frame_set(bf(start + f))
+        hands += [rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()]
+        stuff += [(f, _bounds_centre(obj)) for obj in props if not obj.hide_render]
+
+    def shows(location):
+        hidden = 0
+        for f, point in stuff:
+            scene.frame_set(bf(start + f))
+            hidden += _blocked_at(scene, bpy.context.evaluated_depsgraph_get(), location, point, solid) is not None
+        return hidden * 2 <= len(stuff)
+
+    eye = Vector(plan["location"])
+    location = eye
+    if stuff:
+        floor = min(point.z for _, point in stuff) + POV_ABOVE_PROP_M
+        while not shows(location) and location.z - POV_DROP_STEP_M >= floor:
+            location = location - Vector((0.0, 0.0, POV_DROP_STEP_M))
+    points = hands + [point for _, point in stuff]
+    centre = sum(points, Vector()) / len(points)
+    away = Vector((location.x - centre.x, location.y - centre.y, 0.0))
+    away = away.normalized() if away.length > 1e-6 else Vector((0.0, -1.0, 0.0))
+    best = None
+    for step in range(round(POV_BACK_MAX_M / POV_BACK_STEP_M) + 1):
+        candidate = location + away * (step * POV_BACK_STEP_M)
+        fit = _fit(scene, candidate, points)
+        if fit is not None and fit[1] >= MIN_LENS_MM and (not stuff or shows(candidate)):
+            best = (candidate, fit)
+            break
+    if best is None:
+        best = (location, _fit(scene, location, points) or ((centre - location).to_track_quat("-Z", "Y"), MIN_LENS_MM))
+    location, (turn, lens) = best
+    lens = max(MIN_LENS_MM, min(plan["lens"], lens))
+    return {"location": tuple(location), "rotation": tuple(turn.to_euler()), "lens": lens}
+
+
 def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, facings=None, doors=None,
                 origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0, collection=None,
-                solid=None, hands=None):
+                solid=None, hands=None, faces=None, pitches=None):
     """Create the locked camera of a shot dict and key its optional impulse.
 
     Heads and facings come from rig_heads over the shot; doors map door objects
@@ -315,8 +430,8 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     import bpy
     from mathutils import Euler, Vector
 
-    plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands,
-                       origin=origin, bearing=bearing, distance_scale=distance_scale)
+    plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands, faces=faces,
+                       pitches=pitches, origin=origin, bearing=bearing, distance_scale=distance_scale)
     if solid is not None and "subject" in shot and shot["camera"] != "doorway":
         plan = clear_sightline(scene, plan, solid)
     keys = list(impulse_offsets(shot["impulse"], shot["frames"], scene.render.fps)) if "impulse" in shot else []

@@ -84,6 +84,31 @@ def _window(window: dict) -> None:
         emission.inputs["Strength"].default_value = window["strength"]
 
 
+def face_fill(scene, camera, light: str = "day", preset: dict | None = None):
+    """Add the look's face fill: a soft area light just above the camera, aimed along it.
+
+    Close-ups read the face even when the room key comes from behind; at night its
+    power drops by the night fill ratio.
+    """
+    import bpy
+    from mathutils import Vector
+
+    preset = load_preset() if preset is None else preset
+    lighting = preset["lighting"]
+    spec = lighting["face_fill"]
+    data = bpy.data.lights.new("RBX Face Fill", "AREA")
+    data.size = spec["size_m"]
+    data.energy = spec["power_watts"] * (lighting["night"]["fill_strength_ratio"] if light == "night" else 1.0)
+    data.color = light_rig(lighting, light)["fill"]["color"]
+    data.use_shadow = False
+    fill = bpy.data.objects.new("RBX Face Fill", data)
+    scene.collection.objects.link(fill)
+    turn = camera.rotation_euler.to_quaternion()
+    fill.location = camera.location + turn @ Vector((0.0, spec["lift_m"], 0.0))
+    fill.rotation_euler = turn.to_euler()
+    return fill
+
+
 def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, origin=(0, 0, 0),
                light: str = "day", practicals=()):
     """Apply a look preset to a Blender scene and return it.

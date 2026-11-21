@@ -243,3 +243,14 @@ def test_night_dims_and_tints_the_rig():
     assert hex_rgb("#FFFFFF") == pytest.approx((1, 1, 1))
     with pytest.raises(ValueError, match="unknown Roblox family light"):
         light_rig(lighting, "dusk")
+
+
+def test_face_xcu_drops_below_a_face_that_looks_down_and_aims_at_the_face_centre():
+    face = (0.0, 0.3, 1.5)
+    level = _plan(camera="face_xcu", subject="big_bro")
+    down = plan_camera({"id": "s01", "frames": 10, "cast": _CAST, "camera": "face_xcu", "subject": "big_bro"},
+                       heads=_HEADS, facings={"big_bro": 0.0, "lil_bro": 180.0}, faces={"big_bro": face},
+                       pitches={"big_bro": -0.5})
+    assert down["target"] == face
+    assert down["location"][2] < face[2] - 0.5
+    assert level["location"][2] > level["target"][2]

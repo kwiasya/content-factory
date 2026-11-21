@@ -100,10 +100,11 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
 - it faces where the subject's face looks on average (the Head bone), so a clip that turns the head away from the body still gets the face; a face that mostly looks up or down (lying) takes the body's heading;
-- when a wall or furniture stands between the subject and the camera, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90°;
+- `face_xcu` aims at the face centre and moves onto the line the face looks along, so a face looking down is seen from below; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
+- when a wall or furniture stands between the subject and the camera, or near the edge of the view, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90°;
 - it never goes below 12 cm above the floor;
 - `ots` moves out and up from the `over` shoulder until the line to the subject clears the `over` head, so a shorter subject stays in view;
-- `pov_hands` sits at the subject's face, looks ahead and down to the height of its hands, and does not render the subject's own head and hair.
+- `pov_hands` starts at the subject's face and frames what the hands do: both hands and the shot's visible props over the whole shot. When the room hides most of a prop (inside opened furniture), it drops toward the opening; it steps back until everything fits the frame, takes the longest lens that keeps it in, and renders only the subject's arms. It gets the face fill too.
 
 ## Sets and rooms
 

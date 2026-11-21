@@ -20,6 +20,7 @@
       "position": [0.8, 1.35, 3.05],
       "size_m": 4.0
     },
+    "face_fill": { "kind": "area", "power_watts": 20, "size_m": 0.5, "lift_m": 0.25 },
     "world_strength": 0.65,
     "shadows": "soft",
     "night": {

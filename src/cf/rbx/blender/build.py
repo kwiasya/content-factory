@@ -49,10 +49,10 @@ from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
-from cf.rbx.blender.look import apply_look
+from cf.rbx.blender.look import apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
 from cf.rbx.blender.render import render_frames
-from cf.rbx.blender.shots import contact_sheet, head_meshes, make_camera, rig_heads
+from cf.rbx.blender.shots import body_meshes, contact_sheet, make_camera, plan_camera, pov_framing, rig_heads
 from cf.rbx.episode import episode_path as episode_file, load, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import PropSpec, load_props
@@ -200,24 +200,33 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
     return root
 
 
-def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict, characters: dict):
-    """The shot's camera: a subject camera aims by head facing, sees past the room and, in
-    pov_hands, does not see its own subject's head."""
-    heads, facings, hands = rig_heads(scene, rigs, start, shot["frames"])
+def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict, characters: dict,
+                objects: dict, light: str):
+    """The shot's camera. A subject camera aims by head facing and sees past the room;
+    pov_hands frames the hands and props (shots.pov_framing) and renders only the
+    subject's arms; face_xcu and pov_hands get the look's face fill from the camera."""
+    sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
+    solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
+    pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
     if "camera_override" not in shot and "subject" not in shot and "door" not in shot:
         placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
-    solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
-    camera = make_camera(scene, shot, start=start, heads=heads, facings=facings, doors=doors, hands=hands,
-                         solid=solid)
-    if shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot:
-        own = characters[shot["subject"]]
-        for obj in head_meshes(bpy.data.objects[name] for name in own.meshes):
+    if pov:
+        eye = plan_camera(shot, heads=sampled["heads"], facings=sampled["facings"], hands=sampled["hands"])
+        framing = pov_framing(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"], solid)
+        shot = dict(shot, camera_override={"pos": list(framing["location"]),
+                                           "rot": [math.degrees(a) for a in framing["rotation"]],
+                                           "lens": framing["lens"]})
+        for obj in body_meshes(bpy.data.objects[name] for name in characters[shot["subject"]].meshes):
             obj.visible_camera = False
+    camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
+                         hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid)
+    if shot["camera"] in ("face_xcu", "pov_hands"):
+        face_fill(scene, camera, light)
     scene.camera = camera
     return camera
 
@@ -252,7 +261,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
         grips = {hand: (grip.offset, tuple(math.radians(a) for a in grip.rotation_deg))
                  for hand, grip in spec.grip.items()} if spec else None
         stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips)
-    shot_camera(scene, shot, room, house, start, rigs, characters)
+    shot_camera(scene, shot, room, house, start, rigs, characters, objects, shot.get("light", "day"))
 
     def apply_faces(scene, *_):
         local = mf(scene.frame_current) - start
