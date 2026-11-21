@@ -1,0 +1,140 @@
+"""Stage episode props on floor marks, furniture slots, floor positions or in a Roblox hand."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+
+from cf.rbx.episode import BONES, HANDS, PROP_PLACES
+
+from .clock import bf
+
+HAND_BONES = {hand: next(name for name in BONES if name.endswith(f":{hand.title()}Hand")) for hand in HANDS}
+RIGHT_HAND = HAND_BONES["right"]
+_GRIP = "cf_rbx_grip"
+
+
+def room_anchors(room: dict):
+    """Return the floor marks and slots of one house manifest room as name -> location."""
+    marks = {name: tuple(entry["location"]) for name, entry in room.get("floor_marks", {}).items()}
+    slots = {name: tuple(entry["location"]) for name, entry in room.get("slots", {}).items()}
+    return marks, slots
+
+
+def prop_states(prop: dict) -> list[dict]:
+    """Expand a validated prop entry into frame-keyed states with every field filled in."""
+    entries = prop["states"] if "states" in prop else [{"at": 0, **prop}]
+    states = []
+    for entry in entries:
+        place = next(key for key in PROP_PLACES if key in entry)
+        state = {"at": entry["at"], place: entry[place], "visible": entry.get("visible", True)}
+        if place == "held_by":
+            state["hand"] = entry.get("hand", "right")
+        states.append(state)
+    return states
+
+
+def state_at(states: list[dict], local_f: int) -> dict:
+    """Return the state that holds on a shot-local frame. States switch without a tween."""
+    current = states[0]
+    for state in states:
+        if state["at"] > local_f:
+            break
+        current = state
+    return current
+
+
+def prop_anchor(placement: dict, marks, slots=None, *, floor_z: float = 0.0):
+    """Resolve the world position of a mark, slot or explicit floor position."""
+    if "slot" in placement:
+        return tuple((slots or {})[placement["slot"]])
+    if "mark" in placement:
+        point = tuple(marks[placement["mark"]])
+        if len(point) == 3:
+            return point
+    else:
+        point = tuple(placement["pos"])
+    x, y = point[:2]
+    return x, y, floor_z
+
+
+@contextmanager
+def _constant_keys():
+    import bpy
+
+    edit = bpy.context.preferences.edit
+    previous = edit.keyframe_new_interpolation_type
+    edit.keyframe_new_interpolation_type = "CONSTANT"
+    try:
+        yield
+    finally:
+        edit.keyframe_new_interpolation_type = previous
+
+
+def _grip(obj, rig, hand: str):
+    from mathutils import Matrix
+
+    bone = HAND_BONES[hand]
+    if rig.type != "ARMATURE" or bone not in rig.pose.bones:
+        raise ValueError(f"{rig.name}: a held prop requires a {bone} bone")
+    name = f"{_GRIP} {rig.name} {hand}"
+    constraint = obj.constraints.get(name)
+    if constraint is None:
+        constraint = obj.constraints.new("CHILD_OF")
+        constraint.name = name
+        constraint.target = rig
+        constraint.subtarget = bone
+        constraint.inverse_matrix = Matrix.Identity(4)
+    return constraint
+
+
+def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: float = 0.0,
+               grip_offset=(0.0, 0.0, 0.0), rotation=None):
+    """Key a prop root through a shot's states, starting at episode frame start.
+
+    Marks and slots map names to world XYZ (XY marks sit on floor_z); convert
+    room coordinates first. Rigs map cast handles to armatures. A held prop
+    follows the holder's hand bone at grip_offset, in bone space. Optional XYZ
+    Euler rotation in radians is in bone space when held and world space
+    otherwise. Every key is constant, so each state lands on its own frame.
+    """
+    states = prop_states(prop)
+    if rotation is not None:
+        obj.rotation_mode = "XYZ"
+        obj.rotation_euler = rotation
+    obj.parent = None
+    grips = {}
+    for state in states:
+        if "held_by" in state:
+            key = (state["held_by"], state["hand"])
+            if key not in grips:
+                grips[key] = _grip(obj, rigs[state["held_by"]], state["hand"])
+    with _constant_keys():
+        for state in states:
+            frame = bf(start + state["at"])
+            held = (state["held_by"], state["hand"]) if "held_by" in state else None
+            for key, constraint in grips.items():
+                constraint.influence = 1.0 if key == held else 0.0
+                constraint.keyframe_insert(data_path="influence", frame=frame)
+            obj.location = grip_offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
+            obj.keyframe_insert(data_path="location", frame=frame)
+            hidden = not state["visible"]
+            obj.hide_render = obj.hide_viewport = hidden
+            obj.keyframe_insert(data_path="hide_render", frame=frame)
+            obj.keyframe_insert(data_path="hide_viewport", frame=frame)
+    return obj
+
+
+def hide_unlisted(objects, shot: dict, *, start: int = 0) -> None:
+    """Hide, from the shot's first frame, every prop object the shot does not list.
+
+    Objects map prop ids to their roots. Call before stage_prop for the shot,
+    whose own keys then show the listed props.
+    """
+    listed = {prop["id"] for prop in shot.get("props", ())}
+    with _constant_keys():
+        for prop_id, obj in objects.items():
+            if prop_id in listed:
+                continue
+            obj.hide_render = obj.hide_viewport = True
+            obj.keyframe_insert(data_path="hide_render", frame=bf(start))
+            obj.keyframe_insert(data_path="hide_viewport", frame=bf(start))

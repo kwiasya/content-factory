@@ -1,7 +1,7 @@
 {
-  "$comment": "Stub render and look tokens of the Roblox family Format (STYLE.md, Look). The look lane ports the render setup and tunes these on rendered frames.",
+  "$comment": "Roblox family picture-window render and look tokens. Glare size and mix are Blender 5.3 Size and Strength.",
   "id": "roblox-family/look",
-  "status": "stub",
+  "status": "ready",
   "engine": { "app": "blender", "version": "5.3", "render_engine": "EEVEE" },
   "output": {
     "resolution": [1080, 1290],
@@ -9,16 +9,30 @@
     "fps": 30,
     "fps_presets": [30, 60]
   },
-  "color_management": { "view_transform": "Standard", "look": "None", "exposure": 0.0, "gamma": 1.0 },
+  "color_management": { "view_transform": "Standard", "look": "None", "exposure": -0.15, "gamma": 1.0 },
   "saturation": 1.15,
   "lighting": {
-    "key": { "kind": "sun", "strength": 3.0, "angle_deg": [50, 0, 30] },
-    "fill": { "kind": "area", "strength_ratio": 0.6 },
-    "world_strength": 0.8,
+    "key": { "kind": "sun", "strength": 1.6, "angle_deg": [61, 0, 12] },
+    "fill": {
+      "kind": "area",
+      "strength_ratio": 0.6,
+      "power_at_full_strength_watts": 720,
+      "position": [0.8, 1.35, 2.4],
+      "size_m": 4.0
+    },
+    "world_strength": 0.65,
     "shadows": "soft",
-    "night": { "key_strength_ratio": 0.25, "world_strength": 0.15, "key_tint": "#9DB4FF", "lamps_on": true }
+    "night": {
+      "key_strength_ratio": 0.25,
+      "world_strength": 0.15,
+      "key_tint": "#9DB4FF",
+      "lamps_on": true,
+      "fill_strength_ratio": 0.35,
+      "fill_tint": "#7F9CFF",
+      "practical": { "color": "#FFB35C", "power_watts": 90, "position": [-2.2, 1.8, 1.7], "radius_m": 0.25 }
+    }
   },
-  "bloom": { "via": "compositor_glare", "type": "bloom", "threshold": 0.9, "size": 6, "mix": 0.0 },
+  "bloom": { "via": "compositor_glare", "type": "bloom", "threshold": 0.95, "size": 0.3, "mix": 0.22 },
   "depth_of_field": false,
   "motion_blur": false,
   "samples": 32
