@@ -1,6 +1,6 @@
 # Format: Roblox family
 
-- id: `roblox-family` (working series name; no watermark until the series is named)
+- id: `roblox-family`; series name Lil Bro Files (@lilbrofiles)
 - Platform: vertical Shorts (YouTube Shorts first)
 - Length: 38–45 s, 1080×1920 at 30 fps (60 fps is a look preset flag, `look.json`)
 - Source: picture first. Wordless family sitcom gags acted by Roblox models in a Roblox-style house, rendered in Blender 5.3 (EEVEE) from rig code; no footage, no AI video
@@ -25,7 +25,7 @@ Beats are new per episode; a Reference's gag order is never copied.
 
 ## On screen
 
-Inside the picture window: the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card). Above it: the one-line title for the whole Video. Below it: black, with the watermark slot (empty until the series is named). Nothing else: no captions, no subtitles, no stickers, no end card.
+Inside the picture window: the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card). Above it: the one-line title for the whole Video. Below it: black, with the watermark slot (empty until the author asks for a watermark). Nothing else: no captions, no subtitles, no stickers, no end card.
 
 ## Deviations from author-wide rules
 
