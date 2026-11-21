@@ -1,0 +1,399 @@
+"""Load the per-role manifests under the Roblox family channel's cast directory.
+
+The schema is ``cf-rbx-character/1``. All asset paths in a manifest are relative
+to the cast directory. Use ``load_character`` before handing a role to Blender.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import struct
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
+
+SCHEMA = "cf-rbx-character/1"
+DEFAULT_OUTFIT = "default"
+ROLE_SCALE = {
+    "big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 0.92,
+    "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0,
+}
+HEAD_BONE = "mixamorig:Head"
+FRONT_AXIS = "+Y"
+CLOTHING_UV = "ClassicClothing"
+FACE_UV = "FaceDecalUV"
+CLOTHING_SIZE = (585, 559)
+FACE_SIZE = (512, 512)
+
+TORSO = {
+    "R": (165, 74, 64, 128), "F": (231, 74, 128, 128),
+    "L": (361, 74, 64, 128), "B": (427, 74, 128, 128),
+    "U": (231, 8, 128, 64), "D": (231, 204, 128, 64),
+}
+RIGHT = {
+    "L": (19, 355, 64, 128), "B": (85, 355, 64, 128),
+    "R": (151, 355, 64, 128), "F": (217, 355, 64, 128),
+    "U": (217, 289, 64, 64), "D": (217, 485, 64, 64),
+}
+LEFT = {
+    "F": (308, 355, 64, 128), "L": (374, 355, 64, 128),
+    "B": (440, 355, 64, 128), "R": (506, 355, 64, 128),
+    "U": (308, 289, 64, 64), "D": (308, 485, 64, 64),
+}
+
+PALETTES = {
+    "big_bro": {"tee": "#191d24", "edge": "#292e36", "trousers": "#6f7985", "waist": "#5b6572",
+                "stitch": "#949eaa", "boots": "#222831", "sole": "#181e25"},
+    "lil_bro": {"tee": "#f5d800", "edge": "#d0a900", "trousers": "#ffd739", "waist": "#e4b822",
+                "stitch": "#ffe674", "boots": "#e8a500", "sole": "#bc710c"},
+    "mom": {"tee": "#36a362", "edge": "#225e3c", "trousers": "#34608c", "waist": "#27486d",
+            "stitch": "#5c82a6", "boots": "#f4e4ce", "sole": "#beab90", "stripe": "#d5edc5"},
+    "dad": {"tee": "#657445", "edge": "#444f30", "trousers": "#645d52", "waist": "#544d43",
+            "stitch": "#877e6b", "boots": "#34332c", "sole": "#24231e",
+            "camo": ("#4b5733", "#343f2f", "#8b8b56", "#a49a6b")},
+}
+
+BASE_MESH = "bases/bacon/roblox-bacon-hair.glb"
+BASE_SHA256 = "5683e05eaf1e8d2a91d1a82915e6ea5a0098033ec201454d3509b9a4b0e30e0b"
+
+
+class CastError(ValueError):
+    """The cast manifest or one of its assets is invalid."""
+
+
+def default_cast_root() -> Path:
+    from cf.research.store import local_root
+
+    return local_root() / "channels" / "roblox-family" / "cast"
+
+
+def asset_path(cast_root: Path, value: Any) -> Path:
+    """Resolve a manifest asset, keeping both the path and symlink target inside the cast."""
+    if not isinstance(value, str) or not value or re.search(r"[:\\\x00]", value) or value.startswith(("/", "~")):
+        raise CastError(f"expected a cast-relative path, got {value!r}")
+    relative = PurePosixPath(value)
+    if not relative.parts or ".." in relative.parts:
+        raise CastError(f"expected a cast-relative path, got {value!r}")
+    root = cast_root.resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise CastError(f"asset escapes the cast directory: {value!r}")
+    return path
+
+
+def _object(value: Any, field: str, required: str, optional: str = "") -> dict:
+    if not isinstance(value, dict):
+        raise CastError(f"{field}: expected an object")
+    required_keys = set(required.split())
+    missing = required_keys - value.keys()
+    unknown = value.keys() - required_keys - set(optional.split())
+    if missing or unknown:
+        raise CastError(f"{field}: missing {sorted(missing)}, unknown {sorted(unknown)}")
+    return value
+
+
+def _text(value: Any, field: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise CastError(f"{field}: expected non-empty text")
+
+
+def _number(value: Any, field: str, *, positive: bool = False) -> None:
+    if (
+        type(value) not in (int, float)
+        or not -math.inf < value < math.inf
+        or (positive and value <= 0)
+    ):
+        raise CastError(f"{field}: expected a {'positive ' if positive else ''}finite number")
+
+
+def _list(value: Any, field: str, size: int | None = None) -> list:
+    if not isinstance(value, list) or (size is not None and len(value) != size):
+        raise CastError(f"{field}: expected a list" + (f" with {size} items" if size is not None else ""))
+    return value
+
+
+def _match(value: Any, field: str, pattern: str) -> None:
+    if not isinstance(value, str) or re.fullmatch(pattern, value) is None:
+        raise CastError(f"{field}: invalid value {value!r}")
+
+
+def _equals(value: Any, field: str, expected: str) -> None:
+    if value != expected:
+        raise CastError(f"{field}: expected {expected!r}, got {value!r}")
+
+
+def _attachment(value: Any, field: str, *, skinned: bool) -> str | None:
+    if skinned and isinstance(value, dict) and value.get("mount") == "skinned_base":
+        attachment = _object(value, field, "id mount mesh_node")
+        _text(attachment["id"], f"{field}.id")
+        _equals(attachment["mesh_node"], f"{field}.mesh_node", "Object_46")
+        return None
+    attachment = _object(value, field, "id mount mesh_path bone translation rotation_degrees_xyz scale")
+    _text(attachment["id"], f"{field}.id")
+    _equals(attachment["mount"], f"{field}.mount", "bone")
+    bone = attachment["bone"]
+    if not isinstance(bone, str) or bone not in BONES:
+        raise CastError(f"{field}.bone: unknown Mixamo bone {bone!r}")
+    for field_name in ("translation", "rotation_degrees_xyz"):
+        name = f"{field}.{field_name}"
+        for coordinate in _list(attachment[field_name], name, 3):
+            _number(coordinate, name)
+    _number(attachment["scale"], f"{field}.scale", positive=True)
+    return attachment["mesh_path"]
+
+
+def _check_png(path: Path, size: tuple[int, int]) -> None:
+    with path.open("rb") as file:
+        header = file.read(26)
+    if len(header) != 26 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        raise CastError(f"{path}: expected a PNG")
+    if struct.unpack(">II", header[16:24]) != size:
+        raise CastError(f"{path}: expected a {size[0]}×{size[1]} PNG")
+
+
+def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) -> None:
+    """Validate the manifest, asset paths, image dimensions and source rig hash.
+
+    Raise ``CastError`` on the first problem. Loading and validation need no Blender
+    or image-library imports.
+    """
+    doc = _object(doc, "character", "schema id role base_body skin hair accessories colors face_set voice_set credits")
+    _equals(doc["schema"], "schema", SCHEMA)
+    if doc["role"] not in FAMILY_ROLES:
+        raise CastError(f"role: unknown family role {doc['role']!r}")
+    if role is not None:
+        _equals(doc["role"], "role", role)
+    _equals(doc["id"], "id", doc["role"])
+
+    base = _object(doc["base_body"], "base_body", "path sha256 skeleton head_bone normal_height front_axis")
+    _equals(base["skeleton"], "base_body.skeleton", SKELETON)
+    _equals(base["head_bone"], "base_body.head_bone", HEAD_BONE)
+    _equals(base["front_axis"], "base_body.front_axis", FRONT_AXIS)
+    _equals(base["sha256"], "base_body.sha256", BASE_SHA256)
+    _number(base["normal_height"], "base_body.normal_height", positive=True)
+    skin = _object(doc["skin"], "skin", "uv_layer outfits")
+    _equals(skin["uv_layer"], "skin.uv_layer", CLOTHING_UV)
+    outfits = skin["outfits"]
+    if not isinstance(outfits, dict) or DEFAULT_OUTFIT not in outfits:
+        raise CastError(f"skin.outfits: expected a map with a {DEFAULT_OUTFIT!r} outfit")
+    textures = []
+    for outfit_id, outfit in outfits.items():
+        _match(outfit_id, "skin.outfits", r"[a-z0-9][a-z0-9_-]*")
+        outfit = _object(outfit, f"skin.outfits.{outfit_id}", "shirt pants")
+        textures.extend((outfit["shirt"], outfit["pants"]))
+    face = _object(doc["face_set"], "face_set", "id uv_layer fallback")
+    _match(face["id"], "face_set.id", r"[a-z][a-z0-9_-]*")
+    _equals(face["uv_layer"], "face_set.uv_layer", FACE_UV)
+    if doc["voice_set"] is not None:
+        _match(doc["voice_set"], "voice_set", r"[a-z][a-z0-9_-]*")
+
+    colors = _object(doc["colors"], "colors", "skin", "hair_ramp")
+    _match(colors["skin"], "colors.skin", r"#[0-9a-fA-F]{6}")
+    if "hair_ramp" in colors:
+        for color in _list(colors["hair_ramp"], "colors.hair_ramp", 3):
+            _match(color, "colors.hair_ramp", r"#[0-9a-fA-F]{6}")
+
+    attachments = []
+    if doc["hair"] is not None:
+        path = _attachment(doc["hair"], "hair", skinned=True)
+        if path is not None:
+            attachments.append(path)
+        elif "hair_ramp" not in colors:
+            raise CastError("colors.hair_ramp: required for skinned base hair")
+    attachments.extend(
+        _attachment(entry, f"accessories[{index}]", skinned=False)
+        for index, entry in enumerate(_list(doc["accessories"], "accessories"))
+    )
+
+    base_path = asset_path(cast_root, base["path"])
+    credited_base = False
+    for index, value in enumerate(_list(doc["credits"], "credits")):
+        field = f"credits[{index}]"
+        credit = _object(value, field, "assets title author source license changes", "license_url")
+        for key in credit.keys() - {"assets"}:
+            _text(credit[key], f"{field}.{key}")
+        assets = [asset_path(cast_root, path) for path in _list(credit["assets"], f"{field}.assets")]
+        if not assets:
+            raise CastError(f"{field}.assets: expected at least one asset")
+        if base_path in assets and credit["license"] == "CC-BY-4.0":
+            _equals(credit.get("license_url"), f"{field}.license_url", "https://creativecommons.org/licenses/by/4.0/")
+            credited_base = True
+    if not credited_base:
+        raise CastError("credits: the base body needs a CC-BY-4.0 credit")
+
+    try:
+        with base_path.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != base["sha256"]:
+                raise CastError(f"{base_path}: rig hash differs from the calibrated Bacon source")
+        for value, size in [*((texture, CLOTHING_SIZE) for texture in textures), (face["fallback"], FACE_SIZE)]:
+            _check_png(asset_path(cast_root, value), size)
+        for value in attachments:
+            path = asset_path(cast_root, value)
+            with path.open("rb") as file:
+                if file.read(4) != b"glTF":
+                    raise CastError(f"{path}: expected a GLB attachment")
+    except OSError as error:
+        raise CastError(str(error)) from error
+
+
+def outfit_textures(doc: dict, outfit: str | None = None) -> dict:
+    """Return the ``{"shirt", "pants"}`` paths of a validated manifest's outfit; None is the default."""
+    outfits = doc["skin"]["outfits"]
+    outfit = outfit or DEFAULT_OUTFIT
+    if outfit not in outfits:
+        raise CastError(f"{doc['role']}: unknown outfit {outfit!r}, have {sorted(outfits)}")
+    return outfits[outfit]
+
+
+def load_character(role: str, *, cast_root: Path | str | None = None) -> dict:
+    """Read and validate ``characters/<role>/character.json``."""
+    if role not in FAMILY_ROLES:
+        raise CastError(f"unknown family role {role!r}")
+    root = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
+    path = asset_path(root, f"characters/{role}/character.json")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        validate_character(doc, root, role=role)
+    except (OSError, UnicodeError, ValueError) as error:
+        raise CastError(f"{path}: {error}") from error
+    return doc
+
+
+def _shade(color: str, amount: int) -> tuple[int, int, int, int]:
+    return tuple(max(0, min(255, int(color[i:i + 2], 16) + amount)) for i in (1, 3, 5)) + (255,)
+
+
+def _fabric(size: tuple[int, int], dye: str, seed: int):
+    import random
+
+    from PIL import Image
+
+    width, height = size
+    rng = random.Random(seed)
+    image = Image.new("RGBA", size)
+    image.putdata([_shade(dye, round(1.6 * math.sin(x * .24) + rng.choice((-2, -1, 0, 1, 2))))
+                   for _ in range(height) for x in range(width)])
+    return image
+
+
+def _shirt_panel(role: str, zone: str, face: str, size: tuple[int, int], colors: dict, seed: int):
+    import random
+
+    from PIL import ImageDraw
+
+    w, h = size
+    image = _fabric(size, colors["tee"], seed)
+    draw = ImageDraw.Draw(image)
+    if "stripe" in colors and face in "FLRB":
+        for y in range(12, h, 18):
+            draw.rectangle((0, y, w - 1, min(y + 5, h - 1)), colors["stripe"])
+    if "camo" in colors and face in "FLRB":
+        rng = random.Random(seed)
+        for _ in range(23):
+            cx, cy = rng.randint(-12, w + 12), rng.randint(-10, h + 10)
+            rx, ry = rng.randint(7, 19), rng.randint(4, 11)
+            points = [(cx + round(rx * math.cos(a) * rng.uniform(.55, 1.1)),
+                       cy + round(ry * math.sin(a) * rng.uniform(.55, 1.1)))
+                      for a in (j * math.tau / 8 for j in range(8))]
+            draw.polygon(points, rng.choice(colors["camo"]))
+    clear = (0, 0, 0, 0)
+    if zone == "torso":
+        if face in "FLRB":
+            draw.line((0, h - 5, w, h - 5), colors["edge"], 2)
+        if face in "FB":
+            depth = 14 if face == "F" else 8
+            draw.ellipse((w // 2 - 22, -depth, w // 2 + 22, depth), colors["edge"])
+            draw.ellipse((w // 2 - 18, -depth, w // 2 + 18, max(3, depth - 5)), clear)
+        if face == "F" and role == "lil_bro":
+            draw.rounded_rectangle((81, 33, 102, 53), radius=3, fill="#ffe659", outline="#c59000", width=1)
+            draw.line((83, 38, 100, 38), "#fff383", 1)
+        if face == "U":
+            draw.ellipse((w // 2 - 19, h // 2 - 17, w // 2 + 19, h // 2 + 17), clear)
+    elif face in "FLRB":
+        hem = 55
+        draw.rectangle((0, hem - 4, w - 1, hem), colors["edge"])
+        draw.line((0, hem - 5, w - 1, hem - 5), _shade(colors["tee"], 12), 1)
+        draw.rectangle((0, hem + 1, w - 1, h - 1), clear)
+    elif face == "D":
+        draw.rectangle((0, 0, w - 1, h - 1), clear)
+    return image
+
+
+def _pants_panel(zone: str, face: str, size: tuple[int, int], colors: dict, seed: int):
+    from PIL import ImageDraw
+
+    w, h = size
+    image = _fabric(size, colors["trousers"], seed)
+    draw = ImageDraw.Draw(image)
+    clear = (0, 0, 0, 0)
+    if zone == "torso":
+        if face in "FLRB":
+            draw.rectangle((0, 0, w - 1, 111), clear)
+            draw.line((0, 112, w - 1, 112), colors["waist"], 3)
+        if face == "U":
+            draw.rectangle((0, 0, w - 1, h - 1), clear)
+        return image
+    if face in "FLRB":
+        draw.rectangle((0, 0, w - 1, 4), colors["waist"])
+        if face in "LR":
+            draw.line((w // 2, 4, w // 2, 92), colors["waist"], 1)
+        if face == "F":
+            draw.line([(1, 0), (7, 11), (12, 18), (w - 13, 18), (w - 8, 11), (w - 2, 0)], colors["waist"], 1)
+        if face == "B":
+            draw.line((20, 13, 20, 32, 42, 32, 42, 13, 20, 13), colors["waist"], 1)
+        draw.rectangle((0, 91, w - 1, h - 1), colors["boots"])
+        draw.line((0, 91, w - 1, 91), colors["stitch"], 1)
+        if face == "F":
+            for y in (100, 105, 110):
+                draw.line((22, y, 42, y), _shade(colors["boots"], 20), 2)
+        draw.rectangle((0, 120, w - 1, h - 1), colors["sole"])
+    elif face == "D":
+        draw.rectangle((0, 0, w - 1, h - 1), colors["sole"])
+    return image
+
+
+def paint_clothing(role: str) -> dict:
+    """Paint the role's original shirt and pants as transparent 585×559 classic templates.
+
+    Returns ``{"shirt": Image, "pants": Image}`` (Pillow RGBA). Seeded, so a rebuild is byte-stable.
+    """
+    from PIL import Image
+
+    if role not in PALETTES:
+        raise CastError(f"no clothing palette for {role!r}")
+    colors = PALETTES[role]
+    images = {}
+    for kind in ("shirt", "pants"):
+        atlas = Image.new("RGBA", CLOTHING_SIZE)
+        for zone_index, (zone, boxes) in enumerate((("torso", TORSO), ("right", RIGHT), ("left", LEFT))):
+            for face_index, (face, (x, y, w, h)) in enumerate(boxes.items()):
+                seed = zone_index * len(boxes) + face_index
+                piece = (_shirt_panel(role, zone, face, (w, h), colors, seed) if kind == "shirt"
+                         else _pants_panel(zone, face, (w, h), colors, seed))
+                atlas.paste(piece, (x, y))
+        images[kind] = atlas
+    return images
+
+
+def write_clothing(role: str, *, cast_root: Path | str | None = None) -> list[Path]:
+    """Write the default outfit, ``characters/<role>/textures/{shirt,pants}.png``, from ``paint_clothing``."""
+    root = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
+    written = []
+    for kind, image in paint_clothing(role).items():
+        path = asset_path(root, f"characters/{role}/textures/{kind}.png")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path)
+        written.append(path)
+    return written
+
+
+if __name__ == "__main__":
+    import sys
+
+    for written in (write_clothing(role) for role in sys.argv[1:] or PALETTES):
+        for path in written:
+            print(path)
