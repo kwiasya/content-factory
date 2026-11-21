@@ -19,7 +19,9 @@ def test_manifest_covers_frozen_episode_keys(library):
     _, manifest = library
     assert manifest["schema"] == "cf-rbx-faces/1"
     entries = manifest["faces"]
-    assert tuple(e["key"] for e in entries if "variant_of" not in e) == FACE_KEYS_EP1
+    base_keys = tuple(e["key"] for e in entries if "variant_of" not in e)
+    assert base_keys[:len(FACE_KEYS_EP1)] == FACE_KEYS_EP1
+    assert {"pain", "dizzy", "confused", "proud"} <= set(base_keys) <= set(FACE_KEYS)
     assert len({e["key"] for e in entries}) == len(entries)
     for entry in entries:
         assert entry["file"] == f'{entry["key"]}.png'
