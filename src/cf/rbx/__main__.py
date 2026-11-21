@@ -52,10 +52,10 @@ def _library(args):
 
 def _write_cues(video: Path, library) -> dict:
     sheet = sound.draft(episode.load(video / "episode.json"), library)
-    (video / "sound.json").write_text(json.dumps(sheet, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_sheet(video, sheet)
     print(f"{video / 'sound.json'}: {len(sheet['cues'])} cues, {len(sheet['unplaced'])} unplaced")
     for u in sheet["unplaced"]:
-        print(f"unplaced: {u['shot']} frame {u['at']} {u['kind']}: {u['hint']}")
+        print(f"unplaced: {u['shot']}+{u['at']} {u['kind']}: {u['hint']}")
     return sheet
 
 
@@ -63,8 +63,23 @@ def _video(path: str) -> Path:
     return episode.episode_path(path).parent
 
 
+def _write_sheet(video: Path, sheet: dict) -> None:
+    (video / "sound.json").write_text(json.dumps(sheet, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def _cues(args) -> int:
     video = _video(args.path)
+    if args.upgrade:
+        sheet = json.loads((video / "sound.json").read_text(encoding="utf-8"))
+        try:
+            up = sound.upgrade(sheet, episode.load(video / "episode.json"))
+        except sound.SheetError as e:
+            print(e)
+            return 1
+        if up is not sheet:
+            _write_sheet(video, up)
+        print(f"{video / 'sound.json'}: {up['schema']}, {len(up['cues'])} cues")
+        return 0
     if (video / "sound.json").exists() and not args.force:
         print(f"{video / 'sound.json'} exists; edit it, or pass --force to draft it again from the episode")
         return 1
@@ -80,8 +95,9 @@ def _mix(args) -> int:
     else:
         sheet = _write_cues(video, library)
     out = Path(args.out) if args.out else video / "audio" / "mix.wav"
+    ep = episode.load(video / "episode.json")
     try:
-        report = sound.mix(sheet, library, out, episode.load(video / "episode.json"))
+        report = sound.mix(sheet, library, out, ep)
     except ValueError as e:
         print(e)
         return 1
@@ -89,13 +105,17 @@ def _mix(args) -> int:
     print(f"{out}: {report['samples'] / sound.RATE:.3f} s, {loud['i']:g} LUFS, {loud['tp']:g} dBTP, "
           f"LRA {loud['lra']:g} LU")
     print(f"loudnorm rounds: {', '.join(r['normalization_type'] for r in report['rounds'])}")
+    if not report["converged"]:
+        print(f"- WARN loudness {loud['i']:g} LUFS / {loud['tp']:g} dBTP is not within "
+              f"{sound.rc.LUFS_TOLERANCE / 2:g} LU of {sound.rc.TARGET_LUFS:g} LUFS under {sound.MIX_TP:g} dBTP "
+              f"after {len(report['rounds'])} loudnorm rounds")
     for kind, limit in (("hit", sound.HIT_GAP_S), ("bed", sound.BED_GAP_S)):
-        g = sound.gaps(sheet)[kind]
+        g = sound.gaps(sheet, ep)[kind]
         verdict = "ok" if g["max_s"] <= limit else "WARN"
         print(f"largest {kind} gap: {g['max_s']:g} s (frames {g['from']}-{g['to']}) {verdict} (<= {limit:g} s)")
     credits_path = video / "assets.json"
     doc = json.loads(credits_path.read_text(encoding="utf-8")) if credits_path.exists() else {}
-    doc["sounds"] = sound.credits(sheet, library)
+    doc["sounds"] = sound.credits(sheet, library, ep)
     credits_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0
 
@@ -121,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("cues", help="draft sound.json, the cue sheet, from the episode's sound hints")
     c.add_argument("path", help="episode.json or a Video folder holding it")
     c.add_argument("--force", action="store_true", help="replace an existing sound.json")
+    c.add_argument("--upgrade", action="store_true", help="rewrite a cf-rbx-sound/1 sound.json, whose frames count "
+                                                         "from the episode start, with frames in each cue's shot")
     _library_args(c)
     c.set_defaults(func=_cues)
     m = sub.add_parser("mix", help="mix sound.json (drafted when missing) into audio/mix.wav and credit the sounds "

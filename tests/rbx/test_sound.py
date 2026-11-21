@@ -36,7 +36,7 @@ def _shot(sid, frames, *cues):
     return {"id": sid, "frames": frames, "sound": list(cues)}
 
 
-def test_hint_refs_become_cues_at_absolute_episode_frames():
+def test_hint_refs_become_cues_at_their_frame_in_their_shot():
     lib = FakeLibrary(_asset("boom"), _asset("huh"))
     ep = {"fps": 30, "shots": [
         _shot("s01", 40, {"kind": "hit", "at": 5, "hint": "@sfx/boom, light"}),
@@ -44,11 +44,11 @@ def test_hint_refs_become_cues_at_absolute_episode_frames():
               {"kind": "sfx", "at": 9, "hint": "door creak"}),
     ]}
     sheet = sound.draft(ep, lib)
-    assert sheet["schema"] == "cf-rbx-sound/1"
-    assert sheet["fps"] == 30 and sheet["frames"] == 70
-    assert [(c["ref"], c["kind"], c["at"], c["shot"]) for c in sheet["cues"]] == [
-        ("@sfx/boom", "hit", 5, "s01"), ("@sfx/huh", "interjection", 43, "s02")]
-    assert sheet["unplaced"] == [{"shot": "s02", "at": 49, "kind": "sfx", "hint": "door creak"}]
+    assert sheet["schema"] == "cf-rbx-sound/2" and sheet["fps"] == 30
+    assert [(c["ref"], c["kind"], c["shot"], c["at"]) for c in sheet["cues"]] == [
+        ("@sfx/boom", "hit", "s01", 5), ("@sfx/huh", "interjection", "s02", 3)]
+    assert [c["at"] for c in sound.placed(sheet, ep)] == [5, 43]
+    assert sheet["unplaced"] == [{"shot": "s02", "at": 9, "kind": "sfx", "hint": "door creak"}]
 
 
 def test_each_cue_is_normalised_to_its_kind_target_without_its_peak_passing_minus_one():
@@ -65,7 +65,7 @@ def test_each_cue_is_normalised_to_its_kind_target_without_its_peak_passing_minu
     assert (nooo["dur"], nooo["fade_out"]) == (2.0, 0.05)
 
 
-def test_bed_spans_run_to_the_next_bed_hint_and_split_on_shot_boundaries_into_chunks_of_at_most_4_s():
+def test_bed_spans_run_to_the_next_bed_hint_and_split_on_shot_boundaries_into_chunks_that_continue_the_song():
     lib = FakeLibrary(_asset("song", 30.0, i=-20.0, tp=-4.0), _asset("sting", 1.0, i=-24.0, tp=-6.0),
                       _asset("riser", 10.0, i=-24.0, tp=-6.0))
     ep = {"fps": 30, "shots": [
@@ -75,23 +75,27 @@ def test_bed_spans_run_to_the_next_bed_hint_and_split_on_shot_boundaries_into_ch
         _shot("s05", 30, {"kind": "bed", "at": 0, "hint": "@sfx/song again"}),
         _shot("s06", 70), _shot("s07", 70),
     ]}
-    beds = [(c["at"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"] if c["kind"] == "bed"]
+    beds = [(c["shot"], c["at"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"]]
     assert beds == [
-        (0, "@sfx/song", 0.0, 4.0),
-        (120, "@sfx/sting", 0.0, 1.0),
-        (150, "@sfx/riser", 0.0, 1.0),
-        (180, "@sfx/song", 4.0, 3.333),
-        (280, "@sfx/song", 4.0, 2.333),
+        ("s01", 0, "@sfx/song", 0.0, 4.0),
+        ("s04", 0, "@sfx/sting", 0.0, 1.0),
+        ("s04", 30, "@sfx/riser", 0.0, 1.0),
+        ("s05", 0, "@sfx/song", 4.0, 3.333),
+        ("s07", 0, "@sfx/song", 7.333, 2.333),
     ]
     first = sound.draft(ep, lib)["cues"][0]
     assert (first["gain_db"], first["fade_in"], first["fade_out"]) == (-4.0, 0.02, 0.02)
 
 
 def test_gaps_report_the_longest_stretch_without_a_hit_and_without_a_bed_change_up_to_the_end():
-    sheet = {"fps": 30, "frames": 300, "cues": [
-        {"kind": "bed", "at": 0}, {"kind": "hit", "at": 0}, {"kind": "interjection", "at": 30},
-        {"kind": "stinger", "at": 90}, {"kind": "bed", "at": 100}, {"kind": "bed", "at": 260}]}
-    assert sound.gaps(sheet) == {
+    ep = {"fps": 30, "shots": [_shot("s01", 100), _shot("s02", 200)]}
+    bed = {"ref": "@sfx/a", "kind": "bed", "src_start": 0.0, "dur": 1.0}
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [
+        {**bed, "shot": "s01", "at": 0}, {"kind": "hit", "shot": "s01", "at": 0},
+        {"kind": "interjection", "shot": "s01", "at": 30}, {"kind": "stinger", "shot": "s01", "at": 90},
+        {**bed, "shot": "s02", "at": 0}, {**bed, "ref": "@sfx/b", "shot": "s02", "at": 160},
+        {**bed, "ref": "@sfx/b", "shot": "s02", "at": 190, "src_start": 1.0}]}
+    assert sound.gaps(sheet, ep) == {
         "hit": {"max_s": 7.0, "from": 90, "to": 300},
         "bed": {"max_s": 5.333, "from": 100, "to": 260},
     }
@@ -106,11 +110,11 @@ def test_mix_is_exactly_the_episode_long_at_minus_14_lufs_under_minus_1_5_dbtp(t
         SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None))
     beds = [(0, 1.0, 3.0, -6.0), (90, 0.0, 4.0, -14.0), (210, 2.0, 3.0, -4.0), (300, 0.0, 1.9, -12.0)]
     episode = {"fps": 30, "shots": [_shot("s01", 357)]}
-    sheet = {"schema": sound.SCHEMA, "fps": 30, "frames": 357, "cuts": [0], "cues": [
-        *({"ref": "@sfx/song", "kind": "bed", "at": at, "src_start": src, "dur": dur, "gain_db": g,
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [
+        *({"ref": "@sfx/song", "kind": "bed", "shot": "s01", "at": at, "src_start": src, "dur": dur, "gain_db": g,
            "fade_in": 0.02, "fade_out": 0.02} for at, src, dur, g in beds),
-        *({"ref": "@sfx/hit", "kind": "hit", "at": at, "src_start": 0.0, "dur": 0.3, "gain_db": 0.0, "fade_in": 0.0,
-           "fade_out": 0.0} for at in range(10, 357, 40))]}
+        *({"ref": "@sfx/hit", "kind": "hit", "shot": "s01", "at": at, "src_start": 0.0, "dur": 0.3, "gain_db": 0.0,
+           "fade_in": 0.0, "fade_out": 0.0} for at in range(10, 357, 40))]}
     out = tmp_path / "audio" / "mix.wav"
     report = sound.mix(sheet, lib, out, episode)
     with wave.open(str(out)) as w:
@@ -162,7 +166,7 @@ def test_cli_mix_drafts_the_cue_sheet_mixes_it_and_credits_every_used_sound(tmp_
     video, lib_args = _video(tmp_path)
     assert cli.main(["mix", str(video), *lib_args]) == 0
     sheet = json.loads((video / "sound.json").read_text())
-    assert sheet["schema"] == "cf-rbx-sound/1" and len(sheet["cues"]) == 4
+    assert sheet["schema"] == "cf-rbx-sound/2" and len(sheet["cues"]) == 4
     with wave.open(str(video / "audio" / "mix.wav")) as w:
         assert w.getnframes() == 90 * 1600
     credits = json.loads((video / "assets.json").read_text())
@@ -175,7 +179,7 @@ def test_cli_mix_drafts_the_cue_sheet_mixes_it_and_credits_every_used_sound(tmp_
     ]
     out = capsys.readouterr().out
     assert "largest hit gap: 1.167 s (frames 30-65)" in out
-    assert "unplaced: s02 frame 55 sfx: door creak" in out
+    assert "unplaced: s02+10 sfx: door creak" in out
 
 
 def test_cli_cues_keeps_an_existing_cue_sheet_unless_forced(tmp_path):
@@ -186,7 +190,7 @@ def test_cli_cues_keeps_an_existing_cue_sheet_unless_forced(tmp_path):
     assert cli.main(["cues", str(video), *lib_args]) == 1
     assert (video / "sound.json").read_text() == "{}"
     assert cli.main(["cues", str(video), "--force", *lib_args]) == 0
-    assert "cf-rbx-sound/1" in (video / "sound.json").read_text()
+    assert "cf-rbx-sound/2" in (video / "sound.json").read_text()
 
 
 @needs_ffmpeg
@@ -210,66 +214,90 @@ def test_a_bed_source_that_runs_out_just_before_its_span_ends_does_not_restart_f
     assert [(c["at"], c["dur"]) for c in sound.draft(ep, lib)["cues"]] == [(0, 1.0)]
 
 
-def _sheet_for(ep, *cues):
-    lib = FakeLibrary(_asset("hit", 0.3))
-    return {**sound.draft({**ep, "shots": [{**s, "sound": []} for s in ep["shots"]]}, lib), "cues": list(cues)}
+def _sheet(*cues):
+    return {"schema": sound.SCHEMA, "fps": 30, "cues": list(cues), "unplaced": []}
 
 
-def test_a_sheet_drafted_before_the_episode_was_retimed_is_refused(tmp_path):
-    ep = {"fps": 30, "shots": [_shot("s01", 45), _shot("s02", 45)]}
-    sheet = _sheet_for(ep)
-    assert sheet["cuts"] == [0, 45]
-    longer = {"fps": 30, "shots": [_shot("s01", 45), _shot("s02", 75)]}
-    moved = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
-    for retimed in (longer, moved):
-        problems = sound.check(sheet, retimed, FakeLibrary())
-        assert len(problems) == 1 and "the episode was retimed after sound.json was drafted" in problems[0]
-        assert "python -m cf.rbx cues <video> --force" in problems[0]
-    with pytest.raises(sound.SheetError, match="retimed"):
-        sound.mix(sheet, FakeLibrary(), tmp_path / "mix.wav", longer)
+def _cue(ref, at, shot="s01", **kw):
+    return {"ref": ref, "kind": "hit", "shot": shot, "at": at, "src_start": 0.0, "dur": 0.3, "gain_db": 0.0,
+            "fade_in": 0.0, "fade_out": 0.0, **kw}
+
+
+def _hit_lib(tmp_path):
+    hit = tmp_path / "hit.wav"
+    hit.write_bytes(b"wav")
+    return FakeLibrary(SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None))
+
+
+def test_a_retimed_episode_moves_every_cue_with_its_shot_and_keeps_the_hand_edits(tmp_path):
+    lib = _hit_lib(tmp_path)
+    sheet = _sheet(_cue("@sfx/hit", 10, "s01", gain_db=-3.0), _cue("@sfx/hit", 5, "s02"))
+    retimed = {"fps": 30, "shots": [_shot("s01", 60), _shot("s02", 45)]}
+    assert sound.check(sheet, retimed, lib) == []
+    assert [(c["at"], c["gain_db"]) for c in sound.placed(sheet, retimed)] == [(10, -3.0), (65, 0.0)]
+
+
+def test_only_the_cues_that_no_longer_fit_their_shot_are_refused(tmp_path):
+    lib = _hit_lib(tmp_path)
+    sheet = _sheet(_cue("@sfx/hit", 10, "s01"), _cue("@sfx/hit", 40, "s01"), _cue("@sfx/hit", 5, "s09"))
+    shorter = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 45)]}
+    assert sound.check(sheet, shorter, lib) == [
+        "cues[1] @sfx/hit s01+40: s01 is 30 frames now; move the cue into it or drop it",
+        "cues[2] @sfx/hit s09+5: the episode has no shot s09; move the cue to a shot or drop it"]
+    assert sound.check({**sheet, "fps": 60}, shorter, lib) == [
+        "sound.json: the sheet is at 60 fps and the episode at 30; draft it again with "
+        "`python -m cf.rbx cues <video> --force`"]
+    with pytest.raises(sound.SheetError, match="s01 is 30 frames now"):
+        sound.mix(sheet, lib, tmp_path / "mix.wav", shorter)
     assert not (tmp_path / "mix.wav").exists()
 
 
-def _cue(ref, at, **kw):
-    return {"ref": ref, "kind": "hit", "at": at, "src_start": 0.0, "dur": 0.3, "gain_db": 0.0, "fade_in": 0.0,
-            "fade_out": 0.0, **kw}
+def test_a_v1_sheet_with_absolute_frames_upgrades_against_the_episode_it_was_drafted_for():
+    ep = {"fps": 30, "shots": [_shot("s01", 45), _shot("s02", 45)]}
+    v1 = {"schema": "cf-rbx-sound/1", "fps": 30, "frames": 90, "cuts": [0, 45], "notes": "hand",
+          "cues": [{**_cue("@sfx/hit", 10, "s01"), "gain_db": -3.0}, _cue("@sfx/hit", 50, "s02")],
+          "unplaced": [{"shot": "s02", "at": 55, "kind": "sfx", "hint": "door"}]}
+    up = sound.upgrade(v1, ep)
+    assert up["schema"] == "cf-rbx-sound/2" and up["notes"] == "hand" and "frames" not in up and "cuts" not in up
+    assert [(c["shot"], c["at"], c["gain_db"]) for c in up["cues"]] == [("s01", 10, -3.0), ("s02", 5, 0.0)]
+    assert up["unplaced"] == [{"shot": "s02", "at": 10, "kind": "sfx", "hint": "door"}]
+    retimed = {"fps": 30, "shots": [_shot("s01", 60), _shot("s02", 45)]}
+    with pytest.raises(sound.SheetError, match="the episode was retimed after this cf-rbx-sound/1 sheet"):
+        sound.upgrade(v1, retimed)
 
 
 @needs_ffmpeg
 @pytest.mark.parametrize(("cues", "message"), [
     ([], "no cues"),
-    ([_cue("@sfx/hit", 400)], r"cues\[0\] @sfx/hit at 400: starts past the episode end \(frame 300\)"),
     ([_cue("@sfx/hush", 10)], "the mix is silent"),
 ])
 def test_a_sheet_that_would_mix_to_silence_is_refused_before_any_gain(tmp_path, cues, message):
-    hit = _tone(tmp_path / "hit.wav", "anoisesrc=d=0.3:a=0.5")
     hush = _tone(tmp_path / "hush.wav", "anullsrc=d=1")
-    lib = FakeLibrary(SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None),
-                      SimpleNamespace(ref="@sfx/hush", path=hush, duration_s=1.0, loudness=None))
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/hush", path=hush, duration_s=1.0, loudness=None))
     ep = {"fps": 30, "shots": [_shot("s01", 300)]}
     with pytest.raises(sound.SheetError, match=message):
-        sound.mix({**_sheet_for(ep), "cues": cues}, lib, tmp_path / "mix.wav", ep)
+        sound.mix(_sheet(*cues), lib, tmp_path / "mix.wav", ep)
     assert not (tmp_path / "mix.wav").exists()
 
 
 @pytest.mark.parametrize(("cue", "message"), [
-    (_cue("@sfx/nope", 5), "cues[1] @sfx/nope at 5: not in the Library"),
-    (_cue("@sfx/gone", 5), "cues[1] @sfx/gone at 5: its file is missing: /pack/sfx/gone.wav"),
-    (_cue("@sfx/hit", -5), "cues[1] @sfx/hit at -5: at must be a whole frame >= 0"),
+    (_cue("@sfx/nope", 5), "cues[1] @sfx/nope s01+5: not in the Library"),
+    (_cue("@sfx/gone", 5), "cues[1] @sfx/gone s01+5: its file is missing: /pack/sfx/gone.wav"),
+    (_cue("@sfx/hit", -5), "cues[1] @sfx/hit s01+-5: at must be a whole frame >= 0"),
     (_cue("@sfx/hit", 5, fade_out=0.4),
-     "cues[1] @sfx/hit at 5: fade_in + fade_out (0.4 s) is longer than dur (0.3 s)"),
-    (_cue("@sfx/hit", 5, dur=0.0), "cues[1] @sfx/hit at 5: dur must be > 0"),
+     "cues[1] @sfx/hit s01+5: fade_in + fade_out (0.4 s) is longer than dur (0.3 s)"),
+    (_cue("@sfx/hit", 5, fade_out=-0.1), "cues[1] @sfx/hit s01+5: fade_out must be a number >= 0"),
+    (_cue("@sfx/hit", 5, dur=0.0), "cues[1] @sfx/hit s01+5: dur must be > 0"),
     (_cue("@sfx/hit", 5, src_start=0.2),
-     "cues[1] @sfx/hit at 5: plays past the end of its source (0.2 + 0.3 s > 0.3 s)"),
-    (_cue("@sfx/hit", 5, gain_db="loud"), "cues[1] @sfx/hit at 5: gain_db must be a number"),
+     "cues[1] @sfx/hit s01+5: plays past the end of its source (0.2 + 0.3 s > 0.3 s)"),
+    (_cue("@sfx/hit", 5, gain_db="loud"), "cues[1] @sfx/hit s01+5: gain_db must be a number"),
 ])
 def test_a_hand_edit_error_is_one_line_that_names_the_cue(tmp_path, cue, message):
-    hit = tmp_path / "hit.wav"
-    hit.write_bytes(b"wav")
-    lib = FakeLibrary(SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None),
-                      SimpleNamespace(ref="@sfx/gone", path=Path("/pack/sfx/gone.wav"), duration_s=1.0, loudness=None))
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/gone"] = SimpleNamespace(ref="@sfx/gone", path=Path("/pack/sfx/gone.wav"), duration_s=1.0,
+                                              loudness=None)
     ep = {"fps": 30, "shots": [_shot("s01", 300)]}
-    assert sound.check({**_sheet_for(ep), "cues": [_cue("@sfx/hit", 0), cue]}, ep, lib) == [message]
+    assert sound.check(_sheet(_cue("@sfx/hit", 0), cue), ep, lib) == [message]
 
 
 def test_cli_mix_prints_the_sheet_problems_and_writes_nothing(tmp_path, capsys):
@@ -284,7 +312,7 @@ def test_cli_mix_prints_the_sheet_problems_and_writes_nothing(tmp_path, capsys):
     (video / "sound.json").write_text(json.dumps(sheet))
     capsys.readouterr()
     assert cli.main(["mix", str(video), *lib_args]) == 1
-    assert capsys.readouterr().out.startswith("cues[1] @sfx/boom at 0: fade_in + fade_out (9 s) is longer than dur")
+    assert capsys.readouterr().out.startswith("cues[1] @sfx/boom s01+0: fade_in + fade_out (9 s) is longer than dur")
     assert not (video / "audio" / "mix.wav").exists()
 
 
@@ -296,8 +324,8 @@ def test_a_cue_running_past_the_episode_end_fades_out_on_the_last_sample(tmp_pat
     lib = FakeLibrary(SimpleNamespace(ref="@sfx/tone", path=tone, duration_s=12.0, loudness=None))
     ep = {"fps": 30, "shots": [_shot("s01", 150), _shot("s02", 150)]}
     cues = [_cue("@sfx/tone", 0, kind="bed", dur=4.0, gain_db=-6.0), _cue("@sfx/tone", 120, kind="bed", dur=4.0),
-            _cue("@sfx/tone", 240, kind="bed", src_start=4.0, dur=8.0)]
-    sound.mix({**_sheet_for(ep), "cues": cues}, lib, tmp_path / "mix.wav", ep)
+            _cue("@sfx/tone", 90, "s02", kind="bed", src_start=4.0, dur=8.0, fade_in=0.5)]
+    sound.mix(_sheet(*cues), lib, tmp_path / "mix.wav", ep)
     with wave.open(str(tmp_path / "mix.wav")) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2)[:, 0].astype(float)
     assert len(x) == 300 * 1600
@@ -311,5 +339,60 @@ def test_a_bed_source_a_few_frames_short_of_its_chunk_starts_earlier_to_cover_it
     ep = {"fps": 30, "shots": [_shot("s01", 30, {"kind": "bed", "at": 0, "hint": "@sfx/song"}),
                                _shot("s02", 30, {"kind": "bed", "at": 0, "hint": "@sfx/other"}),
                                _shot("s03", 33, {"kind": "bed", "at": 0, "hint": "@sfx/song"})]}
-    beds = [(c["at"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"]]
-    assert beds == [(0, "@sfx/song", 0.0, 1.0), (30, "@sfx/other", 0.0, 1.0), (60, "@sfx/song", 0.9, 1.1)]
+    beds = [(c["shot"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"]]
+    assert beds == [("s01", "@sfx/song", 0.0, 1.0), ("s02", "@sfx/other", 0.0, 1.0), ("s03", "@sfx/song", 0.9, 1.1)]
+
+
+@pytest.mark.parametrize(("cue", "message"), [
+    ({"ref": "@sfx/hit", "shot": "s01", "at": 5},
+     "cues[1] @sfx/hit s01+5: kind missing (ref, kind, shot, at are required)"),
+    ({"ref": "@sfx/hit", "kind": "hit", "at": 5},
+     "cues[1] @sfx/hit None+5: shot missing (ref, kind, shot, at are required)"),
+    ({**_cue("@sfx/hit", 5), "kind": "boom"},
+     "cues[1] @sfx/hit s01+5: kind 'boom' is not one of bed, hit, interjection, stinger, sfx"),
+])
+def test_a_cue_without_a_required_field_is_one_line(tmp_path, cue, message):
+    ep = {"fps": 30, "shots": [_shot("s01", 300)]}
+    assert sound.check(_sheet(_cue("@sfx/hit", 0), cue), ep, _hit_lib(tmp_path)) == [message]
+
+
+@needs_ffmpeg
+def test_a_hand_added_cue_needs_only_ref_kind_shot_and_at(tmp_path):
+    hit = _tone(tmp_path / "hit.wav", "anoisesrc=d=0.5:a=0.5")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.5, loudness=None))
+    ep = {"fps": 30, "shots": [_shot("s01", 90), _shot("s02", 90)]}
+    sheet = _sheet(*({"ref": "@sfx/hit", "kind": "hit", "shot": s, "at": at} for s in ("s01", "s02") for at in (0, 40)))
+    assert sound.check(sheet, ep, lib) == []
+    assert [(c["at"], c["src_start"], c["dur"], c["gain_db"]) for c in sound.placed(sheet, ep, lib)][1:3] == [
+        (40, 0.0, 0.5, 0.0), (90, 0.0, 0.5, 0.0)]
+    sound.mix(sheet, lib, tmp_path / "mix.wav", ep)
+    with wave.open(str(tmp_path / "mix.wav")) as w:
+        assert w.getnframes() == 180 * 1600
+
+
+def test_cli_cues_upgrade_rewrites_a_v1_sheet_with_its_hand_edits(tmp_path):
+    import json
+
+    from cf.rbx import __main__ as cli
+
+    video, _ = _video(tmp_path)
+    v1 = {"schema": "cf-rbx-sound/1", "fps": 30, "frames": 90, "cuts": [0, 45], "notes": "hand",
+          "cues": [_cue("@sfx/boom", 65, "s02", gain_db=-2.5)], "unplaced": []}
+    (video / "sound.json").write_text(json.dumps(v1))
+    assert cli.main(["cues", str(video), "--upgrade"]) == 0
+    up = json.loads((video / "sound.json").read_text())
+    assert (up["schema"], up["notes"], up["cues"][0]["at"], up["cues"][0]["gain_db"]) == (
+        "cf-rbx-sound/2", "hand", 20, -2.5)
+
+
+def test_cli_mix_warns_when_loudnorm_does_not_converge(tmp_path, capsys, monkeypatch):
+    from cf.rbx import __main__ as cli
+
+    video, lib_args = _video(tmp_path)
+    report = {"loudness": {"i": -15.2, "tp": -1.8, "lra": 3.0}, "samples": 90 * 1600, "converged": False,
+              "rounds": [{"normalization_type": "dynamic"}, {"normalization_type": "dynamic"}]}
+    monkeypatch.setattr(sound, "mix", lambda *a, **k: report)
+    assert cli.main(["mix", str(video), *lib_args]) == 0
+    out = capsys.readouterr().out
+    assert ("- WARN loudness -15.2 LUFS / -1.8 dBTP is not within 0.5 LU of -14 LUFS under -1.5 dBTP after 2 "
+            "loudnorm rounds") in out
