@@ -200,8 +200,8 @@ def upgrade(sheet: dict, episode: dict) -> dict:
     episode start, gets each cue's frame in the shot that holds it, provided the episode still has the length and
     shot starts it was drafted for; otherwise ``SheetError``. A bed with a ``dur`` that ends, at or after the end
     of the shot it starts in, on the next bed, on the episode end or on a cut before the next bed gets ``until``
-    there in place of ``dur``, so a later retime moves its end with that boundary. Every other field, hand edits included, is kept; a sheet with
-    nothing to change comes back as it is."""
+    there in place of ``dur``, so a later retime moves its end with that boundary. Every other field, hand edits
+    included, is kept; a sheet with nothing to change comes back as it is."""
     if sheet.get("schema") not in (SCHEMA, SCHEMA_V1):
         raise SheetError(f"sound.json: unknown schema {sheet.get('schema')!r}; expected {SCHEMA!r}")
     cuts, frames = _cuts(episode)
