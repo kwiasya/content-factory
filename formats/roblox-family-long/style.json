@@ -33,12 +33,15 @@
     "padding": { "x": 96, "y": 12 }
   },
   "sound": {
-    "hits_per_min": [15, 25],
-    "max_hits_per_s": 2,
+    "hits_per_min": [35, 65],
+    "max_hits_per_s": 4,
+    "generic_repeat_s": 3,
     "no_repeat_s": 20,
-    "palette_repeat_s": 10,
+    "palette_repeat_s": 8,
     "bed_silence_max_s": 0.25,
-    "bed_silence_marked_only": true
+    "bed_silence_marked_only": true,
+    "allow_loop": false,
+    "trim_peak_overshoot": true
   },
   "fonts": {
     "title": { "family": "Noto Sans", "weight": 700, "file": "fonts/rbx-noto-sans.ttf" },

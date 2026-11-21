@@ -23,6 +23,29 @@ def check_space(path: Path | str, floor_gb: float = 10) -> None:
                       f"{floor_gb:g} GiB required", str(path))
 
 
+FRAME_BYTES = round(1.19 * 1024 ** 2)
+FLOOR_GIB = 10
+
+
+def render_bytes(frames: int) -> int:
+    """Disk a render of that many frames needs: 1.19 MiB a frame plus the 10 GiB floor."""
+    return frames * FRAME_BYTES + FLOOR_GIB * 1024 ** 3
+
+
+def check_render_space(path: Path | str, frames: int) -> None:
+    """Before a render starts, require render_bytes(frames) free under the output path."""
+    path = Path(path).expanduser().resolve()
+    existing = path
+    while not existing.exists():
+        existing = existing.parent
+    free = shutil.disk_usage(existing).free
+    need = render_bytes(frames)
+    if free < need:
+        gib = 1024 ** 3
+        raise OSError(errno.ENOSPC, f"Insufficient render space for {frames} frames: {free / gib:.3f} GiB "
+                      f"available, {need / gib:.3f} GiB required", str(path))
+
+
 def frame_path(out: Path | str, frame: int, file_format: str = "PNG") -> Path:
     if file_format not in ("PNG", "WEBP"):
         raise ValueError(f"unsupported Roblox family frame format: {file_format!r}")

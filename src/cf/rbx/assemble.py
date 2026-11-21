@@ -1,7 +1,8 @@
 """Turn an episode and its rendered frames into props for ``overlays/rbxshort.mjs``.
 
-The builder renders one PNG per episode frame into one directory, named by the
-zero-based episode frame (``0000.png``, ``0001.png`` …). The assembler counts
+The builder renders one still per episode frame into one directory, named by the
+zero-based episode frame: PNG for the vertical preset (``0000.png``, ``0001.png`` …),
+lossless WebP for landscape (``0000.webp`` …), never both in one directory. The assembler counts
 insert frames from episode frame 0, so each insert's shot-local ``at`` gains the
 sum of the earlier shots' ``frames``. A frames directory that does not hold
 exactly frames 0 to N - 1 (N = the sum of the shots' frames) is refused.
@@ -13,16 +14,19 @@ import json
 import re
 from pathlib import Path
 
-FRAME = re.compile(r"^(\d+)\.png$")
+FRAME = re.compile(r"^(\d+)\.(?:png|webp)$")
+STILLS = (".png", ".webp")
 
 
 def check_frames(frames_dir: Path, total: int) -> None:
     """Refuse a frames directory that is not exactly 0..total-1, without renumbering."""
-    names = sorted(p.name for p in Path(frames_dir).iterdir() if p.suffix.lower() == ".png"
+    names = sorted(p.name for p in Path(frames_dir).iterdir() if p.suffix.lower() in STILLS
                    and not p.name.startswith("."))
+    if len({Path(name).suffix.lower() for name in names}) > 1:
+        raise ValueError(f"{frames_dir}: expected stills in one format (.png or .webp)")
     strays = [name for name in names if not FRAME.match(name)]
     if strays:
-        raise ValueError(f"{frames_dir}: PNGs not named by episode frame: {strays[:5]}")
+        raise ValueError(f"{frames_dir}: stills not named by episode frame: {strays[:5]}")
     numbers = {int(FRAME.match(name).group(1)) for name in names}
     missing = sorted(set(range(total)) - numbers)
     extra = sorted(numbers - set(range(total)))

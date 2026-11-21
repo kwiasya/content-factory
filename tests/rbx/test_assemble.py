@@ -71,3 +71,14 @@ def test_rbxshort_refuses_a_long_episode(tmp_path):
     frames = _frames(tmp_path / "frames", range(7))
     with pytest.raises(ValueError, match="rbxshort assembles letterbox Shorts; long uses rbxlong"):
         assembler_props({**EPISODE, "layout": "full"}, tmp_path, frames, None)
+
+
+def test_webp_frames_are_accepted_but_not_mixed_with_png(tmp_path):
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    for n in range(3):
+        (frames / f"{n:04d}.webp").write_bytes(b"webp")
+    check_frames(frames, 3)
+    (frames / "0003.png").write_bytes(b"png")
+    with pytest.raises(ValueError, match="one format"):
+        check_frames(frames, 4)

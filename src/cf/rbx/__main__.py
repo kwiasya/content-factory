@@ -1,16 +1,23 @@
-"""``python -m cf.rbx validate|props|cues|mix`` (``docs/rbx-episode.md``)."""
+"""``python -m cf.rbx validate|props|cues|mix|screens|render`` (``docs/rbx-episode.md``)."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
+import wave
 
 from pathlib import Path
 
 from cf import assets
-from cf.rbx import assemble, episode, sound, timing
+from cf.rbx import assemble, assemble_long, episode, sound, timing
+from cf.rbx.screens_cli import build_screens
 from cf.research.store import default_db_path
+
+REPO = Path(__file__).resolve().parents[3]
+BUILDER = REPO / "src" / "cf" / "rbx" / "blender" / "build.py"
 
 
 def _validate(args) -> int:
@@ -25,6 +32,20 @@ def _validate(args) -> int:
     return 1 if f.problems else 0
 
 
+def check_mix_length(audio: Path, doc: dict) -> None:
+    """Refuse a mix that is not a WAV or whose length differs from the episode's by more than one frame."""
+    try:
+        with wave.open(str(audio), "rb") as w:
+            seconds = w.getnframes() / w.getframerate()
+    except (wave.Error, EOFError) as e:
+        raise ValueError(f"{audio}: not a WAV ({e})") from None
+    fps = doc["fps"]
+    frames = sum(shot["frames"] for shot in doc["shots"])
+    if abs(seconds * fps - frames) > 1:
+        raise ValueError(f"{audio}: the mix runs {seconds * fps:.2f} frames, the episode {frames} frames at "
+                         f"{fps} fps; mix again after the cut changed")
+
+
 def _props(args) -> int:
     path = episode.episode_path(args.path)
     doc = episode.load(path)
@@ -32,9 +53,14 @@ def _props(args) -> int:
     if problems:
         print("\n".join(problems))
         return 1
+    audio = args.audio and Path(args.audio)
     try:
-        out = assemble.write_props(doc, path.parent, Path(args.frames), args.audio and Path(args.audio),
-                                   Path(args.out))
+        if args.kind == "long":
+            if audio:
+                check_mix_length(audio, doc)
+            out = assemble_long.long_props(path.parent, Path(args.frames), audio, Path(args.out))
+        else:
+            out = assemble.write_props(doc, path.parent, Path(args.frames), audio, Path(args.out))
     except ValueError as e:
         print(e)
         return 1
@@ -123,15 +149,48 @@ def _mix(args) -> int:
               f"{seam['after_start_db']:g} after: {'ok' if seam['ok'] else 'WARN'}")
         for w in sound.loop_warnings(sheet, ep):
             print(f"- WARN {w}")
-    for kind, limit in (("hit", sound.HIT_GAP_S), ("bed", sound.BED_GAP_S)):
-        g = sound.gaps(sheet, ep)[kind]
-        verdict = "ok" if g["max_s"] <= limit else "WARN"
-        print(f"largest {kind} gap: {g['max_s']:g} s (frames {g['from']}-{g['to']}) {verdict} (<= {limit:g} s)")
+    for line in gap_report(sheet, ep):
+        print(line)
     credits_path = video / "assets.json"
     doc = json.loads(credits_path.read_text(encoding="utf-8")) if credits_path.exists() else {}
     doc["sounds"] = sound.credits(sheet, library, ep)
     credits_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0
+
+
+def gap_report(sheet: dict, ep: dict) -> list[str]:
+    """The Shorts' largest hit and bed gap lines; a long mix is gated by its Format's sound tokens instead."""
+    if ep.get("format") == "roblox-family-long":
+        return []
+    lines = []
+    for kind, limit in (("hit", sound.HIT_GAP_S), ("bed", sound.BED_GAP_S)):
+        g = sound.gaps(sheet, ep)[kind]
+        verdict = "ok" if g["max_s"] <= limit else "WARN"
+        lines.append(f"largest {kind} gap: {g['max_s']:g} s (frames {g['from']}-{g['to']}) {verdict} "
+                     f"(<= {limit:g} s)")
+    return lines
+
+
+def _screens(args) -> int:
+    out = _video(args.path) / "screens"
+    out.mkdir(parents=True, exist_ok=True)
+    print(build_screens(out))
+    return 0
+
+
+def _render(args) -> int:
+    path = episode.episode_path(args.path)
+    blender = os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+    cmd = [blender, "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code", "1",
+           "--python", str(BUILDER), "--", str(path), "--out", str(Path(args.out).expanduser())]
+    for flag in ("shots", "frames", "audio"):
+        if getattr(args, flag):
+            cmd += [f"--{flag}", getattr(args, flag)]
+    if args.blend:
+        cmd.append("--blend")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO / "src"), env.get("PYTHONPATH")) if p)
+    return subprocess.run(cmd, env=env).returncode
 
 
 def _library_args(p) -> None:
@@ -146,10 +205,14 @@ def main(argv: list[str] | None = None) -> int:
                                         "action library")
     v.add_argument("path", help="episode.json or a Video folder holding it")
     v.set_defaults(func=_validate)
-    p = sub.add_parser("props", help="write overlays/rbxshort.mjs props from an episode and its frames")
+    p = sub.add_parser("props", help="write overlays/rbxshort.mjs (short) or overlays/rbxlong.mjs (long) props from "
+                                     "an episode and its frames")
     p.add_argument("path", help="episode.json or a Video folder holding it")
-    p.add_argument("--frames", required=True, help="directory of NNNN.png by episode frame")
-    p.add_argument("--audio", help="WAV of the mix (omit for a silent picture)")
+    p.add_argument("--kind", choices=("short", "long"), default="short",
+                   help="short: rbxshort.json for a letterbox Short; long: rbxlong.json for a full long episode")
+    p.add_argument("--frames", required=True, help="directory of NNNN.png (or .webp, long) by episode frame")
+    p.add_argument("--audio", help="WAV of the mix (omit for a silent picture); long refuses one more than a frame "
+                                   "off the episode length")
     p.add_argument("--out", required=True, help="props JSON to write")
     p.set_defaults(func=_props)
     c = sub.add_parser("cues", help="draft sound.json, the cue sheet, from the episode's sound hints")
@@ -165,6 +228,17 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--out", help="WAV to write (default: <video>/audio/mix.wav)")
     _library_args(m)
     m.set_defaults(func=_mix)
+    sc = sub.add_parser("screens", help="draw the screen library into <video>/screens (screens/<id>.png)")
+    sc.add_argument("path", help="episode.json or a Video folder holding it")
+    sc.set_defaults(func=_screens)
+    r = sub.add_parser("render", help="build and render the episode's shots in Blender (CF_BLENDER)")
+    r.add_argument("path", help="episode.json or a Video folder holding it")
+    r.add_argument("--out", required=True, help="render directory (frames/ inside)")
+    r.add_argument("--shots", help="comma-separated shot ids (default: all)")
+    r.add_argument("--frames", help="episode frames to render, e.g. 0-59")
+    r.add_argument("--audio", help="WAV of the mix for the assembler props")
+    r.add_argument("--blend", action="store_true", help="also save each built shot as <out>/<shot>.blend")
+    r.set_defaults(func=_render)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

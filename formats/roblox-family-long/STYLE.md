@@ -22,10 +22,11 @@ The Family Home set, `family_home`, with rooms `living`, `lil`, `kitchen`, `hall
 
 ## Sound recipe
 
-The long Format keeps the Short's recipe, with its own density tokens (`style.json` `sound`):
+The long Format keeps the Short's density (author decision): about 50 hits a minute, as `beats.md` places them. Its tokens are in `style.json` `sound`:
 
-- Hits: 15–25 per minute (`hits_per_min`), never more than 2 in any 1 s (`max_hits_per_s`).
-- No sound repeats within 20 s (`no_repeat_s`). The one exception is a role's own palette sound, which may repeat after 10 s (`palette_repeat_s`).
+- Hits: 35–65 per minute in any rolling 60 s (`hits_per_min`), at most 4 in any 1 s (`max_hits_per_s`). Both only warn.
+- A generic hit (whoosh, pop, click) may repeat after 3 s (`generic_repeat_s`). A meme or stinger never repeats within 20 s (`no_repeat_s`); a role's own palette sound may repeat after 8 s (`palette_repeat_s`).
+- The mix never loops (`allow_loop` false): the bed runs once through the 5 minutes. A measured true-peak overshoot is trimmed (`trim_peak_overshoot`).
 - The bed changes on beat turns. A silence in the bed longer than 0.25 s (`bed_silence_max_s`) is allowed only when it is marked as meant (`bed_silence_marked_only`), e.g. a dead stop 10–12 frames before a punchline.
 - Each character keeps a fixed reaction palette for the whole Video (listed in the Video's `brief.md`).
 - Loudness −14 LUFS ±1, true peak ≤ −1 dBTP.

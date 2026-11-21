@@ -734,7 +734,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
 
 
 def contact_sheet(frames, out: Path | str, *, columns: int = 4, tile_width: int = 270) -> Path:
-    """Tile picture-window PNGs in input order using FFmpeg on PATH."""
+    """Tile picture-window stills (PNG or WebP) in input order using FFmpeg on PATH."""
     frames = [Path(path).expanduser().resolve(strict=True) for path in frames]
     if not frames:
         raise ValueError("a contact sheet needs at least one frame")
