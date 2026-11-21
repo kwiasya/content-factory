@@ -999,9 +999,13 @@ def build(out_dir, only=None, previews=True):
                               gesture.loop, gesture.markers, gesture.tags, gesture.notes))
     for solver in solvers.values():
         solver.close()
+    from cf.rbx.blender import gestures as self_made
+
     for entry, action in zip(entries, actions):
         if entry["loop"] and "locomotion" in entry["tags"]:
             entry["travel_mps"] = travel_speed(rig, action, entry["frame_range"][1])
+        if entry["id"] in self_made.TRAVEL_MPS:
+            entry["travel_mps"] = self_made.TRAVEL_MPS[entry["id"]]
         offset = root_offset(rig, action, entry["frame_range"][1])
         if math.hypot(*offset) > ROOT_OFFSET_MIN_M:
             entry["root_offset"] = offset
@@ -1045,6 +1049,9 @@ def main(argv):
     parser.add_argument("--no-previews", action="store_true")
     args = parser.parse_args(argv)
     only = {i for i in args.only.split(",") if i}
+    from cf.rbx.blender import gestures as self_made
+
+    GESTURES.update(self_made.GESTURES)
     aliases = {name for take in TAKES.values() for name, _ in take.aliases}
     unknown = only - set(TAKES) - aliases - set(GESTURES)
     if unknown:

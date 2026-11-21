@@ -49,6 +49,7 @@ from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
+from cf.rbx.blender.gestures import POCKET
 from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
@@ -64,7 +65,7 @@ HOUSE_MANIFEST = SERIES / "sets" / "manifest.json"
 FACES_MANIFEST = SERIES / "faces" / "manifest.json"
 PLACEHOLDER_SIZE_M = 0.3
 PLACEHOLDER_COLOR = (0.95, 0.55, 0.12, 1.0)
-BODY_SPOTS = {"back_pocket": (0.3, -0.33, 0.74), "front_pocket": (0.3, 0.16, 0.74), "belt": (0.0, 0.18, 0.9)}
+BODY_SPOTS = {"back_pocket": POCKET, "front_pocket": (POCKET[0], 0.16, POCKET[2]), "belt": (0.0, 0.18, 0.9)}
 
 
 def load_faces(path: Path = FACES_MANIFEST) -> dict[str, Path]:

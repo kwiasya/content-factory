@@ -214,3 +214,18 @@ for tick in range(fall.frame_range[1] * 32 + 1):
                          env={**os.environ, "PYTHONPATH": str(script.parents[3])},
                          capture_output=True, text=True, timeout=60)
     assert run.returncode == 0, (run.stdout + run.stderr)[-3000:]
+
+
+def test_the_library_builder_takes_the_self_made_gestures_with_their_travel(tmp_path):
+    blender = Path(os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
+    if not blender.is_file() or not (library_dir().parent / "cast" / "cast.blend").is_file():
+        pytest.skip("requires Blender and the Bacon Hair cast")
+    script = Path(__file__).resolve().parents[2] / "src/cf/rbx/blender/actions.py"
+    run = subprocess.run([str(blender), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script), "--", "--only", "walk_backward,faceplant",
+                          "--out", str(tmp_path), "--no-previews"], capture_output=True, text=True, timeout=300,
+                         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src")})
+    assert run.returncode == 0, (run.stdout + run.stderr)[-3000:]
+    library = load_library(tmp_path)
+    assert set(library.entries) == {"walk_backward", "faceplant"}
+    assert library.resolve(clip="walk_backward").travel_mps == pytest.approx(0.471, abs=0.002)
