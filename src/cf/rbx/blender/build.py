@@ -6,8 +6,8 @@ From the repository root, with the series assets built::
         --python src/cf/rbx/blender/build.py -- EPISODE --out DIR \\
         [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
 
-Each shot is built in a fresh file: its room from ``sets/house.blend`` (manifest
-``sets/manifest.json``), its cast from ``cast/cast.blend``, their clips from
+Each shot is built in a fresh file: its room from its set (``cf.rbx.blender.sets``:
+``house`` or ``family_home``), its cast from ``cast/cast.blend``, their clips from
 ``actions/actions.blend`` and ``library.json``, faces from ``faces/manifest.json``,
 props from ``props/manifest.json``. The episode must validate.
 Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
@@ -53,15 +53,16 @@ from cf.rbx.blender.gestures import POCKET
 from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
+from cf.rbx.blender.screens import set_image
+from cf.rbx.blender.sets import append_room
 from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, make_camera,
                                   plan_camera, pov_framing, rig_heads)
-from cf.rbx.episode import episode_path as episode_file, load, validate
+from cf.rbx.episode import episode_path as episode_file, load, screen_image, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import PropSpec, load_props
-from cf.rbx.timing import derive_speeds
+from cf.rbx.timing import SET_MANIFESTS, derive_speeds
 
 SERIES = series_root()
-HOUSE_MANIFEST = SERIES / "sets" / "manifest.json"
 FACES_MANIFEST = SERIES / "faces" / "manifest.json"
 PLACEHOLDER_SIZE_M = 0.3
 PLACEHOLDER_COLOR = (0.95, 0.55, 0.12, 1.0)
@@ -71,19 +72,6 @@ BODY_SPOTS = {"back_pocket": POCKET, "front_pocket": (POCKET[0], 0.16, POCKET[2]
 def load_faces(path: Path = FACES_MANIFEST) -> dict[str, Path]:
     doc = json.loads(path.read_text(encoding="utf-8"))
     return {face["key"]: path.parent / face["file"] for face in doc["faces"]}
-
-
-def append_room(scene, house: dict, room: str) -> dict:
-    """Link the room collection (not its preview lights) and return its manifest entry."""
-    spec = house["rooms"][room]
-    blend = HOUSE_MANIFEST.parent / house["blend"]
-    with bpy.data.libraries.load(str(blend), link=False) as (_, target):
-        target.collections = [spec["collection"]]
-    collection, = target.collections
-    scene.collection.children.link(collection)
-    for layer in bpy.context.view_layer.layer_collection.children[collection.name].children:
-        layer.exclude = layer.name == spec["preview_lighting"]
-    return spec
 
 
 def _unwrapped(facings):
@@ -250,12 +238,23 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     return camera
 
 
-def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, library: ActionLibrary,
-               faces: dict[str, Path], props: dict[str, PropSpec]):
+def key_screens(shot: dict, room: dict, start: int, episode_dir: Path) -> None:
+    """Show each of the room's screens from the shot's first frame and switch it on each ``screens`` entry."""
+    manifest_dir = SERIES / SET_MANIFESTS[shot["set"]].parent
+    for surface, screen in room.get("screens", {}).items():
+        frames = sorted({0, *(e["at"] for e in shot.get("screens", ()) if e["surface"] == surface)})
+        for f in frames:
+            image = screen_image(shot, surface, f, room, episode_dir=episode_dir, manifest_dir=manifest_dir)
+            if image is not None:
+                set_image(bpy.data.objects[screen["object"]], screen["uv_bounds"], image, start + f)
+
+
+def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionLibrary,
+               faces: dict[str, Path], props: dict[str, PropSpec], episode_dir: Path):
     """Build one shot into an empty scene, with a frame handler that switches its faces."""
     fps = episode["fps"]
     aspect = episode.get("aspect", "vertical")
-    room = append_room(scene, house, shot["room"])
+    room = append_room(scene, shot["set"], shot["room"])
     apply_look(scene, fps=fps, light=shot.get("light", "day"), aspect=aspect, practicals=room.get("practicals", ()))
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
     rigs, characters, switches = {}, {}, []
@@ -267,13 +266,14 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
         rigs[handle] = bpy.data.objects[character.armature]
         characters[handle] = character
         key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start,
-                 plan.seat_lift(entry, shot["set"], library, shot["frames"]))
+                 plan.seat_lift(entry, shot["set"], library, shot["frames"], room))
         entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
         play_clips(character, entry, library, start, shot["frames"], fps)
         if "faces" in entry:
             switches.append((character, entry["faces"]))
     key_look_at(scene, shot, characters, start)
     key_set_state(shot, room, start, fps)
+    key_screens(shot, room, start, episode_dir)
     marks, slots = room_anchors(room)
     objects = {prop["id"]: prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
     hide_unlisted(objects, shot, start=start)
@@ -307,7 +307,6 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     if problems:
         raise ValueError("the episode does not validate:\n" + "\n".join(problems))
     clock = Clock(episode)
-    house = json.loads(HOUSE_MANIFEST.read_text(encoding="utf-8"))
     library = load_library()
     faces = load_faces()
     props = load_props()
@@ -326,7 +325,8 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
         start, end = clock.span(shot_id)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
-        build_shot(scene, episode, shot, start, house=house, library=library, faces=faces, props=props)
+        build_shot(scene, episode, shot, start, library=library, faces=faces, props=props,
+                   episode_dir=episode_file(episode_path).parent)
         if save_blend:
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
         wanted = [f for f in range(start, end) if frames is None or f in frames]

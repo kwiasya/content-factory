@@ -97,31 +97,70 @@ def clip_influence(segments: list[dict], index: int, f: int) -> float:
 SEATED_HIPS_M = 0.42
 SEAT_HEIGHT_M = {"family_home": {"sofa": 0.469, "seat_big": 0.459, "seat_lil": 0.459, "seat_mom": 0.459,
                                  "seat_dad": 0.459}}
+SEAT_FOOTPRINT_M = {"family_home": {"Lounge sofa": 0.469}}
 
 
-def seat_lift(entry: dict, set_id: str, library, frames: int) -> list[float]:
-    """Metres to raise a cast root on each shot frame so a seated clip (tagged ``sit``) sits on its seat.
+def _inside(xy, polygon) -> bool:
+    x, y = xy
+    hit = False
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            hit = not hit
+    return hit
 
-    The seated clips put the hips at SEATED_HIPS_M; a seat mark of the set (SEAT_HEIGHT_M), where the
-    entry stands or its path ends, is that much higher. The lift follows the seated clips' weight
-    in the clip stack, so it eases in with the sit and out with the next clip.
+
+def _pose_kind(tags) -> str | None:
+    if "sit" in tags:
+        return "sit"
+    if "fall" in tags or "floor" in tags:
+        return "lie"
+    return None
+
+
+def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None = None) -> list[float]:
+    """Metres to raise a cast root on each shot frame so a seated or lying body rests on the furniture.
+
+    A seated clip (tagged ``sit``) puts the hips at SEATED_HIPS_M; on a seat mark of the set
+    (SEAT_HEIGHT_M), where the entry stands or its path ends, the root rises by the seat height
+    minus that. A lying clip (tagged ``fall`` or ``floor``) lies at floor height; when the body lands
+    on the seat mark, or (with the room) inside a seat footprint (SEAT_FOOTPRINT_M) at the end point
+    plus the clip's ``root_offset``, the root rises to the seat top. Each lift follows its clip's
+    weight in the clip stack, so it eases in and out with the clip.
     """
-    path = entry.get("path") or [entry]
-    seat = SEAT_HEIGHT_M.get(set_id, {}).get(path[-1].get("mark"))
-    if seat is None:
-        return [0.0] * frames
+    end = (entry.get("path") or [entry])[-1]
+    seat = SEAT_HEIGHT_M.get(set_id, {}).get(end.get("mark"))
     segments = clip_segments(entry)
-    seated = [("sit" in library.entries[s.get("clip") or s["pose"]].tags) for s in segments]
-    lift = []
+    marks = room["floor_marks"] if room else {}
+    lifts = []
+    for segment in segments:
+        spec = library.entries[segment.get("clip") or segment["pose"]]
+        kind = _pose_kind(spec.tags)
+        lift = 0.0
+        if kind == "sit" and seat is not None:
+            lift = seat - SEATED_HIPS_M
+        elif kind == "lie":
+            lift = seat or 0.0
+            if room and set_id in SEAT_FOOTPRINT_M and ("mark" not in end or end["mark"] in marks):
+                x, y = point(end, marks)
+                offset = getattr(spec, "root_offset", None) or (0.0, 0.0)
+                turn = math.radians(root_track(entry, marks, frames)[-1][2])
+                landing = (x + offset[0] * math.cos(turn) - offset[1] * math.sin(turn),
+                           y + offset[0] * math.sin(turn) + offset[1] * math.cos(turn))
+                lift = max([lift] + [height for name, height in SEAT_FOOTPRINT_M[set_id].items()
+                                     if name in room.get("footprints", {})
+                                     and _inside(landing, [tuple(v) for v in room["footprints"][name]])])
+        lifts.append(lift)
+    if not any(lifts):
+        return [0.0] * frames
+    out = []
     for f in range(frames):
-        weight, above = 0.0, 1.0
+        total, above = 0.0, 1.0
         for i in reversed(range(len(segments))):
             w = clip_influence(segments, i, f)
-            if seated[i]:
-                weight += w * above
+            total += lifts[i] * w * above
             above *= 1.0 - w
-        lift.append((seat - SEATED_HIPS_M) * weight)
-    return lift
+        out.append(total)
+    return out
 
 
 def clip_elapsed(segment: dict, f: int) -> float:

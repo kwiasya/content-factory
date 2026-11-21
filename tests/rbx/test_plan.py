@@ -124,3 +124,23 @@ def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
     assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "house", library, 2) == [0.0] * 2
     out = {"role": "dad", "mark": "sofa", "clip": [{"clip": "sit_idle", "at": 0}, {"clip": "walk", "at": 4}]}
     assert plan.seat_lift(out, "family_home", library, 9)[8] == pytest.approx(0.0)
+
+
+def test_a_body_that_lands_lying_on_the_sofa_rests_on_its_cushions():
+    from types import SimpleNamespace
+
+    library = SimpleNamespace(entries={
+        "run": SimpleNamespace(tags=("locomotion",), root_offset=None),
+        "faceplant": SimpleNamespace(tags=("faceplant", "fall"), root_offset=(0.0, 1.25)),
+        "lie_floor": SimpleNamespace(tags=("floor", "reaction"), root_offset=None)})
+    room = {"floor_marks": {"rug": {"location": [0, 0, 0], "facing_deg": 0}},
+            "footprints": {"Lounge sofa": [[-3.8, -0.9], [-2.1, -0.9], [-2.1, 1.1], [-3.8, 1.1]]}}
+    cushion = plan.SEAT_FOOTPRINT_M["family_home"]["Lounge sofa"]
+    leap = {"role": "lil_bro", "mark": "rug", "facing": 90, "path": [{"pos": [-1.7, 0.2], "at": 4}],
+            "clip": [{"clip": "run", "at": 0}, {"clip": "faceplant", "at": 4}]}
+    z = plan.seat_lift(leap, "family_home", library, 12, room)
+    assert z[0] == 0.0 and z[11] == pytest.approx(cushion)
+    short = dict(leap, facing=270)
+    assert plan.seat_lift(short, "family_home", library, 12, room)[11] == 0.0
+    buried = {"role": "lil_bro", "pos": [-3.0, 0.1], "pose": "lie_floor"}
+    assert plan.seat_lift(buried, "family_home", library, 2, room) == pytest.approx([cushion] * 2)
