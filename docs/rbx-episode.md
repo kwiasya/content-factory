@@ -279,6 +279,82 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 | `offscreen` | no | `true`: the interjection comes from a role that is not in the shot |
 | `hint` | no | free text, e.g. `"vine boom"`, `"nooo"` |
 
+## Mix
+
+video-sound turns the sound hints into `audio/mix.wav` with two commands (`src/cf/rbx/sound.py`). The Library is opened read-only; `--shared-root` and `--db` pick another one.
+
+```
+python -m cf.rbx cues <episode.json | video folder> [--force | --upgrade]
+python -m cf.rbx mix <episode.json | video folder> [--out <wav>]
+```
+
+- **`cues`** drafts `sound.json`, the cue sheet, next to `episode.json`. It keeps an existing sheet unless `--force` is given, so hand edits survive. It prints the hints it could not place: a hint whose text has no `@<category>/<name>` ref the Library resolves (a fridge door, a sniff) goes to `unplaced`; add a cue for it by hand. `--upgrade` rewrites a `cf-rbx-sound/1` sheet as `cf-rbx-sound/2` and anchors bed ends (below), keeping everything else in it.
+- **`mix`** drafts the sheet when it is missing, mixes it, prints the length, loudness, the gap report and, for a loop, the seam report, and writes the credit of every used sound to `assets.json` `sounds`; every other key of that file stays.
+
+### Cue sheet
+
+`cf-rbx-sound/2`: `fps`, `cues` and `unplaced`, plus any notes. Like the episode's own sound hints, every frame counts in its shot, so a retime moves every cue with its shot. A cue is:
+
+| Field | Required | Value |
+|---|---|---|
+| `ref` | yes | the Library ref, e.g. `@sfx/vine-boom-sound-effect-kt89xiq` |
+| `kind` | yes | `bed`, `hit`, `interjection`, `stinger` or `sfx` (`SOUND_KINDS`) |
+| `shot` | yes | the shot it starts in |
+| `at` | yes | its frame in that shot, `0 <= at <` the shot's `frames` |
+| `src_start` | no (0) | seconds into the source where it starts |
+| `dur` | no (to the source's end) | seconds it plays |
+| `until` | no | a bed only, in place of `dur`: `{shot, at}`, the point it plays to, with `at` up to the shot's `frames`, or `"end"`, the episode end however the shots are retimed; `mix` works out `dur` from the current episode |
+| `silence_before`, `silence_after` | no (false) | a bed only: `true` marks the silence before this bed (after the bed before it), or after this bed (before the next bed or the episode end), as meant, e.g. a bed that cuts dead before a drop |
+| `gain_db` | no (0) | the gain applied to the source |
+| `fade_in`, `fade_out` | no (0) | seconds |
+
+An `unplaced` entry has `shot`, `at`, `kind` and `hint`.
+
+A `cf-rbx-sound/1` sheet counts `at` from the episode start and records the episode's `frames` and shot starts (`cuts`). `mix` reads it as version 2, and `cues --upgrade` rewrites it, provided the episode still has that length and those shot starts. Otherwise its frames cannot be moved with their shots, and both refuse it.
+
+How `cues` drafts it:
+
+- **Refs.** A hint's first resolving ref becomes the cue; a `bed` hint may name several, played in order (`@sfx/a into @sfx/b`).
+- **Onset.** A cue starts at its source's onset, the first moment above −40 dBFS, so a hit lands on its frame.
+- **Gain.** Each cue is brought to its kind's target from the loudness of the window it plays (`src_start` for `dur`): bed −24, hit −16, stinger −15, interjection −14, sfx −18 LUFS. A window under 0.4 s (one loudness block), or a silent one, falls back to the Library's measured loudness of the file, or to a loudnorm measurement of it when the Library has none. The gain is lowered until the window's true peak stays at −1 dBTP, within −30 to +12 dB. The Pack spans about −26 to +5 LUFS, and a song's intro can sit 10 LU under the song, so this step keeps one meme from drowning the next.
+- **Length.** A one-shot plays to its end, at most 1.5 s for a hit, 2.5 s for a stinger and 2 s for an interjection or an sfx, with a 0.05 s fade when it is cut.
+- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end.
+  - The span plays its songs in order, each as one continuous run to its end, the last one looping. A continuing song is one cue, with one gain and no fades inside it.
+  - The run that reaches the span's end is anchored there with `until` (the next bed's frame in its shot, or `"end"` at the episode end). A retime inside the span then moves the bed's end with that boundary.
+  - A song used again in a later span continues where it stopped, from its onset once less than 1 s of it is left.
+  - When the music would run out less than 0.25 s before the span ends, it starts that much earlier in the source to cover the span, never before its onset. A source too short even for that leaves the rest of the span silent instead of restarting for a few frames.
+  - Bed cues fade 0.02 s at both edges.
+  - The spans come from the episode's bed hints alone. A span longer than 4 s is one run, and the gap report warns about it.
+
+### Mix
+
+- **Checks.** Before mixing, `mix` checks the sheet against `episode.json`, which places every cue by its shot and sets the length. Nothing is written on a refusal. It refuses:
+  - a sheet at another `fps`, or a version 1 sheet it cannot upgrade;
+  - a sheet with no cues;
+  - each cue that no longer fits: its shot is gone, or `at` is not below the shot's `frames`. Every other cue keeps its place and its hand edits;
+  - each bad cue, one line apiece (`cues[k] <ref> <shot>+<at>: …`): a required field missing, an unknown `kind`, a ref not in the Library, a missing file, `at` below 0, a field that is not a number (or is negative), `dur` not above 0, fades longer than `dur`, or a cue that plays past the end of its source;
+  - each bed that ends past the next bed, or, without `until`, stops short of it in a later shot while its source has not run out: a retime has moved it off its boundary. `cues --upgrade` anchors every bed that ends, at or after the end of its own shot, on the next bed, on the episode end (as `"end"`, also replacing an older `{last shot, its frames}`), or on a cut before the next bed (a bed that cuts dead with the picture); run it before a retime;
+  - each silence of more than 0.25 s (`MIN_PIECE_S`) between a bed and the next bed or the episode end, whatever its cause (a source that ran out, a retime), unless `silence_before` on the next bed or `silence_after` on the bed marks it as meant;
+  - a bed whose `until` is gone or not after its start, or that needs more of its source than there is;
+  - a raw mix at or below `cf.render_check.SILENCE_LUFS`, before any gain is applied, so silence never becomes amplified noise.
+- **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to its episode frame, then `amix normalize=0`, padded and trimmed to exactly the episode (`frames` × 48000 / `fps` samples). A cue that runs past the episode end stops there with a fade of at least 15 ms, and the last 15 ms of the mix fade out.
+- **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds until it is within ±0.5 LU (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`). `mix` prints each round's normalization type, and a `- WARN` line when the result is not within ±0.5 LU under −1.5 dBTP. loudnorm falls back to `dynamic` when the measured loudness range is 0 (a steady sound, however long) or when the gain it needs would push the true peak over −1.5 dBTP. The WAV is 16-bit stereo 48 kHz.
+- **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`. A bed cue that goes on with the same song exactly where the cue before it stopped is not a change.
+- **Loop.** A sheet with `"loop": true` at the top makes a seamless loop; without it, `mix` writes the same bytes as before. In a loop:
+  - a bed's `until` may come before its start: the bed plays through the episode end and goes on from frame 0, as one cue with one gain. `until` at the cue's own start, or a cue longer than the loop, is refused. `cues --upgrade` keeps a wrapped `until` and hand-set `src_start` values;
+  - every cue that runs past the end, bed or one-shot, is laid back onto the start of the mix, not cut, and nothing fades at the end;
+  - the limiter and `loudnorm` run on the mix padded with its last second before it and its first second after it, and the padding is trimmed off, so their state is the same on both sides of the seam. A round that falls back to `dynamic` prints a `- WARN`, since its gain then rides differently on the two sides;
+  - checks and gaps go around the seam: the bed after the last is the first, a loop later, so a silence at the end and one at the start count as one stretch (`silence_after` on the last bed or `silence_before` on the first marks it as meant), and a wrapped bed must stop before the first bed starts. Hit and bed-change gaps may run from late in the loop to early in it (`to` before `from`); frame 0 is no mark, and a bed that wraps over it, or goes on there with the song that ends the loop, is no change;
+  - `mix` prints a `- WARN` for each fade at the seam: `fade_in` on a bed that starts at frame 0 with no bed wrapping over it, or `fade_out` on a bed that ends at the episode end. Drafted beds have 20 ms edge fades, so set those to 0 or wrap the last bed;
+  - `mix` prints the seam report (`sound.seam`): the sample jump across the seam against the file's 99.9th-percentile jump between neighbouring samples, and the RMS of the last and first 20 ms against the 250 ms beside each. It is `ok` when the jump is within that percentile and each edge is within 3 dB of its neighbour, else `WARN`.
+- **Credits.** `assets.json` `sounds` lists each used sound in order of first use, with these fields:
+  - `title` and `page_url`, from the Pack sidecar `_meta/<file>.json` when there is one. The fields are read at the sidecar's top level or under `sidecar`, where the elevenlabs Pack keeps them;
+  - `ref`, `pack` and `file`;
+  - `licence`: the Library's rights when they are set (not `unknown`), else the sidecar's licence, else `unknown`;
+  - `used_as`: the cue kinds.
+
+Then `python -m cf.rbx props … --audio audio/mix.wav` puts the mix into the assembler props.
+
 ## Episode builder
 
 `src/cf/rbx/blender/build.py` builds and renders the shots in Blender, one fresh file per shot, from the series assets (house, cast, action library, faces, props); `src/cf/rbx/plan.py` holds its per-frame planning without Blender. The episode must validate. Run it from the repository root:
@@ -295,7 +371,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
 - **Night.** At `light: night` the key and fill dim to greyish blue tints, the picture keeps the look's night `saturation_ratio` of its saturation (so the carpet reads dark blue-grey), the window views darken to the night window tint, and a `pov_hands` shot gets the night hands fill (`hands_fill_watts`) in place of the dimmed face fill.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
-- **Not built yet:** guest roles (the cast lane builds the family roles only), sound hints, room practicals.
+- **Not built yet:** guest roles (the cast lane builds the family roles only), room practicals. Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
 
 ## Prop library
