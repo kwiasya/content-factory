@@ -363,7 +363,7 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
     overflow = _overflow(plan, points, aspect)
     if overflow > 1.0 or blocked(plan):
         print(f"WARN frame_wide {name}: the cast reaches {overflow:.2f} of the half frame"
-              + (" and a wall hides part of it" if blocked(plan) else ""))
+              + (" and the room hides a face from the camera" if blocked(plan) else ""))
     return plan
 
 
