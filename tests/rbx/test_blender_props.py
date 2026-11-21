@@ -114,7 +114,10 @@ row = json.loads(manifest.read_text())["props"][0]
 (sources[0] / "model-0.glb").unlink()
 lib.CATALOGUE.update(second=("model-1.glb", .3), paint_tray=(None, .42))
 lib.build(sources, out)
-assert json.loads(manifest.read_text())["props"][0] == row
+built_rows = json.loads(manifest.read_text())["props"]
+assert built_rows[0] == row
+assert all(entry.keys() == row.keys() for entry in built_rows)
+assert json.loads((out / "extras.json").read_text())["paint_tray"]["carry"][2] > 0
 props = load_props(manifest)
 assert list(props) == ["first", "second", "paint_tray"]
 assert props["second"].file.read_bytes() == burger.read_bytes()
@@ -147,7 +150,10 @@ def test_story_models_have_credit_at_both_detail_levels_and_a_textured_cover(tmp
            "--downloads", str(burger), "--downloads", str(gadgets), "--downloads", str(truck)]
     run = subprocess.run(cmd, env={**os.environ, "PYTHONPATH": str(SRC)}, capture_output=True, text=True, timeout=180)
     assert run.returncode == 0, (run.stdout + run.stderr)[-4000:]
-    props = load_props(tmp_path / "manifest.json")
+    manifest = tmp_path / "manifest.json"
+    legacy_fields = {"id", "file", "size_m", "grip", "title", "author", "licence", "source"}
+    assert all(row.keys() == legacy_fields for row in json.loads(manifest.read_text())["props"])
+    props = load_props(manifest)
     assert {"burger", "ps5", "dualsense", "iphone", "rc_truck", "game_case", "transmitter", "paintbrush",
             "paint_tray", "plate", "cloche", "sponge", "basketball", "dishes", "cable_plug", "short_cable",
             "tea_towel", "plate_2", "plate_3", "plate_4"} <= props.keys()

@@ -6,6 +6,7 @@ its model file (relative to the manifest), its size across in metres at role sca
 space) and its credit (title, author, licence, source). A model's origin is its
 bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
 ``CATALOGUE``: downloads and original models with credit in glTF ``asset.extras``.
+An optional sibling ``extras.json`` maps prop IDs to ``carry`` and ``lod_file``.
 A carrier may define its local ``carry`` point in metres. Pass ``prefer_lod=True``
 to load the optional decimated model at the same size and grip.
 """
@@ -87,15 +88,18 @@ def _model_path(raw, directory: Path, where: str) -> Path:
     return directory / file
 
 
-def _prop(raw, directory: Path, prefer_lod: bool) -> PropSpec:
-    if not isinstance(raw, dict) or not FIELDS <= raw.keys() <= FIELDS | {"carry", "lod_file"}:
-        raise ValueError(f"a prop needs exactly the fields {sorted(FIELDS)} with optional carry and lod_file")
+def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
+    if not isinstance(raw, dict) or raw.keys() != FIELDS:
+        raise ValueError(f"a prop needs exactly the fields {sorted(FIELDS)}")
     where = f"prop {raw['id']!r}"
     if not (isinstance(raw["id"], str) and ID.fullmatch(raw["id"])):
         raise ValueError(f"{where}: invalid id")
     file = _model_path(raw["file"], directory, f"{where}: file")
-    lod = _model_path(raw["lod_file"], directory, f"{where}: lod_file") if "lod_file" in raw else None
-    carry = _vector(raw["carry"], f"{where}: carry") if "carry" in raw else None
+    options = extras.get(raw["id"], {})
+    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file"}:
+        raise ValueError(f"{where}: extras accepts only carry and lod_file")
+    lod = _model_path(options["lod_file"], directory, f"{where}: lod_file") if "lod_file" in options else None
+    carry = _vector(options["carry"], f"{where}: carry") if "carry" in options else None
     if type(raw["size_m"]) not in (int, float) or raw["size_m"] <= 0:
         raise ValueError(f"{where}: size_m must be a positive number of metres")
     if not isinstance(raw["grip"], dict) or set(raw["grip"]) != set(HANDS):
@@ -118,9 +122,13 @@ def load_props(path: Path | str | None = None, *, prefer_lod: bool = False) -> d
     doc = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA or not isinstance(doc.get("props"), list):
         raise ValueError(f"{path}: expected {SCHEMA} with a props list")
+    sidecar = path.with_name("extras.json")
+    extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
+    if not isinstance(extras, dict):
+        raise ValueError(f"{sidecar}: expected an object keyed by prop id")
     props = {}
     for raw in doc["props"]:
-        prop = _prop(raw, path.parent, prefer_lod)
+        prop = _prop(raw, path.parent, extras, prefer_lod)
         if prop.id in props:
             raise ValueError(f"{path}: duplicate prop id {prop.id!r}")
         props[prop.id] = prop

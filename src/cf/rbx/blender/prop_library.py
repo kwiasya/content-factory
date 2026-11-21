@@ -39,9 +39,6 @@ GRIP_FORWARD_M = 0.05
 GRIP_OUT_M = 0.03
 
 
-# In idle world axes: how far the model's origin is outside and ahead of the
-# hand joint, and how far up the model the hand makes contact. Mirrored per hand.
-# Flat props project from the fingertips. Tall props meet the hand at a handle or rim.
 HAND_CONTACT = {
     "ps5": (.09, .15, .46),
     "dualsense": (.090, .160, .066),
@@ -63,7 +60,11 @@ HAND_CONTACT = {
 
 
 def grips(height: float, prop_id: str = "") -> dict:
-    """Place the designated contact on each idle fist and express the transform in bone space."""
+    """Express idle contact in bone space, mirroring the outside distance per hand.
+
+    HAND_CONTACT measures how far the model origin is outside and ahead of the joint,
+    and how far up the model the fist meets the handle or rim.
+    """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rig = bpy.data.objects[append_character(GRIP_ROLE).armature]
     library = load_library()
@@ -88,9 +89,8 @@ def model_height(file: Path, size_m: float) -> float:
     return max(tops) - root.matrix_world.translation.z
 
 
-# Positions in the model space produced by build.prop_object, after size_m scaling.
 CARRY = {
-    "rc_truck": (-.2326, 0, .2468),  # centre of the Cargo deck mesh
+    "rc_truck": (-.2326, 0, .2468),
     "paint_tray": (0, -.018, .020),
     "plate": (0, 0, .016),
     "cloche": (0, 0, .226),
@@ -213,7 +213,6 @@ def _original_model(prop_id):
         for i in range(5 if prop_id == "dishes" else 1):
             _plate(1, i * .021, white, teal)
     elif prop_id == "cloche":
-        # Hollow underneath so the controller fits when both rest on the serving plate.
         arc = [(max(.001, .187 * math.cos(i * math.pi / 24)), .008 + .178 * math.sin(i * math.pi / 24))
                for i in range(13)]
         _turned("Serving dome", [(.19, 0), (.19, .008), *arc,
@@ -281,10 +280,10 @@ def _export(target, credit, *, selected=False, modification=None):
 
 
 def _export_case(source, target, credit, cover):
+    """Stand the case upright, omit the loose disc and map the cover to the front panel."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source))
     case = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("pCube1_"))
-    # The source displays a tilted case beside a loose disc. Stand just the case on its spine-end.
     case.parent = None
     case.matrix_world = Matrix(((0, .01, 0, 0), (.01, 0, 0, 0), (0, 0, -.01, 0), (0, 0, 0, 1)))
     case.data.materials.clear()
@@ -330,6 +329,7 @@ def _controller_lod(source, target, credit):
 
 
 def _entry(prop_id, name, size_m, folders, stage, cover):
+    """Build a core row and its extras. Only the identified original truck predates embedded credits."""
     relative = Path(prop_id) / (name or f"{prop_id}.glb")
     target = stage / relative
     target.parent.mkdir()
@@ -345,7 +345,6 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
         if source is None:
             raise FileNotFoundError(f"{name}: missing from {folders}")
         if prop_id == "rc_truck":
-            # Only this author-identified, self-made source predates the metadata convention.
             if hashlib.sha256(source.read_bytes()).hexdigest() != TRUCK_HASH:
                 raise ValueError(f"{source}: unrecognised original truck")
             shutil.copyfile(source, target)
@@ -364,11 +363,15 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
     if prop_id in CARRY:
         options["carry"] = list(CARRY[prop_id])
     return {"id": prop_id, "file": relative.as_posix(), "size_m": size_m,
-            "grip": grips(model_height(target, size_m), prop_id), **glb_credit(target), **options}
+            "grip": grips(model_height(target, size_m), prop_id), **glb_credit(target)}, options
 
 
 def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = None) -> Path:
-    """Append missing catalogue rows. Directories are searched in their supplied order."""
+    """Append eight-field manifest rows, searching source directories in their supplied order.
+
+    Stage optional fields in extras.json before publishing new rows. Readers ignore sidecar
+    entries until their manifest row appears. Plate aliases use the same mesh and carry point.
+    """
     folders = [downloads] if isinstance(downloads, Path) else list(downloads)
     cover = cover if cover is not None else props_path().parents[1] / "screens/cover_gti_vi.png"
     out.mkdir(parents=True, exist_ok=True)
@@ -380,6 +383,8 @@ def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = N
         if manifest.exists():
             load_props(manifest)
             doc = json.loads(manifest.read_text(encoding="utf-8"))
+        sidecar = out / "extras.json"
+        extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
         rows = {row["id"]: row for row in doc["props"]}
         missing = CATALOGUE.keys() - rows.keys()
         if not missing:
@@ -390,32 +395,41 @@ def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = N
                 if prop_id not in missing:
                     continue
                 if prop_id in PLATE_COPIES:
-                    # Episode ids are unique per shot, even for four identical place settings.
                     row = {**rows["plate"], "id": prop_id}
+                    options = extras.get("plate", {})
                 else:
-                    row = _entry(prop_id, name, size, folders, stage, cover)
+                    row, options = _entry(prop_id, name, size, folders, stage, cover)
+                if options:
+                    extras[prop_id] = options
                 doc["props"].append(row)
                 rows[prop_id] = row
-            for file in stage.glob("*/*.glb"):
+            models = list(stage.glob("*/*.glb"))
+            pending_manifest = stage / manifest.name
+            pending_extras = stage / sidecar.name
+            for pending, contents in ((pending_manifest, doc), (pending_extras, extras)):
+                pending.write_text(json.dumps(contents, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                previous = out / pending.name
+                if previous.exists():
+                    pending.chmod(previous.stat().st_mode & 0o777)
+            for row in doc["props"]:
+                for name in (row["file"], extras.get(row["id"], {}).get("lod_file")):
+                    if name and not (stage / name).exists():
+                        local = stage / name
+                        local.parent.mkdir(parents=True, exist_ok=True)
+                        local.symlink_to((out / name).resolve())
+            load_props(pending_manifest)
+            for file in models:
                 dest = out / file.relative_to(stage)
                 if dest.exists() and dest.read_bytes() != file.read_bytes():
                     raise FileExistsError(f"Would replace existing model {dest}")
-            for file in stage.glob("*/*.glb"):
+            for file in models:
                 dest = out / file.relative_to(stage)
                 dest.parent.mkdir(exist_ok=True)
                 if not dest.exists():
                     os.link(file, dest)
-            # Validate from the same relative base used by clients before atomic publication.
-            with tempfile.NamedTemporaryFile(dir=out, delete=False, suffix=".json", mode="w", encoding="utf-8") as fp:
-                pending = Path(fp.name)
-                json.dump(doc, fp, indent=2, ensure_ascii=False)
-                fp.write("\n")
-            try:
-                load_props(pending)
-                pending.chmod(manifest.stat().st_mode & 0o777 if manifest.exists() else 0o644)
-                pending.replace(manifest)
-            finally:
-                pending.unlink(missing_ok=True)
+            if extras:
+                pending_extras.replace(sidecar)
+            pending_manifest.replace(manifest)
     finally:
         os.close(directory_fd)
     return manifest

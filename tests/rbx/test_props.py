@@ -34,9 +34,7 @@ def test_loads_model_path_size_grip_and_credit(tmp_path):
     ({"file": "../burger.glb"}, "file must name a model"),
     ({"file": "missing.glb"}, "file must name a model"),
     ({"size_m": 0}, "size_m"),
-    ({"carry": [0, 0]}, "carry"),
-    ({"carry": [0, True, 0]}, "carry"),
-    ({"lod_file": "../other.glb"}, "lod_file"),
+    ({"carry": [0, 0, 1]}, "exactly the fields"),
     ({"grip": {"right": BURGER["grip"]["right"]}}, "one entry per hand"),
     ({"licence": " "}, "licence"),
 ])
@@ -73,12 +71,27 @@ def test_optional_carry_and_lod_keep_the_default_model(tmp_path):
     path = _write(tmp_path, BURGER)
     assert load_props(path)["burger"].carry is None
     (path.parent / "lite.glb").touch()
-    path = _write(tmp_path, {**BURGER, "carry": [0, -.14, .09], "lod_file": "lite.glb"})
+    sidecar = tmp_path / "extras.json"
+    sidecar.write_text(json.dumps({"burger": {"carry": [0, -.14, .09], "lod_file": "lite.glb"}}))
     prop = load_props(path)["burger"]
     assert prop.carry == (0, -.14, .09)
     assert prop.file == tmp_path / "burger/burger.glb"
     assert load_props(path, prefer_lod=True)["burger"].file == tmp_path / "lite.glb"
-    assert load_props(_write(tmp_path, BURGER), prefer_lod=True)["burger"].file == prop.file
+    sidecar.unlink()
+    assert load_props(path, prefer_lod=True)["burger"].file == prop.file
+
+
+@pytest.mark.parametrize(("extra", "error"), [
+    ({"carry": [0, 0]}, "carry"),
+    ({"carry": [0, True, 0]}, "carry"),
+    ({"lod_file": "../other.glb"}, "lod_file"),
+    ({"file": "replacement.glb"}, "extras"),
+])
+def test_rejects_invalid_sidecar_fields(tmp_path, extra, error):
+    path = _write(tmp_path, BURGER)
+    (tmp_path / "extras.json").write_text(json.dumps({"burger": extra}))
+    with pytest.raises(ValueError, match=error):
+        load_props(path)
 
 
 @pytest.mark.parametrize("licence", ["CC-BY-NC-4.0", "CC-BY-ND-4.0", "Unlicensed", None])
