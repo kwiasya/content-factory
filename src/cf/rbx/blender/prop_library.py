@@ -1,27 +1,26 @@
-"""Build the prop library ``props/manifest.json`` (cf-rbx-props/1) from ``cf.rbx.props.CATALOGUE``.
+"""Build and extend the Roblox family prop manifest from downloaded and original GLBs.
 
-From the repository root, with the cast and actions built::
-
-    PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \\
-        --python src/cf/rbx/blender/prop_library.py -- [--downloads ~/Downloads] [--out DIR]
-
-Each catalogue model is copied from the downloads folder to ``DIR/<id>/``, with its
-credit from the glb. Its grips hold it upright under big_bro's fist in the idle clip:
-GRIP_BELOW_M below the hand bone, GRIP_FORWARD_M ahead and GRIP_OUT_M to the outside.
+Run in headless Blender with --python-use-system-env. Repeat --downloads to search
+multiple source directories. Existing manifest rows and their files are preserved.
 """
-
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
 import math
+import os
 import shutil
+import struct
 import sys
+import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -40,18 +39,43 @@ GRIP_FORWARD_M = 0.05
 GRIP_OUT_M = 0.03
 
 
-def grips(height: float) -> dict:
-    """Per-hand grip in hand-bone space that keeps a model of this height upright below the fist."""
+HAND_CONTACT = {
+    "ps5": (.09, .15, .46),
+    "dualsense": (.090, .160, .066),
+    "iphone": (.040, .130, .11),
+    "rc_truck": (.16, .18, .29),
+    "game_case": (.065, .125, .15),
+    "transmitter": (.056, .143, .052),
+    "paintbrush": (.00, .160, .08),
+    "paint_tray": (.145, .176, .022),
+    "plate": (.17, .176, .020),
+    "cloche": (.00, .133, .218),
+    "sponge": (.045, .146, .022),
+    "basketball": (.09, .184, .122),
+    "dishes": (.12, .177, .065),
+    "tea_towel": (.075, .158, .018),
+    "short_cable": (.209, .144, .012),
+    "cable_plug": (.032, .153, .013),
+}
+
+
+def grips(height: float, prop_id: str = "") -> dict:
+    """Express idle contact in bone space, mirroring the outside distance per hand.
+
+    HAND_CONTACT measures how far the model origin is outside and ahead of the joint,
+    and how far up the model the fist meets the handle or rim.
+    """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rig = bpy.data.objects[append_character(GRIP_ROLE).armature]
     library = load_library()
     bind_action(rig, library, library.resolve(clip=GRIP_CLIP))
     bpy.context.scene.frame_set(0)
+    outside, ahead, above = HAND_CONTACT.get(prop_id, (GRIP_OUT_M, GRIP_FORWARD_M, GRIP_BELOW_M + height / 2))
     out = {}
     for hand, bone in HAND_BONES.items():
         turn = (rig.matrix_world @ rig.pose.bones[bone].matrix).to_3x3().normalized().inverted()
-        side = GRIP_OUT_M if hand == "right" else -GRIP_OUT_M
-        offset = turn @ Vector((side, GRIP_FORWARD_M, -GRIP_BELOW_M - height / 2))
+        side = outside if hand == "right" else -outside
+        offset = turn @ Vector((side, ahead, -above))
         out[hand] = {"offset": [round(v, 3) for v in offset],
                      "rotation_deg": [round(math.degrees(a), 1) for a in turn.to_euler("XYZ")]}
     return out
@@ -65,28 +89,363 @@ def model_height(file: Path, size_m: float) -> float:
     return max(tops) - root.matrix_world.translation.z
 
 
-def build(downloads: Path, out: Path) -> Path:
-    entries = []
-    for prop_id, (name, size_m) in CATALOGUE.items():
-        source = downloads / name
-        target = out / prop_id / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        entries.append({"id": prop_id, "file": f"{prop_id}/{name}", "size_m": size_m,
-                        "grip": grips(model_height(target, size_m)), **glb_credit(target)})
+CARRY = {
+    "rc_truck": (-.2326, 0, .2468),
+    "paint_tray": (0, -.018, .020),
+    "plate": (0, 0, .016),
+    "cloche": (0, 0, .226),
+}
+PLATE_COPIES = ("plate_2", "plate_3", "plate_4")
+TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
+
+
+def _material(name, rgb, *, metal=0., roughness=.48):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*rgb, 1.)
+    shader = mat.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value = mat.diffuse_color
+    shader.inputs["Metallic"].default_value = metal
+    shader.inputs["Roughness"].default_value = roughness
+    return mat
+
+
+def _box(name, dimensions, centre, mat, bevel=.004):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = dimensions
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(mat)
+    edge = obj.modifiers.new("Rounded edges", "BEVEL")
+    edge.width, edge.segments = bevel, 3
+    obj.modifiers.new("Face normals", "WEIGHTED_NORMAL")
+    return obj
+
+
+def _turned(name, profile, mat, centre=(0, 0, 0), sides=40):
+    """Revolve a closed cross-section (radius, z) around the vertical axis."""
+    verts = [(r * math.cos(i * math.tau / sides), r * math.sin(i * math.tau / sides), z)
+             for r, z in profile for i in range(sides)]
+    faces = []
+    for row in range(len(profile)):
+        lower = row * sides
+        upper = (row + 1) % len(profile) * sides
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((lower + i, lower + j, upper + j, upper + i))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.location = centre
+    obj.data.materials.append(mat)
+    return obj
+
+
+def _tube(name, points, radius, mat, *, closed=False):
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 1
+    curve.bevel_depth, curve.bevel_resolution = radius, 2
+    path = curve.splines.new("POLY")
+    path.points.add(len(points) - 1)
+    for point, xyz in zip(path.points, points):
+        point.co = (*xyz, 1)
+    path.use_cyclic_u = closed
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+
+
+def _plate(scale, z, ceramic, rim):
+    profile = [(0, 0), (.144, 0), (.17, .004), (.236, .022),
+               (.24, .028), (.233, .032), (.195, .016), (0, .016)]
+    _turned("Glazed stoneware", [(r * scale, h * scale) for r, h in profile], ceramic, (0, 0, z))
+    _turned("Painted rim", [(.229 * scale, .0314 * scale), (.234 * scale, .0324 * scale),
+                            (.232 * scale, .033 * scale)], rim, (0, 0, z))
+
+
+def _plug(x, direction, housing, metal, core, *, usb_a=False):
+    w, h = (.024, .010) if usb_a else (.018, .007)
+    _box("Strain relief", (.018, .016, .014), (x, 0, .012), housing, .003)
+    _box("Grip", (.033, w + .009, .023), (x + direction * .02, 0, .012), housing)
+    _box("Connector shell", (.017, w, h), (x + direction * .045, 0, .012), metal, .002)
+    _box("Contact insert", (.002, w * .76, h * .48), (x + direction * .053, 0, .012), core, .0005)
+
+
+def _original_model(prop_id):
+    graphite = _material("Graphite", (.027, .036, .048))
+    silver = _material("Brushed silver", (.57, .67, .75), metal=.72, roughness=.27)
+    teal = _material("Turquoise glaze", (.025, .40, .43))
+    white = _material("Porcelain", (.91, .90, .82))
+    gold = _material("Ochre", (.90, .44, .045))
+    red = _material("Vermilion", (.75, .055, .035))
+    if prop_id == "transmitter":
+        _box("Radio casing", (.19, .1, .064), (0, 0, .05), graphite, .014)
+        _box("Scarlet faceplate", (.163, .083, .008), (0, 0, .084), red)
+        _box("Aerial", (.012, .012, .15), (.075, -.035, .159), graphite)
+        _box("Aerial cap", (.019, .019, .014), (.075, -.035, .233), red)
+        for x in (-.043, .043):
+            _turned("Thumbstick", [(.014, 0), (.012, .024), (.024, .028), (.022, .036), (0, .039)],
+                    graphite, (x, 0, .087), 20)
+    elif prop_id == "paintbrush":
+        birch = _material("Waxed birch", (.59, .29, .095))
+        _turned("Brush handle", [(.01, 0), (.016, .009), (.012, .145), (.02, .185), (0, .185)], birch, sides=12)
+        _box("Ferrule", (.047, .022, .042), (0, 0, .196), silver)
+        _box("Bristles", (.046, .02, .05), (0, 0, .238), gold)
+        _box("Wet paint", (.047, .021, .016), (0, 0, .262), teal)
+    elif prop_id == "paint_tray":
+        _box("Palette well", (.44, .33, .020), (0, 0, .010), white, .009)
+        for y in (-.157, .157):
+            _box("Raised lip", (.44, .016, .040), (0, y, .020), teal)
+        for x in (-.212, .212):
+            _box("Side rail", (.016, .30, .040), (x, 0, .020), teal)
+        for x, mat in zip((-.144, -.05, .05, .144), (red, gold, teal, graphite)):
+            mound = _turned("Paint dab", [(.035, 0), (.028, .009), (.014, .015), (0, .017)],
+                            mat, (x, .103, .020), 12)
+            mound.scale.y = .7
+    elif prop_id in {"plate", "dishes"}:
+        for i in range(5 if prop_id == "dishes" else 1):
+            _plate(1, i * .021, white, teal)
+    elif prop_id == "cloche":
+        arc = [(max(.001, .187 * math.cos(i * math.pi / 24)), .008 + .178 * math.sin(i * math.pi / 24))
+               for i in range(13)]
+        _turned("Serving dome", [(.19, 0), (.19, .008), *arc,
+                                 *((r * .97, max(0, z - .005)) for r, z in reversed(arc))], silver)
+        _turned("Brass knob", [(.012, 0), (.012, .017), (.024, .022), (.024, .033),
+                               (.016, .040), (0, .040)], gold, (0, 0, .186), 20)
+    elif prop_id == "sponge":
+        _box("Cellulose", (.15, .090, .038), (0, 0, .019), gold, .012)
+        _box("Scouring pad", (.150, .091, .011), (0, 0, .040), teal, .004)
+    elif prop_id == "tea_towel":
+        for i in range(3):
+            _box("Fold", (.23 - .004 * i, .118, .011), (0, .003 * i, .006 + .01 * i), teal)
+        for x in (-.082, -.07):
+            _box("Woven stripe", (.005, .11, .002), (x, .006, .032), white, .001)
+    elif prop_id == "basketball":
+        leather = _material("Pumpkin leather", (.77, .205, .034))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=24, radius=.149)
+        bpy.context.object.data.materials.append(leather)
+        for axis in ("xy", "xz", "curved-left", "curved-right"):
+            points = []
+            for i in range(80):
+                a = i * math.tau / 80
+                c, s = math.cos(a), math.sin(a)
+                if axis == "xy":
+                    v = Vector((c, s, 0))
+                elif axis == "xz":
+                    v = Vector((c, 0, s))
+                else:
+                    v = Vector((.48 if axis == "curved-left" else -.48, c, s)).normalized()
+                points.append(v * .149)
+            _tube("Recessed seam", points, .002, graphite, closed=True)
+    elif prop_id in {"short_cable", "cable_plug"}:
+        long = prop_id == "short_cable"
+        end = .196 if long else .025
+        points = [(end * (2 * i / 40 - 1), (.014 if long else .002) * math.sin(i * math.tau / 40), .012)
+                  for i in range(41)]
+        _tube("Charging lead", points, .005, graphite)
+        _plug(end, 1, graphite, silver, teal, usb_a=True)
+        if long:
+            _plug(-end, -1, graphite, silver, teal)
+    else:
+        raise ValueError(f"No original model defined for {prop_id!r}")
+
+
+def _credit_file(path, credit, modification=None):
+    """Set asset.extras on our output, keeping binary geometry and texture chunks intact."""
+    data = path.read_bytes()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + length])
+    extras = doc["asset"].setdefault("extras", {})
+    extras.update(title=credit["title"], author=credit["author"], license=credit["licence"], source=credit["source"])
+    if modification:
+        extras["modifications"] = modification
+    chunk = json.dumps(doc, separators=(",", ":")).encode()
+    chunk += b" " * (-len(chunk) % 4)
+    tail = data[20 + length:]
+    path.write_bytes(struct.pack("<4sIIII", b"glTF", 2, 20 + len(chunk) + len(tail), len(chunk), 0x4e4f534a)
+                     + chunk + tail)
+
+
+def _export(target, credit, *, selected=False, modification=None):
+    bpy.ops.export_scene.gltf(filepath=str(target), export_format="GLB", export_apply=True,
+                              use_selection=selected, export_animations=False)
+    _credit_file(target, credit, modification)
+
+
+def _export_case(source, target, credit, cover):
+    """Stand the case upright, omit the loose disc and map the cover to the front panel."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    case = next(o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("pCube1_"))
+    case.parent = None
+    case.matrix_world = Matrix(((0, .01, 0, 0), (.01, 0, 0, 0), (0, 0, -.01, 0), (0, 0, 0, 1)))
+    case.data.materials.clear()
+    case.data.materials.append(_material("Blue case plastic", (.018, .088, .36)))
+    sleeve = _material("cover_gti_vi", (.9, .9, .9))
+    case.data.materials.append(sleeve)
+    nodes = sleeve.node_tree.nodes
+    image = nodes.new("ShaderNodeTexImage")
+    if cover.is_file():
+        image.image = bpy.data.images.load(str(cover))
+    else:
+        image.image = bpy.data.images.new("cover_gti_vi placeholder", width=8, height=8)
+        image.image.generated_color = (.16, .36, .55, 1.)
+        image.image.pack()
+    sleeve.node_tree.links.new(image.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    mesh = case.data
+    front_x = max(v.co.x for v in mesh.vertices)
+    front = [p for p in mesh.polygons if abs(p.center.x - front_x) < .001 and p.normal.x > .99]
+    if not front:
+        raise ValueError(f"{source}: no front cover")
+    corners = [mesh.vertices[i].co for p in front for i in p.vertices]
+    ymin, ymax = min(v.y for v in corners), max(v.y for v in corners)
+    zmin, zmax = min(v.z for v in corners), max(v.z for v in corners)
+    uv = mesh.uv_layers.active.data
+    for p in front:
+        p.material_index = 1
+        for loop in p.loop_indices:
+            v = mesh.vertices[mesh.loops[loop].vertex_index].co
+            uv[loop].uv = ((ymax - v.y) / (ymax - ymin), (zmax - v.z) / (zmax - zmin))
+    bpy.ops.object.select_all(action="DESELECT")
+    case.select_set(True)
+    _export(target, credit, selected=True, modification="Upright case only, blue plastic and original GTI VI cover.")
+
+
+def _controller_lod(source, target, credit):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    for obj in bpy.context.scene.objects:
+        if obj.type == "MESH" and len(obj.data.polygons) > 300:
+            decimate = obj.modifiers.new("Wide shot LOD", "DECIMATE")
+            decimate.ratio = .16
+    _export(target, credit, modification="Decimated wide-shot LOD.")
+
+
+def _entry(prop_id, name, size_m, folders, stage, cover):
+    """Build a core row and its extras. Only the identified original truck predates embedded credits."""
+    relative = Path(prop_id) / (name or f"{prop_id}.glb")
+    target = stage / relative
+    target.parent.mkdir()
+    original = {"title": prop_id.replace("_", " ").title(), "author": "original", "licence": "original",
+                "source": f"cf.rbx.blender.prop_library ({prop_id})"}
+    options = {}
+    if name is None:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        _original_model(prop_id)
+        _export(target, original)
+    else:
+        source = next((p / name for p in folders if (p / name).is_file()), None)
+        if source is None:
+            raise FileNotFoundError(f"{name}: missing from {folders}")
+        if prop_id == "rc_truck":
+            if hashlib.sha256(source.read_bytes()).hexdigest() != TRUCK_HASH:
+                raise ValueError(f"{source}: unrecognised original truck")
+            shutil.copyfile(source, target)
+            original.update(title="RC short-course truck", source="videos/rbx-gta-vi/renders/v05/" + name)
+            _credit_file(target, original)
+        else:
+            credit = glb_credit(source)
+            if prop_id == "game_case":
+                _export_case(source, target, credit, cover)
+            else:
+                shutil.copyfile(source, target)
+            if prop_id == "dualsense":
+                lod = relative.with_name("dualsense-controller-lod.glb")
+                _controller_lod(source, stage / lod, credit)
+                options["lod_file"] = lod.as_posix()
+    if prop_id in CARRY:
+        options["carry"] = list(CARRY[prop_id])
+    return {"id": prop_id, "file": relative.as_posix(), "size_m": size_m,
+            "grip": grips(model_height(target, size_m), prop_id), **glb_credit(target)}, options
+
+
+def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = None) -> Path:
+    """Append eight-field manifest rows, searching source directories in their supplied order.
+
+    Stage optional fields in extras.json before publishing new rows. Readers ignore sidecar
+    entries until their manifest row appears. Plate aliases use the same mesh and carry point.
+    """
+    folders = [downloads] if isinstance(downloads, Path) else list(downloads)
+    cover = cover if cover is not None else props_path().parents[1] / "screens/cover_gti_vi.png"
+    out.mkdir(parents=True, exist_ok=True)
     manifest = out / "manifest.json"
-    manifest.write_text(json.dumps({"schema": SCHEMA, "props": entries}, indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8")
-    load_props(manifest)
+    directory_fd = os.open(out, os.O_RDONLY)
+    try:
+        fcntl.flock(directory_fd, fcntl.LOCK_EX)
+        doc = {"schema": SCHEMA, "props": []}
+        if manifest.exists():
+            load_props(manifest)
+            doc = json.loads(manifest.read_text(encoding="utf-8"))
+        sidecar = out / "extras.json"
+        extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
+        rows = {row["id"]: row for row in doc["props"]}
+        missing = CATALOGUE.keys() - rows.keys()
+        if not missing:
+            return manifest
+        with tempfile.TemporaryDirectory(dir=out) as temporary:
+            stage = Path(temporary)
+            for prop_id, (name, size) in CATALOGUE.items():
+                if prop_id not in missing:
+                    continue
+                if prop_id in PLATE_COPIES:
+                    row = {**rows["plate"], "id": prop_id}
+                    options = extras.get("plate", {})
+                else:
+                    row, options = _entry(prop_id, name, size, folders, stage, cover)
+                if options:
+                    extras[prop_id] = options
+                doc["props"].append(row)
+                rows[prop_id] = row
+            models = list(stage.glob("*/*.glb"))
+            pending_manifest = stage / manifest.name
+            pending_extras = stage / sidecar.name
+            for pending, contents in ((pending_manifest, doc), (pending_extras, extras)):
+                pending.write_text(json.dumps(contents, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                previous = out / pending.name
+                if previous.exists():
+                    pending.chmod(previous.stat().st_mode & 0o777)
+            for row in doc["props"]:
+                for name in (row["file"], extras.get(row["id"], {}).get("lod_file")):
+                    if name and not (stage / name).exists():
+                        local = stage / name
+                        local.parent.mkdir(parents=True, exist_ok=True)
+                        local.symlink_to((out / name).resolve())
+            load_props(pending_manifest)
+            for file in models:
+                dest = out / file.relative_to(stage)
+                if dest.exists() and dest.read_bytes() != file.read_bytes():
+                    raise FileExistsError(f"Would replace existing model {dest}")
+            for file in models:
+                dest = out / file.relative_to(stage)
+                dest.parent.mkdir(exist_ok=True)
+                if not dest.exists():
+                    os.link(file, dest)
+            if extras:
+                pending_extras.replace(sidecar)
+            pending_manifest.replace(manifest)
+    finally:
+        os.close(directory_fd)
     return manifest
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description="Build the Roblox family prop library.")
-    parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
+    parser.add_argument("--downloads", type=Path, action="append", help="Source directory (repeatable)")
+    parser.add_argument("--cover", type=Path, help="GTI VI game case cover image")
     parser.add_argument("--out", type=Path, default=props_path().parent)
     args = parser.parse_args(argv)
-    print(build(args.downloads.expanduser(), args.out.expanduser()))
+    local = props_path().parents[3]
+    folders = args.downloads or [Path.home() / "Downloads", local / "asset-library/downloads/lil-bro-files-gadgets/models",
+                                 local / "videos/rbx-gta-vi/renders/v05"]
+    print(build([p.expanduser() for p in folders], args.out.expanduser(),
+                cover=args.cover.expanduser() if args.cover else None))
 
 
 if __name__ == "__main__":

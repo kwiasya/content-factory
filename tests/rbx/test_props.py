@@ -34,6 +34,7 @@ def test_loads_model_path_size_grip_and_credit(tmp_path):
     ({"file": "../burger.glb"}, "file must name a model"),
     ({"file": "missing.glb"}, "file must name a model"),
     ({"size_m": 0}, "size_m"),
+    ({"carry": [0, 0, 1]}, "exactly the fields"),
     ({"grip": {"right": BURGER["grip"]["right"]}}, "one entry per hand"),
     ({"licence": " "}, "licence"),
 ])
@@ -64,3 +65,38 @@ def test_glb_credit_reads_sketchfab_extras_without_flag_emoji(tmp_path):
                                "source": "https://example.com/m"}
     with pytest.raises(ValueError, match="licence"):
         glb_credit(_glb(tmp_path / "n.glb", {"title": "t", "author": "a", "source": "s"}))
+
+
+def test_optional_carry_and_lod_keep_the_default_model(tmp_path):
+    path = _write(tmp_path, BURGER)
+    assert load_props(path)["burger"].carry is None
+    (path.parent / "lite.glb").touch()
+    sidecar = tmp_path / "extras.json"
+    sidecar.write_text(json.dumps({"burger": {"carry": [0, -.14, .09], "lod_file": "lite.glb"}}))
+    prop = load_props(path)["burger"]
+    assert prop.carry == (0, -.14, .09)
+    assert prop.file == tmp_path / "burger/burger.glb"
+    assert load_props(path, prefer_lod=True)["burger"].file == tmp_path / "lite.glb"
+    sidecar.unlink()
+    assert load_props(path, prefer_lod=True)["burger"].file == prop.file
+
+
+@pytest.mark.parametrize(("extra", "error"), [
+    ({"carry": [0, 0]}, "carry"),
+    ({"carry": [0, True, 0]}, "carry"),
+    ({"lod_file": "../other.glb"}, "lod_file"),
+    ({"file": "replacement.glb"}, "extras"),
+])
+def test_rejects_invalid_sidecar_fields(tmp_path, extra, error):
+    path = _write(tmp_path, BURGER)
+    (tmp_path / "extras.json").write_text(json.dumps({"burger": extra}))
+    with pytest.raises(ValueError, match=error):
+        load_props(path)
+
+
+@pytest.mark.parametrize("licence", ["CC-BY-NC-4.0", "CC-BY-ND-4.0", "Unlicensed", None])
+def test_library_refuses_unusable_embedded_licence(tmp_path, licence):
+    path = _glb(tmp_path / "download.glb", {"title": "Controller", "author": "Maker",
+                                           "source": "Sketchfab", "license": licence})
+    with pytest.raises(ValueError, match="licence"):
+        glb_credit(path)

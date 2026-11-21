@@ -5,12 +5,16 @@ its model file (relative to the manifest), its size across in metres at role sca
 1.0, the grip per hand (offset in metres and XYZ Euler degrees in the hand bone's
 space) and its credit (title, author, licence, source). A model's origin is its
 bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
-``CATALOGUE``: Sketchfab downloads whose glTF ``asset.extras`` carry the credit.
+``CATALOGUE``: downloads and original models with credit in glTF ``asset.extras``.
+An optional sibling ``extras.json`` maps prop IDs to ``carry`` and ``lod_file``.
+A carrier may define its local ``carry`` point in metres. Pass ``prefer_lod=True``
+to load the optional decimated model at the same size and grip.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 from dataclasses import dataclass
@@ -21,7 +25,28 @@ from cf.rbx.episode import HANDS, ID
 
 SCHEMA = "cf-rbx-props/1"
 FIELDS = {"id", "file", "size_m", "grip", "title", "author", "licence", "source"}
-CATALOGUE = {"burger": ("cheezburger_roblox.glb", 0.36)}
+CATALOGUE = {
+    "burger": ("cheezburger_roblox.glb", .36),
+    "ps5": ("ps5.glb", .58),
+    "dualsense": ("dualsense-controller.glb", .285),
+    "iphone": ("iphone-17-pro.glb", .26),
+    "rc_truck": ("rc-short-course-truck.glb", .80),
+    "game_case": ("plain-game-case.glb", .245),
+    "transmitter": (None, .24),
+    "paintbrush": (None, .27),
+    "paint_tray": (None, .44),
+    "plate": (None, .48),
+    "cloche": (None, .38),
+    "sponge": (None, .15),
+    "basketball": (None, .30),
+    "dishes": (None, .38),
+    "tea_towel": (None, .23),
+    "short_cable": (None, .50),
+    "cable_plug": (None, .10),
+    "plate_2": (None, .48),
+    "plate_3": (None, .48),
+    "plate_4": (None, .48),
+}
 _FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
 
 
@@ -41,6 +66,8 @@ class PropSpec:
     author: str
     licence: str
     source: str
+    carry: tuple[float, float, float] | None = None
+    lod_file: Path | None = None
 
 
 def props_path() -> Path:
@@ -48,20 +75,31 @@ def props_path() -> Path:
 
 
 def _vector(value, where: str) -> tuple[float, float, float]:
-    if not (isinstance(value, list) and len(value) == 3 and all(type(v) in (int, float) for v in value)):
+    if not (isinstance(value, list) and len(value) == 3
+            and all(type(v) in (int, float) and math.isfinite(v) for v in value)):
         raise ValueError(f"{where} must be [x, y, z]")
     return tuple(float(v) for v in value)
 
 
-def _prop(raw, directory: Path) -> PropSpec:
-    if not isinstance(raw, dict) or set(raw) != FIELDS:
+def _model_path(raw, directory: Path, where: str) -> Path:
+    file = PurePosixPath(raw) if isinstance(raw, str) else None
+    if file is None or file.is_absolute() or ".." in file.parts or not (directory / file).is_file():
+        raise ValueError(f"{where} must name a model inside {directory}")
+    return directory / file
+
+
+def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
+    if not isinstance(raw, dict) or raw.keys() != FIELDS:
         raise ValueError(f"a prop needs exactly the fields {sorted(FIELDS)}")
     where = f"prop {raw['id']!r}"
     if not (isinstance(raw["id"], str) and ID.fullmatch(raw["id"])):
         raise ValueError(f"{where}: invalid id")
-    file = PurePosixPath(raw["file"]) if isinstance(raw["file"], str) else None
-    if file is None or file.is_absolute() or ".." in file.parts or not (directory / file).is_file():
-        raise ValueError(f"{where}: file must name a model inside {directory}")
+    file = _model_path(raw["file"], directory, f"{where}: file")
+    options = extras.get(raw["id"], {})
+    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file"}:
+        raise ValueError(f"{where}: extras accepts only carry and lod_file")
+    lod = _model_path(options["lod_file"], directory, f"{where}: lod_file") if "lod_file" in options else None
+    carry = _vector(options["carry"], f"{where}: carry") if "carry" in options else None
     if type(raw["size_m"]) not in (int, float) or raw["size_m"] <= 0:
         raise ValueError(f"{where}: size_m must be a positive number of metres")
     if not isinstance(raw["grip"], dict) or set(raw["grip"]) != set(HANDS):
@@ -75,18 +113,22 @@ def _prop(raw, directory: Path) -> PropSpec:
     for field in ("title", "author", "licence", "source"):
         if not (isinstance(raw[field], str) and raw[field].strip()):
             raise ValueError(f"{where}: {field} must be non-empty text")
-    return PropSpec(raw["id"], directory / file, float(raw["size_m"]), grip,
-                    raw["title"], raw["author"], raw["licence"], raw["source"])
+    return PropSpec(raw["id"], lod if prefer_lod and lod else file, float(raw["size_m"]), grip,
+                    raw["title"], raw["author"], raw["licence"], raw["source"], carry, lod)
 
 
-def load_props(path: Path | str | None = None) -> dict[str, PropSpec]:
+def load_props(path: Path | str | None = None, *, prefer_lod: bool = False) -> dict[str, PropSpec]:
     path = Path(path).expanduser() if path is not None else props_path()
     doc = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA or not isinstance(doc.get("props"), list):
         raise ValueError(f"{path}: expected {SCHEMA} with a props list")
+    sidecar = path.with_name("extras.json")
+    extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
+    if not isinstance(extras, dict):
+        raise ValueError(f"{sidecar}: expected an object keyed by prop id")
     props = {}
     for raw in doc["props"]:
-        prop = _prop(raw, path.parent)
+        prop = _prop(raw, path.parent, extras, prefer_lod)
         if prop.id in props:
             raise ValueError(f"{path}: duplicate prop id {prop.id!r}")
         props[prop.id] = prop
@@ -95,15 +137,21 @@ def load_props(path: Path | str | None = None) -> dict[str, PropSpec]:
 
 def glb_credit(path: Path | str) -> dict[str, str]:
     """Title, author, licence and source from a glb's ``asset.extras`` (as Sketchfab writes them)."""
-    data = Path(path).read_bytes()
-    magic, _, _, length, kind = struct.unpack_from("<4sIIII", data)
-    if magic != b"glTF" or kind != 0x4E4F534A:
-        raise ValueError(f"{path}: not a binary glTF")
-    extras = json.loads(data[20:20 + length])["asset"].get("extras", {})
-    credit = {field: " ".join(_FLAGS.sub("", str(extras.get(key, ""))).split())
-              for field, key in (("title", "title"), ("author", "author"), ("licence", "license"),
-                                 ("source", "source"))}
+    with Path(path).open("rb") as stream:
+        header = stream.read(20)
+        if len(header) != 20:
+            raise ValueError(f"{path}: not a binary glTF")
+        magic, version, _, length, kind = struct.unpack("<4sIIII", header)
+        if magic != b"glTF" or version != 2 or kind != 0x4E4F534A:
+            raise ValueError(f"{path}: not a binary glTF")
+        extras = json.loads(stream.read(length))["asset"].get("extras", {})
+    credit = {}
+    for field, key in (("title", "title"), ("author", "author"), ("licence", "license"), ("source", "source")):
+        value = extras.get(key)
+        credit[field] = " ".join(_FLAGS.sub("", value).split()) if isinstance(value, str) else ""
     missing = [field for field, value in credit.items() if not value]
     if missing:
         raise ValueError(f"{path}: no {', '.join(missing)} in asset.extras")
+    if credit["licence"].split()[0] not in {"CC-BY-4.0", "CC0", "CC0-1.0", "original"}:
+        raise ValueError(f"{path}: unsupported prop licence {credit['licence']!r}")
     return credit
