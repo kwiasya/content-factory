@@ -50,9 +50,9 @@ from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
-from cf.rbx.blender.look import apply_look, face_fill
-from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
-from cf.rbx.blender.render import render_frames
+from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
+from cf.rbx.blender.props import hide_unlisted, room_anchors, spot_offset, stage_prop
+from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, frame_wide, make_camera, plan_camera,
                                   pov_framing, rig_heads)
 from cf.rbx.episode import episode_path as episode_file, load, validate
@@ -65,6 +65,7 @@ HOUSE_MANIFEST = SERIES / "sets" / "manifest.json"
 FACES_MANIFEST = SERIES / "faces" / "manifest.json"
 PLACEHOLDER_SIZE_M = 0.3
 PLACEHOLDER_COLOR = (0.95, 0.55, 0.12, 1.0)
+BODY_SPOTS = {"back_pocket": (0.3, -0.33, 0.74), "front_pocket": (0.3, 0.16, 0.74), "belt": (0.0, 0.18, 0.9)}
 
 
 def load_faces(path: Path = FACES_MANIFEST) -> dict[str, Path]:
@@ -95,10 +96,11 @@ def _unwrapped(facings):
     return out
 
 
-def key_root(character: Character, track, start: int) -> None:
+def key_root(character: Character, track, start: int, lift=None) -> None:
     root = bpy.data.objects[character.root]
-    for f, ((x, y, _), facing) in enumerate(zip(track, _unwrapped(t[2] for t in track))):
-        root.location = (x, y, 0.0)
+    lift = lift or [0.0] * len(track)
+    for f, ((x, y, _), facing, z) in enumerate(zip(track, _unwrapped(t[2] for t in track), lift)):
+        root.location = (x, y, z)
         root.rotation_euler = (0.0, 0.0, math.radians(facing))
         root.keyframe_insert("location", frame=bf(start + f))
         root.keyframe_insert("rotation_euler", frame=bf(start + f))
@@ -199,10 +201,11 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
         obj.parent = root
         obj.matrix_parent_inverse = Matrix.Identity(4)
         obj.matrix_basis = world
+    root["cf_height_m"] = (hi.z - lo.z) * scale
     return root
 
 
-def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict, characters: dict,
+def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: dict, characters: dict,
                 objects: dict, light: str):
     """The shot's camera. A wide without a subject frames its cast from the room's wide
     camera, kept clear of the walls and the whole cast in frame (shots.frame_wide). A
@@ -215,10 +218,12 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
     solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
     pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
-    if "camera_override" not in shot and "subject" not in shot and "door" not in shot:
-        placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
+    doorway = "door" in shot and shot["door"] in room.get("doorways", {})
+    if "camera_override" not in shot and "subject" not in shot and ("door" not in shot or doorway):
+        preset = room["doorways"][shot["door"]] if doorway else shot["camera"]
+        placement = plan.room_camera(room["cameras"][preset], tuple(picture_size))
         if shot["camera"] == "wide" and rigs:
-            width, height = house["picture_size"]
+            width, height = picture_size
             points = cast_points(scene, rigs, start, shot["frames"], props=objects.values())
             placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
                                    sights=sampled["sights"])
@@ -246,8 +251,9 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
                faces: dict[str, Path], props: dict[str, PropSpec]):
     """Build one shot into an empty scene, with a frame handler that switches its faces."""
     fps = episode["fps"]
+    aspect = episode.get("aspect", "vertical")
     room = append_room(scene, house, shot["room"])
-    apply_look(scene, fps=fps, light=shot.get("light", "day"))
+    apply_look(scene, fps=fps, light=shot.get("light", "day"), aspect=aspect, practicals=room.get("practicals", ()))
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
     rigs, characters, switches = {}, {}, []
     for entry in shot["cast"]:
@@ -257,7 +263,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
         handle = entry.get("id", entry["role"])
         rigs[handle] = bpy.data.objects[character.armature]
         characters[handle] = character
-        key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start)
+        key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start,
+                 plan.seat_lift(entry, shot["set"], library, shot["frames"]))
         entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
         play_clips(character, entry, library, start, shot["frames"], fps)
         if "faces" in entry:
@@ -267,12 +274,20 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
     marks, slots = room_anchors(room)
     objects = {prop["id"]: prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
     hide_unlisted(objects, shot, start=start)
+    carriers = {}
+    for prop_id, obj in objects.items():
+        spec = props.get(prop_id)
+        carriers[prop_id] = (obj, spec.carry if spec and spec.carry else (0.0, 0.0, obj["cf_height_m"]))
+    spots = {(state["worn_by"], state["spot"]): spot_offset(bpy.data.objects[characters[state["worn_by"]].root],
+                                                            rigs[state["worn_by"]], BODY_SPOTS[state["spot"]])
+             for prop in shot.get("props", ()) for state in prop.get("states", [prop]) if "worn_by" in state}
     for prop in shot.get("props", ()):
         spec = props.get(prop["id"])
         grips = {hand: (grip.offset, tuple(math.radians(a) for a in grip.rotation_deg))
                  for hand, grip in spec.grip.items()} if spec else None
-        stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips)
-    shot_camera(scene, shot, room, house, start, rigs, characters, objects, shot.get("light", "day"))
+        stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips,
+                   carriers=carriers, spots=spots, frames=shot["frames"])
+    shot_camera(scene, shot, room, PICTURE_SIZE[aspect], start, rigs, characters, objects, shot.get("light", "day"))
 
     def apply_faces(scene, *_):
         local = mf(scene.frame_current) - start
@@ -296,6 +311,9 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     reasons = plan.unbuildable(chosen, faces)
     if reasons:
         raise ValueError("cannot build these shots:\n" + "\n".join(reasons))
+    total = sum(1 for shot_id in clock.order if not shots or shot_id in shots
+                for f in range(*clock.span(shot_id)) if frames is None or f in frames)
+    check_render_space(out, total)
     rendered = []
     for shot_id in clock.order:
         if shots and shot_id not in shots:

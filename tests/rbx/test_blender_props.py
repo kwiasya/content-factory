@@ -182,3 +182,77 @@ def test_story_models_have_credit_at_both_detail_levels_and_a_textured_cover(tmp
     assert "bufferView" in case["images"][case["textures"][texture]["source"]]
     assert any(p.get("material") == index and "TEXCOORD_0" in p["attributes"]
                for m in case["meshes"] for p in m["primitives"])
+
+
+ATTACH_SCRIPT = """
+import json, math
+import bpy
+from mathutils import Vector
+from cf.rbx.blender.clock import bf
+from cf.rbx.blender.props import HAND_BONES, HIPS_BONE, spot_offset, stage_prop
+
+scene = bpy.context.scene
+root = bpy.data.objects.new("kid.root", None)
+scene.collection.objects.link(root)
+rig_data = bpy.data.armatures.new("rig")
+rig = bpy.data.objects.new("rig", rig_data)
+scene.collection.objects.link(rig)
+rig.parent = root
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for name, x in ((HAND_BONES["right"], 0.3), (HAND_BONES["left"], -0.3), (HIPS_BONE, 0.0)):
+    bone = rig_data.edit_bones.new(name)
+    bone.head, bone.tail = (x, 0, 1), (x, 0, 1.2)
+bpy.ops.object.mode_set(mode="OBJECT")
+root.scale = (0.5, 0.5, 0.5)
+root.location = (1.0, 0.0, 0.0)
+root.rotation_euler = (0, 0, math.radians(90))
+scene.frame_set(1)
+grips = {"right": ((0, 0, 0), (0, 0, 0)), "left": ((0, 0, 0), (0, 0, 0))}
+
+def make(name):
+    obj = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(obj)
+    return obj
+
+truck, pad, plate, tx, box = (make(n) for n in ("prop.truck", "prop.pad", "prop.plate", "prop.tx", "prop.box"))
+stage_prop(truck, {"id": "truck", "pos": [2.0, 0.0], "facing": 90,
+                   "path": [{"pos": [2.0, 2.0], "at": 10}]}, {}, {}, {}, start=0, frames=30)
+stage_prop(pad, {"id": "pad", "states": [{"at": 0, "held_by": "kid", "with": {"held_by": "kid", "hand": "left"}},
+                                         {"at": 20, "on": "truck", "rotation_deg": [180, 0, 0]}]},
+           {}, {}, {"kid": rig}, start=0, hand_grips=grips, carriers={"truck": (truck, (0.0, 0.1, 0.25))})
+stage_prop(plate, {"id": "plate", "held_by": "kid", "hand": "both"}, {}, {}, {"kid": rig}, start=0, hand_grips=grips)
+stage_prop(tx, {"id": "tx", "worn_by": "kid", "spot": "back_pocket"}, {}, {}, {"kid": rig}, start=0,
+           spots={("kid", "back_pocket"): spot_offset(root, rig, (0.3, -0.33, 0.74))})
+stage_prop(box, {"id": "box", "mark": "rug", "facing": 90}, {"rug": (0.0, 3.0, 0.0)}, {}, {}, start=0)
+
+def at(obj, f):
+    scene.frame_set(bf(f))
+    return [round(v, 4) for v in obj.matrix_world.translation]
+
+out = {"truck": [at(truck, 0), at(truck, 5), at(truck, 15)], "pad_two": at(pad, 5), "plate": at(plate, 5),
+       "pad_on": at(pad, 25), "tx": at(tx, 0), "box": at(box, 0)}
+scene.frame_set(bf(25))
+out["pad_up"] = [round(v, 4) for v in pad.matrix_world.to_quaternion() @ Vector((0, 0, 1))]
+scene.frame_set(bf(0))
+out["box_yaw"] = round(math.degrees(box.matrix_world.to_euler().z), 2)
+print("RESULT" + json.dumps(out))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_props_ride_two_hands_a_carrier_a_body_spot_and_a_path_in_blender(tmp_path):
+    script = tmp_path / "attach.py"
+    script.write_text(ATTACH_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert r["truck"] == [[2.0, 0.0, 0.0], [2.0, 1.0, 0.0], [2.0, 2.0, 0.0]]
+    assert r["pad_two"] == pytest.approx([1.0, 0.0, 0.5], abs=1e-3)
+    assert r["plate"] == pytest.approx([1.0, 0.0, 0.5], abs=1e-3)
+    assert r["pad_on"] == pytest.approx([1.9, 2.0, 0.25], abs=1e-3)
+    assert r["pad_up"] == pytest.approx([0.0, 0.0, -1.0], abs=1e-3)
+    assert r["tx"] == pytest.approx([1.0 + 0.33 * 0.5, 0.3 * 0.5, 0.37], abs=1e-3)
+    assert r["box"] == [0.0, 3.0, 0.0] and r["box_yaw"] == pytest.approx(90.0)

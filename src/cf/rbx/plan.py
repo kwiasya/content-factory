@@ -94,6 +94,36 @@ def clip_influence(segments: list[dict], index: int, f: int) -> float:
     return min(1.0, (f - at + 1) / (BLEND_FRAMES + 1))
 
 
+SEATED_HIPS_M = 0.42
+SEAT_HEIGHT_M = {"family_home": {"sofa": 0.469, "seat_big": 0.459, "seat_lil": 0.459, "seat_mom": 0.459,
+                                 "seat_dad": 0.459}}
+
+
+def seat_lift(entry: dict, set_id: str, library, frames: int) -> list[float]:
+    """Metres to raise a cast root on each shot frame so a seated clip (tagged ``sit``) sits on its seat.
+
+    The seated clips put the hips at SEATED_HIPS_M; a seat mark of the set (SEAT_HEIGHT_M), where the
+    entry stands or its path ends, is that much higher. The lift follows the seated clips' weight
+    in the clip stack, so it eases in with the sit and out with the next clip.
+    """
+    path = entry.get("path") or [entry]
+    seat = SEAT_HEIGHT_M.get(set_id, {}).get(path[-1].get("mark"))
+    if seat is None:
+        return [0.0] * frames
+    segments = clip_segments(entry)
+    seated = [("sit" in library.entries[s.get("clip") or s["pose"]].tags) for s in segments]
+    lift = []
+    for f in range(frames):
+        weight, above = 0.0, 1.0
+        for i in reversed(range(len(segments))):
+            w = clip_influence(segments, i, f)
+            if seated[i]:
+                weight += w * above
+            above *= 1.0 - w
+        lift.append((seat - SEATED_HIPS_M) * weight)
+    return lift
+
+
 def clip_elapsed(segment: dict, f: int) -> float:
     """Episode frames into the clip on shot frame ``f``, after ``from`` and ``speed``."""
     return segment["from"] + max(0, f - segment["at"]) * segment["speed"]

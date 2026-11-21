@@ -1,5 +1,6 @@
 import pytest
 
+from cf.rbx import plan
 from cf.rbx.plan import (
     BLEND_FRAMES,
     TURN_FRAMES,
@@ -103,3 +104,23 @@ def test_guests_and_undrawn_faces_are_refused_up_front(tmp_path):
         {"role": "lil_bro", "faces": [{"key": "smile", "at": 0}, {"key": "sob", "at": 4}]}]})
     assert unbuildable(shots, faces) == ["guest role not buildable yet: s02 noob",
                                          "no face decal drawn yet for: smile, sob"]
+
+
+def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
+    from types import SimpleNamespace
+
+    tags = {"walk": ("walk",), "sit_sofa": ("sit", "sofa"), "sit_idle": ("sit", "sofa")}
+    library = SimpleNamespace(entries={k: SimpleNamespace(tags=v) for k, v in tags.items()})
+    lift = plan.SEAT_HEIGHT_M["family_home"]["sofa"] - plan.SEATED_HIPS_M
+    assert lift == pytest.approx(0.049)
+    walk_in = {"role": "lil_bro", "mark": "rug", "path": [{"mark": "sofa", "at": 10}],
+               "clip": [{"clip": "walk", "at": 0}, {"clip": "sit_sofa", "at": 10}]}
+    z = plan.seat_lift(walk_in, "family_home", library, 20)
+    assert z[:10] == [0.0] * 10
+    assert z[10] == pytest.approx(lift / 4) and z[13:] == pytest.approx([lift] * 7)
+    assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 3) == \
+        pytest.approx([lift] * 3)
+    assert plan.seat_lift({"role": "dad", "mark": "rug", "clip": "sit_idle"}, "family_home", library, 2) == [0.0] * 2
+    assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "house", library, 2) == [0.0] * 2
+    out = {"role": "dad", "mark": "sofa", "clip": [{"clip": "sit_idle", "at": 0}, {"clip": "walk", "at": 4}]}
+    assert plan.seat_lift(out, "family_home", library, 9)[8] == pytest.approx(0.0)
