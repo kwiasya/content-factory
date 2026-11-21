@@ -39,7 +39,6 @@ from cf.rbx.cast import (
     HEAD_BONE,
     LEFT,
     RIGHT,
-    ROLE_SCALE,
     TORSO,
     CastError,
     asset_path,
@@ -47,7 +46,7 @@ from cf.rbx.cast import (
     load_character,
     outfit_textures,
 )
-from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS
+from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS, ROLE_SCALE
 
 FACE_NODE = "FaceDecal"
 BLANK_NODE = "BlankFace"

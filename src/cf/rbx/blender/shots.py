@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from cf.rbx.cast import HEAD_BONE
 from cf.rbx.episode import CAMERAS, FPS, IMPULSES, ROLE_SCALE
 
 from .clock import bf
@@ -22,7 +23,6 @@ CAMERA_FRAMING = {
     "doorway": ((0.38, -3.25, 0.12), 42),
 }
 
-HEAD = "mixamorig:Head"
 FACE_LIFT_M = 0.3
 BODY_AIM = 0.75
 OTS_OFFSET = (0.75, 0.42, 0.08)
@@ -175,7 +175,7 @@ def rig_heads(rigs) -> tuple[dict, dict]:
     for handle, rig in rigs.items():
         bones = rig.pose.bones
         world = rig.matrix_world
-        heads[handle] = tuple(world @ bones[HEAD].head)
+        heads[handle] = tuple(world @ bones[HEAD_BONE].head)
         facings[handle] = math.degrees(world.to_euler("XYZ").z) % 360.0
     return heads, facings
 

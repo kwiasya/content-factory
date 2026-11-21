@@ -18,10 +18,6 @@ from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
 
 SCHEMA = "cf-rbx-character/1"
 DEFAULT_OUTFIT = "default"
-ROLE_SCALE = {
-    "big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 0.92,
-    "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0,
-}
 HEAD_BONE = "mixamorig:Head"
 FRONT_AXIS = "+Y"
 CLOTHING_UV = "ClassicClothing"

@@ -238,10 +238,3 @@ def test_scale_is_not_a_manifest_field(root):
     path, doc = root
     with pytest.raises(CastError, match="unknown"):
         validate_character(dict(doc, scale=0.72), path)
-
-
-def test_role_scale_covers_every_role():
-    from cf.rbx.episode import ROLES
-
-    assert set(cast.ROLE_SCALE) == set(ROLES)
-    assert cast.ROLE_SCALE["lil_bro"] == 0.72

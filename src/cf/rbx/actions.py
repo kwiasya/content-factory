@@ -3,6 +3,11 @@
 Frames in the catalogue are zero-based and inclusive at 30 fps. A looping
 action has a repeated seam key at the end of its range. Episode cast entries
 can look up either a clip or a held pose through :meth:`ActionLibrary.resolve`.
+
+A ``grab_f`` marker is the frame a hand closes on a prop or a handle, and a
+``release_f`` marker the frame it lets go; ``hand`` says which hand. A looping
+locomotion clip records ``travel_mps``, the speed in metres per second at
+which its root must move at role scale 1.0 for the feet not to slide.
 """
 
 from __future__ import annotations
@@ -14,10 +19,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from cf.rbx.episode import BONES, FPS, ID, SKELETON
+from cf.rbx.episode import BONES, FPS, HANDS, ID, SKELETON
 
 SCHEMA = "cf-rbx-action-library/1"
 ACTION_FPS = 30
+GRAB = "grab_f"
+RELEASE = "release_f"
 
 
 def library_dir() -> Path:
@@ -32,6 +39,7 @@ class Marker:
     name: str
     frame: int
     bone: str | None = None
+    hand: str | None = None
 
 
 @dataclass(frozen=True)
@@ -48,11 +56,15 @@ class ActionSpec:
     tags: tuple[str, ...]
     preview: str
     notes: str = ""
+    travel_mps: float | None = None
 
-    def frame_at(self, shot_frame: int, *, fps: int = ACTION_FPS) -> float:
-        """Map a shot frame to the source. Loop clips wrap and one-shots hold."""
-        if type(shot_frame) is not int or shot_frame < 0 or fps not in FPS:
-            raise ValueError("expected a nonnegative whole shot frame at 30 or 60 fps")
+    def frame_at(self, shot_frame: float, *, fps: int = ACTION_FPS) -> float:
+        """Map frames since the clip started, at the episode fps, to the source.
+
+        Loop clips wrap and one-shots hold. A fractional frame comes from a clip ``speed``.
+        """
+        if type(shot_frame) not in (int, float) or shot_frame < 0 or fps not in FPS:
+            raise ValueError("expected a nonnegative shot frame at 30 or 60 fps")
         start, end = self.frame_range
         offset = shot_frame * ACTION_FPS / fps
         return start + (offset % (end - start) if self.loop else min(offset, end - start))
@@ -92,10 +104,15 @@ def _read_entry(raw: dict) -> ActionSpec:
     markers = tuple(Marker(**marker) for marker in raw["markers"])
     if any(type(marker.frame) is not int or not start <= marker.frame <= end
            or not ID.fullmatch(marker.name)
-           or (marker.bone is not None and marker.bone not in BONES) for marker in markers):
-        raise ValueError(f"{action_id}: invalid marker name, frame, or bone")
-    if len({marker.name for marker in markers}) != len(markers):
+           or (marker.bone is not None and marker.bone not in BONES)
+           or (marker.hand is not None and marker.hand not in HANDS)
+           or (marker.name in (GRAB, RELEASE) and marker.hand is None) for marker in markers):
+        raise ValueError(f"{action_id}: invalid marker name, frame, bone, or hand")
+    if len({(marker.name, marker.hand) for marker in markers}) != len(markers):
         raise ValueError(f"{action_id}: duplicate marker name")
+    travel = raw.get("travel_mps")
+    if travel is not None and (type(travel) not in (int, float) or travel <= 0 or not loop):
+        raise ValueError(f"{action_id}: travel_mps must be a positive speed on a looping clip")
     return ActionSpec(**{**raw, "frame_range": (start, end), "markers": markers,
                          "tags": tuple(raw["tags"])})
 

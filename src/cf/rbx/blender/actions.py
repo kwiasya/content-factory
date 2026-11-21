@@ -28,7 +28,7 @@ from mathutils import Euler, Matrix, Quaternion, Vector
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from cf.rbx.actions import ACTION_FPS, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir
+from cf.rbx.actions import ACTION_FPS, GRAB, RELEASE, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir
 from cf.rbx.episode import BONES, SKELETON
 
 PREFIX = "mixamorig:"
@@ -114,7 +114,8 @@ def marker_world_position(armature: bpy.types.Object, marker: Marker) -> Vector:
 
 
 def _marker(name, frame, bone=None):
-    return Marker(name, frame, PREFIX + bone if bone else None)
+    hand = {"RightHand": "right", "LeftHand": "left"}.get(bone)
+    return Marker(name, frame, PREFIX + bone if bone else None, hand)
 
 
 @dataclass(frozen=True)
@@ -138,7 +139,7 @@ class Take:
     notes: str = ""
 
 
-IN_PLACE = "In-place cycle. Move the cast root to cover distance."
+IN_PLACE = "In-place cycle. Move the cast root at travel_mps times the role scale."
 SEAT_NOTE = ("Seated hips end 0.19 m behind the root and 0.42 m above the floor (1.8 m body); "
              "put the root in front of the seat so the seat marker lands on the cushion.")
 TAKES = {
@@ -198,44 +199,45 @@ class Gesture:
     base: str = "idle"
 
 
-REACH_NOTE = "Match the prop and handle to the hand_at marker and use a grip offset for the wrist."
+REACH_NOTE = ("Switch the prop into the hand on grab_f and out of it on release_f; "
+              "use a grip offset for the wrist.")
 GESTURES = {
     "open_fridge": Gesture((
         _beat(0), _beat(4, Spine2=(-5, 0, 7), Head=(8, 0, -6)),
         _beat(10, right=(-.13, -.26, .66), Spine2=(-9, 0, 12)),
         _beat(15, right=(-.30, -.18, .66), Spine2=(4, 0, -14)),
         _beat(22, right=(-.34, -.12, .62), Spine2=(2, 0, -18)),
-    ), ("reach", "fridge", "door"), (_marker("hand_at", 10, "RightHand"),
-                                     _marker("release", 22, "RightHand")), notes=REACH_NOTE),
+    ), ("reach", "fridge", "door"), (_marker(GRAB, 10, "RightHand"),
+                                     _marker(RELEASE, 22, "RightHand")), notes=REACH_NOTE),
     "grab_from_fridge": Gesture((
         _beat(0), _beat(6, right=(-.14, -.27, .60), Spine2=(-13, 0, 8)),
         _beat(10, right=(-.12, -.31, .57), Spine2=(-16, 0, 10)),
         _beat(15, right=(-.15, -.15, .59), left=(.10, -.17, .57), Head=(11, 0, 0)),
         _beat(20, right=(-.10, -.18, .56), left=(.10, -.18, .56), Head=(8, 0, 0)),
-    ), ("grab", "fridge", "burger"), (_marker("hand_at", 10, "RightHand"),), notes=REACH_NOTE),
+    ), ("grab", "fridge", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE),
     "open_cabinet": Gesture((
         _beat(0), _beat(6, Spine=(16, 0, 4), Head=(19, 0, 0)),
         _beat(12, right=(-.17, -.28, .46), hips=(0, -.04), Spine=(19, 0, 8)),
         _beat(18, right=(-.34, -.14, .46), hips=(.03, -.03), Spine2=(6, 0, -16)),
         _beat(25, right=(-.36, -.10, .46), Spine2=(0, 0, -22)),
-    ), ("reach", "cabinet", "door"), (_marker("hand_at", 12, "RightHand"),
-                                       _marker("release", 25, "RightHand")), notes=REACH_NOTE),
+    ), ("reach", "cabinet", "door"), (_marker(GRAB, 12, "RightHand"),
+                                       _marker(RELEASE, 25, "RightHand")), notes=REACH_NOTE),
     "flip_cushion": Gesture((
         _beat(0), _beat(6, hips=(.025, -.055), Spine=(24, 0, 0), LeftLeg=(-18, 0, 0), RightLeg=(-18, 0, 0)),
         _beat(12, hips=(.02, -.065), Spine=(32, 0, 0), right=(-.16, -.22, .31), left=(.18, -.23, .33)),
         _beat(16, right=(-.15, -.30, .63), left=(.19, -.25, .61), Spine=(-5, 0, 0)),
         _beat(22, right=(-.20, -.23, .58), left=(.28, -.11, .55), Head=(9, 0, -8)),
-    ), ("bend", "reach", "lift", "sofa"), (_marker("hand_at", 12, "RightHand"),
-                                            _marker("left_hand_at", 12, "LeftHand"),
-                                            _marker("cushion_up", 16, "RightHand")), notes=REACH_NOTE),
+    ), ("bend", "reach", "lift", "sofa"), (_marker(GRAB, 12, "RightHand"),
+                                            _marker(GRAB, 12, "LeftHand"),
+                                            _marker("cushion_up", 16)), notes=REACH_NOTE),
     "stuff_under_cushion": Gesture((
         _beat(0, right=(-.12, -.17, .57)),
         _beat(7, hips=(.025, -.05), Spine=(25, 0, 0), right=(-.15, -.25, .39), left=(.17, -.25, .48)),
         _beat(12, hips=(.03, -.065), Spine=(34, 0, 0), right=(-.11, -.27, .30), left=(.15, -.28, .42)),
         _beat(18, hips=(.02, -.04), Spine=(22, 0, 0), right=(-.20, -.18, .39), left=(.17, -.23, .37)),
         _beat(24),
-    ), ("bend", "hide", "sofa", "burger"), (_marker("left_hand_at", 7, "LeftHand"),
-                                            _marker("hand_at", 12, "RightHand")), notes=REACH_NOTE),
+    ), ("bend", "hide", "sofa", "burger"), (_marker(GRAB, 7, "LeftHand"),
+                                            _marker(RELEASE, 12, "RightHand")), notes=REACH_NOTE),
     "hide_behind_back": Gesture((
         _beat(0, right=(-.12, -.19, .54)), _beat(5, right=(-.31, -.11, .49), Head=(5, 0, 12)),
         _beat(9, right=(-.34, .11, .52), Spine2=(0, 0, -10)),
@@ -251,18 +253,18 @@ GESTURES = {
               LeftUpLeg=(-28, 0, 0), RightUpLeg=(-28, 0, 0), LeftLeg=(45, 0, 0), RightLeg=(45, 0, 0)),
         _beat(18, hips=(.03, -.04), Spine=(17, 0, -8), right=(-.23, -.14, .42)),
         _beat(24),
-    ), ("crouch", "hide", "cabinet", "burger"), (_marker("hand_at", 12, "RightHand"),), notes=REACH_NOTE),
+    ), ("crouch", "hide", "cabinet", "burger"), (_marker(RELEASE, 12, "RightHand"),), notes=REACH_NOTE),
     "snatch_back": Gesture((
         _beat(0, Spine2=(0, 0, -12)), _beat(4, right=(-.17, -.33, .65), Spine2=(14, 0, 19)),
         _beat(8, right=(-.11, -.15, .59), left=(.10, -.17, .53), Spine2=(-8, 0, -10)),
         _beat(16, right=(-.13, -.17, .55), left=(.13, -.17, .55)),
-    ), ("snatch", "grab", "burger"), (_marker("hand_at", 4, "RightHand"),), notes=REACH_NOTE),
+    ), ("snatch", "grab", "burger"), (_marker(GRAB, 4, "RightHand"),), notes=REACH_NOTE),
     "take_item": Gesture((
         _beat(0), _beat(6, right=(-.16, -.21, .60), Head=(8, 0, 0)),
         _beat(10, right=(-.19, -.30, .59), Spine2=(10, 0, 6)),
         _beat(15, right=(-.16, -.17, .54), Head=(12, 0, 0)),
         _beat(24, right=(-.13, -.17, .59), Head=(10, 0, 0)),
-    ), ("grab", "authority", "burger"), (_marker("hand_at", 10, "RightHand"),), notes=REACH_NOTE),
+    ), ("grab", "authority", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE),
     "raise_trophy": Gesture((
         _beat(0, right=(-.12, -.16, .55)), _beat(4, right=(-.16, -.18, .54), Head=(10, 0, 0)),
         _beat(9, right=(-.25, -.15, .88), Spine2=(-6, 0, -7), Head=(-15, 0, -11)),
@@ -280,7 +282,7 @@ GESTURES = {
               RightLeg=(9, 0, 0), LeftLeg=(65, 0, 0), LeftFoot=(15, 0, 0)),
     ), ("locomotion", "sneak"), (_marker("left_contact", 0, "LeftFoot"),
                                  _marker("right_contact", 12, "RightFoot")), True,
-       "In-place cycle. Move the cast root to cover distance."),
+       IN_PLACE),
     "cry": Gesture((
         _beat(0, right=(-.20, -.19, .64), left=(.20, -.19, .63), Head=(5, 0, 3), Spine2=(4, 0, 0)),
         _beat(5, right=(-.19, -.20, .66), left=(.19, -.20, .65), Head=(10, 0, -4), Spine2=(8, 0, 0)),
@@ -793,9 +795,35 @@ def _entry(action_id, kind, action, source_file, source_action, licence, frame_r
     return {
         "id": action_id, "kind": kind, "action": action.name, "source_file": source_file,
         "source_action": source_action, "licence": licence, "frame_range": list(frame_range),
-        "loop": loop, "markers": [{"name": m.name, "frame": m.frame, "bone": m.bone} for m in markers],
+        "loop": loop,
+        "markers": [{"name": m.name, "frame": m.frame, "bone": m.bone, "hand": m.hand} for m in markers],
         "tags": list(tags), "preview": f"previews/{action_id}.png", "notes": notes,
     }
+
+
+def travel_speed(rig, action, end):
+    """Root speed in m/s that keeps the planted foot of an in-place cycle still.
+
+    Each foot's stance is its longest run of backward slides around the loop; the speed
+    is that run's distance over its time, averaged over the two feet.
+    """
+    _set_action(rig, action)
+    forward = (rig.matrix_world.to_3x3() @ Vector((0, 1, 0))).normalized()
+    track = {side: [] for side in ("Left", "Right")}
+    for frame in range(end):
+        bpy.context.scene.frame_set(frame)
+        for side, positions in track.items():
+            positions.append(_head(rig, f"{PREFIX}{side}Foot").dot(forward))
+    speeds = []
+    for positions in track.values():
+        slides = [positions[i] - positions[(i + 1) % end] for i in range(end)]
+        start = next(i for i in range(end) if slides[i - 1] <= 0 < slides[i])
+        best, run = [], []
+        for i in range(start, start + end):
+            run = run + [slides[i % end]] if slides[i % end] > 0 else []
+            best = run if len(run) > len(best) else best
+        speeds.append(sum(best) / len(best) * ACTION_FPS)
+    return round(sum(speeds) / len(speeds), 3)
 
 
 def build(out_dir, only=None, previews=True):
@@ -837,6 +865,10 @@ def build(out_dir, only=None, previews=True):
                               gesture.loop, gesture.markers, gesture.tags, gesture.notes))
     for solver in solvers.values():
         solver.close()
+    for entry, action in zip(entries, actions):
+        if entry["loop"] and "locomotion" in entry["tags"]:
+            entry["travel_mps"] = travel_speed(rig, action, entry["frame_range"][1])
+    rig.animation_data.action = None
 
     out_dir.mkdir(parents=True, exist_ok=True)
     blend = out_dir / "actions.blend"
