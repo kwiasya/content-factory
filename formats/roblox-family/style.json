@@ -1,5 +1,5 @@
 {
-  "$comment": "Stub tokens of the Roblox family Format (STYLE.md has the rules). Layout in canvas px at 1080x1920. The title-and-inserts lane fills in the font files and tunes sizes on rendered frames. canvas.fps is the default; an episode's own fps wins.",
+  "$comment": "Title, band and insert tokens of the Roblox family Format (STYLE.md has the rules), read by overlays/src/rbxshort. Layout in canvas px at 1080x1920; sizes tuned on rendered frames. canvas.fps is the default; an episode's own fps wins.",
   "id": "roblox-family/letterbox",
   "status": "v1",
   "canvas": {

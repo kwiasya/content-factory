@@ -72,6 +72,10 @@ FACE_KEYS = FACE_KEYS_EP1 + (
     "smirk", "sob", "laugh", "wink", "sleepy", "sleeping", "pain", "disgust",
     "confused", "proud", "love", "sick", "dizzy", "blank",
 )
+FACE_VARIANTS = (
+    "suspicious_open", "scream_open", "scream_closed", "cry_closed", "angry_open",
+    "nervous_sweat_open", "drool_closed", "chewing_open", "begging_open",
+)
 
 SETS = {"house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard")}
 ROOM_MARKS = {
@@ -101,6 +105,7 @@ IMPULSES = ("shake", "snap_zoom")
 HANDS = ("right", "left")
 INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card")
 INSERT_TEXT = {"time_card": True, "phone_screen": False}
+INSERT_IMAGE = ("phone_screen",)
 SOUND_KINDS = ("bed", "hit", "interjection", "stinger", "sfx")
 
 TITLE_OPENERS = ("POV: ", "When ")
@@ -130,7 +135,7 @@ SET_STATE_KEYS = ({"object", "state", "at"}, set())
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
 PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
 PROP_PLACES = ("mark", "slot", "pos", "held_by")
-INSERT_KEYS = ({"type", "at", "frames"}, {"text", "notes"})
+INSERT_KEYS = ({"type", "at", "frames"}, {"text", "image", "notes"})
 SOUND_KEYS = ({"kind", "at"}, {"role", "offscreen", "hint"})
 
 
@@ -327,7 +332,29 @@ def validate(doc: dict) -> Findings:
             lengths.append(n)
     if fps_ok and len(lengths) == len(shots):
         _pacing(c, shots, lengths, fps)
+    if len(lengths) == len(shots):
+        _day_night(c, shots)
     return c.f
+
+
+def _day_night(c: _Check, shots: list) -> None:
+    """A day_night insert straddles its shot's cut into a next shot with the other light."""
+    for i, shot in enumerate(shots):
+        inserts = shot.get("inserts")
+        for j, ins in enumerate(inserts if isinstance(inserts, list) else ()):
+            if not (isinstance(ins, dict) and ins.get("type") == "day_night"
+                    and _int(ins.get("at")) and _int(ins.get("frames"))):
+                continue
+            w = f"shots[{i}] {shot['id']} inserts[{j}] day_night"
+            after = shots[i + 1] if i + 1 < len(shots) else None
+            if after is None:
+                c.bad(w, "needs a next shot to cut to")
+                continue
+            if after.get("light", "day") == shot.get("light", "day"):
+                c.bad(w, f"the next shot {after['id']} must have the other light")
+            spill = ins["at"] + ins["frames"] - shot["frames"]
+            if spill > after["frames"]:
+                c.bad(w, f"runs {spill} frames into {after['id']}, which has {after['frames']}")
 
 
 def _title(c: _Check, title: Any) -> None:
@@ -517,7 +544,7 @@ def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
         return
     for k, face in enumerate(faces):
         if c.obj(face, f"{where} faces[{k}]", FACE_ENTRY_KEYS):
-            c.enum(face, "key", FACE_KEYS, f"{where} faces[{k}]")
+            c.enum(face, "key", FACE_KEYS + FACE_VARIANTS, f"{where} faces[{k}]")
     c.keyed(faces, f"{where} faces", frames, first_zero=True, label="face key")
 
 
@@ -588,11 +615,22 @@ def _inserts(c: _Check, shot: dict, s: _Shot) -> None:
                 c.bad(w, "missing field 'text'")
         if "text" in ins and not (isinstance(ins["text"], str) and ins["text"].strip()):
             c.bad(w, "text must be a non-empty string")
+        if "image" in ins:
+            image = ins["image"]
+            if kind not in INSERT_IMAGE:
+                c.bad(w, f"image is only for {_one_of(INSERT_IMAGE)}")
+            elif not (isinstance(image, str) and image.strip()) or Path(image).is_absolute() \
+                    or ".." in Path(image).parts:
+                c.bad(w, f"image {image!r} must be a path inside the episode folder")
         c.notes(ins, "notes", w)
         at_ok = c.frame(ins, "at", w, s.frames)
         n = ins.get("frames")
         if "frames" in ins and not (_int(n) and n > 0):
             c.bad(w, f"frames {n!r} must be a whole number > 0")
+        elif at_ok and s.frames is not None and "frames" in ins and kind == "day_night":
+            if ins["at"] + n // 2 != s.frames:
+                c.bad(w, f"the middle frame at + frames // 2 = {ins['at'] + n // 2} must be the cut, "
+                         f"frame {s.frames}")
         elif at_ok and s.frames is not None and "frames" in ins and ins["at"] + n > s.frames:
             c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {s.frames} frames")
 

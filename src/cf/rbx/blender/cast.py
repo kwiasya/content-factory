@@ -32,6 +32,7 @@ import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 from cf.rbx.cast import (
+    BODY_HEIGHT_M,
     CLOTHING_SIZE,
     CLOTHING_UV,
     FACE_SIZE,
@@ -498,7 +499,7 @@ def write_hair(style: str, path: Path | str, *, cast_root: Path | str | None = N
     active = bpy.context.view_layer.objects.active
     try:
         imported = _import_glb(asset_path(directory, BASE_MESH))
-        rig, parts = _normalized_rig(imported, {"base_body": {"normal_height": 1.8}}, root, collection)
+        rig, parts = _normalized_rig(imported, {"base_body": {"normal_height": BODY_HEIGHT_M}}, root, collection)
         hair_mesh = _hair_mesh(style, parts["head"].data, rig.data.bones[HEAD_BONE].matrix_local.inverted())
         hair = bpy.data.objects.new(style, hair_mesh)
         collection.objects.link(hair)
@@ -761,7 +762,7 @@ def render_previews(out_dir: Path | str, *, roles: tuple[str, ...] | None = None
         scene = bpy.context.scene
         camera = _studio(scene, 1.)
         character = build_character(role, cast_root=directory)
-        height = 1.8 * bpy.data.objects[character.root].scale.z
+        height = BODY_HEIGHT_M * bpy.data.objects[character.root].scale.z
         target = (0, 0, height * .52)
         written.append(_shoot(scene, camera, out / f"{role}-front.png", target, FRONT, height * 1.4))
         written.append(_shoot(scene, camera, out / f"{role}-three-quarter.png", target, THREE_QUARTER,

@@ -320,7 +320,7 @@
           "role": "lil_bro",
           "clip": [
             {
-              "clip": "lift_cushion",
+              "clip": "flip_cushion",
               "at": 0
             },
             {
@@ -776,7 +776,16 @@
         },
         {
           "role": "lil_bro",
-          "clip": "beg_kneel",
+          "clip": [
+            {
+              "clip": "kneel_down",
+              "at": 0
+            },
+            {
+              "clip": "beg_kneel",
+              "at": 30
+            }
+          ],
           "faces": [
             {
               "key": "begging",
@@ -990,7 +999,7 @@
             {
               "at": 30,
               "held_by": "mom",
-              "hand": "left"
+              "hand": "right"
             }
           ]
         }
@@ -1030,7 +1039,7 @@
         {
           "id": "burger",
           "held_by": "mom",
-          "hand": "left"
+          "hand": "right"
         }
       ],
       "sound": [

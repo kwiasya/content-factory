@@ -3,7 +3,6 @@ import pytest
 from cf.rbx.plan import (
     BLEND_FRAMES,
     TURN_FRAMES,
-    assembler_props,
     clip_elapsed,
     clip_influence,
     clip_segments,
@@ -83,19 +82,6 @@ def test_set_state_starts_at_rest_and_tweens_later_changes():
         "kitchen_door": [(0, "open")],
     }
     assert set_state_keys(shot, objects, 60)["fridge_door"][-1] == (24, "open")
-
-
-def test_assembler_inserts_count_from_episode_frame_zero():
-    episode = {"title": "POV: t 💀", "fps": 30, "shots": [
-        {"frames": 40, "inserts": [{"type": "time_card", "at": 5, "frames": 10, "text": "later",
-                                    "notes": "x"}]},
-        {"frames": 30, "inserts": [{"type": "shatter_card", "at": 2, "frames": 8}]},
-    ]}
-    props = assembler_props(episode, "frames", "mix.wav")
-    assert props == {"title": "POV: t 💀", "frames": "frames", "fps": 30, "audio": "mix.wav", "inserts": [
-        {"type": "time_card", "at": 5, "frames": 10, "text": "later"},
-        {"type": "shatter_card", "at": 42, "frames": 8},
-    ]}
 
 
 def test_room_camera_keeps_the_horizontal_field_of_view_on_a_vertical_sensor():

@@ -131,24 +131,6 @@ def set_state_keys(shot: dict, objects: dict, fps: int) -> dict:
     return keys
 
 
-def assembler_props(episode: dict, frames_dir: str, audio: str | None) -> dict:
-    """Props for ``overlays/rbxshort.mjs``: each insert's shot-local ``at`` becomes absolute.
-
-    The assembler counts insert frames from episode frame 0, so a shot's start (the sum of
-    the earlier shots' ``frames``) is added to every insert ``at`` in it.
-    """
-    inserts, start = [], 0
-    for shot in episode["shots"]:
-        for insert in shot.get("inserts", ()):
-            item = {"type": insert["type"], "at": start + insert["at"], "frames": insert["frames"]}
-            if "text" in insert:
-                item["text"] = insert["text"]
-            inserts.append(item)
-        start += shot["frames"]
-    return {"title": episode["title"], "frames": frames_dir, "fps": episode["fps"],
-            "inserts": inserts, "audio": audio}
-
-
 def room_camera(camera: dict, picture_size: tuple[int, int]) -> dict:
     """A manifest room camera as ``{location, target, lens}`` on a vertical 36 mm sensor."""
     width, height = picture_size

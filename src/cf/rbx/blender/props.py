@@ -88,14 +88,17 @@ def _grip(obj, rig, hand: str):
 
 
 def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: float = 0.0,
-               grip_offset=(0.0, 0.0, 0.0), rotation=None):
+               grip_offset=(0.0, 0.0, 0.0), rotation=None, hand_grips=None):
     """Key a prop root through a shot's states, starting at episode frame start.
 
     Marks and slots map names to world XYZ (XY marks sit on floor_z); convert
     room coordinates first. Rigs map cast handles to armatures. A held prop
     follows the holder's hand bone at grip_offset, in bone space. Optional XYZ
     Euler rotation in radians is in bone space when held and world space
-    otherwise. Every key is constant, so each state lands on its own frame.
+    otherwise. Hand grips, when given, map each hand to (offset, XYZ radians) in bone
+    space and replace grip_offset and rotation: rotation is then keyed per state,
+    zero when the prop is not held. Every key is constant, so each state lands on
+    its own frame.
     """
     states = prop_states(prop)
     if rotation is not None:
@@ -115,7 +118,14 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
             for key, constraint in grips.items():
                 constraint.influence = 1.0 if key == held else 0.0
                 constraint.keyframe_insert(data_path="influence", frame=frame)
-            obj.location = grip_offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
+            if hand_grips is not None:
+                offset, turn = hand_grips[held[1]] if held else (None, (0.0, 0.0, 0.0))
+                obj.rotation_mode = "XYZ"
+                obj.rotation_euler = turn
+                obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+            else:
+                offset = grip_offset
+            obj.location = offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
             obj.keyframe_insert(data_path="location", frame=frame)
             hidden = not state["visible"]
             obj.hide_render = obj.hide_viewport = hidden

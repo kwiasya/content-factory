@@ -160,12 +160,12 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 | `look_at` | no | handle of another cast member: the head turns toward that member's head |
 | `notes` | no | free text |
 
-**Clips and movement.** Clips are in place: the action library strips root motion, so a clip never moves the character. A character starts the shot at its `mark` or `pos`. `path` moves the root. The builder moves it in a straight line, at an even speed, from the previous point (the start mark first) so that it reaches each point at that point's `at`; the walk or run clip plays on top of it. While the root is moving, the character faces the direction it is travelling; after the last point it turns to `facing` when one is given.
+**Clips and movement.** Clips are in place: the action library strips root motion, so a clip never moves the root. A few clips end with the body off the root (`sit_sofa`, `sit_idle`, `shock_jump_back`, `lie_floor`); their library entry gives `root_offset`, the hips' floor position on the last frame in the root's frame (metres at role scale 1.0, +Y the facing). A later shot that continues from one starts the character at the root plus that offset. A character starts the shot at its `mark` or `pos`. `path` moves the root. The builder moves it in a straight line, at an even speed, from the previous point (the start mark first) so that it reaches each point at that point's `at`; the walk or run clip plays on top of it. While the root is moving, the character faces the direction it is travelling; after the last point it turns to `facing` when one is given.
 
 `clip` takes two forms:
 
 - `"clip": "walk_in"`: one clip for the whole shot, with optional `from` and `speed` on the entry.
-- `"clip": [{"clip": "lift_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from` and `speed` go on each item. The builder blends a few frames across each switch.
+- `"clip": [{"clip": "flip_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from` and `speed` go on each item. The builder blends a few frames across each switch.
 
 A `pose` is one held frame for the whole shot.
 
@@ -174,9 +174,11 @@ Roles and their scale (`ROLE_SCALE`):
 - Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.0, `grandma` 1.0 (not chosen yet; grandma comes in a later episode).
 - Guests use their own models: `noob` 1.0, `c00lkid` 1.0, `roblox_guest` 1.0.
 
-Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first.
+Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first. Some keys also have a mouth variant (`FACE_VARIANTS`) that an episode names like any key, for example to flap the mouth during an interjection or to chew; the builder never swaps to a variant on its own.
 
 `neutral`*, `smile`*, `grin_smug`*, `side_eye`*, `suspicious`*, `shocked`*, `scream`*, `cry`*, `angry`*, `furious`*, `nervous_sweat`*, `evil_grin`*, `void_eyes`*, `drool`*, `chewing`*, `begging`*, `smirk`, `sob`, `laugh`, `wink`, `sleepy`, `sleeping`, `pain`, `disgust`, `confused`, `proud`, `love`, `sick`, `dizzy`, `blank`
+
+Variants: `suspicious_open`, `scream_open`, `scream_closed`, `cry_closed`, `angry_open`, `nervous_sweat_open`, `drool_closed`, `chewing_open`, `begging_open`
 
 ## Skeleton
 
@@ -231,7 +233,7 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by, hand?, visible?}`; the first one is at frame 0 |
 | `notes` | no | free text |
 
-- `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip point the prop's library entry defines. The holder must be in the shot's cast.
+- `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip the prop's library entry defines for that hand. The holder must be in the shot's cast. A held prop scales with its holder's role scale.
 - Slots are fixed to the room. A prop in a slot is hidden by the furniture itself (the slot's `behind` object in its rest state: a closed cabinet, a lowered cushion), never by `visible: false`, so it shows while that object is open.
 - A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame. The action library (`channels/roblox-family/actions/library.json`) marks that frame `grab_f`, and the frame a hand lets go `release_f`, each with its `hand`; a prop state goes at the clip's `at` plus that marker frame.
 - A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
@@ -244,16 +246,17 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 |---|---|---|
 | `type` | yes | `phone_screen`, `shatter_card`, `day_night`, `time_card` |
 | `at` | yes | first frame in the shot |
-| `frames` | yes | length; `at + frames` stays inside the shot |
+| `frames` | yes | length; `at + frames` stays inside the shot, except for `day_night` (below) |
 | `text` | `time_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
+| `image` | no | `phone_screen` only (`INSERT_IMAGE`): a picture on the phone, a path relative to the episode folder |
 | `notes` | no | free text |
 
-- `phone_screen`: a phone UI filling the window (chat, app, call); an optional `text` gives the one line it shows.
+- `phone_screen`: a phone UI filling the window (chat, app, call); an optional `text` gives the one line it shows, and an optional `image` the picture.
 - `shatter_card`: the frame freezes and shatters into shards.
-- `day_night`: clouds sweep across, and the window comes back at the other time of day.
+- `day_night`: clouds sweep across, and the window comes back at the other time of day. The clouds cover the window on the insert's middle frame, `at + frames // 2`, and that frame must be the cut: the insert straddles the end of its shot into the next shot, which must exist, have the other `light` and hold the rest of the insert.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 
-The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.plan.assembler_props` does that conversion when the episode builder writes the assembler's props.
+The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.assemble` does that conversion (below).
 
 ## Sound hint
 
@@ -269,14 +272,32 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 
 ## Episode builder
 
-`src/cf/rbx/blender/build.py` builds and renders the shots in Blender, one fresh file per shot, from the series assets (house, cast, action library, faces); `src/cf/rbx/plan.py` holds its per-frame planning without Blender. Run it from the repository root:
+`src/cf/rbx/blender/build.py` builds and renders the shots in Blender, one fresh file per shot, from the series assets (house, cast, action library, faces, props); `src/cf/rbx/plan.py` holds its per-frame planning without Blender. The episode must validate. Run it from the repository root:
 
 ```
 PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \
-    --python src/cf/rbx/blender/build.py -- <episode.json> --out <dir> [--shots s01] [--prop burger=<model.glb>] [--audio mix.wav]
+    --python src/cf/rbx/blender/build.py -- <episode.json> --out <dir> [--shots s01] [--frames 0-59] [--audio mix.wav]
 ```
 
-It writes `<dir>/frames/NNNN.png` numbered by episode frame, a contact sheet and `<dir>/rbxshort.json` for the assembler. A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide; pick a `path` timing or a clip `speed` so that the path speed is `travel_mps` × the role scale × `speed`. Not built yet: `look_at`, guest roles, sound hints.
+- **Render output.** One directory per episode, `<dir>/frames/`, holds one PNG per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
+- **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
+- **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide; pick a `path` timing or a clip `speed` so that the path speed is `travel_mps` × the role scale × `speed`.
+- **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
+- **Not built yet:** guest roles (the cast lane builds the family roles only), `look_at`, sound hints, room practicals.
+
+## Prop library
+
+`~/Movies/content-factory/channels/roblox-family/props/manifest.json`, schema `cf-rbx-props/1`, read by `cf.rbx.props`. `props` lists one entry per prop id:
+
+| Field | Value |
+|---|---|
+| `id` | the prop id episodes name |
+| `file` | the model (`.glb`), relative to the manifest |
+| `size_m` | its largest dimension in metres at role scale 1.0 |
+| `grip` | per hand (`right`, `left`): `offset` in metres and `rotation_deg` (XYZ Euler) in the hand bone's space |
+| `title`, `author`, `licence`, `source` | the credit line |
+
+A prop id an episode names that the library lacks renders as a placeholder box.
 
 ## Warnings
 

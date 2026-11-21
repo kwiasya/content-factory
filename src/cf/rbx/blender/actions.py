@@ -29,12 +29,14 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from cf.rbx.actions import ACTION_FPS, GRAB, RELEASE, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir
+from cf.rbx.cast import BODY_HEIGHT_M
 from cf.rbx.episode import BONES, SKELETON
 
 PREFIX = "mixamorig:"
 HIPS = PREFIX + "Hips"
 ORIGINAL = "src/cf/rbx/blender/actions.py"
-BODY_HEIGHT = 1.8
+BODY_HEIGHT = BODY_HEIGHT_M
+ROOT_OFFSET_MIN_M = 0.05
 UAL_BONES = dict(zip(
     ("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
      "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
@@ -801,6 +803,14 @@ def _entry(action_id, kind, action, source_file, source_action, licence, frame_r
     }
 
 
+def root_offset(rig, action, end):
+    """The hips' floor position on the last frame, in the root's frame (+Y forward)."""
+    _set_action(rig, action)
+    bpy.context.scene.frame_set(end)
+    hips = rig.matrix_world.inverted() @ _head(rig, HIPS)
+    return [round(hips.x, 3), round(hips.y, 3)]
+
+
 def travel_speed(rig, action, end):
     """Root speed in m/s that keeps the planted foot of an in-place cycle still.
 
@@ -868,6 +878,9 @@ def build(out_dir, only=None, previews=True):
     for entry, action in zip(entries, actions):
         if entry["loop"] and "locomotion" in entry["tags"]:
             entry["travel_mps"] = travel_speed(rig, action, entry["frame_range"][1])
+        offset = root_offset(rig, action, entry["frame_range"][1])
+        if math.hypot(*offset) > ROOT_OFFSET_MIN_M:
+            entry["root_offset"] = offset
     rig.animation_data.action = None
 
     out_dir.mkdir(parents=True, exist_ok=True)

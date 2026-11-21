@@ -8,6 +8,9 @@ A ``grab_f`` marker is the frame a hand closes on a prop or a handle, and a
 ``release_f`` marker the frame it lets go; ``hand`` says which hand. A looping
 locomotion clip records ``travel_mps``, the speed in metres per second at
 which its root must move at role scale 1.0 for the feet not to slide.
+Clips never move the root. A clip that ends with the body off it (a jump back,
+sitting, lying down) records ``root_offset``: the hips' floor position on its last
+frame, in metres in the root's frame at role scale 1.0 (+Y is the facing).
 """
 
 from __future__ import annotations
@@ -57,6 +60,7 @@ class ActionSpec:
     preview: str
     notes: str = ""
     travel_mps: float | None = None
+    root_offset: tuple[float, float] | None = None
 
     def frame_at(self, shot_frame: float, *, fps: int = ACTION_FPS) -> float:
         """Map frames since the clip started, at the episode fps, to the source.
@@ -113,8 +117,13 @@ def _read_entry(raw: dict) -> ActionSpec:
     travel = raw.get("travel_mps")
     if travel is not None and (type(travel) not in (int, float) or travel <= 0 or not loop):
         raise ValueError(f"{action_id}: travel_mps must be a positive speed on a looping clip")
+    offset = raw.get("root_offset")
+    if offset is not None and (not isinstance(offset, list) or len(offset) != 2
+                               or any(type(v) not in (int, float) for v in offset)):
+        raise ValueError(f"{action_id}: root_offset must be [x, y] in metres")
     return ActionSpec(**{**raw, "frame_range": (start, end), "markers": markers,
-                         "tags": tuple(raw["tags"])})
+                         "tags": tuple(raw["tags"]),
+                         "root_offset": tuple(offset) if offset is not None else None})
 
 
 def load_library(path: str | Path | None = None) -> ActionLibrary:

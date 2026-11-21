@@ -19,6 +19,7 @@ from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
 SCHEMA = "cf-rbx-character/1"
 DEFAULT_OUTFIT = "default"
 HEAD_BONE = "mixamorig:Head"
+BODY_HEIGHT_M = 1.8
 FRONT_AXIS = "+Y"
 CLOTHING_UV = "ClassicClothing"
 FACE_UV = "FaceDecalUV"
@@ -171,6 +172,8 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
     _equals(base["front_axis"], "base_body.front_axis", FRONT_AXIS)
     _equals(base["sha256"], "base_body.sha256", BASE_SHA256)
     _number(base["normal_height"], "base_body.normal_height", positive=True)
+    if base["normal_height"] != BODY_HEIGHT_M:
+        raise CastError(f"base_body.normal_height must be the series body height {BODY_HEIGHT_M} m")
     skin = _object(doc["skin"], "skin", "uv_layer outfits")
     _equals(skin["uv_layer"], "skin.uv_layer", CLOTHING_UV)
     outfits = skin["outfits"]

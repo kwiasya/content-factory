@@ -17,7 +17,7 @@
       "kind": "area",
       "strength_ratio": 0.6,
       "power_at_full_strength_watts": 720,
-      "position": [0.8, 1.35, 2.4],
+      "position": [0.8, 1.35, 3.05],
       "size_m": 4.0
     },
     "world_strength": 0.65,

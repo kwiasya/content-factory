@@ -1,0 +1,58 @@
+"""Turn an episode and its rendered frames into props for ``overlays/rbxshort.mjs``.
+
+The builder renders one PNG per episode frame into one directory, named by the
+zero-based episode frame (``0000.png``, ``0001.png`` …). The assembler counts
+insert frames from episode frame 0, so each insert's shot-local ``at`` gains the
+sum of the earlier shots' ``frames``. A frames directory that does not hold
+exactly frames 0 to N - 1 (N = the sum of the shots' frames) is refused.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+FRAME = re.compile(r"^(\d+)\.png$")
+
+
+def check_frames(frames_dir: Path, total: int) -> None:
+    """Refuse a frames directory that is not exactly 0..total-1, without renumbering."""
+    names = sorted(p.name for p in Path(frames_dir).iterdir() if p.suffix.lower() == ".png"
+                   and not p.name.startswith("."))
+    strays = [name for name in names if not FRAME.match(name)]
+    if strays:
+        raise ValueError(f"{frames_dir}: PNGs not named by episode frame: {strays[:5]}")
+    numbers = {int(FRAME.match(name).group(1)) for name in names}
+    missing = sorted(set(range(total)) - numbers)
+    extra = sorted(numbers - set(range(total)))
+    if missing or extra:
+        raise ValueError(f"{frames_dir}: expected frames 0-{total - 1}; "
+                         f"missing {missing[:10]}{'…' if len(missing) > 10 else ''}, "
+                         f"outside the episode {extra[:10]}{'…' if len(extra) > 10 else ''}")
+
+
+def assembler_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None) -> dict:
+    """Props for rbxshort.mjs with absolute paths; checks the frames directory first."""
+    check_frames(frames_dir, sum(shot["frames"] for shot in episode["shots"]))
+    inserts, start = [], 0
+    for shot in episode["shots"]:
+        for insert in shot.get("inserts", ()):
+            item = {"type": insert["type"], "at": start + insert["at"], "frames": insert["frames"]}
+            if "text" in insert:
+                item["text"] = insert["text"]
+            if "image" in insert:
+                image = (Path(episode_dir) / insert["image"]).resolve()
+                if not image.is_file():
+                    raise ValueError(f"{shot['id']}: phone_screen image {image} does not exist")
+                item["image"] = str(image)
+            inserts.append(item)
+        start += shot["frames"]
+    return {"title": episode["title"], "frames": str(Path(frames_dir).resolve()), "fps": episode["fps"],
+            "inserts": inserts, "audio": str(Path(audio).resolve()) if audio else None}
+
+
+def write_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None, out: Path) -> Path:
+    props = assembler_props(episode, episode_dir, frames_dir, audio)
+    out.write_text(json.dumps(props, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out

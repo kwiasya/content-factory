@@ -163,7 +163,8 @@ def test_manifest_is_json_and_uses_the_series_picture_window_and_cast_scale(mani
     assert manifest["picture_size"] == [picture["w"], picture["h"]]
     scale = manifest["scale"]
     assert scale["character_height_studs"] == 5.2
-    assert scale["metres_per_stud"] == pytest.approx(2.0 / 5.2)
+    assert scale["character_height_m"] == 1.8
+    assert scale["metres_per_stud"] == pytest.approx(1.8 / 5.2)
     with pytest.raises(ValueError, match="measured 1 m"):
         make_manifest(1.0)
 

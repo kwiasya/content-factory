@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from cf.rbx.cast import BODY_HEIGHT_M
 from cf.rbx.episode import CAMERAS, DOORS, ROOM_MARKS, ROOM_OBJECTS, ROOM_SLOTS, SETS
 
 ROOT = Path.home() / "Movies/content-factory"
@@ -32,7 +33,7 @@ FURNITURE = DOWNLOADS / "kenney-furniture-kit/extracted/Models/GLTF format"
 HDRI = DOWNLOADS / "polyhaven-hdri-bloem_field_sunrise/bloem_field_sunrise_2k.exr"
 CHARACTER = Path.home() / "Downloads/roblox-bacon-hair.glb"
 OUTPUT = ROOT / "channels/roblox-family/sets"
-REFERENCE_HEIGHT = 2.0
+GLB_HEIGHT = 2.0
 CHARACTER_STUDS = 5.2
 PICTURE_SIZE = (1080, 1290)
 SENSOR_WIDTH_MM = 36.0
@@ -201,12 +202,15 @@ def _built_room(room):
     }
 
 
-def make_manifest(character_height_m: float, *, uses_hdri: bool = True) -> dict:
-    """Describe the packaged scenes and named objects without importing Blender."""
-    if not math.isclose(character_height_m, REFERENCE_HEIGHT, abs_tol=0.01):
-        raise ValueError(
-            f"Expected the Bacon Hair at {REFERENCE_HEIGHT:g} m, measured {character_height_m:g} m."
-        )
+def make_manifest(glb_height_m: float, *, uses_hdri: bool = True) -> dict:
+    """Describe the packaged scenes and named objects without importing Blender.
+
+    The source glb measures GLB_HEIGHT; the cast lane normalises the body to
+    BODY_HEIGHT_M, and the manifest's scale states that cast height.
+    """
+    if not math.isclose(glb_height_m, GLB_HEIGHT, abs_tol=0.01):
+        raise ValueError(f"Expected the Bacon Hair glb at {GLB_HEIGHT:g} m, measured {glb_height_m:g} m.")
+    character_height_m = BODY_HEIGHT_M
     sources = {
         "furniture": {
             "name": "Kenney Furniture Kit",
@@ -239,7 +243,7 @@ def make_manifest(character_height_m: float, *, uses_hdri: bool = True) -> dict:
             "slot_location": "surface point under the prop's bottom centre",
         },
         "scale": {
-            "reference": "roblox-bacon-hair.glb",
+            "reference": "roblox-bacon-hair.glb, normalised by the cast lane",
             "character_height_m": character_height_m,
             "character_height_studs": CHARACTER_STUDS,
             "metres_per_stud": character_height_m / CHARACTER_STUDS,
@@ -919,7 +923,7 @@ def main(argv=None):
     manifest = build_house(args.output, args.furniture, args.character, args.hdri)
     scale = manifest["scale"]
     print(f"Built {args.output} at {scale['metres_per_stud']:.6f} m/stud "
-          f"({scale['character_height_m']:g} m reference height).")
+          f"({scale['character_height_m']:g} m cast height).")
 
 
 if __name__ == "__main__":

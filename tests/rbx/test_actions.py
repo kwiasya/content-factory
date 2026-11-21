@@ -84,6 +84,13 @@ def test_locomotion_records_travel_speed(tmp_path):
     assert library.resolve(clip="idle").travel_mps is None
 
 
+def test_one_shots_record_where_the_body_ends_off_the_root(tmp_path):
+    path = _write(tmp_path / "library.json", _entry("knockback", loop=False, root_offset=[0.0, -0.62]))
+    assert load_library(path).resolve(clip="knockback").root_offset == (0.0, -0.62)
+    with pytest.raises(ValueError, match="root_offset"):
+        load_library(_write(tmp_path / "bad.json", _entry("knockback", loop=False, root_offset=[1])))
+
+
 @pytest.mark.parametrize(("entry", "error"), [
     (_entry("Uppercase"), "invalid action id"),
     (_entry("stand", "pose", loop=True), "invalid frame range"),

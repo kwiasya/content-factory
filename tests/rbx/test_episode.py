@@ -158,6 +158,43 @@ def test_inserts(doc):
     has(doc, "inserts[3]", "type 'sticker'")
 
 
+def test_phone_screen_image_is_a_path_inside_the_episode_folder(doc):
+    shot = doc["shots"][0]
+    shot["inserts"] = [
+        {"type": "phone_screen", "at": 0, "frames": 10, "image": "phone/burger.png"},
+        {"type": "phone_screen", "at": 10, "frames": 10, "image": "../outside.png"},
+        {"type": "time_card", "at": 20, "frames": 10, "text": "later", "image": "card.png"},
+    ]
+    found = problems(doc)
+    assert not any("inserts[0]" in p for p in found), found
+    has(doc, "inserts[1] phone_screen", "must be a path inside the episode folder")
+    has(doc, "inserts[2] time_card", "image is only for phone_screen")
+
+
+def test_day_night_straddles_the_cut_into_the_other_light(doc):
+    first, second = doc["shots"][0], doc["shots"][1]
+    first["inserts"] = [{"type": "day_night", "at": first["frames"] - 12, "frames": 24}]
+    second["light"] = "night"
+    assert problems(doc) == []
+    second["light"] = "day"
+    has(doc, "s01 inserts[0] day_night", "next shot s02 must have the other light")
+    second["light"] = "night"
+    first["inserts"][0]["at"] -= 1
+    has(doc, "s01 inserts[0] day_night", "must be the cut")
+    first["inserts"] = []
+    last = doc["shots"][-1]
+    last["inserts"] = [{"type": "day_night", "at": last["frames"] - 4, "frames": 8}]
+    has(doc, "day_night", "needs a next shot to cut to")
+
+
+def test_face_variants_are_frozen_keys(doc):
+    entry = doc["shots"][0]["cast"][0]
+    entry["faces"] = [{"key": "scream_open", "at": 0}, {"key": "scream_closed", "at": 4}]
+    assert problems(doc) == []
+    entry["faces"] = [{"key": "smile_open", "at": 0}]
+    has(doc, "faces[0]", "smile_open")
+
+
 def test_sound(doc):
     shot = doc["shots"][0]
     shot["sound"] = [
@@ -213,10 +250,10 @@ def test_cli(tmp_path, capsys, doc):
 
 def test_doc_lists_every_frozen_name():
     text = (SAMPLE.parents[3] / "docs" / "rbx-episode.md").read_text(encoding="utf-8")
-    names = [*ep.ROLES, *ep.FACE_KEYS, *ep.SETS, *ep.CAMERAS, *ep.IMPULSES, *ep.INSERTS, *ep.SOUND_KINDS,
+    names = [*ep.ROLES, *ep.FACE_KEYS, *ep.FACE_VARIANTS, *ep.SETS, *ep.CAMERAS, *ep.IMPULSES, *ep.INSERTS, *ep.SOUND_KINDS,
              *ep.GLB_ROOT_JOINTS, ep.SKELETON, *ep.BONES, *ep.BONES.values()]
     names += [r for rooms in ep.SETS.values() for r in rooms]
-    names += [*ep.LIGHTS, *ep.HANDS, *ep.DOORS, *ep.CAMERA_SUBJECT_REQUIRED]
+    names += [*ep.LIGHTS, *ep.HANDS, *ep.DOORS, *ep.CAMERA_SUBJECT_REQUIRED, *ep.INSERT_IMAGE]
     names += [n for table in (ep.ROOM_MARKS, ep.ROOM_SLOTS) for room in table.values() for n in room]
     names += [n for room in ep.ROOM_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
     assert [n for n in names if f"`{n}`" not in text] == []
