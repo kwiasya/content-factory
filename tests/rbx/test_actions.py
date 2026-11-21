@@ -131,6 +131,7 @@ def test_build_long_episode_ual_clips(tmp_path):
              "phone_talk", "sit_chair_idle"}
     one_shots = {"jump", "jump_start", "jump_land", "hit_knockback", "hit_head", "hit_chest",
                  "overhand_throw", "pickup_table", "interact", "fix_kneel", "nod_yes", "sit_enter"}
+    loops |= {"arms_crossed", "sit_idle"}
     ids = loops | one_shots
     script = Path(__file__).resolve().parents[2] / "src/cf/rbx/blender/actions.py"
     run = subprocess.run([str(blender), "-b", "--factory-startup", "--python-exit-code", "1",
@@ -152,14 +153,12 @@ def test_build_long_episode_ual_clips(tmp_path):
         assert (marker.name, marker.hand) == (name, hand)
         assert 0 < marker.frame < entry.frame_range[1]
 
-    # UAL's airborne loop is an in-place game animation. A stationary episode
-    # root still needs to show both boots in the air and a grounded landing.
-    probe = tmp_path / "jump_clearance.py"
+    probe = tmp_path / "check_playback.py"
     probe.write_text("""
 from pathlib import Path
 import bpy
 from cf.rbx.actions import load_library
-from cf.rbx.blender.actions import CAST_BLEND, bind_action
+from cf.rbx.blender.actions import CAST_BLEND, DRIVEN_BONES, bind_action
 
 library = load_library(Path(__file__).parent)
 with bpy.data.libraries.load(str(CAST_BLEND)) as (_, target):
@@ -167,6 +166,15 @@ with bpy.data.libraries.load(str(CAST_BLEND)) as (_, target):
 cast, = target.collections
 bpy.context.scene.collection.children.link(cast)
 rig, = [obj for obj in cast.objects if obj.type == "ARMATURE"]
+for alias, canonical in (("fold_arms", "arms_crossed"), ("sit_chair_idle", "sit_idle"), ("sit_enter", "sit_sofa")):
+    entry = library.resolve(clip=alias)
+    assert entry.action == f"rbx.{canonical}"
+    action = bind_action(rig, library, entry)
+    assert bind_action(rig, library, entry) == action
+    if canonical in library.entries:
+        assert bind_action(rig, library, library.resolve(clip=canonical)) == action
+with bpy.data.libraries.load(str(library.blend_path)) as (stored, _):
+    assert set(stored.actions) == {entry.action for entry in library.entries.values()}
 legs = [obj for obj in cast.objects if obj.name.endswith("_leg")]
 assert len(legs) == 2
 for clip in ("jump", "jump_loop", "jump_land"):
@@ -183,6 +191,23 @@ for clip in ("jump", "jump_loop", "jump_land"):
     else:
         assert abs(heights[-1]) < 0.02, (clip, heights[-1])
         assert max(heights) > 0.15, (clip, max(heights))
+
+with bpy.data.libraries.load(str(CAST_BLEND)) as (_, target):
+    target.collections = ["lil_bro"]
+lil, = target.collections
+bpy.context.scene.collection.children.link(lil)
+rig, = [obj for obj in lil.objects if obj.type == "ARMATURE"]
+rig.parent.scale = (0.72,) * 3
+fall = library.resolve(clip="hit_knockback")
+bind_action(rig, library, fall)
+for tick in range(fall.frame_range[1] * 32 + 1):
+    bpy.context.scene.frame_set(tick // 32, subframe=(tick % 32) / 32)
+    deps = bpy.context.evaluated_depsgraph_get()
+    body = rig.evaluated_get(deps)
+    joints = [(body.matrix_world @ body.pose.bones[n].head).z for n in DRIVEN_BONES]
+    meshes = [obj.evaluated_get(deps) for obj in lil.objects if obj.type == "MESH"]
+    surface = min((mesh.matrix_world @ v.co).z for mesh in meshes for v in mesh.data.vertices)
+    assert min(surface, *joints) >= -1e-5, (tick / 32, surface, min(joints))
 """)
     run = subprocess.run([str(blender), "-b", "--factory-startup", "--python-use-system-env",
                           "--python-exit-code", "1", "--python", str(probe)],
