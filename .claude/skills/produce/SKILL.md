@@ -1,6 +1,6 @@
 ---
 name: produce
-description: Produce a Video with project-local video-* agents. Routes by Format (Walk Reel, Meme cut, Tech explainer, Travel long, freeform motion), launches the chain, puts author questions to the user. Use when the author asks to make, finish, or continue a Video, Reel, explainer, or motion piece — not for research-only or Desk-only tasks.
+description: Produce a Video with project-local video-* agents. Routes by Format (Walk Reel, Meme cut, Tech explainer, Roblox family, Travel long, freeform motion), launches the chain, puts author questions to the user. Use when the author asks to make, finish, or continue a Video, Reel, explainer, or motion piece — not for research-only or Desk-only tasks.
 disable-model-invocation: false
 ---
 
@@ -17,6 +17,7 @@ From the ask, `video.json` / Reel path, or `formats/<id>/FORMAT.md`:
 | Walk Reel, vertical walk from Footage | Walk (material-first) |
 | Meme cut | Walk (material-first; picture uses `/meme-cut`) |
 | Tech explainer, Remotion/HyperFrames motion, code graphics | Motion (script-first, VO before picture) |
+| Roblox family (`roblox-family`), rig-built wordless Short | Rig episode (picture-first; motion locks the cut list before sound) |
 | Travel long | Hybrid — planner names phase scope |
 | Ambiguous | Stop; present both routes to the author |
 

@@ -8,7 +8,7 @@
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters speak in interjections only (meme sounds and one ElevenLabs interjection set per character), so there is nothing to caption or dub
 - Look and series bible: `STYLE.md` (rules); tokens in `style.json` (title band, picture window, watermark slot, fonts, colours) and `look.json` (render and look)
 - Reference channel: @Mashles27 (YouTube Shorts); analysis sheets of ten of its Shorts were the ground for `STYLE.md`
-- Pipeline: `/produce`, picture-first chain: video-writer → video-motion (locks the cut list) → video-sound → video-finish → video-checker (`docs/agents/video-chain.md`)
+- Pipeline: `/produce`, Rig episode (picture-first) chain: video-planner → video-writer → video-motion (locks the cut list) → video-sound → video-finish → video-checker (`docs/agents/video-chain.md`)
 - First Video: episode 1, "POV: lil bro hides the last burger from big bro 💀"; before it, the pilot shot (two characters in the kitchen, face swaps, title, bed) is the integration gate
 
 ## Structure

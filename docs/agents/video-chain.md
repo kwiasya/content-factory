@@ -50,6 +50,21 @@ Walk Reel text overlays stay on `/build-reel` + `overlays/Overlay.tsx`, not free
 | motion | timed VO + brief | Remotion / HyperFrames under Video or `overlays/` | `overlays/CLAUDE.md`, Remotion / HyperFrames skills |
 | finish | composition | `renders/` + checks | Remotion/HyperFrames render; stage via `cf.publish` only on author ask |
 
+### Rig episode (picture-first)
+
+Format `roblox-family`, channel "Lil Bro Files". Wordless: no narrator, no VO, no dubs.
+
+`video-planner` → `video-writer` → `video-motion` (locks the cut list) → `video-sound` → `video-finish` → `video-checker`
+
+| Hop from | Artifact in | Artifact out | Tool |
+|---|---|---|---|
+| writer | `brief.md` | `episode.json` | `python -m cf.rbx validate`, `docs/rbx-episode.md` |
+| motion | `episode.json` | `renders/vNN/`, locked cut list | `src/cf/rbx/blender/build.py` (Blender) |
+| sound | cut list | cue sheet `sound.json`, mix at −14 LUFS | `cf.rbx cues`, `cf.rbx mix`; sounds from the Library Pack `myinstants-memes` |
+| finish | renders + mix | final MP4 + checks | `cf.rbx props`, `node overlays/rbxshort.mjs render`, `cf.render_check --canvas 1080x1920` |
+
+Renders are versioned: each build writes a new `renders/vNN/` and never overwrites an earlier one. Series rules, the loop seam included: `formats/roblox-family/STYLE.md`.
+
 ### Travel long (hybrid)
 
 Same agents. Planner names a phase scope (footage chapters + scripts + Remotion map beats). Author-gated phase scope overrides the default hop budget below.
