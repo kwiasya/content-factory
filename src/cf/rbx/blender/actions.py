@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import bpy
@@ -95,7 +95,7 @@ def bind_action(armature: bpy.types.Object, library: ActionLibrary,
         raise ValueError(f"{armature.name}: missing Bacon Hair joints {sorted(missing)}")
     path = str(library.blend_path.resolve())
     action = next((ac for ac in bpy.data.actions if ac.get("cf_action_library") == path
-                   and ac.get("cf_action_id") == entry.id), None)
+                   and ac.get("cf_action_source", ac.name) == entry.action), None)
     if action is None:
         with bpy.data.libraries.load(path, link=False) as (source, destination):
             if entry.action not in source.actions:
@@ -103,6 +103,7 @@ def bind_action(armature: bpy.types.Object, library: ActionLibrary,
             destination.actions = [entry.action]
         action, = destination.actions
         action["cf_action_library"] = path
+        action["cf_action_source"] = entry.action
     for name in DRIVEN_BONES:
         armature.pose.bones[name].rotation_mode = "QUATERNION"
     _set_action(armature, action)
@@ -130,6 +131,8 @@ class Take:
     joint reaches furthest in front of the chest (reach), the head turns furthest from the hips
     (turn), or on the last frame (end). The root's start offset is removed unless
     ``keep_root``, so takes that chain (sit_sofa into sit_idle) share one root.
+    Each continuation names a whole action from the same pack and its duration in
+    output frames. Each alias names a catalogue ID and its tags for the same baked action.
     """
 
     pack: str
@@ -141,6 +144,10 @@ class Take:
     event: tuple[str, str, str] | None = None
     keep_root: bool = False
     notes: str = ""
+    markers: tuple[Marker, ...] = ()
+    continuation: tuple[tuple[str, int], ...] = ()
+    aliases: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    floor_contact: bool = False
 
 
 IN_PLACE = "In-place cycle. Move the cast root at travel_mps times the role scale."
@@ -159,10 +166,12 @@ TAKES = {
     "point": Take("mixamo", "07-point-forward.fbx", ("accuse", "point"),
                   trim=(18, 69), frames=25, event=("hand_at", "RightHand", "reach")),
     "sit_sofa": Take("ual1", "Sitting_Enter", ("sit", "sofa"), frames=24, event=("seat", "Hips", "end"),
-                     keep_root=True, notes=SEAT_NOTE),
+                     keep_root=True, notes=SEAT_NOTE, aliases=(("sit_enter", ("sit", "chair")),)),
     "sit_idle": Take("ual1", "Sitting_Idle_Loop", ("sit", "sofa"), True, frames=40,
-                     event=("seat", "Hips", "end"), keep_root=True, notes=SEAT_NOTE),
+                     event=("seat", "Hips", "end"), keep_root=True, notes=SEAT_NOTE,
+                     aliases=(("sit_chair_idle", ("sit", "chair")),)),
     "arms_crossed": Take("ual2", "Idle_FoldArms_Loop", ("authority", "mom"), True, frames=36,
+                         aliases=(("fold_arms", ("authority", "mom")),),
                          notes="The hands overlap the opposite forearms as part of the fold. Check close framing for sleeve intersections."),
     "kneel_down": Take("mixamo", "03-kneel-down.fbx", ("kneel", "beg"), frames=30,
                        notes="Ends on one knee. Base pose of beg_kneel."),
@@ -170,6 +179,32 @@ TAKES = {
     "knockback": Take("ual2", "Hit_Knockback", ("karma", "hit", "reaction"), frames=18,
                       notes="Falls flat on the back; the head ends about 0.6 m behind the root."),
 }
+
+TAKES.update({
+    "jump_start": Take("ual1", "Jump_Start", ("jump", "takeoff"), keep_root=True),
+    "jump_loop": Take("ual1", "Jump_Loop", ("jump", "airborne"), True, keep_root=True),
+    "jump_land": Take("ual1", "Jump_Land", ("jump", "land"), keep_root=True),
+    "jump": Take("ual1", "Jump_Start", ("jump",), frames=12, keep_root=True,
+                 continuation=(("Jump_Loop", 6), ("Jump_Land", 12)),
+                 notes="One jump from crouch through the airborne cycle to a standing landing."),
+    "hit_knockback": replace(TAKES["knockback"], floor_contact=True),
+    "hit_head": Take("ual1", "Hit_Head", ("hit", "reaction")),
+    "hit_chest": Take("ual1", "Hit_Chest", ("hit", "reaction")),
+    "overhand_throw": Take("ual2", "OverhandThrow", ("throw",), frames=40,
+                           markers=(_marker(RELEASE, 11, "RightHand"),)),
+    "pickup_table": Take("ual1", "PickUp_Table", ("grab", "table"),
+                         event=(GRAB, "LeftHand", "reach")),
+    "push_loop": Take("ual1", "Push_Loop", ("locomotion", "push"), True, notes=IN_PLACE),
+    "walk_carry": Take("ual2", "Walk_Carry_Loop", ("locomotion", "walk", "carry"), True, notes=IN_PLACE),
+    "interact": Take("ual1", "Interact", ("reach", "press"), event=("hand_at", "LeftHand", "reach")),
+    "fix_kneel": Take("ual1", "Fixing_Kneeling", ("kneel", "repair")),
+    "nod_yes": Take("ual2", "Yes", ("yes", "reaction")),
+    "dance_loop": Take("ual1", "Dance_Loop", ("dance",), True),
+    "drive_seated": Take("ual1", "Driving_Loop", ("sit", "drive"), True,
+                         event=("seat", "Hips", "end"), keep_root=True),
+    "phone_talk": Take("ual2", "Idle_TalkingPhone_Loop", ("phone",), True,
+                       notes="Hold the phone at the right ear throughout the cycle."),
+})
 
 
 @dataclass(frozen=True)
@@ -553,7 +588,7 @@ def _measure(rig, bone, measure):
 
 
 def _events(rig, end, take):
-    markers = []
+    markers = list(take.markers)
     if take.event and take.event[2] == "end":
         markers.append(_marker(take.event[0], end, take.event[1]))
     elif take.event:
@@ -574,16 +609,97 @@ def _events(rig, end, take):
     return tuple(markers)
 
 
-def build_take(action_id, take, source, rig):
-    action = source.load(take.source)
-    first, last = take.trim or (round(action.frame_range[0]), round(action.frame_range[1]))
-    frames = take.frames or last - first
+JUMP_CLEARANCE_M = 0.32
+JUMP_LIFT = {
+    "Jump_Start": (0.075, 0.45, 0.0, JUMP_CLEARANCE_M),
+    "Jump_Loop": (0.0, 1.0, JUMP_CLEARANCE_M, JUMP_CLEARANCE_M),
+    "Jump_Land": (0.0, 0.16, JUMP_CLEARANCE_M, 0.0),
+}
+
+
+def _lift_jump(rig, poses, profile):
+    """Supply the game controller's vertical motion at the hips of a stationary cast root.
+
+    The profile gives start and end fractions and the clearance at each end.
+    Measure the rendered boot soles because the target body has different proportions.
+    """
+    legs = [obj for obj in rig.children if obj.name.endswith("_leg")]
+    if len(legs) != 2:
+        raise ValueError(f"{rig.name}: jump retarget needs both cast leg meshes")
+    if rig.animation_data:
+        rig.animation_data.action = None
+    deps = bpy.context.evaluated_depsgraph_get()
+    vertical = _rest(rig, HIPS).inverted() @ (rig.matrix_world.to_3x3().inverted() @ Vector((0, 0, 1)))
+    start, end, initial, final = profile
+    for frame, pose in enumerate(poses):
+        phase = frame / (len(poses) - 1)
+        t = min(1.0, max(0.0, (phase - start) / (end - start)))
+        target = initial + (final - initial) * t * t * (3 - 2 * t)
+        _apply(rig, pose)
+        bpy.context.view_layer.update()
+        posed = [leg.evaluated_get(deps) for leg in legs]
+        sole = min((leg.matrix_world @ v.co).z for leg in posed for v in leg.data.vertices)
+        pose.hips += vertical * max(0.0, target - sole)
+
+
+def _sample_take(source, rig, name, trim, frames, keep_root):
+    action = source.load(name)
+    first, last = trim or (round(action.frame_range[0]), round(action.frame_range[1]))
+    frames = frames or last - first
     samples = [first + (last - first) * i / frames for i in range(frames + 1)]
-    poses = retarget(source, rig, samples, take.keep_root)
+    poses = retarget(source, rig, samples, keep_root)
+    if source.pack == "ual1" and name in JUMP_LIFT:
+        _lift_jump(rig, poses, JUMP_LIFT[name])
+    return poses
+
+
+def _ground_fall(rig, poses):
+    """Raise the hips where the falling body intersects the floor, including between keys.
+
+    Use driven joint centres and the skinned surface. The imported skeleton's
+    auxiliary end bones can extend far outside the body. Sample the baked
+    rotations before writing any corrections so earlier keys cannot affect later ones.
+    """
+    deps = bpy.context.evaluated_depsgraph_get()
+    meshes = [obj for obj in rig.children_recursive if obj.type == "MESH"]
+    hips = rig.pose.bones[HIPS]
+    vertical = _rest(rig, HIPS).inverted() @ (rig.matrix_world.to_3x3().inverted() @ Vector((0, 0, 1)))
+    keys = []
+    subdivisions = 8
+    interpolation_margin_m = 0.003
+    for tick in range((len(poses) - 1) * subdivisions + 1):
+        frame = tick / subdivisions
+        _set_frame(frame)
+        body = rig.evaluated_get(deps)
+        joints = min((body.matrix_world @ body.pose.bones[n].head).z for n in DRIVEN_BONES)
+        posed = [mesh.evaluated_get(deps) for mesh in meshes]
+        surface = min((mesh.matrix_world @ v.co).z for mesh in posed for v in mesh.data.vertices)
+        height = min(joints, surface)
+        location = hips.location + vertical * max(0.0, interpolation_margin_m - height)
+        keys.append((frame, location))
+        if tick % subdivisions == 0:
+            poses[tick // subdivisions].hips = location
+    for frame, location in keys:
+        hips.location = location
+        hips.keyframe_insert("location", frame=frame, group=HIPS)
+
+
+def build_take(action_id, take, source, rig):
+    """Bake a retargeted clip, blending across phase boundaries over two frames."""
+    poses = _sample_take(source, rig, take.source, take.trim, take.frames, take.keep_root)
+    for name, duration in take.continuation:
+        following = _sample_take(source, rig, name, None, duration, take.keep_root)
+        before, after = poses[-1], following[0]
+        poses.append(Pose({n: q.slerp(after.rotations[n], .5) for n, q in before.rotations.items()},
+                          before.hips.lerp(after.hips, .5)))
+        poses.extend(following)
+    frames = len(poses) - 1
     if take.loop:
         poses[-1] = poses[0].copy()
     result = _new_action(action_id)
     _key(rig, result, list(enumerate(poses)), "LINEAR")
+    if take.floor_contact:
+        _ground_fall(rig, poses)
     return result, (0, frames), _events(rig, frames, take), poses
 
 
@@ -847,29 +963,35 @@ def build(out_dir, only=None, previews=True):
     entries, actions = [], []
     sources = {}
     bases = {}
-    needed = {g.base for i, g in GESTURES.items() if not only or i in only}
+    gestures = {i: g for i, g in GESTURES.items() if not only or i in only}
+    needed = {g.base for g in gestures.values()}
+    if gestures:
+        needed.add("idle")
     for action_id, take in TAKES.items():
-        if only and action_id not in only and action_id not in needed:
+        variants = [(name, tags) for name, tags in ((action_id, take.tags), *take.aliases)
+                    if not only or name in only]
+        if not variants and action_id not in needed:
             continue
         source = sources.get(take.pack) or sources.setdefault(take.pack, Source(take.pack))
         action, frame_range, markers, poses = build_take(action_id, take, source, rig)
         bases[action_id] = poses[0] if take.loop else poses[-1]
-        if only and action_id not in only:
+        if not variants:
             bpy.data.actions.remove(action)
             continue
-        actions.append(action)
         source_file = (source.path / take.source if take.pack == "mixamo" else source.path)
-        entries.append(_entry(action_id, "clip", action, str(source_file.relative_to(DOWNLOADS.parent.parent)),
-                              take.source, source.licence, frame_range, take.loop, markers, take.tags,
-                              take.notes))
+        for name, tags in variants:
+            actions.append(action)
+            entries.append(_entry(name, "clip", action, str(source_file.relative_to(DOWNLOADS.parent.parent)),
+                                  " + ".join([take.source, *(clip for clip, _ in take.continuation)]),
+                                  source.licence, frame_range, take.loop, markers, tags, take.notes))
     for source in sources.values():
         source.close()
     rig.animation_data.action = None
-    _apply(rig, bases["idle"])
-    solvers = {side: ArmSolver(rig, side) for side in ("Right", "Left")}
-    for action_id, gesture in GESTURES.items():
-        if only and action_id not in only:
-            continue
+    solvers = {}
+    if gestures:
+        _apply(rig, bases["idle"])
+        solvers = {side: ArmSolver(rig, side) for side in ("Right", "Left")}
+    for action_id, gesture in gestures.items():
         action, frame_range = build_gesture(action_id, gesture, rig, bases[gesture.base], solvers)
         kind = "pose" if frame_range[1] == 0 else "clip"
         actions.append(action)
@@ -923,7 +1045,8 @@ def main(argv):
     parser.add_argument("--no-previews", action="store_true")
     args = parser.parse_args(argv)
     only = {i for i in args.only.split(",") if i}
-    unknown = only - set(TAKES) - set(GESTURES)
+    aliases = {name for take in TAKES.values() for name, _ in take.aliases}
+    unknown = only - set(TAKES) - aliases - set(GESTURES)
     if unknown:
         parser.error(f"unknown action ids: {sorted(unknown)}")
     print(build(args.out.expanduser(), only or None, not args.no_previews))
