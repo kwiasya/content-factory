@@ -5,13 +5,13 @@ import pytest
 from cf.rbx import motion
 
 
-def test_vehicle_hits_timed_corners_faces_the_tangent_and_rolls_without_slipping():
+def test_vehicle_hits_timed_corners_and_rolls_without_slipping():
     track = motion.vehicle_track([(0, 0), (0, 2), (3, 2)], [6, 36, 66], 30, 0.25,
                                  tow_offset=(0, -0.5, 0.1))
     assert [key.frame for key in track] == list(range(6, 67))
     assert track[30].location == pytest.approx((0, 2, 0))
     assert track[0].yaw == pytest.approx(0)
-    assert track[30].yaw == pytest.approx(-math.pi / 2)
+    assert track[-1].yaw == pytest.approx(-math.pi / 2)
     assert track[-1].location == pytest.approx((3, 2, 0))
     assert track[-1].tow_location == pytest.approx((2.5, 2, 0.1))
     for a, b in zip(track, track[1:]):
@@ -45,3 +45,74 @@ def test_ball_bounces_once_on_the_destination_level_before_settling():
     impact, = (i for i in range(1, 45) if heights[i] == pytest.approx(0))
     assert 0 < max(heights[impact + 1:]) < max(heights[:impact])
     assert arc[-1] == pytest.approx((3, 1, 0))
+
+
+def test_retracing_a_leg_keeps_the_nose_forward_and_rolls_the_wheels_back():
+    track = motion.vehicle_track([(0, 0), (0, 2), (0, 1), (0, 3)], [4, 24, 34, 54], 30, 0.25,
+                                 tow_offset=(0, -0.5), reverse=[False, True, False])
+    assert all(key.yaw == pytest.approx(0) for key in track)
+    for a, b in zip(track, track[1:]):
+        assert (b.wheel_angle - a.wheel_angle) * 0.25 == pytest.approx(b.location[1] - a.location[1])
+    assert track[30].wheel_angle == pytest.approx(4)
+    assert track[30].tow_location == pytest.approx((0, 0.5, 0))
+
+
+def test_shot_can_start_in_reverse_after_a_hold():
+    track = motion.vehicle_track([(0, 1), (0, 1), (0, 0)], [0, 5, 15], 30, 0.25, reverse=[False, True])
+    assert all(math.cos(key.yaw) == pytest.approx(1) for key in track)
+    assert all(key.wheel_angle == 0 for key in track[:6])
+    assert track[-1].wheel_angle == pytest.approx(-4)
+
+
+@pytest.mark.parametrize("reverse", [[True], [False, True, False], [False, 1]])
+def test_flags_must_supply_one_boolean_per_destination(reverse):
+    with pytest.raises(ValueError, match="reverse"):
+        motion.vehicle_track([(0, 0), (0, 1), (0, 2)], [0, 5, 10], 30, 1, reverse=reverse)
+
+
+def test_vehicle_brakes_into_a_hold_and_accelerates_out():
+    track = motion.vehicle_track([(0, 0), (0, 3), (0, 3), (0, 6)], [0, 30, 42, 72], 30, 0.25)
+    step = [math.dist(a.location, b.location) for a, b in zip(track, track[1:])]
+    assert 0 < step[29] < step[28] < step[27] < step[15]
+    assert all(d == 0 for d in step[30:42])
+    assert 0 < step[42] < step[43] < step[44] < step[57]
+    assert max(step[29], step[42]) < 0.02
+    assert all(key.wheel_angle == pytest.approx(12) for key in track[30:43])
+
+
+def test_corner_blends_yaw_across_six_frames_and_tows_around_the_exact_waypoint():
+    track = motion.vehicle_track([(0, 0), (0, 2), (2, 2)], [0, 12, 24], 30, 0.25, (0, -1))
+    turns = [b.yaw - a.yaw for a, b in zip(track, track[1:])]
+    assert all(t == 0 for t in turns[:9] + turns[15:])
+    assert all(-math.pi / 6 < t < 0 for t in turns[9:15])
+    assert track[12].yaw == pytest.approx(-math.pi / 4)
+    assert track[12].location == (0, 2, 0)
+    assert track[12].tow_location == pytest.approx((-math.sqrt(0.5), 2 - math.sqrt(0.5), 0))
+    assert all(p.location[0] == 0 for p in track[:12])
+    assert all(p.location[1] == 2 for p in track[12:])
+
+
+def test_close_corners_take_the_short_turn_across_the_angle_wrap():
+    track = motion.vehicle_track([(-0.1, 1), (0, 0), (-0.1, -1), (0, -2)], [7, 9, 10, 12], 30, 0.25)
+    initial, final = track[0].yaw, track[-1].yaw
+    assert final == pytest.approx(initial)
+    assert any(abs(s.yaw - initial) > 0.04 for s in track[1:-1])
+    assert all(abs(s.yaw - initial) < 0.21 for s in track)
+
+
+def test_lp_at_33_and_a_third_rpm_turns_five_times_in_nine_seconds():
+    angles = motion.spin(motion.LP_RPS, 0, 270, 30)
+    assert angles[-1] == pytest.approx(5 * math.tau)
+
+
+def test_desk_chair_turns_once_in_two_seconds():
+    angles = motion.spin(motion.DESK_CHAIR_RPS, 0, 60, 30)
+    assert angles[-1] == pytest.approx(math.tau)
+
+
+def test_steering_for_a_new_forward_leg_waits_until_backing_finishes():
+    track = motion.vehicle_track([(0, 0), (0, 2), (0, 1), (2, 1)], [0, 12, 24, 36], 30, 0.25,
+                                 reverse=[False, True, False])
+    assert all(key.yaw == pytest.approx(0) for key in track[12:25])
+    assert -math.pi / 2 < track[25].yaw < 0
+    assert track[30].yaw == pytest.approx(-math.pi / 2)

@@ -1,7 +1,11 @@
 """Frame-sampled world motion. Distances are metres, angles radians, +Y forward."""
 
 from dataclasses import dataclass
-from math import atan2, cos, dist, isfinite, remainder, sin, sqrt, tau
+from math import atan2, ceil, cos, dist, floor, isfinite, remainder, sin, sqrt, tau
+
+
+LP_RPS = (100 / 3) / 60
+DESK_CHAIR_RPS = 0.5
 
 
 @dataclass(frozen=True)
@@ -22,14 +26,53 @@ def _xyz(point):
     return coords
 
 
-def vehicle_track(points, at, fps, wheel_radius, tow_offset=None):
+def _leg_headings(legs, reverse):
+    """Hold the nose through stops and reverse legs. Unwrap forward turns."""
+    headings = []
+    yaw = None
+    for (a, b), backing in zip(legs, reverse):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if (dx or dy) and (yaw is None or not backing):
+            tangent = atan2(dx, -dy) if backing else atan2(-dx, dy)
+            yaw = tangent if yaw is None else yaw + remainder(tangent - yaw, tau)
+        headings.append(yaw)
+    initial = next((h for h in headings if h is not None), 0.0)
+    return [initial if h is None else h for h in headings]
+
+
+def _steering(legs, at, reverse):
+    """Blend adjacent tangents, leaving holds and reverse legs at their fixed yaw."""
+    headings = _leg_headings(legs, reverse)
+    samples = []
+    for yaw, start, end in zip(headings, at, at[1:]):
+        samples.extend([yaw] * (end - start))
+    samples.append(headings[-1])
+    for i in range(1, len(legs)):
+        delta = headings[i] - headings[i - 1]
+        if delta == 0:
+            continue
+        a, b = legs[i - 1]
+        can_steer_before = a != b and not reverse[i - 1]
+        before = min(3, (at[i] - at[i - 1]) / 2) if can_steer_before else 0
+        after = min(6 - before, (at[i + 1] - at[i]) / 2)
+        start, end = at[i] - before, at[i] + after
+        for frame in range(ceil(start), floor(end) + 1):
+            t = (frame - start) / (end - start)
+            samples[frame - at[0]] = headings[i - 1] + delta * t**2 * (3 - 2 * t)
+    return samples
+
+
+def vehicle_track(points, at, fps, wheel_radius, tow_offset=None, *, reverse=None):
     """Sample a timed polyline, inclusive of both end frames.
 
     Pass one zero-based integer frame per resolved XY/XYZ waypoint. The first
-    and last legs use cubic Hermite easing at takeoff and arrival. Intermediate
-    endpoints retain unit speed in normalized leg time. Yaw changes at the corner frame.
-    wheel_angle accumulates positive distance/radius. The optional offset is
-    in vehicle space (+X right, +Y nose, +Z up).
+    and last legs ease at takeoff and arrival. A repeated point creates a
+    stop with easing on both sides. Yaw follows the tangent with up to six
+    frames of steering around a corner. Short legs share the time between turns.
+    reverse is one boolean per destination (points[1:]), defaulting to all False.
+    A reverse leg keeps the preceding heading and subtracts distance/radius
+    from wheel_angle. A shot starting in reverse faces opposite its travel.
+    The optional offset is in vehicle space (+X right, +Y nose, +Z up).
     """
     points = [_xyz(p) for p in points]
     at = list(at)
@@ -42,29 +85,33 @@ def vehicle_track(points, at, fps, wheel_radius, tow_offset=None):
     if tow_offset is not None:
         ox, oy, oz = _xyz(tow_offset)
     legs = list(zip(points, points[1:]))
-    yaw = next((atan2(a[0] - b[0], b[1] - a[1]) for a, b in legs if a[:2] != b[:2]), 0.0)
-    travelled = 0.0
+    reverse = [False] * len(legs) if reverse is None else list(reverse)
+    if len(reverse) != len(legs) or not all(isinstance(flag, bool) for flag in reverse):
+        raise ValueError("reverse must contain one boolean per destination waypoint")
+    steering = _steering(legs, at, reverse)
+    rolled_distance = 0.0
     track = []
     for i, (a, b) in enumerate(legs):
-        first, last = i == 0, i == len(legs) - 1
-        if a[:2] != b[:2]:
-            heading = atan2(a[0] - b[0], b[1] - a[1])
-            yaw += remainder(heading - yaw, tau)
-        length = dist(a, b)
+        last = i == len(legs) - 1
+        ease_in = i == 0 or points[i - 1] == a
+        ease_out = last or points[i + 2] == b
+        signed_length = dist(a, b) * (-1 if reverse[i] else 1)
         for frame in range(at[i], at[i + 1] + int(last)):
             t = (frame - at[i]) / (at[i + 1] - at[i])
-            u = t - first * t * (1 - t)**2 + last * t**2 * (1 - t)
+            u = t - ease_in * t * (1 - t)**2 + ease_out * t**2 * (1 - t)
             x, y, z = (v + (w - v) * u for v, w in zip(a, b))
+            yaw = steering[frame - at[0]]
             tow = None
             if tow_offset is not None:
                 tow = (x + ox*cos(yaw) - oy*sin(yaw), y + ox*sin(yaw) + oy*cos(yaw), z + oz)
-            track.append(VehicleFrame(frame, (x, y, z), yaw, (travelled + length * u) / wheel_radius, tow))
-        travelled += length
+            wheel_angle = (rolled_distance + signed_length * u) / wheel_radius
+            track.append(VehicleFrame(frame, (x, y, z), yaw, wheel_angle, tow))
+        rolled_distance += signed_length
     return track
 
 
 def spin(rate_rps, start, end, fps):
-    """Unwrapped local Z angles from start through end, with zero at start."""
+    """Unwrapped local Z angles from start through end. Presets are LP_RPS and DESK_CHAIR_RPS."""
     if not isfinite(rate_rps) or not isfinite(fps) or fps <= 0:
         raise ValueError("spin requires a finite rate and positive fps")
     if not (type(start) is int and type(end) is int and 0 <= start <= end):
