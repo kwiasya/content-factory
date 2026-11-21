@@ -252,5 +252,25 @@ def test_face_xcu_drops_below_a_face_that_looks_down_and_aims_at_the_face_centre
                        heads=_HEADS, facings={"big_bro": 0.0, "lil_bro": 180.0}, faces={"big_bro": face},
                        pitches={"big_bro": -0.5})
     assert down["target"] == face
-    assert down["location"][2] < face[2] - 0.5
+    assert down["location"][2] < face[2]
     assert level["location"][2] > level["target"][2]
+
+
+def _face_plan(pitch):
+    return plan_camera({"id": "s01", "frames": 10, "cast": _CAST, "camera": "face_xcu", "subject": "big_bro"},
+                       heads=_HEADS, facings={"big_bro": 0.0, "lil_bro": 180.0}, faces={"big_bro": (0.0, 0.3, 1.5)},
+                       pitches={"big_bro": pitch})
+
+
+@pytest.mark.parametrize("pitch", [-0.24, 0.0, 0.3])
+def test_face_xcu_keeps_its_height_unless_the_head_pitches_strongly_down(pitch):
+    level = _face_plan(0.0)
+    plan = _face_plan(pitch)
+    assert plan["location"] == pytest.approx(level["location"])
+    assert level["location"][2] > level["target"][2]
+
+
+def test_face_xcu_only_lowers_and_never_turns_for_a_face_looking_down():
+    level, down = _face_plan(0.0), _face_plan(-0.5)
+    assert down["location"][:2] == pytest.approx(level["location"][:2])
+    assert down["location"][2] < level["location"][2]

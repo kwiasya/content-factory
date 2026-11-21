@@ -38,13 +38,18 @@ MIN_CAMERA_Z = 0.12
 MIN_LENS_MM = 12.0
 HEAD_SAMPLE_STEP = 3
 LEVEL_LOOK = 0.35
-PITCH_LIMITS = (-0.45, 0.4)
+DOWN_PITCH = -0.35
+LOWEST_PITCH = -0.75
+FACE_SWING_DEG = (10, -10, 15, -15)
 POV_MARGIN = 0.84
 POV_DROP_STEP_M = 0.1
 POV_ABOVE_PROP_M = 0.25
 POV_BACK_STEP_M = 0.1
 POV_BACK_MAX_M = 1.0
 POV_NEAR_M = 0.15
+FOREARM_AT = 0.3
+POV_STEEPEST_DEG = 55.0
+SHOULDER_BONES = ("mixamorig:LeftArm", "mixamorig:RightArm")
 ARM_GROUP_PARTS = ("Shoulder", "Arm", "Hand")
 
 _REST = (0.0, 0.0, 1.0)
@@ -127,8 +132,9 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     height pov_hands looks down to; faces map handles to the face centre and pitches to
     the sine of the face's look above level, both from rig_heads. With a subject the
     camera frames its head and faces it, scaled by ROLE_SCALE, never lower than
-    MIN_CAMERA_Z above origin; face_xcu aims at the face centre and rises or drops onto
-    the line the face looks along, so a face looking down is seen from below. Without
+    MIN_CAMERA_Z above origin; face_xcu aims at the face centre from straight in front
+    and only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
+    so a face looking down hard is still seen from the front. Without
     one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
     """
@@ -158,10 +164,9 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     if target is None:
         raise ValueError(f'{shot["id"]}: a {preset} camera needs a subject or a target')
     offset, lens = camera_framing(preset, bearing, distance_scale)
-    if preset == "face_xcu" and pitches and subject in pitches:
-        low, high = PITCH_LIMITS
-        pitch = max(low, min(high, pitches[subject]))
-        offset = (offset[0], offset[1], offset[2] + math.hypot(offset[0], offset[1]) * pitch / math.sqrt(1 - pitch ** 2))
+    if preset == "face_xcu" and pitches and pitches.get(subject, 0.0) < DOWN_PITCH:
+        below = math.asin(max(LOWEST_PITCH, pitches[subject])) - math.asin(DOWN_PITCH)
+        offset = (offset[0], offset[1], offset[2] + math.hypot(offset[0], offset[1]) * math.tan(below))
     location = _add(target, offset)
     location = (location[0], location[1], max(location[2], origin[2] + MIN_CAMERA_Z))
     return {"location": location, "target": tuple(target), "lens": lens}
@@ -290,7 +295,7 @@ def _blocked_at(scene, depsgraph, a, b, solid) -> float | None:
     return None
 
 
-def clear_sightline(scene, plan: dict, solid) -> dict:
+def clear_sightline(scene, plan: dict, solid, swings=SWING_DEG) -> dict:
     """Keep a planned camera out of walls and furniture between it and its target.
 
     Solid names the room's objects. When the line from the plan's anchor (its target
@@ -298,7 +303,7 @@ def clear_sightline(scene, plan: dict, solid) -> dict:
     distance around the camera (the edge of the view near the lens), hits one, the camera moves in to SIGHT_MARGIN_M
     before the hit and widens its lens so the subject keeps its size. When that leaves
     less than MIN_KEEP of the distance, it swings round the anchor by the smallest
-    angle in SWING_DEG that keeps MIN_KEEP, else to the clearest one.
+    angle in swings that keeps MIN_KEEP, else to the clearest one.
     """
     import bpy
     from mathutils import Matrix, Vector
@@ -326,7 +331,7 @@ def clear_sightline(scene, plan: dict, solid) -> dict:
     location, keep = fit(home)
     if keep < MIN_KEEP:
         best = (keep, location)
-        for degrees in SWING_DEG:
+        for degrees in swings:
             turned, kept = fit(target + Matrix.Rotation(math.radians(degrees), 3, "Z") @ (home - target))
             if kept >= MIN_KEEP:
                 best = (kept, turned)
@@ -367,51 +372,76 @@ def _fit(scene, location, points):
 def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid) -> dict:
     """Frame a pov_hands shot on what the hands do: ``{location, rotation, lens}``.
 
-    The camera starts at the planned eye. Over the shot it samples both hands and the
-    visible props (their bounding-box centre). When room objects hide most prop samples
-    (a prop inside opened furniture), the camera drops by POV_DROP_STEP_M, down to
-    POV_ABOVE_PROP_M above the lowest prop, until they show. It then steps back from
-    the samples by POV_BACK_STEP_M, up to POV_BACK_MAX_M, until all of them fit inside
-    POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM with the props still
-    showing, aims at their mean and takes the longest lens that keeps them in.
+    The camera starts at the planned eye. Over the shot it samples both hands, the
+    forearms (FOREARM_AT of the way from hand to shoulder) and the visible props (their
+    bounding-box centre). It tries places from the eye, each lower by POV_DROP_STEP_M
+    down to POV_ABOVE_PROP_M above the lowest prop, and at each height steps back from
+    the samples by POV_BACK_STEP_M up to POV_BACK_MAX_M. A place counts when all samples
+    fit inside POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM, the look
+    dips no more than POV_STEEPEST_DEG below level and every forearm sits below its
+    hand in the frame, so the arms come in from the bottom as in first person. The first place where room objects hide at most half the prop samples
+    wins, else the one that shows the most; it aims at the samples' mean with the
+    longest lens that keeps them in.
     """
     import bpy
     from mathutils import Vector
 
     sampled = sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1})
-    hands, stuff = [], []
+    hands, stuff, arms = [], [], []
     for f in sampled:
         scene.frame_set(bf(start + f))
-        hands += [rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()]
+        grip = [rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()]
+        shoulder = [rig.matrix_world @ rig.pose.bones[name].head for name in SHOULDER_BONES]
+        hands += grip
+        arms += [(hand, hand.lerp(root, FOREARM_AT)) for hand, root in zip(grip, shoulder)]
         stuff += [(f, _bounds_centre(obj)) for obj in props if not obj.hide_render]
 
-    def shows(location):
-        hidden = 0
-        for f, point in stuff:
+    def shown(location):
+        if not stuff:
+            return 1.0
+        seen = 0
+        for f in sorted({f for f, _ in stuff}):
             scene.frame_set(bf(start + f))
-            hidden += _blocked_at(scene, bpy.context.evaluated_depsgraph_get(), location, point, solid) is not None
-        return hidden * 2 <= len(stuff)
+            depsgraph = bpy.context.evaluated_depsgraph_get()
+            seen += sum(_blocked_at(scene, depsgraph, location, point, solid) is None for g, point in stuff if g == f)
+        return seen / len(stuff)
+
+    def from_below(location, turn):
+        back = turn.inverted()
+        for hand, forearm in arms:
+            hand, forearm = back @ (hand - location), back @ (forearm - location)
+            if forearm.z > -POV_NEAR_M or forearm.y / -forearm.z >= hand.y / -hand.z:
+                return False
+        return True
 
     eye = Vector(plan["location"])
-    location = eye
-    if stuff:
-        floor = min(point.z for _, point in stuff) + POV_ABOVE_PROP_M
-        while not shows(location) and location.z - POV_DROP_STEP_M >= floor:
-            location = location - Vector((0.0, 0.0, POV_DROP_STEP_M))
     points = hands + [point for _, point in stuff]
     centre = sum(points, Vector()) / len(points)
-    away = Vector((location.x - centre.x, location.y - centre.y, 0.0))
+
+    def steep(location):
+        look = centre - location
+        return math.degrees(math.atan2(-look.z, math.hypot(look.x, look.y))) > POV_STEEPEST_DEG
+    away = Vector((eye.x - centre.x, eye.y - centre.y, 0.0))
     away = away.normalized() if away.length > 1e-6 else Vector((0.0, -1.0, 0.0))
+    floor = min(point.z for _, point in stuff) + POV_ABOVE_PROP_M if stuff else eye.z
+    drops = max(0, math.floor((eye.z - floor) / POV_DROP_STEP_M + 1e-9))
     best = None
-    for step in range(round(POV_BACK_MAX_M / POV_BACK_STEP_M) + 1):
-        candidate = location + away * (step * POV_BACK_STEP_M)
-        fit = _fit(scene, candidate, points)
-        if fit is not None and fit[1] >= MIN_LENS_MM and (not stuff or shows(candidate)):
-            best = (candidate, fit)
+    for drop in range(drops + 1):
+        for step in range(round(POV_BACK_MAX_M / POV_BACK_STEP_M) + 1):
+            candidate = eye + away * (step * POV_BACK_STEP_M) - Vector((0.0, 0.0, drop * POV_DROP_STEP_M))
+            fit = _fit(scene, candidate, points)
+            if fit is None or fit[1] < MIN_LENS_MM or steep(candidate) or not from_below(candidate, fit[0]):
+                continue
+            share = shown(candidate)
+            if best is None or share > best[0]:
+                best = (share, candidate, fit)
+            if share >= 0.5:
+                break
+        if best is not None and best[0] >= 0.5:
             break
     if best is None:
-        best = (location, _fit(scene, location, points) or ((centre - location).to_track_quat("-Z", "Y"), MIN_LENS_MM))
-    location, (turn, lens) = best
+        best = (0.0, eye, _fit(scene, eye, points) or ((centre - eye).to_track_quat("-Z", "Y"), MIN_LENS_MM))
+    _, location, (turn, lens) = best
     lens = max(MIN_LENS_MM, min(plan["lens"], lens))
     return {"location": tuple(location), "rotation": tuple(turn.to_euler()), "lens": lens}
 
@@ -433,7 +463,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands, faces=faces,
                        pitches=pitches, origin=origin, bearing=bearing, distance_scale=distance_scale)
     if solid is not None and "subject" in shot and shot["camera"] != "doorway":
-        plan = clear_sightline(scene, plan, solid)
+        plan = clear_sightline(scene, plan, solid, FACE_SWING_DEG if shot["camera"] == "face_xcu" else SWING_DEG)
     keys = list(impulse_offsets(shot["impulse"], shot["frames"], scene.render.fps)) if "impulse" in shot else []
     name = f'{shot["id"]} {shot["camera"]}'
     data = bpy.data.cameras.new(name)

@@ -100,11 +100,11 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
 - it faces where the subject's face looks on average (the Head bone), so a clip that turns the head away from the body still gets the face; a face that mostly looks up or down (lying) takes the body's heading;
-- `face_xcu` aims at the face centre and moves onto the line the face looks along, so a face looking down is seen from below; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
-- when a wall or furniture stands between the subject and the camera, or near the edge of the view, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90°;
+- `face_xcu` aims at the face centre from straight in front of the face; it only lowers the camera, when the head pitches well down, and never turns it sideways; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
+- when a wall or furniture stands between the subject and the camera, or near the edge of the view, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90° (at most 15° for `face_xcu`, which otherwise just moves in);
 - it never goes below 12 cm above the floor;
 - `ots` moves out and up from the `over` shoulder until the line to the subject clears the `over` head, so a shorter subject stays in view;
-- `pov_hands` starts at the subject's face and frames what the hands do: both hands and the shot's visible props over the whole shot. When the room hides most of a prop (inside opened furniture), it drops toward the opening; it steps back until everything fits the frame, takes the longest lens that keeps it in, and renders only the subject's arms. It gets the face fill too.
+- `pov_hands` starts at the subject's face and frames what the hands do: both hands and the shot's visible props over the whole shot. It drops and steps back, in small steps, until everything fits the frame, the arms come in from the bottom of the frame as in first person, the look dips at most 55° and the room hides at most half of the prop samples (else it takes the place that shows the most); it takes the longest lens that keeps everything in and renders only the subject's arms. It gets the face fill too.
 
 ## Sets and rooms
 
