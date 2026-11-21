@@ -50,6 +50,12 @@ POV_NEAR_M = 0.15
 ARM_STEPS = 20
 ARM_EDGE_Y = -0.3
 POV_STEEP_DEG = (55.0, 60.0, 65.0, 70.0, 75.0)
+WIDE_MARGIN = 0.85
+WIDE_MIN_SPAN_M = 2.4
+WIDE_STEP_M = 0.05
+WIDE_MIN_LENS_RATIO = 0.8
+CAST_BONES = ("mixamorig:Head", "mixamorig:LeftHand", "mixamorig:RightHand", "mixamorig:LeftFoot",
+              "mixamorig:RightFoot", "mixamorig:Hips")
 SHOULDER_BONES = {"right": "mixamorig:RightArm", "left": "mixamorig:LeftArm"}
 ARM_GROUP_PARTS = ("Shoulder", "Arm", "Hand")
 
@@ -203,6 +209,65 @@ def _pov(head, facing, scale, hands=None):
     if hands is not None:
         target = (target[0], target[1], hands[2])
     return {"location": location, "target": target, "anchor": face, "lens": CAMERA_FRAMING["pov_hands"][1]}
+
+
+def wide_framing(room: dict, points, aspect: float) -> dict:
+    """Frame a wide shot on its cast from the room's wide camera: ``{location, target, lens}``.
+
+    Room is the manifest wide camera ({location, target, lens} on a vertical 36 mm
+    sensor), points are cast points over the shot (head tops, hands, feet) and aspect
+    is the picture width over height. The camera keeps the room camera's direction and
+    lens, aims at the centre of the points' bounding box and comes in along that line to
+    the nearest distance, in WIDE_STEP_M steps, where every point fits inside WIDE_MARGIN
+    of the frame, but not so near that the frame spans less than WIDE_MIN_SPAN_M across
+    at that distance, and never higher than the room camera.
+    """
+    location, target, lens = room["location"], room["target"], room["lens"]
+    ahead = _sub(target, location)
+    length = math.sqrt(sum(a * a for a in ahead))
+    ahead = _mul(ahead, 1.0 / length)
+    side = _flat_unit((ahead[1], -ahead[0], 0.0))
+    up = (side[1] * ahead[2] - side[2] * ahead[1], side[2] * ahead[0] - side[0] * ahead[2],
+          side[0] * ahead[1] - side[1] * ahead[0])
+    points = [tuple(p) for p in points]
+    centre = tuple((min(p[i] for p in points) + max(p[i] for p in points)) / 2 for i in range(3))
+    tan_h = 18.0 / lens
+    tan_w = tan_h * aspect
+    nearest = WIDE_MIN_SPAN_M / (2 * tan_w)
+    farthest = (location[2] - centre[2]) / -ahead[2] if ahead[2] < 0 else length
+    farthest = max(nearest, farthest)
+
+    def fits(distance):
+        for point in points:
+            rel = _sub(point, centre)
+            depth = distance + sum(a * b for a, b in zip(rel, ahead))
+            if depth <= 0:
+                return False
+            x = sum(a * b for a, b in zip(rel, side)) / depth
+            y = sum(a * b for a, b in zip(rel, up)) / depth
+            if abs(x) > WIDE_MARGIN * tan_w or abs(y) > WIDE_MARGIN * tan_h:
+                return False
+        return True
+
+    distance = nearest
+    while distance < farthest and not fits(distance):
+        distance = min(farthest, distance + WIDE_STEP_M)
+    return {"location": _add(centre, _mul(ahead, -distance)), "target": centre, "lens": lens}
+
+
+def cast_points(scene, rigs, start: int, frames: int) -> list:
+    """World points of every rig's CAST_BONES and head top (twice FACE_LIFT_M above the
+    Head bone, at the rig's scale) over a shot, sampled every HEAD_SAMPLE_STEP frames."""
+    from mathutils import Vector
+
+    points = []
+    for f in sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1}):
+        scene.frame_set(bf(start + f))
+        for rig in rigs.values():
+            world = [rig.matrix_world @ rig.pose.bones[bone].head for bone in CAST_BONES]
+            top = world[0] + Vector((0.0, 0.0, 2 * FACE_LIFT_M * rig.matrix_world.to_scale().z))
+            points += [tuple(point) for point in (*world, top)]
+    return points
 
 
 def _doorway(door, origin):

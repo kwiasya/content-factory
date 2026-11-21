@@ -16,9 +16,10 @@ its path, ``cf.rbx.timing``) and cross-fade on a switch; ``look_at`` turns the h
 face decals switch on their frames; furniture tweens through ``set_state``; props are
 staged with ``props.stage_prop`` at their library grip (held props scale with the
 holder); the camera is the room's manifest camera unless the shot names a subject, a
-door or a ``camera_override``, and a subject camera sees past the room's walls and
-furniture (``shots.clear_sightline``). A shot with no cast still renders its room, so the numbering has
-no gaps. Frames render with the look preset to ``DIR/frames/NNNN.png``, numbered by
+door or a ``camera_override``; a ``wide`` with a cast moves in to frame it
+(``shots.wide_framing``), and a subject camera sees past the room's walls and
+furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
+so the numbering has no gaps. Frames render with the look preset to ``DIR/frames/NNNN.png``, numbered by
 zero-based episode frame. Once the directory holds every frame of the episode,
 ``DIR/rbxshort.json`` gets the props for ``overlays/rbxshort.mjs``
 (``cf.rbx.assemble``); a partial render skips it.
@@ -52,7 +53,8 @@ from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.look import apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
 from cf.rbx.blender.render import render_frames
-from cf.rbx.blender.shots import body_meshes, contact_sheet, make_camera, plan_camera, pov_framing, rig_heads
+from cf.rbx.blender.shots import (body_meshes, cast_points, clear_sightline, contact_sheet, make_camera, plan_camera,
+                                  pov_framing, rig_heads, wide_framing, WIDE_MIN_LENS_RATIO)
 from cf.rbx.episode import episode_path as episode_file, load, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import PropSpec, load_props
@@ -202,9 +204,13 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
 
 def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict, characters: dict,
                 objects: dict, light: str):
-    """The shot's camera. A subject camera aims by head facing and sees past the room;
-    pov_hands frames the hands and props (shots.pov_framing) and renders only the
-    subject's arms; face_xcu and pov_hands get the look's face fill from the camera."""
+    """The shot's camera. A wide without a subject frames its cast from the room's wide
+    camera (shots.wide_framing), kept clear of the walls; when the walls would push it
+    in past WIDE_MIN_LENS_RATIO of the room lens, the room camera aims at the cast
+    instead. A subject camera aims by
+    head facing and sees past the room; pov_hands frames the hands and props
+    (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
+    get the look's face fill from the camera."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
@@ -212,6 +218,13 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
     pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
     if "camera_override" not in shot and "subject" not in shot and "door" not in shot:
         placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
+        if shot["camera"] == "wide" and rigs:
+            width, height = house["picture_size"]
+            room_wide = placement
+            placement = wide_framing(placement, cast_points(scene, rigs, start, shot["frames"]), width / height)
+            placement = clear_sightline(scene, placement, solid, swings=())
+            if placement["lens"] < room_wide["lens"] * WIDE_MIN_LENS_RATIO:
+                placement = dict(room_wide, target=placement["target"])
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})

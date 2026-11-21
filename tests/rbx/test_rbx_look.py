@@ -17,7 +17,9 @@ from cf.rbx.blender.shots import (
     camera_framing,
     face_point,
     impulse_offsets,
+    WIDE_MIN_SPAN_M,
     plan_camera,
+    wide_framing,
 )
 from cf.rbx.episode import BONES, CAMERAS, FPS, ROLE_SCALE
 
@@ -291,3 +293,56 @@ def test_hands_close_up_gets_a_stronger_fill_than_a_face_at_night():
     assert fill_power(lighting, "night", hands=True) > 2 * fill_power(lighting, "night")
     day = lighting["face_fill"]["power_watts"]
     assert fill_power(lighting, "day", hands=True) == fill_power(lighting, "day") == day
+
+
+_ROOM_WIDE = {"location": (2.3, -2.93, 2.62), "target": (-0.45, 1.77, -0.3), "lens": 20.9}
+_ASPECT = 1080 / 1290
+
+
+def _seen(plan, point):
+    loc, target = plan["location"], plan["target"]
+    ahead = [t - l for t, l in zip(target, loc)]
+    n = math.sqrt(sum(a * a for a in ahead))
+    ahead = [a / n for a in ahead]
+    right = [ahead[1], -ahead[0], 0.0]
+    r = math.hypot(right[0], right[1])
+    right = [right[0] / r, right[1] / r, 0.0]
+    up = [right[1] * ahead[2] - right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2],
+          right[0] * ahead[1] - right[1] * ahead[0]]
+    rel = [p - l for p, l in zip(point, loc)]
+    depth = sum(a * b for a, b in zip(rel, ahead))
+    tan_h = 18.0 / plan["lens"]
+    return (sum(a * b for a, b in zip(rel, right)) / depth / (tan_h * _ASPECT),
+            sum(a * b for a, b in zip(rel, up)) / depth / tan_h, depth)
+
+
+def _body(x, y, height=1.8):
+    return [(x, y, 0.0), (x, y, height), (x - 0.3, y, height * 0.6), (x + 0.3, y, height * 0.6)]
+
+
+def test_wide_frames_the_cast_from_the_room_camera_direction_and_fills_the_picture():
+    cast = _body(-1.7, 0.88) + _body(-2.15, -0.76, 1.3)
+    plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
+    seen = [_seen(plan, p) for p in cast]
+    assert all(abs(x) <= 1 and abs(y) <= 1 and depth > 0 for x, y, depth in seen)
+    assert max(y for _, y, _ in seen) - min(y for _, y, _ in seen) > 1.2
+    assert abs((max(y for _, y, _ in seen) + min(y for _, y, _ in seen)) / 2) < 0.2
+    room = [b - a for a, b in zip(_ROOM_WIDE["location"], _ROOM_WIDE["target"])]
+    ahead = [b - a for a, b in zip(plan["location"], plan["target"])]
+    cos = sum(a * b for a, b in zip(room, ahead)) / math.dist(room, (0, 0, 0)) / math.dist(ahead, (0, 0, 0))
+    assert cos == pytest.approx(1.0)
+    assert plan["location"][2] < _ROOM_WIDE["location"][2]
+    assert plan["lens"] == _ROOM_WIDE["lens"]
+
+
+def test_wide_on_one_child_stays_a_wide_shot():
+    plan = wide_framing(_ROOM_WIDE, _body(0.0, 0.0, 1.3), _ASPECT)
+    depth = _seen(plan, (0.0, 0.0, 0.65))[2]
+    tan_w = 18.0 / plan["lens"] * _ASPECT
+    assert 2 * depth * tan_w >= WIDE_MIN_SPAN_M - 1e-6
+
+
+def test_wide_never_rises_above_the_room_camera_for_a_spread_cast():
+    cast = _body(-2.6, 2.0) + _body(2.6, 2.0)
+    plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
+    assert plan["location"][2] <= _ROOM_WIDE["location"][2] + 1e-9
