@@ -227,7 +227,7 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
                          hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid)
     if shot["camera"] in ("face_xcu", "pov_hands"):
-        face_fill(scene, camera, light)
+        face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands")
     scene.camera = camera
     return camera
 

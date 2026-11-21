@@ -24,13 +24,15 @@
     "world_strength": 0.65,
     "shadows": "soft",
     "night": {
-      "key_strength_ratio": 0.25,
+      "key_strength_ratio": 0.18,
       "world_strength": 0.15,
-      "key_tint": "#9DB4FF",
+      "key_tint": "#A3B2DE",
       "lamps_on": true,
       "window": { "strength": 0.6, "tint": "#1A2550" },
-      "fill_strength_ratio": 0.35,
-      "fill_tint": "#7F9CFF",
+      "fill_strength_ratio": 0.28,
+      "saturation_ratio": 0.7,
+      "hands_fill_watts": 18,
+      "fill_tint": "#93A5D9",
       "practical": { "color": "#FFB35C", "power_watts": 90, "position": [-2.2, 1.8, 1.7], "radius_m": 0.25 }
     }
   },

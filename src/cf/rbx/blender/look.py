@@ -49,6 +49,7 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         "world_strength": lighting["world_strength"],
         "lamps_on": False,
         "window": {"strength": 1.0, "tint": (1.0, 1.0, 1.0)},
+        "saturation_ratio": 1.0,
     }
     if light == "night":
         night = lighting["night"]
@@ -58,7 +59,18 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         rig["world_strength"] = night["world_strength"]
         rig["lamps_on"] = night["lamps_on"]
         rig["window"] = {"strength": night["window"]["strength"], "tint": hex_rgb(night["window"]["tint"])}
+        rig["saturation_ratio"] = night["saturation_ratio"]
     return rig
+
+
+def fill_power(lighting: dict, light: str = "day", *, hands: bool = False) -> float:
+    """Watts of the camera fill: the face fill, dimmed by the night fill ratio at night,
+    where a pov_hands shot takes the night hands fill instead."""
+    if light != "night":
+        return lighting["face_fill"]["power_watts"]
+    if hands:
+        return lighting["night"]["hands_fill_watts"]
+    return lighting["face_fill"]["power_watts"] * lighting["night"]["fill_strength_ratio"]
 
 
 def _window(window: dict) -> None:
@@ -84,11 +96,11 @@ def _window(window: dict) -> None:
         emission.inputs["Strength"].default_value = window["strength"]
 
 
-def face_fill(scene, camera, light: str = "day", preset: dict | None = None):
+def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False):
     """Add the look's face fill: a soft area light just above the camera, aimed along it.
 
-    Close-ups read the face even when the room key comes from behind; at night its
-    power drops by the night fill ratio.
+    Close-ups read the face even when the room key comes from behind; its power is
+    fill_power (hands for a pov_hands shot).
     """
     import bpy
     from mathutils import Vector
@@ -98,7 +110,7 @@ def face_fill(scene, camera, light: str = "day", preset: dict | None = None):
     spec = lighting["face_fill"]
     data = bpy.data.lights.new("RBX Face Fill", "AREA")
     data.size = spec["size_m"]
-    data.energy = spec["power_watts"] * (lighting["night"]["fill_strength_ratio"] if light == "night" else 1.0)
+    data.energy = fill_power(lighting, light, hands=hands)
     data.color = light_rig(lighting, light)["fill"]["color"]
     data.use_shadow = False
     fill = bpy.data.objects.new("RBX Face Fill", data)
@@ -116,7 +128,8 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
     Pass fps=60 for a 60 fps episode. Origin is the floor centre of the active
     room, in world metres. Call again after switching rooms to move the lights,
     and before each shot with its light, day or night. At night the key and fill
-    dim and turn blue, the window views darken to the night tint, and the warm
+    dim and turn a greyish blue, the picture loses saturation by the night
+    saturation_ratio, the window views darken to the night tint, and the warm
     practical lamp plus the given practicals
     (the room's own lamp lights) render; by day they are hidden.
     Existing scene effects are kept in the stack. A custom world shader controls
@@ -151,7 +164,7 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
     rig = light_rig(preset["lighting"], light)
     _lighting(scene, preset["lighting"], origin, rig, practicals)
     _window(rig["window"])
-    _compositor(scene, preset["saturation"], preset["bloom"])
+    _compositor(scene, preset["saturation"] * rig["saturation_ratio"], preset["bloom"])
     return scene
 
 

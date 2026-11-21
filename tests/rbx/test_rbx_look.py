@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from cf.rbx.blender.clock import Clock, bf, mf
-from cf.rbx.blender.look import LOOK_PATH, hex_rgb, light_rig, load_preset, resolve_fps
+from cf.rbx.blender.look import LOOK_PATH, fill_power, hex_rgb, light_rig, load_preset, resolve_fps
 from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
 from cf.rbx.blender.shots import (
@@ -274,3 +274,20 @@ def test_face_xcu_only_lowers_and_never_turns_for_a_face_looking_down():
     level, down = _face_plan(0.0), _face_plan(-0.5)
     assert down["location"][:2] == pytest.approx(level["location"][:2])
     assert down["location"][2] < level["location"][2]
+
+
+def test_night_greys_the_picture_down_and_keeps_day_saturation():
+    preset = load_preset()
+    day, night = light_rig(preset["lighting"]), light_rig(preset["lighting"], "night")
+    assert day["saturation_ratio"] == 1.0
+    assert preset["saturation"] * night["saturation_ratio"] < 0.85
+    for role in ("key", "fill"):
+        color = night[role]["color"]
+        assert max(color) - min(color) < 0.45
+
+
+def test_hands_close_up_gets_a_stronger_fill_than_a_face_at_night():
+    lighting = load_preset()["lighting"]
+    assert fill_power(lighting, "night", hands=True) > 2 * fill_power(lighting, "night")
+    day = lighting["face_fill"]["power_watts"]
+    assert fill_power(lighting, "day", hands=True) == fill_power(lighting, "day") == day
