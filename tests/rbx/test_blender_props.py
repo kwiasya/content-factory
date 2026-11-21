@@ -124,7 +124,7 @@ assert props["second"].file.read_bytes() == burger.read_bytes()
 tray = props["paint_tray"]
 assert 0 < tray.carry[2] < .05
 assert set(tray.grip) == {"right", "left"}
-assert glb_credit(tray.file)["author"] == "original"
+assert glb_credit(tray.file)["author"] == "Content Factory"
 """)
     run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
                           "1", "--python", str(script), "--", str(tmp_path), str(burger)], text=True,

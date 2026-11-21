@@ -333,7 +333,7 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
     relative = Path(prop_id) / (name or f"{prop_id}.glb")
     target = stage / relative
     target.parent.mkdir()
-    original = {"title": prop_id.replace("_", " ").title(), "author": "original", "licence": "original",
+    original = {"title": prop_id.replace("_", " ").title(), "author": "Content Factory", "licence": "original",
                 "source": f"cf.rbx.blender.prop_library ({prop_id})"}
     options = {}
     if name is None:
@@ -442,7 +442,7 @@ def main(argv):
     parser.add_argument("--out", type=Path, default=props_path().parent)
     args = parser.parse_args(argv)
     local = props_path().parents[3]
-    folders = args.downloads or [Path.home() / "Downloads", local / "asset-library/downloads/lil-bro-files-gadgets/models",
+    folders = args.downloads or [local / "asset-library/downloads/lil-bro-files-gadgets/models", Path.home() / "Downloads",
                                  local / "videos/rbx-gta-vi/renders/v05"]
     print(build([p.expanduser() for p in folders], args.out.expanduser(),
                 cover=args.cover.expanduser() if args.cover else None))
