@@ -23,6 +23,7 @@ def test_picture_preset_keeps_episode_one_vertical_framing(aspect, size, file_fo
 
 
 def test_landscape_scene_and_previews_in_blender(tmp_path):
+    """Check the Blender scene and the lossless bitstream inside its WebP container."""
     blender = Path(os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
     if not blender.is_file():
         pytest.skip("Blender is not installed")
@@ -30,7 +31,7 @@ def test_landscape_scene_and_previews_in_blender(tmp_path):
     script.write_text("""
 import sys
 import bpy
-from cf.rbx.blender.look import apply_look, PICTURE_SIZE
+from cf.rbx.blender.look import apply_look, load_preset, PICTURE_SIZE
 
 scene = bpy.context.scene
 settings = scene.render.image_settings
@@ -41,10 +42,15 @@ assert (scene.camera.data.sensor_fit, scene.camera.data.sensor_height) == ("VERT
 assert settings.file_format == "WEBP"
 bpy.data.images.new("probe", 8, 8).save_render(sys.argv[-1], scene=scene)
 for aspect in ("landscape", "vertical"):
-    apply_look(scene, aspect=aspect, preview=True)
+    apply_look(scene, "day", 30, aspect=aspect, preview=True)
     assert (scene.render.resolution_x, scene.render.resolution_y) == PICTURE_SIZE[aspect]
     assert scene.render.resolution_percentage == 25
-apply_look(scene)
+custom = load_preset()
+custom["samples"] = 16
+del custom["presets"]
+apply_look(scene, "night", 60, look=custom)
+assert scene.eevee.taa_render_samples == 16
+assert scene.render.fps == 60
 assert (scene.render.resolution_x, scene.render.resolution_y) == (1080, 1290)
 assert scene.render.resolution_percentage == 100
 assert settings.file_format == "PNG"
@@ -55,7 +61,6 @@ assert settings.file_format == "PNG"
          "--python", str(script), "--", str(probe)],
         check=True, timeout=60, env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src")},
     )
-    # Skip RIFF metadata chunks and inspect the actual WebP bitstream type.
     with probe.open("rb") as stream:
         assert stream.read(12)[8:] == b"WEBP"
         while header := stream.read(8):

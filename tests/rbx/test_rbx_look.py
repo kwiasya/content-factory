@@ -32,7 +32,8 @@ def test_preset_matches_the_picture_window():
     style = json.loads(LOOK_PATH.with_name("style.json").read_text())
     picture = style["layout"]["picture"]
 
-    assert preset["output"]["resolution"] == [picture["w"], picture["h"]]
+    assert preset["presets"]["vertical"]["resolution"] == [picture["w"], picture["h"]]
+    assert "resolution" not in preset["output"]
     assert preset["output"]["fps_presets"] == list(FPS)
     assert resolve_fps(preset) == 30
     assert resolve_fps(preset, 60) == 60

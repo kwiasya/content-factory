@@ -130,13 +130,14 @@ def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, 
     return fill
 
 
-def apply_look(scene, preset: dict | str | None = None, fps: int | None = None, aspect: str = "vertical",
-               *, light: str = "day", origin=(0, 0, 0), practicals=(), preview: bool = False):
+def apply_look(scene, light: str, fps: int | None, aspect: str = "vertical", *,
+               look: dict | None = None, origin=(0, 0, 0), practicals=(), preview: bool = False):
     """Apply a look preset to a Blender scene and return it.
 
-    The second argument can be a shot light or a custom look document. Preview
-    renders use a quarter of each picture dimension. Origin is the floor centre of the active
-    room, in world metres. Call again after switching rooms to move the lights,
+    Custom look documents without aspect presets use the series picture preset.
+    WebP quality 100 selects Blender's lossless encoder. Preview renders use a
+    quarter of each picture dimension. Origin is the active room's floor centre
+    in world metres. Call again after switching rooms to move the lights,
     and before each shot with its light, day or night. At night the key and fill
     dim and turn a greyish blue, the picture loses saturation by the night
     saturation_ratio, the window views darken to the night tint, and the warm
@@ -145,17 +146,9 @@ def apply_look(scene, preset: dict | str | None = None, fps: int | None = None, 
     Existing scene effects are kept in the stack. A custom world shader controls
     its own brightness unless a Background feeds the active World Output directly.
     """
-    if isinstance(preset, str):
-        light, preset = preset, None
-    preset = load_preset() if preset is None else preset
-    if "presets" in preset:
-        picture = preset["presets"][aspect]
-    else:
-        # Older custom look documents only specified a vertical output.
-        picture = load_preset()["presets"][aspect]
-        if aspect == "vertical":
-            picture["resolution"] = preset["output"]["resolution"]
-    rate = resolve_fps(preset, fps)
+    look = load_preset() if look is None else look
+    picture = look["presets"][aspect] if "presets" in look else preset(aspect)
+    rate = resolve_fps(look, fps)
     render = scene.render
     render.engine = "BLENDER_EEVEE"
     render.resolution_x, render.resolution_y = picture["resolution"]
@@ -163,34 +156,33 @@ def apply_look(scene, preset: dict | str | None = None, fps: int | None = None, 
     render.pixel_aspect_x = render.pixel_aspect_y = 1
     render.use_border = False
     render.fps, render.fps_base = rate, 1.0
-    render.use_motion_blur = preset["motion_blur"]
+    render.use_motion_blur = look["motion_blur"]
     render.use_compositing = True
     render.use_sequencer = False
     render.film_transparent = False
     render.image_settings.file_format = picture["file_format"]
     if picture["file_format"] == "WEBP":
-        # Blender's WebP writer selects the lossless encoder at quality 100.
         render.image_settings.quality = 100
     render.image_settings.color_mode = "RGB"
     render.image_settings.color_depth = "8"
     render.image_settings.color_management = "FOLLOW_SCENE"
-    scene.eevee.taa_render_samples = preset["samples"]
+    scene.eevee.taa_render_samples = look["samples"]
     scene.eevee.use_shadows = True
 
     if scene.camera:
         scene.camera.data.sensor_fit = picture["sensor_fit"]
         scene.camera.data.sensor_height = picture["sensor_mm"]
 
-    for setting, value in preset["color_management"].items():
+    for setting, value in look["color_management"].items():
         setattr(scene.view_settings, setting, value)
     for obj in scene.objects:
         if obj.type == "CAMERA":
-            obj.data.dof.use_dof = preset["depth_of_field"]
+            obj.data.dof.use_dof = look["depth_of_field"]
 
-    rig = light_rig(preset["lighting"], light)
-    _lighting(scene, preset["lighting"], origin, rig, practicals)
+    rig = light_rig(look["lighting"], light)
+    _lighting(scene, look["lighting"], origin, rig, practicals)
     _window(rig["window"])
-    _compositor(scene, preset["saturation"] * rig["saturation_ratio"], preset["bloom"])
+    _compositor(scene, look["saturation"] * rig["saturation_ratio"], look["bloom"])
     return scene
 
 
