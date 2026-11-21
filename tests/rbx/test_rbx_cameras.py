@@ -299,7 +299,8 @@ rig = bpy.data.objects.new("rig", data)
 scene.collection.objects.link(rig)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode="EDIT")
-for name, head, tail in (("mixamorig:Head", (0, 0, 1.2), (0, 0, 1.4)), ("mixamorig:LeftHand", (0.3, 0, 0.8), (0.3, 0, 0.7)),
+for name, head, tail in (("mixamorig:Head", (0, 0, 1.2), (0, 0, 1.4)),
+                         ("mixamorig:LeftHand", (0.3, 0, 0.8), (0.3, 0, 0.7)),
                          ("mixamorig:RightHand", (-0.3, 0, 0.8), (-0.3, 0, 0.7))):
     bone = data.edit_bones.new(name)
     bone.head, bone.tail = head, tail
