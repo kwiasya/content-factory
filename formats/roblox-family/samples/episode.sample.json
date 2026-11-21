@@ -361,8 +361,7 @@
             },
             {
               "at": 24,
-              "slot": "sofa_cushion",
-              "visible": false
+              "slot": "sofa_cushion"
             }
           ]
         }
@@ -949,7 +948,8 @@
               "at": 30
             }
           ],
-          "mark": "tv_cabinet"
+          "mark": "center",
+          "look_at": "big_bro"
         },
         {
           "role": "big_bro",

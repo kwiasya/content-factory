@@ -37,7 +37,12 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 - **Ids** (shot ids, clip, pose and outfit ids, cast ids, prop ids) are lowercase: `a-z`, `0-9`, `_` and `-`, starting with a letter or a digit.
 - **Unknown fields are problems.** Every object rejects fields it does not know, so a typo fails loudly instead of falling back to a default.
 - **Room coordinates** are metres. The origin is the centre of the room floor; seen from the room's `wide` camera, +X points right and +Y points away toward the back wall; Z is up.
-- **`facing`** is degrees in `[0, 360)`, counter-clockwise seen from above (Blender's Z rotation). 0 faces +Y, toward the back wall; 180 faces the `wide` camera. The rig lane imports each model so that its rest pose faces +Y.
+- **`facing`** is degrees in `[0, 360)`, counter-clockwise seen from above (Blender's Z rotation). 0 faces +Y, toward the back wall; 180 faces the `wide` camera. The rig lane imports each model so that its rest pose faces +Y. When a cast entry leaves `facing` out:
+  - on a start `mark`, the character takes that mark's `facing_deg` from the room manifest (below);
+  - on a start `pos`, it faces 180, toward the `wide` camera (`POS_FACING_DEG`);
+  - after a `path`, it keeps the direction of its last leg.
+
+  A given `facing` holds at rest: from frame 0, and again after the last path point.
 - **Marks, slots and objects** are three separate sets of names per room, frozen below.
   - A **mark** is a spot on the floor: characters stand on marks, and a prop may lie on one.
   - A **slot** is an anchor on or inside furniture where a prop sits.
@@ -67,10 +72,10 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 | `set` | yes | a set id (below) |
 | `room` | yes | a room of that set |
 | `camera` | yes | a camera preset (below); the camera is locked for the whole shot |
-| `subject` | `face_xcu`, `ots`, `pov_hands` | handle of the cast member the preset frames; allowed on every preset |
-| `over` | `ots` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
-| `door` | `doorway` | the door object the preset frames (`DOORS`); used only with `doorway` |
-| `camera_override` | no | escape hatch that replaces the preset: `{pos: [x, y, z], rot: [x, y, z], lens}`. `pos` is in room metres, `rot` is Blender XYZ Euler degrees, `lens` is the focal length in mm |
+| `subject` | `face_xcu`, `ots`, `pov_hands`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
+| `over` | `ots`, unless `camera_override` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
+| `door` | `doorway`, unless `camera_override` | the door object the preset frames (`DOORS`); used only with `doorway` |
+| `camera_override` | no | escape hatch that replaces the preset's placement: `{pos: [x, y, z], rot: [x, y, z], lens}`. `pos` is in room metres, `rot` is Blender XYZ Euler degrees, `lens` is the focal length in mm. `camera` still names the preset, for the look and the cut list; `subject`, `over` and `door` become optional and, when given, are still checked |
 | `frames` | yes | length in frames, a whole number > 0 |
 | `light` | no | `day` (default) or `night` |
 | `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
@@ -113,7 +118,31 @@ Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `livi
 
 - Each shot starts with every object in its rest state, the first state listed above. A shot that opens with the fridge already open says so with an entry at frame 0.
 - At `at`, the episode builder starts tweening the object from its current state to the new one over `SET_STATE_TWEEN_S` (0.2 s). An entry at frame 0 is set at once, without a tween.
-- The house lane builds every object as a separate named part with a pivot, and lists in its room manifest the part's transform for each state. The episode builder reads those transforms and does the tweening.
+- The house lane builds every object as one or more separate named parts, each with a pivot, and lists each part's transform per state in the room manifest (below). The episode builder reads those transforms and does the tweening.
+
+## Room manifest
+
+The house lane publishes the rooms in `~/Movies/content-factory/channels/roblox-family/sets/manifest.json`, schema `cf-rbx-house/1`, next to `house.blend`. The episode builder reads the room's names from this file; `episode.py` freezes the names, and the manifest carries the geometry. Coordinates and angles follow the Conventions above.
+
+Top level: `schema` (`"cf-rbx-house/1"`), `set` (`"house"`), `blend` (the .blend file, relative to the manifest), `coordinates` (a plain-words statement of the conventions), `scale` (`character_height_m` and the stud size), `picture_size` (`[1080, 1290]`), `sources` (licence and URL of every asset source), and `rooms`.
+
+`rooms.<room>` has an entry for every room of the set, holding:
+
+- `status`: `built` or `stub`;
+- `scene`, `collection`: the Blender scene and collection names;
+- `preview_lighting`: the Blender collection of the room's preview lights;
+- `previews`: preview renders by camera preset;
+- `floor_marks`, `slots`, `cameras`, `doorways` and `objects`, below (empty in a stub).
+
+A `built` room carries every id that `episode.py` freezes for it. It may carry extra ids (the kitchen's `freezer_door`); an episode can use one only after it is frozen.
+
+| Path | Fields |
+|---|---|
+| `floor_marks.<mark>` | `object` (the Blender empty), `location` `[x, y, z]` with z = 0, `facing_deg` (the default heading of a character starting there) |
+| `slots.<slot>` | `object`, `location` (the surface point under the prop's bottom centre), optional `behind`: the object of the same room whose rest state hides the slot |
+| `cameras.<preset>` | one per camera preset: `object`, `location`, `target` (both `[x, y, z]`), `lens_mm`, `sensor_width_mm`, `sensor_fit`; the `doorway` camera adds `door`. This is the room's default placement; a shot's `subject` or `camera_override` re-places it |
+| `doorways.<door>` | the camera preset that frames this door (`"doorway"`) |
+| `objects.<object>` | `states` (the frozen states, rest first, in the order of `ROOM_OBJECTS`), `door` (`true` exactly for the ids in `DOORS`), `parts`: a list of `{object, pivot, transforms}`, where `transforms.<state>` is `{location, rotation_deg}` for every state |
 
 ## Cast entry
 
@@ -142,7 +171,7 @@ A `pose` is one held frame for the whole shot.
 
 Roles and their scale (`ROLE_SCALE`):
 
-- Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.0, `grandma` 0.92.
+- Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.0, `grandma` 1.0 (not chosen yet; grandma comes in a later episode).
 - Guests use their own models: `noob` 1.0, `c00lkid` 1.0, `roblox_guest` 1.0.
 
 Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first.
@@ -198,11 +227,12 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | `id` | yes | prop id from the house or cast library, unique in the shot |
 | `mark` / `slot` / `pos` / `held_by` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot |
 | `hand` | no | with `held_by`: `right` (default) or `left` |
-| `visible` | no | `true` (default) or `false` (the prop is hidden but keeps its place, e.g. under a cushion) |
+| `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
 | `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by, hand?, visible?}`; the first one is at frame 0 |
 | `notes` | no | free text |
 
 - `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip point the prop's library entry defines. The holder must be in the shot's cast.
+- Slots are fixed to the room. A prop in a slot is hidden by the furniture itself (the slot's `behind` object in its rest state: a closed cabinet, a lowered cushion), never by `visible: false`, so it shows while that object is open.
 - A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame.
 - A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
 
@@ -235,9 +265,9 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 | `offscreen` | no | `true`: the interjection comes from a role that is not in the shot |
 | `hint` | no | free text, e.g. `"vine boom"`, `"nooo"` |
 
-## Pacing warnings
+## Warnings
 
-These are measured on the whole episode at its `fps`. They warn and never fail:
+Warnings never fail. In each shot, two cast members that start on the same mark warn. Across the whole episode, measured at its `fps`:
 
 - total length outside 38–45 s;
 - median shot length outside 1.2–1.8 s;

@@ -223,7 +223,8 @@ def test_doc_lists_every_frozen_name():
     starred = {k for k in ep.FACE_KEYS if f"`{k}`*" in text}
     assert starred == set(ep.FACE_KEYS_EP1)
     for role, scale in ep.ROLE_SCALE.items():
-        assert f"`{role}` {scale:g}" in text, role
+        assert f"`{role}` {scale:.1f}" in text, role
+    assert "`POS_FACING_DEG`" in text and "`SET_STATE_TWEEN_S`" in text
     assert set(ep.ROLE_SCALE) == set(ep.ROLES)
 
 
@@ -399,3 +400,37 @@ def test_cli_not_utf8(tmp_path, capsys):
     p.write_bytes(b"\xff\xfe{}")
     assert cli.main(["validate", str(p)]) == 2
     assert "not UTF-8" in capsys.readouterr().out
+
+
+def test_shared_start_mark_warns(doc):
+    shot_by_id(doc, "s23")["cast"][0]["mark"] = "tv_cabinet"
+    f = ep.validate(doc)
+    assert f.problems == []
+    assert f.warnings == ["shots[22] s23: mom, big_bro start on the same mark 'tv_cabinet'"]
+
+
+def test_impulse_checked_when_camera_is_wrong(doc):
+    shot = shot_by_id(doc, "s05")
+    shot["camera"] = "drone"
+    shot["impulse"]["kind"] = "whip"
+    has(doc, "s05 impulse", "kind 'whip'")
+
+
+def test_clip_must_be_id_or_list(doc):
+    entry = shot_by_id(doc, "s01")["cast"][0]
+    for bad in ([], 7):
+        entry["clip"] = bad
+        has(doc, "s01 cast[0] lil_bro", f"clip {bad!r} must be a clip id or a non-empty list of {{clip, at}}")
+
+
+def test_override_makes_subject_over_door_optional(doc):
+    for sid in ("s01", "s06", "s04"):
+        shot = shot_by_id(doc, sid)
+        for k in ("subject", "over", "door"):
+            shot.pop(k, None)
+        shot["camera_override"] = {"pos": [0, -3, 1.6], "rot": [80, 0, 0], "lens": 35}
+    assert problems(doc) == []
+
+
+def test_grandma_scale_is_unset_default():
+    assert ep.ROLE_SCALE["grandma"] == 1.0

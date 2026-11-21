@@ -23,7 +23,7 @@ LAYOUTS = ("letterbox",)
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
 ROLES = FAMILY_ROLES + GUEST_ROLES
-ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 0.92,
+ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 1.0,
               "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0}
 
 SKELETON = "bacon_hair"
@@ -92,6 +92,7 @@ ROOM_OBJECTS = {
 }
 DOORS = ("kitchen_door", "living_door")
 SET_STATE_TWEEN_S = 0.2
+POS_FACING_DEG = 180
 LIGHTS = ("day", "night")
 
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
@@ -374,30 +375,14 @@ def _shot(c: _Check, shot: Any, i: int, seen: set[str]) -> int | None:
 
 def _camera(c: _Check, shot: dict, s: _Shot) -> None:
     where = s.where
-    if not c.enum(shot, "camera", CAMERAS, where):
-        return
-    cam = shot["camera"]
-    if "subject" in shot:
-        c.handle(shot, "subject", where, s)
-    elif cam in CAMERA_SUBJECT_REQUIRED:
-        c.bad(where, f"camera {cam} needs a subject (the cast member it frames)")
-    if cam == "ots":
-        if "over" not in shot:
-            c.bad(where, "camera ots needs over (whose shoulder)")
-        elif c.handle(shot, "over", where, s) and shot["over"] == shot.get("subject"):
-            c.bad(where, "over and subject must be different cast members")
-    elif "over" in shot:
-        c.bad(where, "over is only for camera ots")
-    if cam == "doorway":
-        if "door" not in shot:
-            c.bad(where, "camera doorway needs door (the door it frames)")
-        elif s.room is not None:
-            doors = [d for d in DOORS if d in ROOM_OBJECTS.get(s.room, {})]
-            if shot["door"] not in doors:
-                c.bad(where, f"door {shot['door']!r} is not a door of {s.room} ({_one_of(doors) or 'none yet'})")
-    elif "door" in shot:
-        c.bad(where, "door is only for camera doorway")
-    if "camera_override" in shot:
+    if "impulse" in shot:
+        imp = shot["impulse"]
+        w = f"{where} impulse"
+        if c.obj(imp, w, IMPULSE_KEYS):
+            c.enum(imp, "kind", IMPULSES, w)
+            c.frame(imp, "at", w, s.frames)
+    override = "camera_override" in shot
+    if override:
         w = f"{where} camera_override"
         o = shot["camera_override"]
         if c.obj(o, w, OVERRIDE_KEYS):
@@ -407,12 +392,31 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
                 c.bad(w, "rot must be [x, y, z] Euler degrees")
             if "lens" in o and not (_num(o["lens"]) and o["lens"] > 0):
                 c.bad(w, "lens must be a focal length in mm > 0")
-    if "impulse" in shot:
-        imp = shot["impulse"]
-        w = f"{where} impulse"
-        if c.obj(imp, w, IMPULSE_KEYS):
-            c.enum(imp, "kind", IMPULSES, w)
-            c.frame(imp, "at", w, s.frames)
+    if not c.enum(shot, "camera", CAMERAS, where):
+        return
+    cam = shot["camera"]
+    if "subject" in shot:
+        c.handle(shot, "subject", where, s)
+    elif cam in CAMERA_SUBJECT_REQUIRED and not override:
+        c.bad(where, f"camera {cam} needs a subject (the cast member it frames)")
+    if cam == "ots":
+        if "over" in shot:
+            if c.handle(shot, "over", where, s) and shot["over"] == shot.get("subject"):
+                c.bad(where, "over and subject must be different cast members")
+        elif not override:
+            c.bad(where, "camera ots needs over (whose shoulder)")
+    elif "over" in shot:
+        c.bad(where, "over is only for camera ots")
+    if cam == "doorway":
+        if "door" in shot:
+            if s.room is not None:
+                doors = [d for d in DOORS if d in ROOM_OBJECTS.get(s.room, {})]
+                if not isinstance(shot["door"], str) or shot["door"] not in doors:
+                    c.bad(where, f"door {shot['door']!r} is not a door of {s.room} ({_one_of(doors) or 'none yet'})")
+        elif not override:
+            c.bad(where, "camera doorway needs door (the door it frames)")
+    elif "door" in shot:
+        c.bad(where, "door is only for camera doorway")
 
 
 def _cast(c: _Check, shot: dict, s: _Shot) -> None:
@@ -443,6 +447,13 @@ def _cast(c: _Check, shot: dict, s: _Shot) -> None:
             c.bad(w, "appears twice in this shot" + ("; give each guest its own id" if role in GUEST_ROLES else ""))
         s.cast[handle] = role
         entries.append((w, entry, handle))
+    starts: dict[str, list[str]] = {}
+    for w, entry, handle in entries:
+        if isinstance(entry.get("mark"), str):
+            starts.setdefault(entry["mark"], []).append(handle or str(entry.get("role")))
+    for mark, who in starts.items():
+        if len(who) > 1:
+            c.warn(s.where, f"{_one_of(who)} start on the same mark {mark!r}")
     for w, entry, handle in entries:
         _cast_entry(c, entry, w, handle, s)
 
@@ -461,7 +472,9 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
         c.ident(entry, "clip", w)
         _clip_timing(c, entry, w)
     elif "clip" in entry:
-        clips = c.lst(entry, "clip", w, nonempty=True)
+        clips = entry["clip"] if isinstance(entry["clip"], list) else []
+        if not clips:
+            c.bad(w, f"clip {entry['clip']!r} must be a clip id or a non-empty list of {{clip, at}}")
         for k, item in enumerate(clips):
             wk = f"{w} clip[{k}]"
             if c.obj(item, wk, CLIP_KEYS):
