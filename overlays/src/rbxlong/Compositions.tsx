@@ -26,10 +26,12 @@ const ChapterCard = ({ text }: { text: string }) => {
   const emoji = card.emoji.find((glyph) => content.endsWith(glyph));
   return (
     <div style={{
-      position: "absolute", left: "5%", top: "6%", maxWidth: "90%",
-      fontFamily: `"${cardFont.family}", "${emojiFont.family}", sans-serif`, fontSize: family.title.size,
-      fontWeight: cardFont.weight, lineHeight: family.title.line_height, overflowWrap: "anywhere",
-      color: family.title.fill, WebkitTextStroke: `${family.title.outline_px}px ${family.title.outline}`,
+      position: "absolute", left: card.x, top: card.y, width: canvas.width, boxSizing: "border-box",
+      transform: `translate(${-100 * card.anchor.x}%, ${-100 * card.anchor.y}%)`,
+      padding: `${card.padding.y}px ${card.padding.x}px`, textAlign: "center",
+      fontFamily: `"${cardFont.family}", "${emojiFont.family}", sans-serif`, fontSize: card.font_size,
+      fontWeight: cardFont.weight, lineHeight: card.line_height, overflowWrap: "anywhere",
+      color: card.fill, WebkitTextStroke: `${card.outline_px}px ${card.outline}`,
       paintOrder: "stroke fill",
     }}>
       {emoji ? content.slice(0, -emoji.length) : content}
@@ -47,8 +49,6 @@ const PictureInsert = ({ insert, frame, ext }: { insert: Insert; frame: number; 
       return <TimeCard text={insert.text} />;
     case "phone_screen":
     case "day_night": {
-      // The shared inserts are authored for the Short's picture window. Fit the phone
-      // vertically; span the landscape width with the wipe so the light cut is covered.
       const scaleY = canvas.height / family.layout.picture.h;
       const scaleX = insert.type === "day_night" ? canvas.width / family.layout.picture.w : scaleY;
       return (
