@@ -53,8 +53,8 @@ from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
-from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, frame_wide, make_camera, plan_camera,
-                                  pov_framing, rig_heads)
+from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, make_camera,
+                                  plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import episode_path as episode_file, load, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import PropSpec, load_props
@@ -206,11 +206,13 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
 
 
 def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: dict, characters: dict,
-                objects: dict, light: str):
+                objects: dict, light: str, aspect: str = "vertical"):
     """The shot's camera. A wide without a subject frames its cast from the room's wide
     camera, kept clear of the walls and the whole cast in frame (shots.frame_wide). A
     subject camera aims by
-    head facing and sees past the room; pov_hands frames the hands and props
+    head facing (face_xcu by the body's heading unless the face pitches hard down) and
+    sees past the room; a wide whose cast walks out through a door keeps that door in
+    frame (shots.exit_points); pov_hands frames the hands and props
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
     get the look's face fill from the camera."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
@@ -224,7 +226,7 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
         placement = plan.room_camera(room["cameras"][preset], tuple(picture_size))
         if shot["camera"] == "wide" and rigs:
             width, height = picture_size
-            points = cast_points(scene, rigs, start, shot["frames"], props=objects.values())
+            points = cast_points(scene, rigs, start, shot["frames"], props=objects.values()) + exit_points(shot, room)
             placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
                                    sights=sampled["sights"])
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
@@ -240,7 +242,8 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
         for obj in body_meshes(bpy.data.objects[name] for name in characters[shot["subject"]].meshes):
             obj.visible_camera = False
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
-                         hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid)
+                         hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid,
+                         bodies=sampled["bodies"], aspect=aspect)
     if shot["camera"] in ("face_xcu", "pov_hands"):
         face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands")
     scene.camera = camera
@@ -287,7 +290,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
                  for hand, grip in spec.grip.items()} if spec else None
         stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips,
                    carriers=carriers, spots=spots, frames=shot["frames"])
-    shot_camera(scene, shot, room, PICTURE_SIZE[aspect], start, rigs, characters, objects, shot.get("light", "day"))
+    shot_camera(scene, shot, room, PICTURE_SIZE[aspect], start, rigs, characters, objects, shot.get("light", "day"),
+                aspect)
 
     def apply_faces(scene, *_):
         local = mf(scene.frame_current) - start

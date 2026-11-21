@@ -12,6 +12,7 @@ from cf.rbx.episode import CAMERAS, FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
+from .look import preset
 from .props import HAND_BONES
 
 CAMERA_FRAMING = {
@@ -67,6 +68,12 @@ _IMPULSE_SAMPLES = {
     "shake": ((-0.042, 0.028, 1.0), (0.032, -0.019, 1.0), (-0.017, 0.008, 1.0), _REST),
     "snap_zoom": ((0.0, 0.0, 1.24), (0.0, 0.0, 1.18), (0.0, 0.0, 1.08), _REST),
 }
+
+
+def camera_sensor(aspect: str) -> tuple[str, float]:
+    """The camera sensor fit and size in mm of the aspect's look preset."""
+    picture = preset(aspect)
+    return picture["sensor_fit"], float(picture["sensor_mm"])
 
 
 def camera_framing(preset: str, bearing: float = 0.0, distance_scale: float = 1.0):
@@ -133,7 +140,8 @@ def face_point(head, scale: float = 1.0):
 
 
 def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None, hands=None, faces=None,
-                pitches=None, origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0) -> dict:
+                pitches=None, bodies=None, origin=(0.0, 0.0, 0.0), bearing: float = 0.0,
+                distance_scale: float = 1.0) -> dict:
     """Resolve a shot's camera to {location, lens} plus either target or rotation (XYZ radians).
 
     Heads map cast handles to the world Head bone head and
@@ -143,7 +151,9 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     the sine of the face's look above level, both from rig_heads. With a subject the
     camera frames its head and faces it, scaled by ROLE_SCALE, never lower than
     MIN_CAMERA_Z above origin; face_xcu aims at the face centre from straight in front
-    and only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
+    of the body (bodies: the root heading in degrees), so a head turned aside still reads
+    frontal, and takes the head's look line only when the face pitches below DOWN_PITCH;
+    it only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
     so a face looking down hard is still seen from the front. Without
     one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
@@ -166,6 +176,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     if subject is not None:
         head = heads[subject]
         bearing = facings[subject] + 180.0
+        if preset == "face_xcu" and bodies and not (pitches and pitches.get(subject, 0.0) < DOWN_PITCH):
+            bearing = bodies[subject] + 180.0
         distance_scale = ROLE_SCALE[roles[subject]]
         if preset == "face_xcu":
             target = faces[subject] if faces else face_point(head, distance_scale)
@@ -381,6 +393,38 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
     return plan
 
 
+DOOR_HEIGHT_M = 2.1
+
+
+def exit_points(shot: dict, room: dict) -> list:
+    """Points a wide keeps in frame for each cast member whose path ends on a door's mark of the room.
+
+    A door with an ``aperture`` (centre, width, height, normal) gives the corners of its
+    opening; without one, the mark and the door leaf's pivot, each from the floor to
+    DOOR_HEIGHT_M.
+    """
+    doors = {door["marks"][shot["room"]]: door for door in room.get("doors", {}).values()
+             if shot["room"] in door.get("marks", {})}
+    points = []
+    for entry in shot["cast"]:
+        mark = (entry.get("path") or [{}])[-1].get("mark")
+        aperture = doors.get(mark, {}).get("aperture")
+        if aperture is not None:
+            cx, cy, cz = aperture["centre"]
+            nx, ny = aperture["normal"][:2]
+            length = math.hypot(nx, ny)
+            ax, ay = -ny / length * aperture["width"] / 2, nx / length * aperture["width"] / 2
+            points += [(cx + side * ax, cy + side * ay, cz + up * aperture["height"] / 2)
+                       for side in (-1, 1) for up in (-1, 1)]
+            continue
+        leaf = room.get("objects", {}).get(mark, {})
+        if mark in doors or leaf.get("door"):
+            bases = [tuple(room["floor_marks"][mark]["location"][:2])]
+            bases += [tuple(part["pivot"][:2]) for part in leaf.get("parts", ())]
+            points += [(x, y, z) for x, y in bases for z in (0.0, DOOR_HEIGHT_M)]
+    return points
+
+
 def cast_points(scene, rigs, start: int, frames: int, props=()) -> list:
     """World corners of the evaluated bounding boxes of every rendered mesh under the
     rigs and the props over a shot, sampled every HEAD_SAMPLE_STEP frames."""
@@ -411,13 +455,14 @@ def _doorway(door, origin):
 
 
 def rig_heads(scene, rigs, start: int, frames: int) -> dict:
-    """Sample the rigs over a shot: ``{heads, facings, hands, faces, pitches}``, each by
+    """Sample the rigs over a shot: ``{heads, facings, bodies, hands, faces, pitches}``, each by
     handle, and ``sights``, every sampled face as (scene frame, point).
 
     Heads are the mean world Head bone head; facings the heading (degrees) the face looks
     along, from the Head bone, so a clip that turns the head away from the body still
     gets the camera in front of the face (a face that mostly looks up or down, lying on
-    the floor, takes the rig's heading instead); hands the mean point between the hands;
+    the floor, takes the rig's heading instead); bodies the rig's heading on the shot's
+    last sampled frame; hands the mean point between the hands;
     faces the mean face centre, FACE_LIFT_M up the tilted head; pitches the mean sine of
     the look above level. Rigs map cast handles to armatures whose rest pose faces +Y.
     """
@@ -444,6 +489,8 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
             look = (turn @ forward[handle]).normalized()
             sums["looks"][handle] += Vector((look.x, look.y, 0.0))
             pitch[handle] += look.z
+    bodies = {handle: math.degrees(math.atan2(-axis.x, axis.y)) % 360.0
+              for handle, axis in ((h, r.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))) for h, r in rigs.items())}
     facings = {}
     for handle, look in sums["looks"].items():
         if look.length < LEVEL_LOOK * len(sampled):
@@ -451,7 +498,7 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
         facings[handle] = math.degrees(math.atan2(-look.x, look.y)) % 360.0
     mean = {key: {handle: tuple(v / len(sampled)) for handle, v in sums[key].items()}
             for key in ("heads", "hands", "faces")}
-    return {**mean, "facings": facings, "pitches": {handle: p / len(sampled) for handle, p in pitch.items()},
+    return {**mean, "facings": facings, "bodies": bodies, "pitches": {handle: p / len(sampled) for handle, p in pitch.items()},
             "sights": sights}
 
 
@@ -689,7 +736,7 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid, n
 
 def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, facings=None, doors=None,
                 origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0, collection=None,
-                solid=None, hands=None, faces=None, pitches=None):
+                solid=None, hands=None, faces=None, pitches=None, bodies=None, aspect: str = "vertical"):
     """Create the locked camera of a shot dict and key its optional impulse.
 
     Heads and facings come from rig_heads over the shot; doors map door objects
@@ -702,7 +749,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     from mathutils import Euler, Vector
 
     plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands, faces=faces,
-                       pitches=pitches, origin=origin, bearing=bearing, distance_scale=distance_scale)
+                       pitches=pitches, bodies=bodies, origin=origin, bearing=bearing, distance_scale=distance_scale)
     if solid is not None and "subject" in shot and shot["camera"] != "doorway":
         plan = clear_sightline(scene, plan, solid, FACE_SWING_DEG if shot["camera"] == "face_xcu" else SWING_DEG)
     keys = list(impulse_offsets(shot["impulse"], shot["frames"], scene.render.fps)) if "impulse" in shot else []
@@ -710,8 +757,11 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     data = bpy.data.cameras.new(name)
     lens = plan["lens"]
     data.lens = lens
-    data.sensor_fit = "VERTICAL"
-    data.sensor_height = SENSOR_MM
+    data.sensor_fit, sensor = camera_sensor(aspect)
+    if data.sensor_fit == "HORIZONTAL":
+        data.sensor_width = sensor
+    else:
+        data.sensor_height = sensor
     data.clip_start = 0.025
     data.dof.use_dof = False
     camera = bpy.data.objects.new(name, data)

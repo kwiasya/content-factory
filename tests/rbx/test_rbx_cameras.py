@@ -370,3 +370,61 @@ def test_pov_framing_relaxes_in_order_to_see_a_prop_under_furniture_and_says_so(
     _framed(result)
     assert result["down"] <= 75.0
     assert len(result["log"]) == 1 and result["log"][0].startswith("WARN pov_framing s99: relaxed ")
+
+
+def _face_xcu(pitch):
+    from cf.rbx.blender.shots import plan_camera
+
+    shot = {"id": "s01", "camera": "face_xcu", "subject": "big_bro", "frames": 10,
+            "cast": [{"role": "big_bro", "mark": "center"}]}
+    return plan_camera(shot, heads={"big_bro": (0.0, 0.0, 1.2)}, facings={"big_bro": 60.0},
+                       bodies={"big_bro": 0.0}, faces={"big_bro": (0.0, 0.0, 1.5)}, pitches={"big_bro": pitch})
+
+
+def test_face_xcu_stays_in_front_of_the_body_when_the_head_turns_aside():
+    x, y, _ = _face_xcu(0.0)["location"]
+    assert x == pytest.approx(0.0, abs=1e-6) and y > 1.0
+
+
+def test_face_xcu_follows_the_look_line_when_the_face_pitches_hard_down():
+    x, y, _ = _face_xcu(-0.6)["location"]
+    assert x < -1.0 and y > 0.5
+
+
+def test_the_camera_sensor_comes_from_the_aspect_look_preset(monkeypatch):
+    from cf.rbx.blender import shots
+
+    assert shots.camera_sensor("landscape") == ("VERTICAL", 36.0)
+    monkeypatch.setattr(shots, "preset", lambda aspect: {"sensor_fit": "HORIZONTAL", "sensor_mm": 24.0})
+    assert shots.camera_sensor("landscape") == ("HORIZONTAL", 24.0)
+
+
+EXIT_ROOM = {
+    "floor_marks": {"rug": {"location": [0.0, 0.0, 0.0]}, "lounge_passage": {"location": [3.8, -0.48, 0.0]},
+                    "kitchen_door": {"location": [-2.0, 1.0, 0.0]}},
+    "doors": {"lounge_passage": {"rooms": ["living", "hall"], "marks": {"living": "lounge_passage"},
+                                 "aperture": {"centre": [4.0, -0.48, 1.24], "width": 1.3, "height": 2.48,
+                                              "normal": [-1, 0, 0]}}},
+    "objects": {"kitchen_door": {"door": True, "parts": [{"pivot": [-2.2, 1.4, 0.0]}]}},
+}
+
+
+def _exit_shot(mark):
+    return {"room": "living", "cast": [{"role": "big_bro", "mark": "rug", "path": [{"mark": mark, "at": 30}]},
+                                       {"role": "lil_bro", "mark": "rug"}]}
+
+
+def test_an_exit_wide_frames_the_door_aperture():
+    from cf.rbx.blender.shots import exit_points
+
+    points = sorted(tuple(round(v, 6) for v in p) for p in exit_points(_exit_shot("lounge_passage"), EXIT_ROOM))
+    assert points == sorted([(4.0, -1.13, 0.0), (4.0, 0.17, 0.0), (4.0, -1.13, 2.48), (4.0, 0.17, 2.48)])
+
+
+def test_an_exit_without_an_aperture_frames_the_mark_and_the_door_pivot():
+    from cf.rbx.blender.shots import DOOR_HEIGHT_M, exit_points
+
+    points = exit_points(_exit_shot("kitchen_door"), EXIT_ROOM)
+    assert sorted(points) == sorted([(-2.0, 1.0, 0.0), (-2.0, 1.0, DOOR_HEIGHT_M),
+                                     (-2.2, 1.4, 0.0), (-2.2, 1.4, DOOR_HEIGHT_M)])
+    assert exit_points(_exit_shot("rug"), EXIT_ROOM) == []
