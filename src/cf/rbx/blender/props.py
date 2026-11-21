@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-
 from cf.rbx.episode import BONES, HANDS, PROP_PLACES
 
 from .clock import bf
@@ -57,17 +55,23 @@ def prop_anchor(placement: dict, marks, slots=None, *, floor_z: float = 0.0):
     return x, y, floor_z
 
 
-@contextmanager
-def _constant_keys():
-    import bpy
+def fcurves(idb):
+    """Every F-curve of an ID's active action (Blender 5 layered actions)."""
+    action = idb.animation_data.action if idb.animation_data else None
+    if action is None:
+        return []
+    return [curve for layer in action.layers for strip in layer.strips
+            for bag in strip.channelbags for curve in bag.fcurves]
 
-    edit = bpy.context.preferences.edit
-    previous = edit.keyframe_new_interpolation_type
-    edit.keyframe_new_interpolation_type = "CONSTANT"
-    try:
-        yield
-    finally:
-        edit.keyframe_new_interpolation_type = previous
+
+def hold_keys(idb) -> None:
+    """Make every key of the ID's action CONSTANT, so each value switches on its frame.
+
+    Blender 5.3's keyframe_insert ignores the new-key interpolation preference.
+    """
+    for curve in fcurves(idb):
+        for point in curve.keyframe_points:
+            point.interpolation = "CONSTANT"
 
 
 def _grip(obj, rig, hand: str):
@@ -97,8 +101,8 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
     Euler rotation in radians is in bone space when held and world space
     otherwise. Hand grips, when given, map each hand to (offset, XYZ radians) in bone
     space and replace grip_offset and rotation: rotation is then keyed per state,
-    zero when the prop is not held. Every key is constant, so each state lands on
-    its own frame.
+    zero when the prop is not held. The prop root is its bottom centre. Every key,
+    Child Of influence included, is made CONSTANT, so each state switches on its frame.
     """
     states = prop_states(prop)
     if rotation is not None:
@@ -111,26 +115,26 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
             key = (state["held_by"], state["hand"])
             if key not in grips:
                 grips[key] = _grip(obj, rigs[state["held_by"]], state["hand"])
-    with _constant_keys():
-        for state in states:
-            frame = bf(start + state["at"])
-            held = (state["held_by"], state["hand"]) if "held_by" in state else None
-            for key, constraint in grips.items():
-                constraint.influence = 1.0 if key == held else 0.0
-                constraint.keyframe_insert(data_path="influence", frame=frame)
-            if hand_grips is not None:
-                offset, turn = hand_grips[held[1]] if held else (None, (0.0, 0.0, 0.0))
-                obj.rotation_mode = "XYZ"
-                obj.rotation_euler = turn
-                obj.keyframe_insert(data_path="rotation_euler", frame=frame)
-            else:
-                offset = grip_offset
-            obj.location = offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
-            obj.keyframe_insert(data_path="location", frame=frame)
-            hidden = not state["visible"]
-            obj.hide_render = obj.hide_viewport = hidden
-            obj.keyframe_insert(data_path="hide_render", frame=frame)
-            obj.keyframe_insert(data_path="hide_viewport", frame=frame)
+    for state in states:
+        frame = bf(start + state["at"])
+        held = (state["held_by"], state["hand"]) if "held_by" in state else None
+        for key, constraint in grips.items():
+            constraint.influence = 1.0 if key == held else 0.0
+            constraint.keyframe_insert(data_path="influence", frame=frame)
+        if hand_grips is not None:
+            offset, turn = hand_grips[held[1]] if held else (None, (0.0, 0.0, 0.0))
+            obj.rotation_mode = "XYZ"
+            obj.rotation_euler = turn
+            obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+        else:
+            offset = grip_offset
+        obj.location = offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
+        obj.keyframe_insert(data_path="location", frame=frame)
+        hidden = not state["visible"]
+        obj.hide_render = obj.hide_viewport = hidden
+        obj.keyframe_insert(data_path="hide_render", frame=frame)
+        obj.keyframe_insert(data_path="hide_viewport", frame=frame)
+    hold_keys(obj)
     return obj
 
 
@@ -141,10 +145,10 @@ def hide_unlisted(objects, shot: dict, *, start: int = 0) -> None:
     whose own keys then show the listed props.
     """
     listed = {prop["id"] for prop in shot.get("props", ())}
-    with _constant_keys():
-        for prop_id, obj in objects.items():
-            if prop_id in listed:
-                continue
-            obj.hide_render = obj.hide_viewport = True
-            obj.keyframe_insert(data_path="hide_render", frame=bf(start))
-            obj.keyframe_insert(data_path="hide_viewport", frame=bf(start))
+    for prop_id, obj in objects.items():
+        if prop_id in listed:
+            continue
+        obj.hide_render = obj.hide_viewport = True
+        obj.keyframe_insert(data_path="hide_render", frame=bf(start))
+        obj.keyframe_insert(data_path="hide_viewport", frame=bf(start))
+        hold_keys(obj)

@@ -27,6 +27,7 @@
       "world_strength": 0.15,
       "key_tint": "#9DB4FF",
       "lamps_on": true,
+      "window": { "strength": 0.6, "tint": "#1A2550" },
       "fill_strength_ratio": 0.35,
       "fill_tint": "#7F9CFF",
       "practical": { "color": "#FFB35C", "power_watts": 90, "position": [-2.2, 1.8, 1.7], "radius_m": 0.25 }

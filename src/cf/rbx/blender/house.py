@@ -24,15 +24,17 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from cf.rbx import series_root
 from cf.rbx.cast import BODY_HEIGHT_M
+from cf.research.store import local_root
 from cf.rbx.episode import CAMERAS, DOORS, ROOM_MARKS, ROOM_OBJECTS, ROOM_SLOTS, SETS
 
-ROOT = Path.home() / "Movies/content-factory"
+ROOT = local_root()
 DOWNLOADS = ROOT / "asset-library/downloads"
 FURNITURE = DOWNLOADS / "kenney-furniture-kit/extracted/Models/GLTF format"
 HDRI = DOWNLOADS / "polyhaven-hdri-bloem_field_sunrise/bloem_field_sunrise_2k.exr"
 CHARACTER = Path.home() / "Downloads/roblox-bacon-hair.glb"
-OUTPUT = ROOT / "channels/roblox-family/sets"
+OUTPUT = series_root() / "sets"
 GLB_HEIGHT = 2.0
 CHARACTER_STUDS = 5.2
 PICTURE_SIZE = (1080, 1290)

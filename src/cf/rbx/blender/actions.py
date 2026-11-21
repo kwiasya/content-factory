@@ -29,7 +29,9 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from cf.rbx.actions import ACTION_FPS, GRAB, RELEASE, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir
+from cf.rbx import series_root
 from cf.rbx.cast import BODY_HEIGHT_M
+from cf.research.store import local_root
 from cf.rbx.episode import BONES, SKELETON
 
 PREFIX = "mixamorig:"
@@ -58,8 +60,8 @@ SEGMENT_END = {
     "LeftUpLeg": "LeftLeg", "LeftLeg": "LeftFoot", "LeftFoot": "LeftToeBase",
     "RightUpLeg": "RightLeg", "RightLeg": "RightFoot", "RightFoot": "RightToeBase",
 }
-DOWNLOADS = library_dir().parents[2] / "asset-library" / "downloads"
-CAST_BLEND = library_dir().parent / "cast" / "cast.blend"
+DOWNLOADS = local_root() / "asset-library" / "downloads"
+CAST_BLEND = series_root() / "cast" / "cast.blend"
 SOURCES = {
     "ual1": (DOWNLOADS / "quaternius-ual1/extracted/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
              "CC0-1.0 (Quaternius Universal Animation Library)"),
@@ -685,7 +687,7 @@ def _append_cast(role):
 
 
 def _preview_face(collection):
-    face = library_dir().parent / "faces" / "neutral.png"
+    face = series_root() / "faces" / "neutral.png"
     if not face.is_file():
         return
     image = bpy.data.images.load(str(face), check_existing=True)

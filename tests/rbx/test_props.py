@@ -1,9 +1,10 @@
 import copy
 import json
+import struct
 
 import pytest
 
-from cf.rbx.props import SCHEMA, load_props
+from cf.rbx.props import SCHEMA, glb_credit, load_props
 
 BURGER = {
     "id": "burger", "file": "burger/burger.glb", "size_m": 0.36,
@@ -46,3 +47,20 @@ def test_rejects_duplicates_and_unknown_fields(tmp_path):
         load_props(_write(tmp_path, BURGER, BURGER))
     with pytest.raises(ValueError, match="exactly the fields"):
         load_props(_write(tmp_path, {**BURGER, "scale": 2}))
+
+
+def _glb(path, extras):
+    body = json.dumps({"asset": {"version": "2.0", "extras": extras}}).encode()
+    body += b" " * (-len(body) % 4)
+    path.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(body)) + struct.pack("<II", len(body), 0x4E4F534A)
+                     + body)
+    return path
+
+
+def test_glb_credit_reads_sketchfab_extras_without_flag_emoji(tmp_path):
+    glb = _glb(tmp_path / "m.glb", {"title": "Cheezburger", "author": "\U0001F1E7\U0001F1F7 Samel \U0001F1E7\U0001F1F7 (u)",
+                                    "license": "CC-BY-4.0", "source": "https://example.com/m"})
+    assert glb_credit(glb) == {"title": "Cheezburger", "author": "Samel (u)", "licence": "CC-BY-4.0",
+                               "source": "https://example.com/m"}
+    with pytest.raises(ValueError, match="licence"):
+        glb_credit(_glb(tmp_path / "n.glb", {"title": "t", "author": "a", "source": "s"}))

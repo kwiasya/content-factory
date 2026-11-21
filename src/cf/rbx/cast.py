@@ -14,6 +14,7 @@ import struct
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from cf.rbx import series_root
 from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
 
 SCHEMA = "cf-rbx-character/1"
@@ -63,9 +64,7 @@ class CastError(ValueError):
 
 
 def default_cast_root() -> Path:
-    from cf.research.store import local_root
-
-    return local_root() / "channels" / "roblox-family" / "cast"
+    return series_root() / "cast"
 
 
 def asset_path(cast_root: Path, value: Any) -> Path:

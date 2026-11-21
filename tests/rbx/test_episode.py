@@ -235,9 +235,11 @@ def test_empty_shots(doc):
     has(doc, "shots must be a non-empty list")
 
 
-def test_cli(tmp_path, capsys, doc):
+def test_cli(tmp_path, capsys, doc, monkeypatch):
+    monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
     assert cli.main(["validate", str(SAMPLE)]) == 0
-    assert "0 problems, 0 warnings" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "WARN timing not checked" in out and "0 problems, 1 warnings" in out
     doc["shots"][0]["camera"] = "drone"
     (tmp_path / "episode.json").write_text(json.dumps(doc), encoding="utf-8")
     assert cli.main(["validate", str(tmp_path)]) == 1
@@ -273,7 +275,7 @@ def test_sample_shows_handoffs_and_furniture(doc):
     s02, s13, s23 = (shot_by_id(doc, i) for i in ("s02", "s13", "s23"))
     assert [st.get("held_by") for st in s02["props"][0]["states"]] == [None, "lil_bro"]
     assert [st["held_by"] for st in s13["props"][0]["states"]] == ["big_bro", "lil_bro"]
-    assert [(st["at"], st["held_by"]) for st in s23["props"][0]["states"]] == [(0, "big_bro"), (30, "mom")]
+    assert [(st["at"], st["held_by"]) for st in s23["props"][0]["states"]] == [(0, "big_bro"), (10, "mom")]
     assert s02["set_state"] == [{"object": "fridge_door", "state": "open", "at": 0}]
 
 

@@ -13,6 +13,9 @@ _EFFECT = "Roblox Family Look"
 _LIGHT_TAG = "cf_rbx_look_light"
 
 
+WINDOW_MATERIAL = "window_exterior"
+WINDOW_TINT = "cf_window_tint"
+
 def load_preset(path: Path | str = LOOK_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -45,6 +48,7 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         "fill": {"energy": fill["power_at_full_strength_watts"] * fill["strength_ratio"], "color": (1.0, 1.0, 1.0)},
         "world_strength": lighting["world_strength"],
         "lamps_on": False,
+        "window": {"strength": 1.0, "tint": (1.0, 1.0, 1.0)},
     }
     if light == "night":
         night = lighting["night"]
@@ -53,7 +57,31 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
                        "color": hex_rgb(night["fill_tint"])}
         rig["world_strength"] = night["world_strength"]
         rig["lamps_on"] = night["lamps_on"]
+        rig["window"] = {"strength": night["window"]["strength"], "tint": hex_rgb(night["window"]["tint"])}
     return rig
+
+
+def _window(window: dict) -> None:
+    """Tint and dim the house window views (materials named ``*window_exterior*``) for the shot's light."""
+    import bpy
+
+    for material in bpy.data.materials:
+        if WINDOW_MATERIAL not in material.name or material.node_tree is None:
+            continue
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        emission = next(node for node in nodes if node.type == "EMISSION")
+        tint = nodes.get(WINDOW_TINT)
+        if tint is None:
+            tint = nodes.new("ShaderNodeVectorMath")
+            tint.name, tint.operation = WINDOW_TINT, "MULTIPLY"
+            color = emission.inputs["Color"]
+            if color.is_linked:
+                links.new(color.links[0].from_socket, tint.inputs[0])
+            else:
+                tint.inputs[0].default_value = tuple(color.default_value)[:3]
+            links.new(tint.outputs["Vector"], color)
+        tint.inputs[1].default_value = window["tint"]
+        emission.inputs["Strength"].default_value = window["strength"]
 
 
 def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, origin=(0, 0, 0),
@@ -63,7 +91,8 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
     Pass fps=60 for a 60 fps episode. Origin is the floor centre of the active
     room, in world metres. Call again after switching rooms to move the lights,
     and before each shot with its light, day or night. At night the key and fill
-    dim and turn blue, and the warm practical lamp plus the given practicals
+    dim and turn blue, the window views darken to the night tint, and the warm
+    practical lamp plus the given practicals
     (the room's own lamp lights) render; by day they are hidden.
     Existing scene effects are kept in the stack. A custom world shader controls
     its own brightness unless a Background feeds the active World Output directly.
@@ -94,7 +123,9 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
         if obj.type == "CAMERA":
             obj.data.dof.use_dof = preset["depth_of_field"]
 
-    _lighting(scene, preset["lighting"], origin, light_rig(preset["lighting"], light), practicals)
+    rig = light_rig(preset["lighting"], light)
+    _lighting(scene, preset["lighting"], origin, rig, practicals)
+    _window(rig["window"])
     _compositor(scene, preset["saturation"], preset["bloom"])
     return scene
 

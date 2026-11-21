@@ -11,11 +11,13 @@ Each shot is built in a fresh file: its room from ``sets/house.blend`` (manifest
 ``actions/actions.blend`` and ``library.json``, faces from ``faces/manifest.json``,
 props from ``props/manifest.json``. The episode must validate.
 Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
-time (``from``, ``speed``, loop wrap or hold) and cross-fade on a switch; face decals
-switch on their frames; furniture tweens through ``set_state``; props are staged with
-``props.stage_prop`` at their library grip (held props scale with the holder); the
-camera is the room's manifest camera unless the shot names a subject, a door or a
-``camera_override``. A shot with no cast still renders its room, so the numbering has
+time (``from``, ``speed``, loop wrap or hold; a locomotion clip without ``speed`` matches
+its path, ``cf.rbx.timing``) and cross-fade on a switch; ``look_at`` turns the head;
+face decals switch on their frames; furniture tweens through ``set_state``; props are
+staged with ``props.stage_prop`` at their library grip (held props scale with the
+holder); the camera is the room's manifest camera unless the shot names a subject, a
+door or a ``camera_override``, and a subject camera sees past the room's walls and
+furniture (``shots.clear_sightline``). A shot with no cast still renders its room, so the numbering has
 no gaps. Frames render with the look preset to ``DIR/frames/NNNN.png``, numbered by
 zero-based episode frame. Once the directory holds every frame of the episode,
 ``DIR/rbxshort.json`` gets the props for ``overlays/rbxshort.mjs``
@@ -23,8 +25,8 @@ zero-based episode frame. Once the directory holds every frame of the episode,
 
 Cast members are tracked by handle, never by collection name: a second copy of a role
 gets a ``.001`` suffix. A prop id missing from the library renders as a placeholder box.
-Not built yet: guest roles (the cast lane builds family roles only), ``look_at``, sound
-hints and room practicals.
+Not built yet: guest roles (the cast lane builds family roles only), sound hints and room
+practicals.
 """
 
 from __future__ import annotations
@@ -41,20 +43,22 @@ from mathutils import Matrix, Vector
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from cf.rbx import plan
+from cf.rbx import plan, series_root
 from cf.rbx.assemble import write_props
-from cf.rbx.actions import ActionLibrary, library_dir, load_library
+from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action
-from cf.rbx.blender.cast import Character, append_character, set_face, set_outfit
+from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.look import apply_look
 from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
 from cf.rbx.blender.render import render_frames
-from cf.rbx.blender.shots import contact_sheet, make_camera, rig_heads
+from cf.rbx.blender.shots import contact_sheet, head_meshes, make_camera, rig_heads
 from cf.rbx.episode import episode_path as episode_file, load, validate
+from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import PropSpec, load_props
+from cf.rbx.timing import derive_speeds
 
-SERIES = library_dir().parent
+SERIES = series_root()
 HOUSE_MANIFEST = SERIES / "sets" / "manifest.json"
 FACES_MANIFEST = SERIES / "faces" / "manifest.json"
 PLACEHOLDER_SIZE_M = 0.3
@@ -125,6 +129,32 @@ def play_clips(character: Character, entry: dict, library: ActionLibrary, start:
             strip.keyframe_insert("influence", frame=bf(start + f))
 
 
+def key_look_at(scene, shot: dict, characters: dict, start: int) -> None:
+    """Turn each look_at member's head toward the named member's head on every frame.
+
+    The turns are read with the clips alone, then keyed on the Head bone in an action
+    of their own, which plays over the NLA clips.
+    """
+    lookers = [(entry.get("id", entry["role"]), entry["look_at"]) for entry in shot["cast"] if "look_at" in entry]
+    if not lookers:
+        return
+    turns = {handle: [] for handle, _ in lookers}
+    for f in range(shot["frames"]):
+        scene.frame_set(bf(start + f))
+        for handle, target in lookers:
+            look_at(characters[handle], characters[target])
+            bone = bpy.data.objects[characters[handle].armature].pose.bones[HEAD_BONE]
+            turns[handle].append(bone.rotation_quaternion.copy())
+    for handle, keys in turns.items():
+        rig = bpy.data.objects[characters[handle].armature]
+        rig.animation_data.action = bpy.data.actions.new(f"{handle} look_at")
+        bone = rig.pose.bones[HEAD_BONE]
+        bone.rotation_mode = "QUATERNION"
+        for f, turn in enumerate(keys):
+            bone.rotation_quaternion = turn
+            bone.keyframe_insert("rotation_quaternion", frame=bf(start + f), group=HEAD_BONE)
+
+
 def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
     for name, keys in plan.set_state_keys(shot, room["objects"], fps).items():
         for part in room["objects"][name]["parts"]:
@@ -138,7 +168,7 @@ def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
 
 
 def prop_object(scene, prop_id: str, spec: PropSpec | None):
-    """An empty named after the prop with its model centred on it, size_m across."""
+    """An empty named after the prop with its model's bottom centre on it, size_m across."""
     root = bpy.data.objects.new(f"prop.{prop_id}", None)
     scene.collection.objects.link(root)
     if spec is None:
@@ -161,7 +191,7 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
     lo = Vector(tuple(min(c[i] for c in corners) for i in range(3)))
     hi = Vector(tuple(max(c[i] for c in corners) for i in range(3)))
     scale = (spec.size_m if spec else PLACEHOLDER_SIZE_M) / max(hi - lo)
-    to_root = Matrix.Scale(scale, 4) @ Matrix.Translation(-(lo + hi) / 2)
+    to_root = Matrix.Scale(scale, 4) @ Matrix.Translation(-Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)))
     for obj in meshes:
         world = to_root @ obj.matrix_world
         obj.parent = root
@@ -170,16 +200,24 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
     return root
 
 
-def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict):
+def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict, characters: dict):
+    """The shot's camera: a subject camera aims by head facing, sees past the room and, in
+    pov_hands, does not see its own subject's head."""
+    heads, facings, hands = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
-    heads, facings = rig_heads(rigs)
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
     if "camera_override" not in shot and "subject" not in shot and "door" not in shot:
         placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
-    camera = make_camera(scene, shot, start=start, heads=heads, facings=facings, doors=doors)
+    solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
+    camera = make_camera(scene, shot, start=start, heads=heads, facings=facings, doors=doors, hands=hands,
+                         solid=solid)
+    if shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot:
+        own = characters[shot["subject"]]
+        for obj in head_meshes(bpy.data.objects[name] for name in own.meshes):
+            obj.visible_camera = False
     scene.camera = camera
     return camera
 
@@ -191,17 +229,20 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
     room = append_room(scene, house, shot["room"])
     apply_look(scene, fps=fps, light=shot.get("light", "day"))
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
-    rigs, switches = {}, []
+    rigs, characters, switches = {}, {}, []
     for entry in shot["cast"]:
         character = append_character(entry["role"])
         if "outfit" in entry:
             set_outfit(character, entry["outfit"])
         handle = entry.get("id", entry["role"])
         rigs[handle] = bpy.data.objects[character.armature]
+        characters[handle] = character
         key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start)
+        entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
         play_clips(character, entry, library, start, shot["frames"], fps)
         if "faces" in entry:
             switches.append((character, entry["faces"]))
+    key_look_at(scene, shot, characters, start)
     key_set_state(shot, room, start, fps)
     marks, slots = room_anchors(room)
     objects = {prop["id"]: prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
@@ -211,7 +252,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
         grips = {hand: (grip.offset, tuple(math.radians(a) for a in grip.rotation_deg))
                  for hand, grip in spec.grip.items()} if spec else None
         stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips)
-    shot_camera(scene, shot, room, house, start, rigs)
+    shot_camera(scene, shot, room, house, start, rigs, characters)
 
     def apply_faces(scene, *_):
         local = mf(scene.frame_current) - start

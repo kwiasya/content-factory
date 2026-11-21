@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from cf.library.files import atomic_write
 from cf.rbx.episode import FACE_KEYS_EP1
-from cf.research.store import local_root
+from cf.rbx import series_root
 
 HEAD_PX = 128
 DECAL_PX = 512
@@ -508,7 +508,7 @@ def write_library(output: Path) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output", type=Path, default=local_root() / "channels" / "roblox-family" / "faces",
+        "--output", type=Path, default=series_root() / "faces",
         help="Face library directory (defaults to the Roblox family channel's faces folder)",
     )
     args = parser.parse_args()

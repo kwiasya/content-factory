@@ -26,7 +26,7 @@ def _turn(start: float, end: float, t: float) -> float:
     return (start + delta * t) % 360.0
 
 
-def _point(place: dict, marks: dict) -> tuple[float, float]:
+def point(place: dict, marks: dict) -> tuple[float, float]:
     if "mark" in place:
         x, y = marks[place["mark"]]["location"][:2]
     else:
@@ -43,14 +43,14 @@ def root_track(entry: dict, marks: dict, frames: int) -> list[tuple[float, float
     keeps the last leg's heading. Without a path it holds its rest facing: ``facing``,
     else the start mark's ``facing_deg``, else ``POS_FACING_DEG``.
     """
-    start = _point(entry, marks)
+    start = point(entry, marks)
     if "facing" in entry:
         rest = float(entry["facing"])
     elif "mark" in entry:
         rest = float(marks[entry["mark"]]["facing_deg"])
     else:
         rest = float(POS_FACING_DEG)
-    points = [(0, start)] + [(p["at"], _point(p, marks)) for p in entry.get("path", ())]
+    points = [(0, start)] + [(p["at"], point(p, marks)) for p in entry.get("path", ())]
     if len(points) == 1:
         return [(*start, rest)] * frames
     legs, face = [], rest

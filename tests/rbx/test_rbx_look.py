@@ -10,7 +10,15 @@ from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.look import LOOK_PATH, hex_rgb, light_rig, load_preset, resolve_fps
 from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
-from cf.rbx.blender.shots import CAMERA_FRAMING, camera_framing, face_point, impulse_offsets, plan_camera
+from cf.rbx.blender.shots import (
+    CAMERA_FRAMING,
+    OTS_CLEARANCE_M,
+    OTS_OFFSET,
+    camera_framing,
+    face_point,
+    impulse_offsets,
+    plan_camera,
+)
 from cf.rbx.episode import BONES, CAMERAS, FPS, ROLE_SCALE
 
 
@@ -185,6 +193,17 @@ def test_ots_sits_behind_the_over_shoulder_and_aims_at_the_subject():
     assert plan["target"] == pytest.approx(face_point(_HEADS["lil_bro"], ROLE_SCALE["lil_bro"]))
 
 
+def test_ots_moves_out_until_the_sightline_to_a_short_subject_clears_the_over_head():
+    heads = {"big_bro": (0.0, 0.0, 1.5), "lil_bro": (0.0, 1.7, 0.95)}
+    plan = plan_camera({"id": "s01", "frames": 10, "cast": _CAST, "camera": "ots", "subject": "lil_bro",
+                        "over": "big_bro"}, heads=heads, facings={"big_bro": 0.0, "lil_bro": 180.0})
+    over = face_point(heads["big_bro"])
+    location, target = plan["location"], plan["target"]
+    nearest = min(math.dist(over, [a + (b - a) * t / 100 for a, b in zip(location, target)]) for t in range(101))
+    assert nearest >= OTS_CLEARANCE_M
+    assert location[0] > OTS_OFFSET[1]
+
+
 def test_pov_hands_looks_ahead_and_down_from_the_subject_face():
     plan = _plan(camera="pov_hands", subject="big_bro")
     assert plan["target"][1] > plan["location"][1]
@@ -219,6 +238,8 @@ def test_night_dims_and_tints_the_rig():
     assert night["world_strength"] < day["world_strength"]
     assert night["fill"]["color"][2] > night["fill"]["color"][0]
     assert night["lamps_on"] and not day["lamps_on"]
+    assert night["window"]["strength"] < day["window"]["strength"]
+    assert max(night["window"]["tint"]) < 0.5 and day["window"]["tint"] == (1.0, 1.0, 1.0)
     assert hex_rgb("#FFFFFF") == pytest.approx((1, 1, 1))
     with pytest.raises(ValueError, match="unknown Roblox family light"):
         light_rig(lighting, "dusk")

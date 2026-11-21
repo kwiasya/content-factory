@@ -1,0 +1,55 @@
+import pytest
+
+from cf.rbx.actions import ActionLibrary, ActionSpec, Marker
+from cf.rbx.timing import derive_speeds, shot_warnings
+
+
+def _spec(action_id, frames, *, loop=False, travel=None, markers=()):
+    return ActionSpec(id=action_id, kind="clip", action=action_id, source_file="x.fbx", source_action=None,
+                      licence="test", frame_range=(0, frames), loop=loop, markers=tuple(markers), tags=(),
+                      preview="", travel_mps=travel)
+
+
+LIBRARY = ActionLibrary(path=None, entries={
+    "walk_in": _spec("walk_in", 32, loop=True, travel=0.5),
+    "take_item": _spec("take_item", 24, markers=[Marker("grab_f", 10, hand="right")]),
+    "hide": _spec("hide", 24, markers=[Marker("release_f", 12, hand="right")]),
+})
+MARKS = {"door": {"location": [0.0, 0.0, 0.0], "facing_deg": 0}, "far": {"location": [0.0, 3.0, 0.0], "facing_deg": 0},
+         "near": {"location": [0.0, 1.8, 0.0], "facing_deg": 0}}
+
+
+def _walker(**extra):
+    return {"role": "big_bro", "clip": "walk_in", "mark": "door", "path": [{"mark": "far", "at": 60}], **extra}
+
+
+def test_a_locomotion_clip_without_speed_matches_its_path():
+    entry = derive_speeds(_walker(), MARKS, LIBRARY, 30, 60)
+    assert entry["speed"] == pytest.approx(3.0)
+    assert derive_speeds(_walker(speed=1.5), MARKS, LIBRARY, 30, 60)["speed"] == 1.5
+    assert "speed" not in derive_speeds({"role": "big_bro", "clip": "walk_in", "mark": "door"}, MARKS, LIBRARY, 30, 60)
+
+
+def test_paths_too_fast_for_their_clip_warn():
+    shot = {"id": "s01", "frames": 60, "cast": [_walker(speed=1.0)]}
+    assert shot_warnings(shot, MARKS, LIBRARY, 30) == [
+        "big_bro walk_in steps at 0.50 m/s but the path moves 1.50 m/s on frames 0-60"]
+    fast = {"id": "s01", "frames": 30, "cast": [_walker(path=[{"mark": "far", "at": 15}])]}
+    assert "would play at 12.00x" in shot_warnings(fast, MARKS, LIBRARY, 30)[0]
+    calm = {"id": "s01", "frames": 60, "cast": [_walker(path=[{"mark": "near", "at": 60}])]}
+    assert shot_warnings(calm, MARKS, LIBRARY, 30) == []
+
+
+def test_prop_switches_follow_the_hand_markers():
+    def shot(clip, states):
+        return {"id": "s01", "frames": 40, "cast": [{"role": "mom", "clip": clip, "mark": "door"}],
+                "props": [{"id": "burger", "states": states}]}
+
+    grab = [{"at": 0, "slot": "table"}, {"at": 30, "held_by": "mom", "hand": "right"}]
+    assert shot_warnings(shot("take_item", grab), MARKS, LIBRARY, 30) == [
+        "burger switches at 30 but mom's right hand grabs at 10"]
+    grab[1]["at"] = 11
+    assert shot_warnings(shot("take_item", grab), MARKS, LIBRARY, 30) == []
+    release = [{"at": 0, "held_by": "mom", "hand": "right"}, {"at": 26, "slot": "table"}]
+    assert shot_warnings(shot("hide", release), MARKS, LIBRARY, 30) == [
+        "burger switches at 26 but mom's right hand lets go at 12"]

@@ -22,7 +22,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and house manifest (`cf.rbx.timing`); see Timing warnings below. When they are missing, one warning says the timing was not checked.
 
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
@@ -96,6 +96,14 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
+
+With a `subject`, the builder places the camera from the subject over the whole shot:
+
+- it faces where the subject's face looks on average (the Head bone), so a clip that turns the head away from the body still gets the face; a face that mostly looks up or down (lying) takes the body's heading;
+- when a wall or furniture stands between the subject and the camera, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90°;
+- it never goes below 12 cm above the floor;
+- `ots` moves out and up from the `over` shoulder until the line to the subject clears the `over` head, so a shorter subject stays in view;
+- `pov_hands` sits at the subject's face, looks ahead and down to the height of its hands, and does not render the subject's own head and hair.
 
 ## Sets and rooms
 
@@ -281,9 +289,12 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 
 - **Render output.** One directory per episode, `<dir>/frames/`, holds one PNG per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
 - **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
-- **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide; pick a `path` timing or a clip `speed` so that the path speed is `travel_mps` × the role scale × `speed`.
+- **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
+- **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
+- **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
+- **Night.** At `light: night` the window views darken to the look's night window tint.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
-- **Not built yet:** guest roles (the cast lane builds the family roles only), `look_at`, sound hints, room practicals.
+- **Not built yet:** guest roles (the cast lane builds the family roles only), sound hints, room practicals.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
 
 ## Prop library
@@ -300,6 +311,8 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 
 A prop id an episode names that the library lacks renders as a placeholder box.
 
+Rebuild the library with `PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 --python src/cf/rbx/blender/prop_library.py -- [--downloads ~/Downloads]`. It copies each model of `cf.rbx.props.CATALOGUE` from the downloads folder, reads the credit from the glb's `asset.extras`, and derives the grips that hold the model upright below big_bro's fist in the idle clip.
+
 ## Warnings
 
 Warnings never fail. In each shot, two cast members that start on the same mark warn. Across the whole episode, measured at its `fps`:
@@ -307,3 +320,11 @@ Warnings never fail. In each shot, two cast members that start on the same mark 
 - total length outside 38–45 s;
 - median shot length outside 1.2–1.8 s;
 - a first shot whose camera is not `face_xcu`.
+
+### Timing warnings
+
+Checked against the action library and the house manifest, per shot:
+
+- a path leg whose speed differs by more than 20 % from the playing locomotion clip at its role scale and `speed`, or a root that moves while the clip has no `travel_mps`;
+- a locomotion clip whose derived speed falls outside 0.5–2.5×: give the path more frames or less distance;
+- a prop that switches into a hand more than 2 frames from that hand's `grab_f` in the playing clip, or out of a hand more than 2 frames from its `release_f`.

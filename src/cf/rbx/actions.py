@@ -16,12 +16,12 @@ frame, in metres in the root's frame at role scale 1.0 (+Y is the facing).
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
+from cf.rbx import series_root
 from cf.rbx.episode import BONES, FPS, HANDS, ID, SKELETON
 
 SCHEMA = "cf-rbx-action-library/1"
@@ -31,8 +31,7 @@ RELEASE = "release_f"
 
 
 def library_dir() -> Path:
-    root = Path(os.environ.get("CF_LOCAL_ROOT", "~/Movies/content-factory")).expanduser()
-    return root / "channels" / "roblox-family" / "actions"
+    return series_root() / "actions"
 
 
 @dataclass(frozen=True)

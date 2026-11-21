@@ -3,20 +3,26 @@
 ``channels/roblox-family/props/manifest.json`` lists each prop an episode may name:
 its model file (relative to the manifest), its size across in metres at role scale
 1.0, the grip per hand (offset in metres and XYZ Euler degrees in the hand bone's
-space) and its credit (title, author, licence, source).
+space) and its credit (title, author, licence, source). A model's origin is its
+bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
+``CATALOGUE``: Sketchfab downloads whose glTF ``asset.extras`` carry the credit.
 """
 
 from __future__ import annotations
 
 import json
+import re
+import struct
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from cf.rbx.actions import library_dir
+from cf.rbx import series_root
 from cf.rbx.episode import HANDS, ID
 
 SCHEMA = "cf-rbx-props/1"
 FIELDS = {"id", "file", "size_m", "grip", "title", "author", "licence", "source"}
+CATALOGUE = {"burger": ("cheezburger_roblox.glb", 0.36)}
+_FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,7 @@ class PropSpec:
 
 
 def props_path() -> Path:
-    return library_dir().parent / "props" / "manifest.json"
+    return series_root() / "props" / "manifest.json"
 
 
 def _vector(value, where: str) -> tuple[float, float, float]:
@@ -85,3 +91,19 @@ def load_props(path: Path | str | None = None) -> dict[str, PropSpec]:
             raise ValueError(f"{path}: duplicate prop id {prop.id!r}")
         props[prop.id] = prop
     return props
+
+
+def glb_credit(path: Path | str) -> dict[str, str]:
+    """Title, author, licence and source from a glb's ``asset.extras`` (as Sketchfab writes them)."""
+    data = Path(path).read_bytes()
+    magic, _, _, length, kind = struct.unpack_from("<4sIIII", data)
+    if magic != b"glTF" or kind != 0x4E4F534A:
+        raise ValueError(f"{path}: not a binary glTF")
+    extras = json.loads(data[20:20 + length])["asset"].get("extras", {})
+    credit = {field: " ".join(_FLAGS.sub("", str(extras.get(key, ""))).split())
+              for field, key in (("title", "title"), ("author", "author"), ("licence", "license"),
+                                 ("source", "source"))}
+    missing = [field for field, value in credit.items() if not value]
+    if missing:
+        raise ValueError(f"{path}: no {', '.join(missing)} in asset.extras")
+    return credit
