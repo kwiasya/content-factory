@@ -433,7 +433,9 @@ def _converged(meas: dict) -> bool:
 
 def credits(sheet: dict, library, episode: dict) -> list[dict]:
     """One credit per sound the sheet uses, in order of first use: the title and page URL from the Pack sidecar
-    ``_meta/<file>.json`` when there is one, the Library ref, Pack and file, the licence and the cue kinds."""
+    ``_meta/<file>.json`` when there is one (its fields at the top or, as the elevenlabs Pack writes them, under
+    ``sidecar``), the Library ref, Pack and file, the cue kinds, and the licence: the Library's rights when they
+    are set (not ``unknown``), else the sidecar's, else ``unknown``."""
     out: dict[str, dict] = {}
     for c in placed(sheet, episode):
         if c["ref"] in out:
@@ -446,7 +448,13 @@ def credits(sheet: dict, library, episode: dict) -> list[dict]:
             meta = json.loads((Path(a.root) / "_meta" / f"{rel}.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        out[c["ref"]] = {"title": meta.get("title") or a.name, "ref": c["ref"], "pack": a.pack, "file": rel,
-                         "page_url": meta.get("page_url"), "licence": meta.get("licence") or "unknown",
-                         "used_as": [c["kind"]]}
+        nested = meta.get("sidecar") if isinstance(meta.get("sidecar"), dict) else {}
+
+        def field(key):
+            return meta.get(key) or nested.get(key)
+
+        rights = getattr(a, "rights", None)
+        licence = rights if rights and rights != "unknown" else field("licence") or "unknown"
+        out[c["ref"]] = {"title": field("title") or a.name, "ref": c["ref"], "pack": a.pack, "file": rel,
+                         "page_url": field("page_url"), "licence": licence, "used_as": [c["kind"]]}
     return list(out.values())

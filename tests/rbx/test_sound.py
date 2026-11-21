@@ -173,7 +173,7 @@ def test_cli_mix_drafts_the_cue_sheet_mixes_it_and_credits_every_used_sound(tmp_
     assert credits["models"] == [{"title": "m"}]
     assert credits["sounds"] == [
         {"title": "pixabay", "ref": "@music/pixabay", "pack": "fixture", "file": "music/pixabay.mp3",
-         "page_url": None, "licence": "unknown", "used_as": ["bed"]},
+         "page_url": None, "licence": "free", "used_as": ["bed"]},
         {"title": "Boom!", "ref": "@sfx/boom", "pack": "fixture", "file": "sfx/boom.mp3",
          "page_url": "https://example.test/boom/", "licence": "unknown", "used_as": ["hit"]},
     ]
@@ -423,3 +423,24 @@ def test_a_covering_bed_never_starts_inside_its_source_leading_silence(tmp_path)
     (bed,) = sound.draft(ep, lib)["cues"]
     assert bed["src_start"] == pytest.approx(0.3, abs=0.02)
     assert bed["dur"] == pytest.approx(1.7, abs=0.04)
+
+
+def test_credits_prefer_the_library_rights_and_read_a_nested_sidecar(tmp_path):
+    import json
+
+    meta = tmp_path / "pack" / "_meta" / "music"
+    meta.mkdir(parents=True)
+    (meta / "theme.wav.json").write_text(json.dumps({"kind": "music", "sidecar": {
+        "id": "theme-t1", "title": "Theme", "licence": "ElevenLabs paid plan"}}))
+    (meta / "meme.wav.json").write_text(json.dumps({"title": "Meme", "page_url": "https://example.test/m/",
+                                                    "licence": "unknown"}))
+
+    def asset(name, rights):
+        return SimpleNamespace(ref=f"@music/{name}", name=name, pack="p", root=tmp_path / "pack",
+                               primary={"path": f"music/{name}.wav"}, rights=rights)
+
+    lib = FakeLibrary(asset("theme", "unknown"), asset("meme", "own"), asset("bare", "unknown"))
+    ep = {"fps": 30, "shots": [_shot("s01", 90)]}
+    sheet = _sheet(*(_cue(f"@music/{n}", at, kind="bed") for n, at in (("theme", 0), ("meme", 30), ("bare", 60))))
+    assert [(c["title"], c["page_url"], c["licence"]) for c in sound.credits(sheet, lib, ep)] == [
+        ("Theme", None, "ElevenLabs paid plan"), ("Meme", "https://example.test/m/", "own"), ("bare", None, "unknown")]
