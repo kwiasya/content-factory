@@ -17,6 +17,11 @@ from typing import Any
 from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
 
 SCHEMA = "cf-rbx-character/1"
+DEFAULT_OUTFIT = "default"
+ROLE_SCALE = {
+    "big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 0.92,
+    "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0,
+}
 HEAD_BONE = "mixamorig:Head"
 FRONT_AXIS = "+Y"
 CLOTHING_UV = "ClassicClothing"
@@ -156,14 +161,13 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
     Raise ``CastError`` on the first problem. Loading and validation need no Blender
     or image-library imports.
     """
-    doc = _object(doc, "character", "schema id role base_body skin hair accessories colors scale face_set voice_set credits")
+    doc = _object(doc, "character", "schema id role base_body skin hair accessories colors face_set voice_set credits")
     _equals(doc["schema"], "schema", SCHEMA)
     if doc["role"] not in FAMILY_ROLES:
         raise CastError(f"role: unknown family role {doc['role']!r}")
     if role is not None:
         _equals(doc["role"], "role", role)
     _equals(doc["id"], "id", doc["role"])
-    _number(doc["scale"], "scale", positive=True)
 
     base = _object(doc["base_body"], "base_body", "path sha256 skeleton head_bone normal_height front_axis")
     _equals(base["skeleton"], "base_body.skeleton", SKELETON)
@@ -171,8 +175,16 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
     _equals(base["front_axis"], "base_body.front_axis", FRONT_AXIS)
     _equals(base["sha256"], "base_body.sha256", BASE_SHA256)
     _number(base["normal_height"], "base_body.normal_height", positive=True)
-    skin = _object(doc["skin"], "skin", "uv_layer shirt pants")
+    skin = _object(doc["skin"], "skin", "uv_layer outfits")
     _equals(skin["uv_layer"], "skin.uv_layer", CLOTHING_UV)
+    outfits = skin["outfits"]
+    if not isinstance(outfits, dict) or DEFAULT_OUTFIT not in outfits:
+        raise CastError(f"skin.outfits: expected a map with a {DEFAULT_OUTFIT!r} outfit")
+    textures = []
+    for outfit_id, outfit in outfits.items():
+        _match(outfit_id, "skin.outfits", r"[a-z0-9][a-z0-9_-]*")
+        outfit = _object(outfit, f"skin.outfits.{outfit_id}", "shirt pants")
+        textures.extend((outfit["shirt"], outfit["pants"]))
     face = _object(doc["face_set"], "face_set", "id uv_layer fallback")
     _match(face["id"], "face_set.id", r"[a-z][a-z0-9_-]*")
     _equals(face["uv_layer"], "face_set.uv_layer", FACE_UV)
@@ -217,8 +229,7 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
         with base_path.open("rb") as file:
             if hashlib.file_digest(file, "sha256").hexdigest() != base["sha256"]:
                 raise CastError(f"{base_path}: rig hash differs from the calibrated Bacon source")
-        for value, size in ((skin["shirt"], CLOTHING_SIZE), (skin["pants"], CLOTHING_SIZE),
-                            (face["fallback"], FACE_SIZE)):
+        for value, size in [*((texture, CLOTHING_SIZE) for texture in textures), (face["fallback"], FACE_SIZE)]:
             _check_png(asset_path(cast_root, value), size)
         for value in attachments:
             path = asset_path(cast_root, value)
@@ -227,6 +238,15 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
                     raise CastError(f"{path}: expected a GLB attachment")
     except OSError as error:
         raise CastError(str(error)) from error
+
+
+def outfit_textures(doc: dict, outfit: str | None = None) -> dict:
+    """Return the ``{"shirt", "pants"}`` paths of a validated manifest's outfit; None is the default."""
+    outfits = doc["skin"]["outfits"]
+    outfit = outfit or DEFAULT_OUTFIT
+    if outfit not in outfits:
+        raise CastError(f"{doc['role']}: unknown outfit {outfit!r}, have {sorted(outfits)}")
+    return outfits[outfit]
 
 
 def load_character(role: str, *, cast_root: Path | str | None = None) -> dict:
@@ -360,7 +380,7 @@ def paint_clothing(role: str) -> dict:
 
 
 def write_clothing(role: str, *, cast_root: Path | str | None = None) -> list[Path]:
-    """Write ``characters/<role>/textures/{shirt,pants}.png`` from ``paint_clothing``."""
+    """Write the default outfit, ``characters/<role>/textures/{shirt,pants}.png``, from ``paint_clothing``."""
     root = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
     written = []
     for kind, image in paint_clothing(role).items():

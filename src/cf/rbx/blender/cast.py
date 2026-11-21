@@ -2,8 +2,11 @@
 
 ``build_character(role)`` adds a collection named after the role to the current scene and
 returns its collection, placement root, armature, head and mesh names. Move and turn the
-root for blocking (+Y is forward, Z=0 is the floor in the rest pose); the role's scale
-sits on the root. Actions bind to the plain ``mixamorig:*`` names from ``episode.BONES``;
+root for blocking: the rest pose faces +Y, so the episode's ``facing`` in degrees is the
+root's Z rotation (counter-clockwise from above, 0 = +Y); Z=0 is the floor. The role's
+``ROLE_SCALE`` sits on the root. ``outfit`` picks a costume from the manifest's
+``skin.outfits`` (``default`` when omitted); ``set_outfit`` swaps it on a built or
+appended character. ``look_at`` turns the Head bone toward another character. Actions bind to the plain ``mixamorig:*`` names from ``episode.BONES``;
 the imported bone orientations are kept. The torso follows the spine chain only, so it
 stays a rigid Roblox block when the arms or the head move.
 
@@ -26,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 from cf.rbx.cast import (
     CLOTHING_SIZE,
@@ -36,11 +39,13 @@ from cf.rbx.cast import (
     HEAD_BONE,
     LEFT,
     RIGHT,
+    ROLE_SCALE,
     TORSO,
     CastError,
     asset_path,
     default_cast_root,
     load_character,
+    outfit_textures,
 )
 from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS
 
@@ -351,8 +356,8 @@ def _rigid_torso(obj):
             obj.vertex_groups[group].add([vertex.index], weight / total if kept else 1., "REPLACE")
 
 
-def build_character(role: str, *, cast_root: Path | str | None = None) -> Character:
-    """Build one role in the active scene. Each call creates a fresh character."""
+def build_character(role: str, *, outfit: str | None = None, cast_root: Path | str | None = None) -> Character:
+    """Build one role in the active scene, in ``outfit`` (None: the default). Each call creates a fresh character."""
     directory = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
     doc = load_character(role, cast_root=directory)
     scene = bpy.context.scene
@@ -369,8 +374,8 @@ def build_character(role: str, *, cast_root: Path | str | None = None) -> Charac
         rig, parts = _normalized_rig(imported, doc, root, collection)
         skin = doc["colors"]["skin"]
         exposed, _ = _material(f"{collection.name}.skin", skin)
-        images = {kind: _load_image(asset_path(directory, doc["skin"][kind]), CLOTHING_SIZE)
-                  for kind in ("shirt", "pants")}
+        images = {kind: _load_image(asset_path(directory, path), CLOTHING_SIZE)
+                  for kind, path in outfit_textures(doc, outfit).items()}
         garments = {part: _garment(collection.name, part, skin, images) for part in ("torso", "arm", "leg")}
 
         head = parts["head"]
@@ -401,13 +406,58 @@ def build_character(role: str, *, cast_root: Path | str | None = None) -> Charac
         meshes = list(parts.values())
         for spec in attachments:
             meshes.extend(_bone_attachment(spec, directory, rig, collection))
-        root.scale = (doc["scale"],) * 3
+        root.scale = (ROLE_SCALE[role],) * 3
         bpy.context.view_layer.update()
     except Exception:
         _remove_objects(imported | set(collection.objects))
         bpy.data.collections.remove(collection)
         raise
     return Character(role, collection.name, root.name, rig.name, head.name, tuple(obj.name for obj in meshes))
+
+
+def set_outfit(character: Character, outfit: str | None = None, *, cast_root: Path | str | None = None) -> None:
+    """Swap the shirt and pants images of a built or appended character to the manifest's ``outfit``."""
+    directory = Path(cast_root) if cast_root is not None else default_cast_root()
+    textures = outfit_textures(load_character(character.role, cast_root=directory), outfit)
+    images = {kind.title(): _load_image(asset_path(directory, path), CLOTHING_SIZE) for kind, path in textures.items()}
+    for name in character.meshes:
+        for material in bpy.data.objects[name].data.materials:
+            for node in material.node_tree.nodes if material and material.node_tree else ():
+                if node.type == "TEX_IMAGE" and node.name in images:
+                    node.image = images[node.name]
+
+
+HEAD_TURN_LIMIT = math.radians(70)
+
+
+def head_center(character: Character) -> Vector:
+    """World position of the middle of the character's head in its current pose."""
+    rig = bpy.data.objects[character.armature]
+    bone = rig.pose.bones[HEAD_BONE]
+    lo, hi = _bounds([v.co for v in bpy.data.objects[character.head].data.vertices])
+    return rig.matrix_world @ bone.matrix @ bone.bone.matrix_local.inverted() @ ((lo + hi) / 2)
+
+
+def look_at(character: Character, target: Character | Vector) -> None:
+    """Turn the Head bone from the current pose so the face points at ``target``.
+
+    ``target`` is another character (its head) or a world point. The turn is at most
+    ``HEAD_TURN_LIMIT`` from where the face pointed. Call it after the frame's clip is
+    evaluated, and keyframe the Head bone yourself to keep the turn.
+    """
+    point = head_center(target) if isinstance(target, Character) else Vector(target)
+    bpy.context.view_layer.update()
+    rig = bpy.data.objects[character.armature]
+    bone = rig.pose.bones[HEAD_BONE]
+    to_armature = rig.matrix_world.inverted()
+    forward = (bone.matrix.to_3x3() @ bone.bone.matrix_local.to_3x3().inverted() @ Vector((0, 1, 0))).normalized()
+    wanted = to_armature @ point - to_armature @ head_center(character)
+    turn = forward.rotation_difference(wanted)
+    if turn.angle > HEAD_TURN_LIMIT:
+        turn = Quaternion().slerp(turn, HEAD_TURN_LIMIT / turn.angle)
+    pivot = Matrix.Translation(bone.head)
+    bone.matrix = pivot @ turn.to_matrix().to_4x4() @ pivot.inverted() @ bone.matrix
+    bpy.context.view_layer.update()
 
 
 def set_face(character: Character, png_path: Path | str | None) -> None:

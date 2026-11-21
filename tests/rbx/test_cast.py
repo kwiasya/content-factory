@@ -37,12 +37,11 @@ def _manifest(role: str, sha: str) -> dict:
         "role": role,
         "base_body": {"path": BASE, "sha256": sha, "skeleton": "bacon_hair", "head_bone": "mixamorig:Head",
                       "normal_height": 1.8, "front_axis": "+Y"},
-        "skin": {"uv_layer": "ClassicClothing", "shirt": f"characters/{role}/textures/shirt.png",
-                 "pants": f"characters/{role}/textures/pants.png"},
+        "skin": {"uv_layer": "ClassicClothing", "outfits": {"default": {
+            "shirt": f"characters/{role}/textures/shirt.png", "pants": f"characters/{role}/textures/pants.png"}}},
         "hair": {"id": "bacon_brown", "mount": "skinned_base", "mesh_node": "Object_46"},
         "accessories": [],
         "colors": {"skin": "#efbf8e", "hair_ramp": ["#25180f", "#604129", "#a4723d"]},
-        "scale": 1.0,
         "face_set": {"id": "family_v1", "uv_layer": "FaceDecalUV", "fallback": "bases/bacon/face-blank.png"},
         "voice_set": None,
         "credits": [{"assets": [BASE], "title": "Roblox-Bacon-Hair", "author": "Roblox (@Robloxs)",
@@ -206,3 +205,43 @@ def test_channel_cast_validates(role):
         pytest.skip("channel cast not on this machine")
     doc = load_character(role, cast_root=root)
     assert any(c["license"] == "CC-BY-4.0" for c in doc["credits"])
+
+
+def test_outfits_need_a_default(root):
+    path, doc = root
+    broken = copy.deepcopy(doc)
+    broken["skin"]["outfits"] = {"pajamas": broken["skin"]["outfits"]["default"]}
+    with pytest.raises(CastError, match="'default' outfit"):
+        validate_character(broken, path)
+
+
+def test_every_outfit_texture_is_checked(root):
+    path, doc = root
+    extra = copy.deepcopy(doc)
+    extra["skin"]["outfits"]["pajamas"] = {"shirt": "characters/big_bro/textures/pj.png",
+                                           "pants": "characters/big_bro/textures/pants.png"}
+    with pytest.raises(CastError):
+        validate_character(extra, path)
+    _png(path / "characters/big_bro/textures/pj.png", (585, 559))
+    validate_character(extra, path)
+    assert cast.outfit_textures(extra, "pajamas")["shirt"].endswith("pj.png")
+
+
+def test_outfit_textures_defaults_and_rejects_unknown_ids(root):
+    _, doc = root
+    assert cast.outfit_textures(doc) == doc["skin"]["outfits"]["default"]
+    with pytest.raises(CastError, match="unknown outfit"):
+        cast.outfit_textures(doc, "tux")
+
+
+def test_scale_is_not_a_manifest_field(root):
+    path, doc = root
+    with pytest.raises(CastError, match="unknown"):
+        validate_character(dict(doc, scale=0.72), path)
+
+
+def test_role_scale_covers_every_role():
+    from cf.rbx.episode import ROLES
+
+    assert set(cast.ROLE_SCALE) == set(ROLES)
+    assert cast.ROLE_SCALE["lil_bro"] == 0.72
