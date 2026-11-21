@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.episode import CAMERAS, FPS, IMPULSES, ROLE_SCALE
+from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
 from .props import HAND_BONES
@@ -55,9 +56,9 @@ WIDE_MIN_SPAN_M = 2.4
 WIDE_STEP_M = 0.05
 WIDE_MIN_LENS_RATIO = 0.8
 WIDE_AIM_PASSES = 6
-WIDE_LENS_STEP = 0.95
-CAST_BONES = ("mixamorig:Head", "mixamorig:LeftHand", "mixamorig:RightHand", "mixamorig:LeftFoot",
-              "mixamorig:RightFoot", "mixamorig:Hips")
+WIDE_MAX_LENS_RATIO = 1.5
+WIDE_NEAR_M = 0.4
+HALF_SENSOR_MM = SENSOR_MM / 2
 SHOULDER_BONES = {"right": "mixamorig:RightArm", "left": "mixamorig:LeftArm"}
 ARM_GROUP_PARTS = ("Shoulder", "Arm", "Hand")
 
@@ -226,7 +227,7 @@ def wide_spread(plan: dict, points, aspect: float):
     """The points' bounds in a plan's picture as (left, right, bottom, top), where the
     frame edges are -1 and 1; a point behind the camera makes the bounds infinite."""
     ahead, side, up = _view_axes(plan["location"], plan["target"])
-    tan_h = 18.0 / plan["lens"]
+    tan_h = HALF_SENSOR_MM / plan["lens"]
     tan_w = tan_h * aspect
     xs, ys = [], []
     for point in points:
@@ -251,7 +252,7 @@ def aim_at_spread(plan: dict, points, aspect: float) -> dict:
         if not math.isfinite(left):
             return plan
         ahead, side, up = _view_axes(plan["location"], plan["target"])
-        tan_h = 18.0 / plan["lens"]
+        tan_h = HALF_SENSOR_MM / plan["lens"]
         x, y = (left + right) / 2 * tan_h * aspect, (bottom + top) / 2 * tan_h
         turned = _add(ahead, _mul(side, x), _mul(up, y))
         reach = math.dist(plan["location"], plan["target"]) / math.sqrt(sum(a * a for a in turned))
@@ -259,29 +260,35 @@ def aim_at_spread(plan: dict, points, aspect: float) -> dict:
     return plan
 
 
-def _widened(plan, points, aspect, floor):
-    lens = plan["lens"]
-    while True:
-        aimed = aim_at_spread(dict(plan, lens=lens), points, aspect)
-        if _overflow(aimed, points, aspect) <= WIDE_MARGIN or lens <= floor:
-            return aimed
-        lens = max(floor, lens * WIDE_LENS_STEP)
+def fit_lens(plan: dict, points, aspect: float, lowest: float, highest: float) -> dict:
+    """A plan aimed at the points (aim_at_spread) with the lens, between lowest and
+    highest, that brings the outermost point to WIDE_MARGIN of the frame."""
+    aimed = aim_at_spread(plan, points, aspect)
+    overflow = _overflow(aimed, points, aspect)
+    if not math.isfinite(overflow):
+        return aimed
+    return dict(aimed, lens=min(highest, max(lowest, aimed["lens"] * WIDE_MARGIN / max(overflow, 1e-6))))
 
 
-def best_wide(candidates, points, aspect) -> dict:
+def best_wide(candidates, points, aspect, blocked=lambda plan: False) -> dict:
     """The candidate plan that keeps every point inside WIDE_MARGIN of the frame, else
-    inside the frame, with the cast biggest (lens over distance to the points' centre);
-    when none keeps them in, the one that crops least."""
+    inside the frame, with the cast biggest (lens over distance to the points' centre),
+    a plan that blocked says cannot see the whole cast, or that stands nearer than
+    WIDE_NEAR_M to a point, ranking after one that can; when none keeps the points
+    in, the one that crops least."""
     centre = tuple((min(p[i] for p in points) + max(p[i] for p in points)) / 2 for i in range(3))
 
     def rank(plan):
         overflow = _overflow(plan, points, aspect)
         size = plan["lens"] / max(1e-6, math.dist(plan["location"], centre))
-        if overflow <= WIDE_MARGIN + 1e-9:
-            return (0, -size)
+        ahead, _, _ = _view_axes(plan["location"], plan["target"])
+        nearest = min(sum(a * b for a, b in zip(_sub(point, plan["location"]), ahead)) for point in points)
+        hidden = 1 if nearest < WIDE_NEAR_M or blocked(plan) else 0
+        if overflow <= WIDE_MARGIN + 1e-6:
+            return (hidden, 0, -size)
         if overflow <= 1.0:
-            return (1, -size)
-        return (2, overflow)
+            return (hidden, 1, -size)
+        return (hidden, 2, overflow)
 
     return min(candidates, key=rank)
 
@@ -289,8 +296,8 @@ def best_wide(candidates, points, aspect) -> dict:
 def wide_framing(room: dict, points, aspect: float) -> dict:
     """Frame a wide shot on its cast from the room's wide camera: ``{location, target, lens}``.
 
-    Room is the manifest wide camera ({location, target, lens} on a vertical 36 mm
-    sensor), points are cast points over the shot (head tops, hands, feet) and aspect
+    Room is the manifest wide camera ({location, target, lens} on a vertical SENSOR_MM
+    sensor), points are the cast's mesh corners over the shot (cast_points) and aspect
     is the picture width over height. With no points the room camera stays. Otherwise
     the camera keeps the room camera's direction and lens, stands on the line through
     the centre of the points' bounding box and, from the distance where the frame
@@ -298,9 +305,7 @@ def wide_framing(room: dict, points, aspect: float) -> dict:
     bounds sit in the middle of the picture (aim_at_spread), until every point is
     inside WIDE_MARGIN of the frame. It never rises above the room camera, and that
     cap wins over the span. When the cast does not fit under the cap, best_wide picks
-    between the capped place and the room camera, each aimed at the cast and widened
-    down to WIDE_MIN_LENS_RATIO of the room lens, and the room camera widened down to
-    MIN_LENS_MM.
+    among wide_candidates.
     """
     points = [tuple(p) for p in points]
     if not points:
@@ -308,7 +313,7 @@ def wide_framing(room: dict, points, aspect: float) -> dict:
     location, lens = room["location"], room["lens"]
     ahead, _, _ = _view_axes(location, room["target"])
     centre = tuple((min(p[i] for p in points) + max(p[i] for p in points)) / 2 for i in range(3))
-    tan_w = 18.0 / lens * aspect
+    tan_w = HALF_SENSOR_MM / lens * aspect
     farthest = (location[2] - centre[2]) / -ahead[2] if ahead[2] < 0 else math.dist(location, centre)
     distance = min(WIDE_MIN_SPAN_M / (2 * tan_w), farthest)
     while True:
@@ -319,47 +324,65 @@ def wide_framing(room: dict, points, aspect: float) -> dict:
         if distance >= farthest:
             break
         distance = min(farthest, distance + WIDE_STEP_M)
-    floor = lens * WIDE_MIN_LENS_RATIO
-    return best_wide([_widened(plan, points, aspect, floor), _widened(dict(room), points, aspect, floor),
-                      _widened(dict(room), points, aspect, MIN_LENS_MM)], points, aspect)
+    return best_wide(wide_candidates(room, plan, points, aspect), points, aspect)
 
 
-def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "") -> dict:
-    """The wide camera for a shot: wide_framing kept clear of the room (clear_sightline,
-    without swings), aimed at the cast again and widened, while the lens stays at or
-    above WIDE_MIN_LENS_RATIO of the room lens, until the cast is inside WIDE_MARGIN.
-    When it is not, best_wide picks between it and the room camera aimed at the cast,
-    widened down to WIDE_MIN_LENS_RATIO and down to MIN_LENS_MM. A cast that still
-    crops prints a WARN line. No points: the room camera.
+def wide_candidates(room: dict, placed: dict, points, aspect: float) -> list:
+    """Fallback wides, each aimed at the points with its lens fitted to WIDE_MARGIN
+    (fit_lens) up to WIDE_MAX_LENS_RATIO of the room lens: placed, down to
+    WIDE_MIN_LENS_RATIO of the room lens (or its own lens when that is lower); the room
+    camera down to WIDE_MIN_LENS_RATIO; the room camera down to MIN_LENS_MM."""
+    floor, ceiling = room["lens"] * WIDE_MIN_LENS_RATIO, room["lens"] * WIDE_MAX_LENS_RATIO
+    return [fit_lens(placed, points, aspect, min(floor, placed["lens"]), ceiling),
+            fit_lens(dict(room), points, aspect, floor, ceiling),
+            fit_lens(dict(room), points, aspect, MIN_LENS_MM, ceiling)]
+
+
+def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", sights=()) -> dict:
+    """The wide camera for a shot. Points are the cast's mesh corners (cast_points),
+    sights the points (the cast's heads) the camera must see past solid. wide_framing,
+    kept clear of the room by clear_sightline without swings, joins wide_candidates
+    and best_wide picks one, ranking a camera that cannot see every sight after those
+    that can. A cast that still crops, or that no camera sees whole, prints a WARN
+    line. No points: the room camera.
     """
     points = [tuple(p) for p in points]
     if not points:
         return room
-    framed = clear_sightline(scene, wide_framing(room, points, aspect), solid, swings=())
-    floor = room["lens"] * WIDE_MIN_LENS_RATIO
-    candidates = [_widened(framed, points, aspect, floor)] if framed["lens"] >= floor else []
-    if candidates and _overflow(candidates[0], points, aspect) <= WIDE_MARGIN:
-        return candidates[0]
-    candidates += [_widened(dict(room), points, aspect, floor), _widened(dict(room), points, aspect, MIN_LENS_MM)]
-    plan = best_wide(candidates, points, aspect)
-    if _overflow(plan, points, aspect) > 1.0:
-        print(f"WARN frame_wide {name}: the cast does not fit; it reaches {_overflow(plan, points, aspect):.2f} "
-              "of the half frame")
+    import bpy
+    from mathutils import Vector
+
+    cleared = clear_sightline(scene, wide_framing(room, points, aspect), solid, swings=())
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    def blocked(plan):
+        return any(_blocked_at(scene, depsgraph, Vector(sight), Vector(plan["location"]), solid) is not None
+                   for sight in sights)
+
+    plan = best_wide(wide_candidates(room, cleared, points, aspect), points, aspect, blocked)
+    overflow = _overflow(plan, points, aspect)
+    if overflow > 1.0 or blocked(plan):
+        print(f"WARN frame_wide {name}: the cast reaches {overflow:.2f} of the half frame"
+              + (" and a wall hides part of it" if blocked(plan) else ""))
     return plan
 
 
-def cast_points(scene, rigs, start: int, frames: int) -> list:
-    """World points of every rig's CAST_BONES and head top (twice FACE_LIFT_M above the
-    Head bone, at the rig's scale) over a shot, sampled every HEAD_SAMPLE_STEP frames."""
+def cast_points(scene, rigs, start: int, frames: int, props=()) -> list:
+    """World corners of the evaluated bounding boxes of every rendered mesh under the
+    rigs and the props over a shot, sampled every HEAD_SAMPLE_STEP frames."""
+    import bpy
     from mathutils import Vector
 
     points = []
     for f in sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1}):
         scene.frame_set(bf(start + f))
-        for rig in rigs.values():
-            world = [rig.matrix_world @ rig.pose.bones[bone].head for bone in CAST_BONES]
-            top = world[0] + Vector((0.0, 0.0, 2 * FACE_LIFT_M * rig.matrix_world.to_scale().z))
-            points += [tuple(point) for point in (*world, top)]
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for owner in (*rigs.values(), *props):
+            for child in owner.children_recursive:
+                if child.type != "MESH" or child.hide_render:
+                    continue
+                evaluated = child.evaluated_get(depsgraph)
+                points += [tuple(evaluated.matrix_world @ Vector(corner)) for corner in evaluated.bound_box]
     return points
 
 
@@ -516,7 +539,7 @@ def _fit(scene, location, points):
     target = sum(points, Vector()) / len(points)
     turn = (target - location).to_track_quat("-Z", "Y")
     back = turn.inverted()
-    half_h = 18.0
+    half_h = HALF_SENSOR_MM
     half_w = half_h * scene.render.resolution_x / scene.render.resolution_y
     spread_x = spread_y = 1e-6
     for point in points:
@@ -576,7 +599,7 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid, n
 
     def from_below(location, turn, lens):
         back = turn.inverted()
-        tan_h = 18.0 / lens
+        tan_h = HALF_SENSOR_MM / lens
         tan_w = tan_h * scene.render.resolution_x / scene.render.resolution_y
         for hand, shoulder in arms:
             path = []
@@ -670,7 +693,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     lens = plan["lens"]
     data.lens = lens
     data.sensor_fit = "VERTICAL"
-    data.sensor_height = 36
+    data.sensor_height = SENSOR_MM
     data.clip_start = 0.025
     data.dof.use_dof = False
     camera = bpy.data.objects.new(name, data)

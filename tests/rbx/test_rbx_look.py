@@ -18,6 +18,8 @@ from cf.rbx.blender.shots import (
     face_point,
     impulse_offsets,
     WIDE_MIN_SPAN_M,
+    best_wide,
+    fit_lens,
     frame_wide,
     plan_camera,
     wide_framing,
@@ -388,11 +390,50 @@ def test_wide_that_does_not_fit_under_the_height_cap_falls_back_to_a_framing_tha
 
 
 def test_wide_height_cap_wins_over_the_minimum_span():
-    room = {"location": (0.0, -1.5, 1.4), "target": (0.0, 1.0, 0.2), "lens": 20.9}
-    plan = wide_framing(room, _body(0.0, 0.0, 1.3), _ASPECT)
+    room = {"location": (0.0, -1.5, 1.1), "target": (0.0, 1.0, 0.2), "lens": 20.9}
+    cast = _body(0.0, 0.0, 1.3)
+    ahead = [b - a for a, b in zip(room["location"], room["target"])]
+    down = -ahead[2] / math.dist(ahead, (0, 0, 0))
+    tan_w = 18.0 / room["lens"] * _ASPECT
+    assert WIDE_MIN_SPAN_M / (2 * tan_w) > (room["location"][2] - 0.65) / down + 0.3
+    plan = wide_framing(room, cast, _ASPECT)
     assert plan["location"][2] <= room["location"][2] + 1e-9
+    assert max(abs(v) for v in _spread(plan, cast)) <= _FRAME_MARGIN + 1e-6
+
+
+def test_fit_lens_tightens_a_far_camera_and_widens_a_close_one_to_the_margin():
+    cast = _body(0.0, 0.0, 1.3)
+    far = fit_lens({"location": (0.0, -3.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0, 80.0)
+    near = fit_lens({"location": (0.0, -0.9, 0.9), "target": (0.0, 0.0, 0.65), "lens": 40.0}, cast, _ASPECT, 12.0, 80.0)
+    assert far["lens"] > 20.9 and near["lens"] < 40.0
+    for plan in (far, near):
+        assert max(abs(v) for v in _spread(plan, cast)) == pytest.approx(_FRAME_MARGIN, abs=1e-3)
+
+
+def test_fit_lens_stays_inside_its_range():
+    cast = _body(0.0, 0.0, 1.3)
+    plan = fit_lens({"location": (0.0, -30.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0,
+                    41.8)
+    assert plan["lens"] == 41.8
 
 
 def test_wide_without_a_cast_keeps_the_room_camera():
     assert wide_framing(_ROOM_WIDE, [], _ASPECT) == _ROOM_WIDE
     assert frame_wide(None, _ROOM_WIDE, [], _ASPECT, set()) == _ROOM_WIDE
+
+
+def test_best_wide_ranks_a_camera_standing_in_the_cast_after_one_that_frames_it_from_further_back():
+    cast = _body(0.0, 0.0, 1.3)
+    inside = fit_lens({"location": (0.0, -0.3, 0.65), "target": (0.0, 0.0, 0.65), "lens": 12.0}, cast, _ASPECT, 1.0,
+                      80.0)
+    back = fit_lens({"location": (0.0, -3.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0, 30.0)
+    assert max(abs(v) for v in _spread(inside, cast)) <= _FRAME_MARGIN + 1e-6
+    assert best_wide([inside, back], cast, _ASPECT) == back
+
+
+def test_best_wide_ranks_a_camera_that_cannot_see_the_cast_last():
+    cast = _body(0.0, 0.0, 1.3)
+    near = fit_lens({"location": (0.0, -2.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0, 80.0)
+    far = fit_lens({"location": (0.0, -4.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0, 30.0)
+    assert best_wide([near, far], cast, _ASPECT) == near
+    assert best_wide([near, far], cast, _ASPECT, blocked=lambda plan: plan is near) == far

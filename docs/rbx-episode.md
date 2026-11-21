@@ -90,7 +90,7 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 
 | Preset | Shot |
 |---|---|
-| `wide` | the room with everyone in it: from the room's `wide` camera direction, moved in to frame the cast over the whole shot and centred on it in the picture (at least 2.4 m across where the height allows, never higher than the room camera, kept clear of the walls); when that cannot hold the whole cast, the room camera aims at the cast, widening its lens if it must. A cast that still does not fit prints a `WARN frame_wide` line |
+| `wide` | the room with everyone in it: from the room's `wide` camera direction, moved in to frame every rendered mesh of the cast and the shot's visible props over the whole shot, centred on them in the picture (at least 2.4 m across where the height allows, never higher than the room camera, kept clear of the walls). When that cannot hold them, the framing is the one, among it and the room camera with its lens fitted to the cast, that keeps the whole cast in frame biggest while every face can see the camera and the camera stands at least 0.4 m from the cast. A cast that still does not fit, or that a wall hides, prints a `WARN frame_wide` line |
 | `floor` | lens at floor level, looking along the floor or up |
 | `face_xcu` | extreme close-up of the subject's face; frame 0 of an episode opens on it, in motion |
 | `ots` | over the shoulder of `over` onto `subject` |

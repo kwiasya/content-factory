@@ -219,8 +219,9 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
         placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
         if shot["camera"] == "wide" and rigs:
             width, height = house["picture_size"]
-            placement = frame_wide(scene, placement, cast_points(scene, rigs, start, shot["frames"]), width / height,
-                                   solid, name=shot["id"])
+            points = cast_points(scene, rigs, start, shot["frames"], props=objects.values())
+            placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
+                                   sights=[tuple(face) for face in sampled["faces"].values()])
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})

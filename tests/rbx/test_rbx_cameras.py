@@ -113,53 +113,95 @@ OPEN_TABLE = {
 WIDE_SCRIPT = """
 import json
 import bpy
-from cf.rbx.blender.shots import frame_wide, wide_spread
+from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+from cf.rbx.blender.shots import _blocked_at, cast_points, frame_wide
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+scene.render.resolution_x, scene.render.resolution_y = 1080, 1290
+walls = set()
 for index, (location, scale) in enumerate(BOXES):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location, scale=scale)
     bpy.context.object.name = f"wall_{index}"
+    walls.add(bpy.context.object.name)
+rigs, faces = {}, []
+for index, (x, y, height, arms) in enumerate(CAST):
+    rig = bpy.data.objects.new(f"rig_{index}", bpy.data.armatures.new(f"rig_{index}"))
+    scene.collection.objects.link(rig)
+    for z, scale in ((height * 0.45, (0.5, 0.3, height * 0.6)), (height * 0.88, (0.4, 0.4, height * 0.24)),
+                     (height * 0.66, (arms, 0.15, 0.15))):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z), scale=scale)
+        bpy.context.object.parent = rig
+    rigs[f"rig_{index}"] = rig
+    faces.append((x, y - 0.21, height * 0.88))
 room = {"location": (0.0, -4.0, 1.8), "target": (0.0, 1.0, 0.4), "lens": 20.9}
-cast = [(x + dx, 1.0, z) for x in (CAST_X - 0.7, CAST_X + 0.7) for dx, z in ((0, 0), (0, 1.8), (-0.3, 1.1), (0.3, 1.1))]
-plan = frame_wide(scene, room, cast, 1080 / 1290, {f"wall_{i}" for i in range(len(BOXES))}, name="s99")
+plan = frame_wide(scene, room, cast_points(scene, rigs, 0, 1), 1080 / 1290, walls, name="s99", sights=faces)
+camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+scene.collection.objects.link(camera)
+scene.camera = camera
+camera.data.sensor_fit, camera.data.sensor_height, camera.data.lens = "VERTICAL", 36, plan["lens"]
+camera.location = plan["location"]
+camera.rotation_euler = (Vector(plan["target"]) - Vector(plan["location"])).to_track_quat("-Z", "Y").to_euler()
+bpy.context.view_layer.update()
+seen = [world_to_camera_view(scene, camera, child.matrix_world @ v.co) for rig in rigs.values()
+        for child in rig.children for v in child.data.vertices]
+depsgraph = bpy.context.evaluated_depsgraph_get()
 print("RESULT" + json.dumps({"location": list(plan["location"]), "lens": plan["lens"],
-                             "spread": list(wide_spread(plan, cast, 1080 / 1290))}))
+                             "extent": max(max(abs(2 * p.x - 1), abs(2 * p.y - 1)) for p in seen),
+                             "hidden": [_blocked_at(scene, depsgraph, Vector(f), camera.location, walls) is not None
+                                        for f in faces]}))
 """
 
+ROOM_LENS = 20.9
+WALL_NEAR = ((1.6, 0.35, 1.5), (0.1, 0.1, 3.0))
+PILLAR_OFF_CENTRE = ((1.71, -0.32, 1.5), (0.04, 0.04, 3.0))
+ONE = [(1.5, 1.0, 1.8, 1.7)]
+TWO = [(0.2, 1.0, 1.8, 1.2), (2.4, 1.6, 1.3, 1.0)]
 
-WALL_FAR = ((1.5, -0.58, 1.5), (0.3, 0.04, 3.0))
-WALL_NEAR = ((1.5, -0.3, 1.5), (0.3, 0.2, 3.0))
 
-
-def _wide(tmp_path, cast_x, boxes):
-    return _run(tmp_path, WIDE_SCRIPT.replace("CAST_X", repr(cast_x)).replace("BOXES", repr(boxes)))
+def _wide(tmp_path, cast, boxes):
+    return _run(tmp_path, WIDE_SCRIPT.replace("CAST", repr(cast)).replace("BOXES", repr(boxes)))
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_frame_wide_moves_in_on_the_cast_when_nothing_is_in_the_way(tmp_path):
-    result = _wide(tmp_path, 1.5, [((-3.0, -6.0, 1.5), (0.2, 0.2, 3.0))])
+def test_frame_wide_moves_in_and_keeps_every_mesh_inside_the_margin(tmp_path):
+    result = _wide(tmp_path, TWO, [((-3.0, -6.0, 1.5), (0.2, 0.2, 3.0))])
     assert result["location"][1] > -3.0 and result["location"][2] < 1.8
-    assert result["lens"] == pytest.approx(20.9)
-    assert max(abs(v) for v in result["spread"]) <= 0.85 + 1e-6
+    assert 0.75 <= result["extent"] <= 0.85 + 1e-3
     assert result["log"] == []
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_frame_wide_keeps_a_wall_cleared_framing_that_holds_the_cast(tmp_path):
-    result = _wide(tmp_path, 1.5, [WALL_FAR])
+def test_frame_wide_ranks_a_wall_cleared_framing_under_the_lens_floor_when_it_frames_the_cast_biggest(tmp_path):
+    result = _wide(tmp_path, ONE, [((1.5, -0.42, 1.5), (0.3, 0.2, 3.0))])
     assert result["location"][1] > -3.0
-    assert 20.9 * 0.8 <= result["lens"] < 20.9
-    assert max(abs(v) for v in result["spread"]) <= 0.85 + 1e-6
+    assert result["lens"] < ROOM_LENS * 0.8
+    assert result["extent"] <= 0.85 + 1e-3 and result["hidden"] == [False]
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_frame_wide_falls_back_to_the_room_camera_aimed_at_the_cast_behind_a_near_wall(tmp_path):
-    result = _wide(tmp_path, 1.5, [WALL_NEAR])
+def test_frame_wide_falls_back_to_the_room_camera_tightened_on_the_cast_behind_a_near_wall(tmp_path):
+    result = _wide(tmp_path, ONE, [WALL_NEAR])
     assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
-    assert result["lens"] >= 20.9 * 0.8
-    assert max(abs(v) for v in result["spread"]) <= 1.0
+    assert result["lens"] == pytest.approx(ROOM_LENS * 1.5)
+    assert result["extent"] <= 0.85 + 1e-3
     assert result["log"] == []
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_sees_every_cast_member_past_a_pillar_off_the_centre_line(tmp_path):
+    result = _wide(tmp_path, TWO, [PILLAR_OFF_CENTRE])
+    assert result["hidden"] == [False, False]
+    assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
+    assert result["extent"] <= 0.85 + 1e-3
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_warns_when_no_camera_holds_the_cast(tmp_path):
+    result = _wide(tmp_path, [(-5.0, -2.5, 1.8, 0.6), (5.0, -2.5, 1.8, 0.6)], [])
+    assert result["extent"] > 1.0
+    assert len(result["log"]) == 1 and result["log"][0].startswith("WARN frame_wide s99: the cast reaches ")
 
 
 def _pov(tmp_path, geometry):

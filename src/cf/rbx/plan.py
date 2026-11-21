@@ -15,6 +15,8 @@ from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S
 BLEND_FRAMES = 3
 TURN_FRAMES = 6
 
+SENSOR_MM = 36.0
+
 
 def heading(dx: float, dy: float) -> float:
     """The ``facing`` in degrees of a move by (dx, dy) in room metres."""
@@ -147,9 +149,9 @@ def set_state_keys(shot: dict, objects: dict, fps: int) -> dict:
 
 
 def room_camera(camera: dict, picture_size: tuple[int, int]) -> dict:
-    """A manifest room camera as ``{location, target, lens}`` on a vertical 36 mm sensor."""
+    """A manifest room camera as ``{location, target, lens}`` on a vertical SENSOR_MM sensor."""
     width, height = picture_size
     lens = camera["lens_mm"]
     if camera["sensor_fit"] == "HORIZONTAL":
-        lens = lens * 36.0 / (camera["sensor_width_mm"] * height / width)
+        lens = lens * SENSOR_MM / (camera["sensor_width_mm"] * height / width)
     return {"location": tuple(camera["location"]), "target": tuple(camera["target"]), "lens": lens}
