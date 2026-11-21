@@ -441,16 +441,24 @@ def placed(sheet: dict, episode: dict, library=None) -> list[dict]:
     return sorted(out, key=lambda c: (c["at"], c["kind"] != "bed"))
 
 
-def _longest(starts: list[int], frames: int, fps: int) -> dict:
+def _longest(starts: list[int], frames: int, fps: int, loop: bool = False) -> dict:
+    if loop:
+        marks = sorted(set(starts))
+        if not marks:
+            return {"max_s": round(frames / fps, 3), "from": 0, "to": frames}
+        a, b = max(zip(marks, [*marks[1:], marks[0] + frames]), key=lambda p: p[1] - p[0])
+        return {"max_s": round((b - a) / fps, 3), "from": a, "to": b % frames if b > frames else b}
     marks = sorted({0, *starts, frames})
     a, b = max(zip(marks, marks[1:]), key=lambda p: p[1] - p[0])
     return {"max_s": round((b - a) / fps, 3), "from": a, "to": b}
 
 
-def _bed_changes(beds: list[dict], fps: int) -> list[int]:
+def _bed_changes(beds: list[dict], fps: int, frames: int | None = None) -> list[int]:
     """The frames where the bed changes: every bed cue but one that goes on with the same song exactly where the
-    cue before it stopped."""
+    cue before it stopped; with the loop's ``frames``, the cue before the first is the last, a loop earlier."""
     out, prev = [], None
+    if frames is not None and beds:
+        prev = {**beds[-1], "at": beds[-1]["at"] - frames}
     for c in beds:
         same = (prev is not None and c["ref"] == prev["ref"] and _num(prev.get("dur"))
                 and c["at"] == prev["at"] + round(prev["dur"] * fps)
@@ -462,11 +470,15 @@ def _bed_changes(beds: list[dict], fps: int) -> list[int]:
 
 
 def gaps(sheet: dict, episode: dict) -> dict:
-    """The longest stretch without a hit (any cue but the bed) and without a bed change, from frame 0 to the end."""
-    fps, frames = episode["fps"], _cuts(episode)[1]
+    """The longest stretch without a hit (any cue but the bed) and without a bed change, from frame 0 to the end;
+    in a loop, around the seam: frame 0 is no mark, a stretch may run from late in the loop to early in it
+    (``to`` before ``from``), and a bed that wraps over frame 0, or goes on there with the song that ends the loop,
+    is no change."""
+    fps, frames, loop = episode["fps"], _cuts(episode)[1], _loops(sheet)
     cues = placed(sheet, episode)
-    return {"hit": _longest([c["at"] for c in cues if c["kind"] != "bed"], frames, fps),
-            "bed": _longest(_bed_changes([c for c in cues if c["kind"] == "bed"], fps), frames, fps)}
+    beds = [c for c in cues if c["kind"] == "bed"]
+    return {"hit": _longest([c["at"] for c in cues if c["kind"] != "bed"], frames, fps, loop),
+            "bed": _longest(_bed_changes(beds, fps, frames if loop else None), frames, fps, loop)}
 
 
 def _s(x: float) -> str:

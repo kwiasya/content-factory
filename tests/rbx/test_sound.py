@@ -673,3 +673,31 @@ def test_in_a_loop_a_wrapped_bed_that_runs_past_the_first_bed_is_refused(tmp_pat
     assert sound.check(_loop(_seam_sheet({"shot": "s01", "at": 10})), ep, lib) == [
         "cues[1] @sfx/hit s02+0: this bed ends at frame 10 after the loop seam, past the next bed at frame 5; "
         "move its until, or shorten it"]
+
+
+def test_in_a_loop_gaps_are_measured_around_the_seam():
+    ep = {"fps": 30, "shots": [_shot("s01", 100), _shot("s02", 200)]}
+    bed = {"ref": "@sfx/a", "kind": "bed", "src_start": 0.0}
+    hits = [{"kind": "hit", "shot": "s01", "at": 60}, {"kind": "hit", "shot": "s02", "at": 100}]
+    wrapped = {**bed, "ref": "@sfx/b", "shot": "s02", "at": 100, "until": {"shot": "s01", "at": 80}}
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [*hits, {**bed, "shot": "s01", "at": 80, "dur": 4.0},
+                                                        wrapped]}
+    assert sound.gaps(sheet, ep) == {
+        "hit": {"max_s": 4.667, "from": 60, "to": 200},
+        "bed": {"max_s": 4.0, "from": 80, "to": 200},
+    }
+    assert sound.gaps({**sheet, "loop": True}, ep) == {
+        "hit": {"max_s": 5.333, "from": 200, "to": 60},
+        "bed": {"max_s": 6.0, "from": 200, "to": 80},
+    }
+
+
+def test_in_a_loop_a_bed_at_frame_0_that_goes_on_with_the_song_that_ends_the_loop_is_not_a_change():
+    ep = {"fps": 30, "shots": [_shot("s01", 300)]}
+    cues = [{"ref": "@sfx/a", "kind": "bed", "shot": "s01", "at": 0, "src_start": 3.3333, "dur": 3.3333},
+            {"ref": "@sfx/b", "kind": "bed", "shot": "s01", "at": 100, "src_start": 0.0, "dur": 3.3333},
+            {"ref": "@sfx/a", "kind": "bed", "shot": "s01", "at": 200, "src_start": 0.0, "dur": 3.3333}]
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "loop": True, "cues": cues}
+    assert sound.gaps(sheet, ep)["bed"] == {"max_s": 6.667, "from": 200, "to": 100}
+    cues[0]["src_start"] = 9.0
+    assert sound.gaps(sheet, ep)["bed"] == {"max_s": 3.333, "from": 0, "to": 100}
