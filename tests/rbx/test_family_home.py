@@ -94,6 +94,54 @@ def test_installed_set_covers_the_episode_contract(manifest):
                 assert (name in entry["objects"]) == (name not in FAMILY_HOME_OPENINGS)
 
 
+def test_floor_marks_clear_furniture(manifest):
+    """A convex footprint contains a point when it lies on the same side of every edge."""
+    for room, entry in manifest["rooms"].items():
+        for mark, spec in entry["floor_marks"].items():
+            if mark == "sofa" or mark.startswith("seat_"):
+                continue
+            x, y, _ = spec["location"]
+            for furniture, polygon in entry["footprints"].items():
+                sides = [
+                    (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+                    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1])
+                ]
+                assert min(sides) < -1e-8 and max(sides) > 1e-8, (room, mark, furniture)
+
+
+def test_door_apertures_face_into_each_room(manifest):
+    rooms = manifest["rooms"]
+    for room, entry in rooms.items():
+        expected = set(entry["doorways"])
+        if room == "hall":
+            expected.add("front_door")
+        assert set(entry["doors"]) == expected
+        for name, door in entry["doors"].items():
+            aperture = door["aperture"]
+            x, y, z = aperture["centre"]
+            nx, ny, nz = aperture["normal"]
+            assert (nx, ny, nz) in {(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)}
+            assert x * nx + y * ny < 0
+            assert aperture["height"] == pytest.approx(2 * z) and aperture["width"] > 0
+            if name in FAMILY_HOME_DOORS:
+                mark = entry["floor_marks"][name]["location"]
+                assert mark == pytest.approx([x + 0.2 * nx, y + 0.2 * ny, 0], abs=1e-6)
+                other = next(r for r in door["rooms"] if r != room)
+                reverse = rooms[other]["doors"][name]["aperture"]
+                assert reverse["normal"] == [-nx, -ny, 0]
+                world = [a + b for a, b in zip(aperture["centre"], entry["plan_origin"])]
+                other_world = [a + b for a, b in zip(reverse["centre"], rooms[other]["plan_origin"])]
+                assert world == pytest.approx(other_world, abs=1e-6)
+
+
+def test_door_wall_tolerance():
+    from cf.rbx.blender.family_home import door_normal
+
+    bounds = [-4, 0, 4, 4]
+    assert door_normal(bounds, (3.9995, 2)) == [-1, 0, 0]
+    assert door_normal(bounds, (2, 0.0005)) == [0, 1, 0]
+
+
 PROBE = """
 import math
 import bpy
@@ -148,10 +196,23 @@ for set_id, rooms in [('family_home', load_set('family_home')['rooms']), ('house
         for spec in entry.get('screens', {}).values():
             obj = scene.objects[spec['object']]
             assert len(obj.data.polygons) == 1 and len(obj.data.vertices) == 4
+            vertices = [obj.matrix_world @ v.co for v in obj.data.vertices]
+            assert (sum(vertices, Vector((0,0,0))) / 4 - Vector(spec['centre'])).length < 1e-5
+            for actual, expected in zip(((vertices[1]-vertices[0]).length,(vertices[3]-vertices[0]).length), spec['size']):
+                assert abs(actual-expected) < 1e-5
+            normal = (vertices[1]-vertices[0]).cross(vertices[3]-vertices[0]).normalized()
+            assert (normal-Vector(spec['normal'])).length < 1e-5
             uvs = {tuple(p.uv) for p in obj.data.uv_layers.active.data}
             assert uvs == {(0,0),(1,0),(0,1),(1,1)}
             assert spec['uv_bounds'] == [0,0,1,1]
             assert (series_root()/'sets'/'family_home'/spec['default']).is_file()
+        if room == 'mom':
+            mark = entry['floor_marks']['window']
+            heading = math.radians(mark['facing_deg'])
+            direction = Vector((-math.sin(heading), math.cos(heading), 0))
+            eye = Vector(mark['location']) + Vector((0, 0, 1.55))
+            hit = scene.ray_cast(depsgraph, eye, direction)
+            assert hit[0] and 'window daylight' in hit[4].name
         if room == 'dad':
             slot = scene.objects[entry['slots']['lp']['object']]
             pivot = scene.objects[entry['objects']['lp']['parts'][0]['object']]

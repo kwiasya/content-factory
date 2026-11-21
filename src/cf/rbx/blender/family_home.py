@@ -26,6 +26,8 @@ from cf.rbx.plan import SENSOR_MM
 
 ROOMS = SETS["family_home"]
 SIZE = (1920, 1080)
+WALL_TOLERANCE = 0.001
+DOOR_HEIGHT = 2.48
 DOOR_IDS = {
     "Lounge passage": "lounge_passage",
     "Lil door": "lil_door",
@@ -53,7 +55,7 @@ MARKS = {
         "seat_mom": (-0.22, 6.38, 180),
         "seat_dad": (0.92, 6.38, 180),
     },
-    "mom": {"easel": (7.22, -1.19, 320), "window": (10.25, -0.94, 90), "center": (8.3, -2.42, 180)},
+    "mom": {"easel": (7.22, -1.19, 320), "window": (9.55, -1.12, 270), "center": (8.3, -2.42, 180)},
     "big": {"desk_chair": (7.88, 2.67, 0), "hoop": (9.19, 3.14, 340), "center": (8.63, 1.92, 180)},
     "dad": {"turntable": (8.39, 7.29, 0), "deck_side": (7.87, 7.32, 320), "center": (8.42, 6.22, 180)},
 }
@@ -118,6 +120,21 @@ CREDITS = {
         "steam-deck-console-46e0c05675a7442dbe73f261436e6819",
     ),
 }
+
+
+def door_normal(bounds, centre):
+    """Return the unit normal from the aperture plane into this room."""
+    x, y = centre
+    x0, y0, x1, y1 = bounds
+    for distance, normal in (
+        (x - x0, [1, 0, 0]),
+        (x - x1, [-1, 0, 0]),
+        (y - y0, [0, 1, 0]),
+        (y - y1, [0, -1, 0]),
+    ):
+        if abs(distance) < WALL_TOLERANCE:
+            return normal
+    raise ValueError(f"Door centre {centre} is off the walls of room {bounds}")
 
 
 def landscape_picture():
@@ -313,9 +330,9 @@ class FamilyHome(house.HouseBuilder):
             holes = []
             for d in doors.values():
                 x, y = d["center"]
-                if abs((x, y)[1 - axis] - edge) < 0.001:
+                if abs((x, y)[1 - axis] - edge) < WALL_TOLERANCE:
                     centre, half = (x, y)[axis], d["width"] / 2
-                    holes.append((centre - half, centre + half, 0, 2.48, "door"))
+                    holes.append((centre - half, centre + half, 0, DOOR_HEIGHT, "door"))
             for start, end in windows:
                 if abs(start[1 - axis] - edge) < 0.001 and abs(end[1 - axis] - edge) < 0.001:
                     holes.append((start[axis], end[axis], start[2], end[2], "window"))
@@ -398,7 +415,14 @@ class FamilyHome(house.HouseBuilder):
         uv = obj.data.uv_layers.new(name="UVMap")
         for point, coord in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
             point.uv = coord
-        self.spec["screens"][name] = {"object": obj.name, "uv_bounds": [0, 0, 1, 1], "default": "black.png"}
+        self.spec["screens"][name] = {
+            "object": obj.name,
+            "uv_bounds": [0, 0, 1, 1],
+            "default": "black.png",
+            "centre": rounded((x + width / 2, y, z + height / 2)),
+            "size": [width, height],
+            "normal": rounded(obj.data.polygons[0].normal),
+        }
 
     def movable(self, name, position, states, rotations, children):
         """Retain each child's world transform when parenting it to the pivot at its rest angle."""
@@ -495,18 +519,10 @@ class FamilyHome(house.HouseBuilder):
         for mark in FAMILY_HOME_MARKS[room]:
             if mark in doors:
                 x, y = doors[mark]["center"]
-                centre = self.centres[room]
-                dx, dy = centre.x - x, centre.y - y
-                axis_x = (
-                    abs(x - self.layout["rooms"][room.title()][0]) < 0.001
-                    or abs(x - self.layout["rooms"][room.title()][2]) < 0.001
-                )
-                if axis_x:
-                    x += math.copysign(0.20, dx)
-                    facing = 270 if dx > 0 else 90
-                else:
-                    y += math.copysign(0.20, dy)
-                    facing = 0 if dy > 0 else 180
+                nx, ny, _ = self.spec["doors"][mark]["aperture"]["normal"]
+                x += 0.20 * nx
+                y += 0.20 * ny
+                facing = int(math.degrees(math.atan2(-nx, ny))) % 360
             else:
                 x, y, facing = MARKS[room][mark]
             pos = self.local((x, y, 0))
@@ -556,18 +572,13 @@ class FamilyHome(house.HouseBuilder):
                 "pov_hands": ((fx, fy - 0.36, 1.46), (fx, fy + 0.31, 0.88), 34),
             }
         )
-        for name, door in doors.items():
+        for name in doors:
             if name not in FAMILY_HOME_DOORS:
                 continue
-            x, y, _ = self.local((*door["center"], 0))
-            door_axis_x = door["center"][0] in (
-                self.layout["rooms"][room.title()][0],
-                self.layout["rooms"][room.title()][2],
-            )
-            if door_axis_x:
-                loc = (x - math.copysign(min(2.6, bounds[2] * 1.65), x), y, 1.51)
-            else:
-                loc = (x, y - math.copysign(min(2.6, bounds[3] * 1.65), y), 1.51)
+            aperture = self.spec["doors"][name]["aperture"]
+            x, y, _ = aperture["centre"]
+            nx, ny, _ = aperture["normal"]
+            loc = (x + nx * min(2.6, bounds[2] * 1.65), y + ny * min(2.6, bounds[3] * 1.65), 1.51)
             preset = "doorway" if "doorway" not in placements else "doorway_" + name
             placements[preset] = (loc, (x, y, 1.22), 32)
             self.spec["doorways"][name] = preset
@@ -651,10 +662,18 @@ class FamilyHome(house.HouseBuilder):
             "previews": {"wide": f"previews/{room}_wide.png"},
         }
         doors = {name: d for name, d in self.door_data.items() if room.title() in d["rooms"]}
-        for name in doors:
-            if name in FAMILY_HOME_DOORS:
-                pair = FAMILY_HOME_DOORS[name]
-                self.spec["doors"][name] = {"rooms": list(pair), "marks": {r: name for r in pair}}
+        for name, door in doors.items():
+            pair = [r.lower() for r in door["rooms"]]
+            self.spec["doors"][name] = {
+                "rooms": pair,
+                "marks": {r: name for r in pair if name in FAMILY_HOME_MARKS.get(r, ())},
+                "aperture": {
+                    "centre": self.local((*door["center"], DOOR_HEIGHT / 2)),
+                    "width": door["width"],
+                    "height": DOOR_HEIGHT,
+                    "normal": door_normal(bounds, door["center"]),
+                },
+            }
         self.shell(room, bounds, doors)
         self.house_finishes(room)
         self.furnish(room)
