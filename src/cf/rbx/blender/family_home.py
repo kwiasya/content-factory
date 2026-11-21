@@ -77,7 +77,7 @@ PAINT = {
     "living": ("DC602A", "E7C597"),
     "lil": ("197F98", "EDCC91"),
     "kitchen": ("F1BC76", "DFB786"),
-    "hall": ("DF9B5A", "E5C494"),
+    "hall": ("DF9B5A", "F88C49"),
     "mom": ("D66548", "EDBA91"),
     "big": ("2E6B9F", "B0C5C9"),
     "dad": ("367E71", "CAB88F"),
@@ -190,6 +190,10 @@ class FamilyHome(house.HouseBuilder):
         self.blue_carpet = self.carpet()
         self.wallpaper = self.striped_wall("X")
         self.ivory = self.material("ivory_trim", "FFF0D9")
+        self.ceiling = self.material("daylight_white_ceiling", "FFF9F2", 0.75)
+        ceiling_shader = self.ceiling.node_tree.nodes["Principled BSDF"]
+        ceiling_shader.inputs["Emission Color"].default_value = self.ceiling.diffuse_color
+        ceiling_shader.inputs["Emission Strength"].default_value = 0.81
         self.cloth = self.material("net_cord", "FFEDD1", 0.78)
         self.black = self.placeholder()
 
@@ -279,7 +283,7 @@ class FamilyHome(house.HouseBuilder):
             "ceiling",
             (0, 0, 3.46),
             (width, depth, 0.12),
-            self.ivory,
+            self.ceiling,
             collection=self.architecture,
             name=f"{self.name}.ceiling",
         )
@@ -295,6 +299,10 @@ class FamilyHome(house.HouseBuilder):
                     material.name = f"{self.name}.window_exterior"
                 windows.append(mesh_bounds(obj))
         accent, side = (self.material("paint_" + hexcode, hexcode, 0.72) for hexcode in PAINT[room])
+        if room == "hall":
+            side_shader = side.node_tree.nodes["Principled BSDF"]
+            side_shader.inputs["Emission Color"].default_value = side.diffuse_color
+            side_shader.inputs["Emission Strength"].default_value = 0.14
         lower = self.material("hall_panelling", "327971")
         for axis, edge, sign, lo, hi in [
             (0, y0, 1, x0, x1),
@@ -444,6 +452,8 @@ class FamilyHome(house.HouseBuilder):
                 continue
             if room == "living" and src.name in lil_details | {"Living room TV picture"}:
                 continue
+            if room == "lil" and src.name == "Teddy on bed":
+                continue
             if room == "mom" and src.name.startswith("Landscape study"):
                 continue
             items[src.name] = self.duplicate(src, self.furnishings)
@@ -520,11 +530,12 @@ class FamilyHome(house.HouseBuilder):
         bounds = self.spec["bounds"]
         wide, target = [self.local(point) for point in self.layout["cameras"][room.title()][0]]
         landscape_wides = {
+            "hall": ((0, -5.48, 1.54), (0.03, 5.9, 1.29), 63),
             "living": ((1.90, -2.12, 1.55), (-0.78, 0.95, 0.90), 35),
             "lil": ((-2.25, -1.58, 1.55), (0.35, 0.44, 0.81), 32),
             "kitchen": ((2.55, -2.17, 1.68), (-0.48, 0.27, 0.86), 33),
         }
-        placements = {"wide": landscape_wides.get(room, (wide, target, 38 if room == "hall" else 37))}
+        placements = {"wide": landscape_wides.get(room, (wide, target, 37))}
         focus_mark = {
             "living": "keepaway",
             "lil": "desk",
