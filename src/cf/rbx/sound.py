@@ -33,6 +33,7 @@ MIN_PIECE_S = 0.25
 ONSET_DB = -40.0
 MIN_WINDOW_S = 0.4
 RATE = 48000
+CONTINUATION_S = 0.0005
 HIT_GAP_S = 1.5
 BED_GAP_S = 4.0
 SEAM_PAD_S = 1.0
@@ -439,7 +440,8 @@ def density_warnings(sheet: dict, episode: dict) -> list[str]:
 
 def _repeat_problems(cues: list[dict], starts: dict, fps: int, tokens: dict, library, loop: bool) -> list[str]:
     """A bed runs continuously across abutting uses of its sound, including a restart from the source onset.
-    A drafted duration can be the exact frame span or that span rounded to milliseconds by ``_bed``."""
+    A drafted or hand-written duration continues the bed when it is within CONTINUATION_S of the frame span,
+    the half millisecond that ``_bed`` rounds it to (3.3333 s for 100 frames at 30 fps)."""
     frames = starts[EPISODE_END]
     ordered = sorted((_abs(c, starts), k) for k, c in enumerate(cues))
     problems = []
@@ -458,7 +460,7 @@ def _repeat_problems(cues: list[dict], starts: dict, fps: int, tokens: dict, lib
             if previous_bed is not None:
                 prev_ref, prev_at, prev_dur = previous_bed
                 span = (at - prev_at) / fps
-                continuation = asset.ref == prev_ref and prev_dur in (span, round(span, 3))
+                continuation = asset.ref == prev_ref and abs(prev_dur - span) <= CONTINUATION_S
             previous_bed = asset.ref, at, dur
         if previous_end is not None and not continuation:
             wait = tokens.get("no_repeat_s")

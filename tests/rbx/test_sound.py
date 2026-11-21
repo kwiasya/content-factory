@@ -969,6 +969,7 @@ def test_malformed_ref_in_a_palette_and_its_cue_reports_problems(tmp_path):
     assert any("cues[0]" in p and "bad ref" in p for p in problems)
 
 
+@pytest.mark.usefixtures("gate_tokens")
 @pytest.mark.parametrize("too_many", [False, True])
 def test_long_hit_count_in_a_rolling_minute_across_a_cut(long_mix, too_many):
     """Each aligned minute stays inside the allowed range while a window across the cut falls outside it."""
@@ -982,8 +983,7 @@ def test_long_hit_count_in_a_rolling_minute_across_a_cut(long_mix, too_many):
     warning, = sound.density_warnings(sheet, ep)
     assert f"{26 if too_many else 14} hits" in warning and "60 s" in warning and "15-25" in warning
     assert "nearest shot s" in warning
-
-
+@pytest.mark.usefixtures("gate_tokens")
 def test_long_hits_in_any_one_second_include_other_one_shots(long_mix):
     ep, sheet, lib = long_mix
     early = _cue("@sfx/8", 1795, kind="stinger")
@@ -996,6 +996,7 @@ def test_long_hits_in_any_one_second_include_other_one_shots(long_mix):
     assert sound.density_warnings(sheet, ep) == []
 
 
+@pytest.mark.usefixtures("gate_tokens")
 @pytest.mark.parametrize("split_bed", [False, True])
 def test_long_repeated_sound_needs_twenty_seconds_across_kinds(long_mix, split_bed):
     ep, sheet, lib = long_mix
@@ -1010,8 +1011,7 @@ def test_long_repeated_sound_needs_twenty_seconds_across_kinds(long_mix, split_b
     assert any("@sfx/bed" in p and "20 s" in p for p in sound.check(sheet, ep, lib))
     again["at"] += 1
     assert sound.check(sheet, ep, lib) == []
-
-
+@pytest.mark.usefixtures("gate_tokens")
 def test_one_shot_repeat_waits_from_the_last_played_sample(long_mix):
     ep, sheet, lib = long_mix
     first = _cue("@sfx/13", 0, kind="stinger", src_start=119.875)
@@ -1022,8 +1022,7 @@ def test_one_shot_repeat_waits_from_the_last_played_sample(long_mix):
     assert "0.125 s" in problem and "20 s" in problem
     again["at"] = 604
     assert sound.check(sheet, ep, lib) == []
-
-
+@pytest.mark.usefixtures("gate_tokens")
 def test_only_the_same_role_can_repeat_its_palette_sound_after_ten_seconds(long_mix):
     ep, sheet, lib = long_mix
     first = sheet["cues"][1]
@@ -1087,6 +1086,31 @@ def sound_format(tmp_path, monkeypatch):
         return fmt
 
     return write
+
+
+@pytest.fixture
+def gate_tokens(tmp_path, monkeypatch):
+    """The long Format's style with the density the gate tests are written against, whatever the author sets."""
+    import json
+
+    from cf.rbx import episode
+
+    style = episode.format_style("roblox-family-long")
+    style["sound"] = {"hits_per_min": [15, 25], "max_hits_per_s": 2, "no_repeat_s": 20, "palette_repeat_s": 10,
+                      "bed_silence_max_s": 0.25, "bed_silence_marked_only": True}
+    path = tmp_path / "gate-formats" / "formats" / "roblox-family-long" / "style.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(style), encoding="utf-8")
+    monkeypatch.setattr(episode, "REPO_ROOT", tmp_path / "gate-formats")
+
+
+def test_the_long_format_keeps_the_short_density():
+    from cf.rbx import episode
+
+    assert episode.format_style("roblox-family-long")["sound"] == {
+        "hits_per_min": [35, 65], "max_hits_per_s": 4, "generic_repeat_s": 3, "no_repeat_s": 20,
+        "palette_repeat_s": 8, "bed_silence_max_s": 0.25, "bed_silence_marked_only": True, "allow_loop": False,
+        "trim_peak_overshoot": True}
 
 
 def test_an_unrelated_sound_token_keeps_shorts_defaults(long_mix, sound_format):
@@ -1181,8 +1205,7 @@ def test_long_bed_silence_uses_the_played_duration_at_sixty_fps(long_mix):
     assert sound.check(sheet, ep, lib) == []
     bed["dur"] -= 0.001
     assert any("silent" in p for p in sound.check(sheet, ep, lib))
-
-
+@pytest.mark.usefixtures("gate_tokens")
 def test_long_repeat_counts_two_library_refs_for_the_same_sound(long_mix):
     ep, sheet, lib = long_mix
     lib.by_ref["@sfx/alias"] = lib.resolve("@sfx/0")
@@ -1226,3 +1249,15 @@ def test_format_controls_peak_trim_after_downsampling(tmp_path, sound_format, tr
         assert report["converged"] and report["loudness"]["tp"] <= sound.MIX_TP
     else:
         assert report["loudness"]["tp"] == pytest.approx(report["rounds"][-1]["tp"], abs=0.02)
+
+
+def test_a_bed_continues_when_its_duration_is_a_hand_rounded_frame_span(long_mix):
+    ep, sheet, lib = long_mix
+    bed = sheet["cues"][0]
+    sheet["cues"][0] = {**bed, "dur": 3.3333}
+    for k in range(1, 4):
+        sheet["cues"].append({**bed, "at": 100 * k, "src_start": 3.3333 * k, "dur": 3.3333})
+    sheet["cues"].append({**bed, "at": 400, "src_start": 13.3332, "dur": 106.6667})
+    assert not any("@sfx/bed" in p for p in sound.check(sheet, ep, lib))
+    sheet["cues"][-2]["at"] += 2
+    assert any("@sfx/bed" in p for p in sound.check(sheet, ep, lib))
