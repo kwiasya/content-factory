@@ -786,3 +786,55 @@ def test_the_seam_report_flags_a_click_and_a_fade_at_the_seam(tmp_path):
     faded = smooth * np.minimum(1.0, (96000 - np.arange(96000)) / 2400)
     report = sound.seam(_wav(tmp_path / "faded.wav", faded))
     assert report["before_end_db"] - report["end_db"] > 10 and report["ok"] is False
+
+
+def test_in_a_loop_a_fade_at_the_seam_is_a_warning():
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    first = {**_cue("@sfx/a", 0, kind="bed", fade_in=0.02, fade_out=0.02), "until": {"shot": "s02", "at": 0}}
+    last = {**_cue("@sfx/b", 0, "s02", kind="bed", fade_in=0.02, fade_out=0.05), "until": "end"}
+    del first["dur"], last["dur"]
+    assert sound.loop_warnings(_sheet(first, last), ep) == []
+    assert sound.loop_warnings(_loop(_sheet(first, last)), ep) == [
+        "the bed @sfx/a at s01+0 fades in at the loop seam (fade_in 0.02 s); set fade_in 0 for a seamless loop",
+        "the bed @sfx/b at s02+0 fades out at the loop seam (fade_out 0.05 s); set fade_out 0 for a seamless loop"]
+    wrapped = {**last, "until": {"shot": "s01", "at": 10}}
+    later = {**first, "at": 10}
+    assert sound.loop_warnings(_loop(_sheet(later, wrapped)), ep) == []
+
+
+def test_upgrade_keeps_a_wrapped_until_and_hand_set_offsets_in_a_loop():
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 60)]}
+    first = {**_cue("@sfx/a", 10, kind="bed", src_start=1.234), "until": {"shot": "s02", "at": 0}}
+    wrapped = {**_cue("@sfx/a", 0, "s02", kind="bed", src_start=3.9), "until": {"shot": "s01", "at": 10}}
+    del first["dur"], wrapped["dur"]
+    sheet = _loop(_sheet(first, wrapped, _cue("@sfx/b", 5, "s02", src_start=0.07)))
+    assert sound.upgrade(sheet, ep) is sheet
+
+
+@needs_ffmpeg
+def test_cli_mix_of_a_loop_reports_the_seam_and_warns_on_seam_fades_and_dynamic_loudnorm(tmp_path, capsys,
+                                                                                           monkeypatch):
+    import json
+
+    from cf.rbx import __main__ as cli
+
+    video, lib_args = _video(tmp_path)
+    assert cli.main(["cues", str(video), *lib_args]) == 0
+    sheet = json.loads((video / "sound.json").read_text())
+    (video / "sound.json").write_text(json.dumps({**sheet, "loop": True}))
+    real = sound.mix
+
+    def dynamic(*a, **k):
+        return {**real(*a, **k), "rounds": [{"round": 1, "normalization_type": "dynamic"}]}
+
+    monkeypatch.setattr(sound, "mix", dynamic)
+    capsys.readouterr()
+    assert cli.main(["mix", str(video), *lib_args]) == 0
+    out = capsys.readouterr().out
+    assert ("- WARN loudnorm round 1 fell back to dynamic: in a loop its gain rides differently on the two sides "
+            "of the seam") in out
+    assert "- WARN the bed @music/pixabay at s01+0 fades in at the loop seam (fade_in 0.02 s)" in out
+    seam = sound.seam(video / "audio" / "mix.wav")
+    assert (f"loop seam: jump {seam['jump']:g} (p99.9 {seam['p999']:g}); last 20 ms {seam['end_db']:g} dBFS against "
+            f"{seam['before_end_db']:g} before; first 20 ms {seam['start_db']:g} against {seam['after_start_db']:g} "
+            f"after") in out

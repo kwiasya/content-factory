@@ -112,6 +112,17 @@ def _mix(args) -> int:
         print(f"- WARN loudness {loud['i']:g} LUFS / {loud['tp']:g} dBTP is not within "
               f"{sound.rc.LUFS_TOLERANCE / 2:g} LU of {sound.rc.TARGET_LUFS:g} LUFS under {sound.MIX_TP:g} dBTP "
               f"after {len(report['rounds'])} loudnorm rounds")
+    if report.get("loop"):
+        for r in report["rounds"]:
+            if r["normalization_type"] == "dynamic":
+                print(f"- WARN loudnorm round {r['round']} fell back to dynamic: "
+                      f"in a loop its gain rides differently on the two sides of the seam")
+        seam = sound.seam(out)
+        print(f"loop seam: jump {seam['jump']:g} (p99.9 {seam['p999']:g}); last 20 ms {seam['end_db']:g} dBFS "
+              f"against {seam['before_end_db']:g} before; first 20 ms {seam['start_db']:g} against "
+              f"{seam['after_start_db']:g} after: {'ok' if seam['ok'] else 'WARN'}")
+        for w in sound.loop_warnings(sheet, ep):
+            print(f"- WARN {w}")
     for kind, limit in (("hit", sound.HIT_GAP_S), ("bed", sound.BED_GAP_S)):
         g = sound.gaps(sheet, ep)[kind]
         verdict = "ok" if g["max_s"] <= limit else "WARN"

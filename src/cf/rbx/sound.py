@@ -284,7 +284,9 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     another fps gives that one reason; otherwise one line per cue that does not fit its shot or is wrong, then one
     per bed that overlaps the next bed, or is followed by more than ``MIN_PIECE_S`` of silence before the next bed
     or the episode end that no ``silence_before`` (on the next bed) or ``silence_after`` marks as meant, or, without
-    ``until``, stops short of the next bed in a later shot when its source has not run out."""
+    ``until``, stops short of the next bed in a later shot when its source has not run out. In a loop
+    (``"loop": true``) the bed after the last is the first, a loop later, so one silence can span the seam, and a
+    cue may not be longer than the loop."""
     try:
         sheet = upgrade(sheet, episode)
     except SheetError as e:
@@ -486,6 +488,26 @@ def gaps(sheet: dict, episode: dict) -> dict:
     beds = [c for c in cues if c["kind"] == "bed"]
     return {"hit": _longest([c["at"] for c in cues if c["kind"] != "bed"], frames, fps, loop),
             "bed": _longest(_bed_changes(beds, fps, frames if loop else None), frames, fps, loop)}
+
+
+def loop_warnings(sheet: dict, episode: dict) -> list[str]:
+    """In a loop, one line per fade at the seam: a ``fade_in`` on a bed that starts at frame 0 with no bed wrapping
+    over it, or a ``fade_out`` on a bed that ends at the episode end; none for a sheet that does not loop."""
+    if not _loops(sheet):
+        return []
+    fps, frames = episode["fps"], _cuts(episode)[1]
+    beds = [c for c in placed(sheet, episode) if c["kind"] == "bed" and _num(c.get("dur"))]
+    ends = [c["at"] + round(c["dur"] * fps) for c in beds]
+    starts, out = _starts(episode), []
+    for c in beds:
+        if c["at"] == 0 and c.get("fade_in") and not any(e > frames for e in ends):
+            out.append(f"the bed {c['ref']} at {c['shot']}+0 fades in at the loop seam (fade_in {c['fade_in']:g} "
+                       f"s); set fade_in 0 for a seamless loop")
+    for c, e in zip(beds, ends):
+        if e == frames and c.get("fade_out"):
+            out.append(f"the bed {c['ref']} at {c['shot']}+{c['at'] - starts[c['shot']]} fades out at the loop "
+                       f"seam (fade_out {c['fade_out']:g} s); set fade_out 0 for a seamless loop")
+    return out
 
 
 def _s(x: float) -> str:
