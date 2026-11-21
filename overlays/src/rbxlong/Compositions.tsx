@@ -56,7 +56,7 @@ const PictureInsert = ({ insert, frame, ext }: { insert: Insert; frame: number; 
           position: "absolute", width: canvas.width / scaleX, height: family.layout.picture.h,
           transformOrigin: "top left", transform: `scale(${scaleX}, ${scaleY})`,
         }}>
-          {insert.type === "phone_screen" ? <PhoneScreen {...insert} />
+          {insert.type === "phone_screen" ? <PhoneScreen {...insert} fill />
             : <DayNight offset={offset} frames={insert.frames} />}
         </div>
       );

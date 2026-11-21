@@ -8,7 +8,7 @@ const { color } = style;
 
 type PhoneInsert = Extract<Insert, { type: "phone_screen" }>;
 
-export const PhoneScreen = ({ text, image }: PhoneInsert) => {
+export const PhoneScreen = ({ text, image, fill = false }: PhoneInsert & { fill?: boolean }) => {
   const imageHeight = text ? 580 : 790;
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", background: color.phone_backdrop }}>
@@ -27,7 +27,10 @@ export const PhoneScreen = ({ text, image }: PhoneInsert) => {
           display: "flex", flexDirection: "column", justifyContent: "center", padding: "75px 34px",
           boxSizing: "border-box",
         }}>
-          {(text || image) && (
+          {fill && image && !text && (
+            <Img src={staticFile(image)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          )}
+          {(text || image) && !(fill && image && !text) && (
             <div style={{
               background: color.phone_bubble, borderRadius: "44px 44px 44px 14px", padding: image ? 18 : 34,
               boxShadow: `0 14px 35px ${color.phone_bubble_shadow}`, display: "grid", gap: 20,
