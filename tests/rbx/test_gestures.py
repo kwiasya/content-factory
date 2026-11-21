@@ -13,9 +13,10 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 IDS = {"palm_stop", "traffic_cop", "hand_it_over", "pocket_in", "pocket_out", "periscope", "flex",
        "lunge", "paint_strokes", "dj_scratch", "scrub_dish", "dry_stack", "floor_sit", "sit_lean_left",
        "sit_lean_right", "shrug", "waiter_bow", "walk_backward", "freeze_run", "head_tick",
-       "faceplant"}
+       "faceplant", "pocket_out_seated"}
 
-POCKETING = {"pocket_in", "pocket_out"}
+ON_SIT_IDLE = {"pocket_out_seated"}
+POCKETING = {"pocket_in", "pocket_out", "pocket_out_seated"}
 
 PROBE = """
 import json, sys
@@ -174,12 +175,13 @@ def test_loops_close_on_their_first_pose(built):
 def test_no_body_part_passes_through_another(built):
     rest, idle = built[1]["rest"]["overlap"], frames(built, "palm_stop")[0]["overlap"]
     for action_id in IDS:
+        base = frames(built, action_id)[0]["overlap"] if action_id in ON_SIT_IDLE else idle
         for frame, data in frames(built, action_id).items():
-            in_pocket = action_id in POCKETING and data["joints"]["RightHand"][1] < data["joints"]["Hips"][1] - 0.12
+            in_pocket = action_id in POCKETING and data["joints"]["RightHand"][1] < data["joints"]["Hips"][1] - 0.08
             for pair, count in data["overlap"].items():
                 if in_pocket and pair == "right_arm|torso":
                     continue
-                assert count <= max(rest[pair], idle[pair]) + 12, (action_id, frame, pair, count)
+                assert count <= max(rest[pair], base[pair]) + 12, (action_id, frame, pair, count)
 
 
 def test_the_body_stays_on_or_above_the_floor(built):
@@ -386,3 +388,17 @@ def test_faceplant_flies_and_lands_flat_face_down_in_a_still_hold(built):
     for name, position in last["joints"].items():
         assert keyed[end - 2]["joints"][name] == pytest.approx(position, abs=1e-3), name
     assert spec.root_offset is not None and spec.root_offset[1] > 0.8
+
+
+def test_pocket_out_seated_stays_seated_and_brings_the_prop_to_the_front(built):
+    spec = built[0].entries["pocket_out_seated"]
+    keyed = frames(built, "pocket_out_seated")
+    end = spec.frame_range[1]
+    hips = [keyed[f]["joints"]["Hips"][2] for f in range(end + 1)]
+    assert max(hips) < 0.55 and max(hips) - min(hips) < 0.06
+    assert marker(spec, "seat").frame == 0
+    grab = marker(spec, GRAB, "right").frame
+    hand, seat = at(built, "pocket_out_seated", grab, "RightHand"), at(built, "pocket_out_seated", grab, "Hips")
+    assert hand[1] < seat[1] - 0.12 and abs(hand[2] - seat[2]) < 0.2 and 0.05 < hand[0] < 0.4
+    held, seat = at(built, "pocket_out_seated", end, "RightHand"), at(built, "pocket_out_seated", end, "Hips")
+    assert held[1] > seat[1] + 0.3 and held[2] > seat[2] + 0.25

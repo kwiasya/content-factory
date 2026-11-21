@@ -163,6 +163,19 @@ GESTURES = {
     ), ("pocket", "dad"), (_marker(GRAB, 11, "RightHand"),),
         notes="The right hand takes a prop out of the back pocket (worn_by spot back_pocket) on grab_f and "
               "ends holding it in front."),
+    "pocket_out_seated": Gesture((
+        _beat(0),
+        _beat(3, right=(0.48, 0.08, 0.62), Spine=(0, 5, 0), Head=(2, 0, -6)),
+        _beat(6, right=(0.5, -0.22, 0.56), Spine=(0, 12, 0), Head=(4, 0, -10)),
+        _beat(10, right=(0.3, -0.36, 0.48), Spine=(0, 14, 0), Head=(6, 0, -16)),
+        _beat(13, right=(0.48, -0.36, 0.52), Spine=(0, 12, 0), Head=(4, 0, -12)),
+        _beat(16, right=(0.54, -0.12, 0.62), Spine=(0, 10, 0), Head=(2, 0, -8)),
+        _beat(22, right=(0.24, 0.2, 0.82), Head=(8, 0, 0)),
+        _beat(26, right=(0.24, 0.2, 0.82), Head=(8, 0, 0)),
+    ), ("pocket", "sit", "sofa", "dad"), (_marker("seat", 0, "Hips"), _marker(GRAB, 10, "RightHand")),
+        notes="Seated on the sit_idle base (same root as sit_sofa and sit_idle): Dad leans left, the right hand "
+              "takes a prop from under the right buttock or the back pocket (worn_by spot back_pocket) on grab_f "
+              "and holds it in front of the chest from 22.", base="sit_idle"),
     "periscope": Gesture((
         _beat(0, right=HOLD_RIGHT),
         _beat(7, right=(0.45, 0.2, 1.2), Spine2=(0, -4, 0)),
@@ -300,6 +313,7 @@ def _previews(library, out_dir):
     with tempfile.TemporaryDirectory() as tmp:
         for entry in library["entries"]:
             actions._set_action(rig, bpy.data.actions[entry["action"]])
+            actions._seat(rig, {**entry, "markers": entry["markers"] if "sofa" in entry["tags"] else []})
             start, end = entry["frame_range"]
             for i, frame in enumerate(_frames(start, end, entry["loop"])):
                 _aim(scene.camera, PREVIEW_VIEWS[i] if start == end else PREVIEW_VIEWS[0],
