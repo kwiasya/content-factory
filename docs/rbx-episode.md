@@ -253,6 +253,8 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 - `day_night`: clouds sweep across, and the window comes back at the other time of day.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 
+The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.plan.assembler_props` does that conversion when the episode builder writes the assembler's props.
+
 ## Sound hint
 
 A hint for video-sound, not a mix: video-sound places the actual bed, hits and interjections after the cut list is locked.
@@ -264,6 +266,17 @@ A hint for video-sound, not a mix: video-sound places the actual bed, hits and i
 | `role` | interjection only | who makes the sound: a handle from the shot's cast, or with `offscreen` any role |
 | `offscreen` | no | `true`: the interjection comes from a role that is not in the shot |
 | `hint` | no | free text, e.g. `"vine boom"`, `"nooo"` |
+
+## Episode builder
+
+`src/cf/rbx/blender/build.py` builds and renders the shots in Blender, one fresh file per shot, from the series assets (house, cast, action library, faces); `src/cf/rbx/plan.py` holds its per-frame planning without Blender. Run it from the repository root:
+
+```
+PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \
+    --python src/cf/rbx/blender/build.py -- <episode.json> --out <dir> [--shots s01] [--prop burger=<model.glb>] [--audio mix.wav]
+```
+
+It writes `<dir>/frames/NNNN.png` numbered by episode frame, a contact sheet and `<dir>/rbxshort.json` for the assembler. A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide; pick a `path` timing or a clip `speed` so that the path speed is `travel_mps` × the role scale × `speed`. Not built yet: `look_at`, guest roles, sound hints.
 
 ## Warnings
 

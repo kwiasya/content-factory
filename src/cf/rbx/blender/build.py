@@ -1,0 +1,270 @@
+"""Build and render the shots of a cf-rbx-episode/1 episode in Blender 5.3.
+
+From the repository root, with the series assets built::
+
+    PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \\
+        --python src/cf/rbx/blender/build.py -- EPISODE --out DIR \\
+        [--shots s01,s02] [--prop burger=MODEL.glb] [--audio mix.wav] [--blend]
+
+Each shot is built in a fresh file: its room from ``sets/house.blend`` (manifest
+``sets/manifest.json``), its cast from ``cast/cast.blend``, their clips from
+``actions/actions.blend`` and ``library.json``, faces from ``faces/manifest.json``.
+Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
+time (``from``, ``speed``, loop wrap or hold) and cross-fade on a switch; face decals
+switch on their frames; furniture tweens through ``set_state``; props are staged with
+``props.stage_prop``; the camera is the room's manifest camera unless the shot names a
+subject, a door or a ``camera_override``. Frames render with the look preset to
+``DIR/frames/NNNN.png``, numbered by episode frame, and ``DIR/rbxshort.json`` holds the
+props for ``overlays/rbxshort.mjs`` (insert ``at`` made absolute, ``plan.assembler_props``).
+
+A prop id without ``--prop`` renders as a placeholder box. Not built yet: ``look_at``,
+guest roles, sound hints and room practicals.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from cf.rbx import plan
+from cf.rbx.actions import ActionLibrary, library_dir, load_library
+from cf.rbx.blender.actions import bind_action
+from cf.rbx.blender.cast import Character, append_character, set_face, set_outfit
+from cf.rbx.blender.clock import Clock, bf, mf
+from cf.rbx.blender.look import apply_look
+from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
+from cf.rbx.blender.render import render_frames
+from cf.rbx.blender.shots import contact_sheet, make_camera, rig_heads
+from cf.rbx.episode import load
+
+SERIES = library_dir().parent
+HOUSE_MANIFEST = SERIES / "sets" / "manifest.json"
+FACES_MANIFEST = SERIES / "faces" / "manifest.json"
+PROP_SIZE_M = 0.36
+GRIP_OFFSET = (0.0, 0.09, 0.03)
+PLACEHOLDER_COLOR = (0.95, 0.55, 0.12, 1.0)
+
+
+def load_faces(path: Path = FACES_MANIFEST) -> dict[str, Path]:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return {face["key"]: path.parent / face["file"] for face in doc["faces"]}
+
+
+def append_room(scene, house: dict, room: str) -> dict:
+    """Link the room collection (not its preview lights) and return its manifest entry."""
+    spec = house["rooms"][room]
+    blend = HOUSE_MANIFEST.parent / house["blend"]
+    with bpy.data.libraries.load(str(blend), link=False) as (_, target):
+        target.collections = [spec["collection"]]
+    collection, = target.collections
+    scene.collection.children.link(collection)
+    for layer in bpy.context.view_layer.layer_collection.children[collection.name].children:
+        layer.exclude = layer.name == spec["preview_lighting"]
+    return spec
+
+
+def _unwrapped(facings):
+    out, previous = [], None
+    for facing in facings:
+        if previous is not None:
+            facing = previous + (facing - previous + 180.0) % 360.0 - 180.0
+        out.append(facing)
+        previous = facing
+    return out
+
+
+def key_root(character: Character, track, start: int) -> None:
+    root = bpy.data.objects[character.root]
+    for f, ((x, y, _), facing) in enumerate(zip(track, _unwrapped(t[2] for t in track))):
+        root.location = (x, y, 0.0)
+        root.rotation_euler = (0.0, 0.0, math.radians(facing))
+        root.keyframe_insert("location", frame=bf(start + f))
+        root.keyframe_insert("rotation_euler", frame=bf(start + f))
+
+
+def play_clips(character: Character, entry: dict, library: ActionLibrary, start: int, frames: int,
+               fps: int) -> None:
+    """Lay the entry's clips on NLA tracks and key each strip's time and influence per frame."""
+    rig = bpy.data.objects[character.armature]
+    segments = plan.clip_segments(entry)
+    strips = []
+    for i, segment in enumerate(segments):
+        spec = library.resolve(clip=segment.get("clip"), pose=segment.get("pose"))
+        action = bind_action(rig, library, spec)
+        rig.animation_data.action = None
+        track = rig.animation_data.nla_tracks.new()
+        track.name = f"{i:02d} {spec.id}"
+        strip = track.strips.new(spec.id, bf(start), action)
+        strip.action_slot = action.slots[0]
+        strip.blend_type = "REPLACE"
+        strip.extrapolation = "HOLD"
+        strip.repeat = max(1.0, (frames + 1) / max(1.0, strip.action_frame_end - strip.action_frame_start))
+        strip.use_animated_time = strip.use_animated_influence = True
+        strips.append((strip, spec, segment))
+    for f in range(frames):
+        for i, (strip, spec, segment) in enumerate(strips):
+            strip.strip_time = spec.frame_at(plan.clip_elapsed(segment, f), fps=fps)
+            strip.influence = plan.clip_influence(segments, i, f)
+            strip.keyframe_insert("strip_time", frame=bf(start + f))
+            strip.keyframe_insert("influence", frame=bf(start + f))
+
+
+def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
+    for name, keys in plan.set_state_keys(shot, room["objects"], fps).items():
+        for part in room["objects"][name]["parts"]:
+            obj = bpy.data.objects[part["object"]]
+            for f, state in keys:
+                transform = part["transforms"][state]
+                obj.location = transform["location"]
+                obj.rotation_euler = tuple(math.radians(a) for a in transform["rotation_deg"])
+                obj.keyframe_insert("location", frame=bf(start + f))
+                obj.keyframe_insert("rotation_euler", frame=bf(start + f))
+
+
+def prop_object(scene, prop_id: str, model: Path | None):
+    """An empty named after the prop with its model centred on it, PROP_SIZE_M across."""
+    root = bpy.data.objects.new(f"prop.{prop_id}", None)
+    scene.collection.objects.link(root)
+    if model is None:
+        mesh = bpy.data.meshes.new(f"prop.{prop_id}.placeholder")
+        h = 0.5
+        mesh.from_pydata([(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)], [],
+                         [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+        material = bpy.data.materials.new(f"prop.{prop_id}.placeholder")
+        next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs[
+            "Base Color"].default_value = PLACEHOLDER_COLOR
+        mesh.materials.append(material)
+        meshes = [bpy.data.objects.new(mesh.name, mesh)]
+        scene.collection.objects.link(meshes[0])
+    else:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(model))
+        meshes = [obj for obj in set(bpy.data.objects) - before if obj.type == "MESH"]
+    bpy.context.view_layer.update()
+    corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
+    lo = Vector(tuple(min(c[i] for c in corners) for i in range(3)))
+    hi = Vector(tuple(max(c[i] for c in corners) for i in range(3)))
+    scale = PROP_SIZE_M / max(hi - lo)
+    to_root = Matrix.Scale(scale, 4) @ Matrix.Translation(-(lo + hi) / 2)
+    for obj in meshes:
+        world = to_root @ obj.matrix_world
+        obj.parent = root
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_basis = world
+    return root
+
+
+def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: dict):
+    scene.frame_set(bf(start))
+    heads, facings = rig_heads(rigs)
+    doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
+    if "camera_override" not in shot and "subject" not in shot and "door" not in shot:
+        placement = plan.room_camera(room["cameras"][shot["camera"]], tuple(house["picture_size"]))
+        aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
+        shot = dict(shot, camera_override={"pos": list(placement["location"]),
+                                           "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
+    camera = make_camera(scene, shot, start=start, heads=heads, facings=facings, doors=doors)
+    scene.camera = camera
+    return camera
+
+
+def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, library: ActionLibrary,
+               faces: dict[str, Path], models: dict[str, Path]):
+    """Build one shot into an empty scene, with a frame handler that switches its faces."""
+    fps = episode["fps"]
+    room = append_room(scene, house, shot["room"])
+    apply_look(scene, fps=fps, light=shot.get("light", "day"))
+    scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
+    rigs, switches = {}, []
+    for entry in shot["cast"]:
+        character = append_character(entry["role"])
+        if "outfit" in entry:
+            set_outfit(character, entry["outfit"])
+        handle = entry.get("id", entry["role"])
+        rigs[handle] = bpy.data.objects[character.armature]
+        key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start)
+        play_clips(character, entry, library, start, shot["frames"], fps)
+        if "faces" in entry:
+            switches.append((character, entry["faces"]))
+    key_set_state(shot, room, start, fps)
+    marks, slots = room_anchors(room)
+    objects = {prop["id"]: prop_object(scene, prop["id"], models.get(prop["id"])) for prop in shot.get("props", ())}
+    hide_unlisted(objects, shot, start=start)
+    for prop in shot.get("props", ()):
+        stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, grip_offset=GRIP_OFFSET)
+    shot_camera(scene, shot, room, house, start, rigs)
+
+    def apply_faces(scene, *_):
+        local = mf(scene.frame_current) - start
+        for character, keys in switches:
+            set_face(character, faces[plan.keyed(keys, max(0, local), "key")])
+
+    bpy.app.handlers.frame_change_pre.append(apply_faces)
+
+
+def build(episode_path: Path, out: Path, *, shots=None, models=None, audio=None, frames=None,
+          save_blend=False) -> list[Path]:
+    episode = load(episode_path)
+    clock = Clock(episode)
+    house = json.loads(HOUSE_MANIFEST.read_text(encoding="utf-8"))
+    library = load_library()
+    faces = load_faces()
+    rendered = []
+    for shot_id in clock.order:
+        if shots and shot_id not in shots:
+            continue
+        shot = clock.shots[shot_id]
+        start, end = clock.span(shot_id)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        build_shot(scene, episode, shot, start, house=house, library=library, faces=faces, models=models or {})
+        if save_blend:
+            bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
+        wanted = [f for f in range(start, end) if frames is None or f in frames]
+        rendered += render_frames(scene, wanted, out / "frames")
+    props = plan.assembler_props(episode, "frames", audio)
+    (out / "rbxshort.json").write_text(json.dumps(props, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if rendered:
+        step = max(1, len(rendered) // 12)
+        contact_sheet(rendered[::step], out / "contact-sheet.png", columns=4)
+    return rendered
+
+
+def _frames(value: str):
+    first, _, last = value.partition("-")
+    return set(range(int(first), int(last or first) + 1))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Build and render cf-rbx-episode/1 shots.")
+    parser.add_argument("episode", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--shots", default="", help="comma-separated shot ids (default: all)")
+    parser.add_argument("--frames", type=_frames, help="episode frames to render, e.g. 0-59")
+    parser.add_argument("--prop", action="append", default=[], metavar="ID=MODEL",
+                        help="model file (.glb) for a prop id; repeatable")
+    parser.add_argument("--audio", help="WAV for rbxshort.json, relative to --out")
+    parser.add_argument("--blend", action="store_true", help="also save each built shot as DIR/<shot>.blend")
+    args = parser.parse_args(argv)
+    models = {}
+    for item in args.prop:
+        prop_id, _, model = item.partition("=")
+        models[prop_id] = Path(model).expanduser()
+    out = args.out.expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    paths = build(args.episode.expanduser(), out, shots={s for s in args.shots.split(",") if s}, models=models,
+                  audio=args.audio, frames=args.frames, save_blend=args.blend)
+    print(f"{len(paths)} frames in {out / 'frames'}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])

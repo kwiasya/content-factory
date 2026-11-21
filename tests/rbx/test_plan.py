@@ -1,0 +1,106 @@
+import pytest
+
+from cf.rbx.plan import (
+    BLEND_FRAMES,
+    TURN_FRAMES,
+    assembler_props,
+    clip_elapsed,
+    clip_influence,
+    clip_segments,
+    heading,
+    keyed,
+    room_camera,
+    root_track,
+    set_state_keys,
+)
+
+MARKS = {
+    "fridge_front": {"location": [-2.0, 1.0, 0.0], "facing_deg": 0},
+    "center": {"location": [0.0, 0.0, 0.0], "facing_deg": 180},
+}
+
+
+@pytest.mark.parametrize(("dx", "dy", "facing"), [(0, 1, 0), (-1, 0, 90), (0, -1, 180), (1, 0, 270)])
+def test_heading_is_counter_clockwise_from_plus_y(dx, dy, facing):
+    assert heading(dx, dy) == pytest.approx(facing)
+
+
+def test_rest_facing_comes_from_entry_mark_or_pos():
+    assert root_track({"mark": "fridge_front"}, MARKS, 2) == [(-2.0, 1.0, 0.0)] * 2
+    assert root_track({"mark": "fridge_front", "facing": 90}, MARKS, 1) == [(-2.0, 1.0, 90.0)]
+    assert root_track({"pos": [1, 2]}, MARKS, 1) == [(1.0, 2.0, 180.0)]
+
+
+def test_path_moves_evenly_faces_travel_then_turns_to_facing():
+    entry = {"pos": [0, -2], "path": [{"pos": [0, 0], "at": 10}], "facing": 180}
+    track = root_track(entry, MARKS, 10 + TURN_FRAMES + 2)
+    assert track[0] == (0.0, -2.0, 0.0)
+    assert track[5] == pytest.approx((0.0, -1.0, 0.0))
+    assert track[10][:2] == (0.0, 0.0)
+    assert track[10][2] == pytest.approx(0.0)
+    assert track[10 + TURN_FRAMES // 2][2] == pytest.approx(270.0)
+    assert track[-1] == (0.0, 0.0, 180.0)
+
+
+def test_path_without_facing_keeps_the_last_leg_heading():
+    entry = {"mark": "center", "path": [{"pos": [-1, 0], "at": 4}, {"mark": "fridge_front", "at": 8}]}
+    track = root_track(entry, MARKS, 12)
+    assert track[1][2] == pytest.approx(90.0)
+    assert track[5][2] == pytest.approx(heading(-1, 1))
+    assert track[11] == pytest.approx((-2.0, 1.0, heading(-1, 1)))
+
+
+def test_clip_forms_normalise_to_segments():
+    assert clip_segments({"clip": "walk_in", "speed": 1.5}) == [
+        {"clip": "walk_in", "at": 0, "from": 0, "speed": 1.5}]
+    sequence = clip_segments({"clip": [{"clip": "walk_in", "at": 0}, {"clip": "idle", "at": 20, "from": 4}]})
+    assert sequence[1] == {"clip": "idle", "at": 20, "from": 4, "speed": 1.0}
+    assert clip_segments({"pose": "freeze"})[0]["pose"] == "freeze"
+
+
+def test_later_clips_fade_in_and_time_counts_from_their_start():
+    segments = clip_segments({"clip": [{"clip": "walk_in", "at": 0}, {"clip": "idle", "at": 20, "from": 4}]})
+    assert clip_influence(segments, 0, 30) == 1.0
+    assert clip_influence(segments, 1, 19) == 0.0
+    assert 0 < clip_influence(segments, 1, 20) < 1
+    assert clip_influence(segments, 1, 20 + BLEND_FRAMES) == 1.0
+    assert clip_elapsed(segments[1], 10) == 4
+    assert clip_elapsed(segments[1], 25) == 9
+    assert clip_elapsed({"from": 0, "at": 0, "speed": 1.5}, 4) == 6.0
+
+
+def test_keyed_lists_hold_until_the_next_key():
+    faces = [{"key": "neutral", "at": 0}, {"key": "angry", "at": 10}]
+    assert [keyed(faces, f, "key") for f in (0, 9, 10, 40)] == ["neutral", "neutral", "angry", "angry"]
+
+
+def test_set_state_starts_at_rest_and_tweens_later_changes():
+    objects = {"fridge_door": {"states": ["closed", "open"]}, "kitchen_door": {"states": ["closed", "open"]}}
+    shot = {"set_state": [{"object": "fridge_door", "state": "open", "at": 12},
+                          {"object": "kitchen_door", "state": "open", "at": 0}]}
+    assert set_state_keys(shot, objects, 30) == {
+        "fridge_door": [(0, "closed"), (12, "closed"), (18, "open")],
+        "kitchen_door": [(0, "open")],
+    }
+    assert set_state_keys(shot, objects, 60)["fridge_door"][-1] == (24, "open")
+
+
+def test_assembler_inserts_count_from_episode_frame_zero():
+    episode = {"title": "POV: t 💀", "fps": 30, "shots": [
+        {"frames": 40, "inserts": [{"type": "time_card", "at": 5, "frames": 10, "text": "later",
+                                    "notes": "x"}]},
+        {"frames": 30, "inserts": [{"type": "shatter_card", "at": 2, "frames": 8}]},
+    ]}
+    props = assembler_props(episode, "frames", "mix.wav")
+    assert props == {"title": "POV: t 💀", "frames": "frames", "fps": 30, "audio": "mix.wav", "inserts": [
+        {"type": "time_card", "at": 5, "frames": 10, "text": "later"},
+        {"type": "shatter_card", "at": 42, "frames": 8},
+    ]}
+
+
+def test_room_camera_keeps_the_horizontal_field_of_view_on_a_vertical_sensor():
+    camera = {"location": [0, -3, 2], "target": [0, 1, 0], "lens_mm": 26, "sensor_width_mm": 36.0,
+              "sensor_fit": "HORIZONTAL"}
+    plan = room_camera(camera, (1080, 1290))
+    assert plan["lens"] == pytest.approx(26 * 1080 / 1290)
+    assert plan["location"] == (0, -3, 2)
