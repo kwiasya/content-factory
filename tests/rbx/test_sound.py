@@ -905,3 +905,179 @@ def test_a_fade_in_at_frame_0_under_a_bed_that_wraps_over_the_seam_is_no_warning
     assert sound.loop_warnings(_loop(_sheet(first, wrapped)), ep) == []
     assert sound.loop_warnings(_loop(_sheet(first, {**wrapped, "until": "end"})), ep) == [
         "the bed @sfx/a at s01+0 fades in at the loop seam (fade_in 0.02 s); set fade_in 0 for a seamless loop"]
+
+
+@pytest.fixture
+def long_mix(tmp_path):
+    # Two minutes at 20 hits/min, spanning a cut. Each sound recurs after 24 seconds.
+    path = tmp_path / "tone.wav"
+    path.touch()
+    lib = FakeLibrary(*(SimpleNamespace(ref=f"@sfx/{name}", path=path, duration_s=120)
+                        for name in ["bed", *range(14)]))
+    ep = {"format": "roblox-family-long", "fps": 30, "shots": [_shot("s01", 1800), _shot("s02", 1800)]}
+    bed = _cue("@sfx/bed", 0, kind="bed", dur=120)
+    hits = [_cue(f"@sfx/{i % 8}", i * 90 % 1800, ep["shots"][i // 20]["id"]) for i in range(40)]
+    return ep, _sheet(bed, *hits), lib
+
+
+def test_long_draft_keeps_the_reacting_role_and_its_palette():
+    hint = {"kind": "interjection", "role": "mom", "at": 0, "hint": "@sfx/huh"}
+    ep = {"format": "roblox-family-long", "fps": 30, "shots": [_shot("s01", 60, hint, {**hint, "at": 30})]}
+    sheet = sound.draft(ep, FakeLibrary(_asset("huh")))
+    assert [c["role"] for c in sheet["cues"]] == ["mom", "mom"]
+    assert sheet["palettes"] == {"mom": ["@sfx/huh"]}
+
+
+def test_long_reaction_ref_must_belong_to_its_own_role(long_mix):
+    ep, sheet, lib = long_mix
+    sheet["cues"][1].update(kind="interjection", role="mom")
+    sheet["palettes"] = {"mom": ["@sfx/1"], "dad": ["@sfx/0"]}
+    problems = sound.check(sheet, ep, lib)
+    assert len(problems) == 1 and "mom" in problems[0] and "palette" in problems[0]
+    sheet["palettes"]["mom"].append("@sfx/0")
+    assert sound.check(sheet, ep, lib) == []
+
+
+@pytest.mark.parametrize("too_many", [False, True])
+def test_long_hit_count_in_a_rolling_minute_across_a_cut(long_mix, too_many):
+    ep, sheet, lib = long_mix
+    # Both aligned minutes stay inside [15, 25]. The window across the cut does not.
+    if too_many:
+        for shot, start, ref in [("s01", 1350, 8), ("s02", 0, 11)]:
+            sheet["cues"].extend(_cue(f"@sfx/{ref + i}", start + 45 + 90 * i, shot) for i in range(3))
+    else:
+        del sheet["cues"][18:24]
+    problem, = sound.check(sheet, ep, lib)
+    assert "60 s" in problem and "15-25" in problem
+
+
+def test_long_hits_in_any_one_second_include_other_one_shots(long_mix):
+    ep, sheet, lib = long_mix
+    early = _cue("@sfx/8", 1795, kind="stinger")
+    late = _cue("@sfx/9", 24, "s02", kind="sfx")
+    sheet["cues"].extend([early, late])
+    assert any("1 s window" in p for p in sound.check(sheet, ep, lib))
+    late["at"] += 1  # Exactly one second from the first cue.
+    assert sound.check(sheet, ep, lib) == []
+
+
+def test_long_repeated_sound_needs_twenty_seconds_across_kinds(long_mix):
+    ep, sheet, lib = long_mix
+    again = _cue("@sfx/bed", 599)
+    sheet["cues"].append(again)
+    assert any("@sfx/bed" in p and "20 s" in p for p in sound.check(sheet, ep, lib))
+    again["at"] += 1
+    assert sound.check(sheet, ep, lib) == []
+
+
+def test_only_the_same_role_can_repeat_its_palette_sound_after_ten_seconds(long_mix):
+    ep, sheet, lib = long_mix
+    first = sheet["cues"][1]
+    first.update(kind="interjection", role="mom")
+    again = {**first, "at": 299}
+    # Remove the next ordinary use of this ref so only the first pair is under test.
+    del sheet["cues"][9]
+    sheet["cues"].append(again)
+    sheet["palettes"] = {"mom": [first["ref"]], "dad": [first["ref"]]}
+    assert any("10 s" in p for p in sound.check(sheet, ep, lib))
+    again["at"] = 300
+    assert sound.check(sheet, ep, lib) == []
+    again["role"] = "dad"
+    assert any("20 s" in p for p in sound.check(sheet, ep, lib))
+    del again["role"]
+    assert any("20 s" in p for p in sound.check(sheet, ep, lib))
+
+
+@pytest.mark.parametrize("gap", ["head", "middle", "tail", "whole"])
+def test_long_bed_silence_over_a_quarter_second_needs_full_marking(long_mix, gap):
+    ep, sheet, lib = long_mix
+    bed = sheet["cues"].pop(0)
+    start, end = {"head": (0, 8), "middle": (1794, 1806), "tail": (3592, 3600), "whole": (0, 3600)}[gap]
+
+    def anchor(at):
+        return {"shot": ep["shots"][at // 1800]["id"], "at": at % 1800} if at < 3600 else "end"
+
+    if start:
+        sheet["cues"].append({**bed, "dur": start / 30})
+    if end < 3600:
+        sheet["cues"].append({**bed, **anchor(end), "dur": (3600 - end) / 30})
+    assert any("silent" in p for p in sound.check(sheet, ep, lib))
+    sheet["silence"] = [{"from": anchor(start + 1), "until": anchor(end)}]
+    assert any("silent" in p for p in sound.check(sheet, ep, lib))
+    sheet["silence"][0]["from"] = anchor(start)
+    assert sound.check(sheet, ep, lib) == []
+
+
+def test_long_mix_rejects_a_loop_sheet(long_mix):
+    ep, sheet, lib = long_mix
+    sheet["loop"] = True
+    assert any("loop" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_long_split_bed_continuing_the_same_recording_is_one_use(long_mix):
+    ep, sheet, lib = long_mix
+    bed = sheet["cues"][0]
+    bed["dur"] = 4
+    sheet["cues"].append({**bed, "at": 120, "src_start": 4, "dur": 116})
+    assert sound.check(sheet, ep, lib) == []
+    sheet["cues"][-1]["src_start"] = 0
+    assert any("20 s" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_long_bed_anchored_to_end_reports_a_short_source(long_mix):
+    ep, sheet, lib = long_mix
+    lib.resolve("@sfx/bed").duration_s = 119
+    assert any("past the end of its source" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_long_bed_silence_uses_the_played_duration_at_sixty_fps(long_mix):
+    ep, sheet, lib = long_mix
+    ep["fps"] = sheet["fps"] = 60
+    for shot in ep["shots"]:
+        shot["frames"] *= 2
+    for cue in sheet["cues"]:
+        cue["at"] *= 2
+    bed = sheet["cues"][0]
+    bed["dur"] = lib.resolve(bed["ref"]).duration_s = 119.75
+    assert sound.check(sheet, ep, lib) == []
+    bed["dur"] -= 0.001
+    assert any("silent" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_long_repeat_counts_two_library_refs_for_the_same_sound(long_mix):
+    ep, sheet, lib = long_mix
+    lib.by_ref["@sfx/alias"] = lib.resolve("@sfx/0")
+    sheet["cues"].append(_cue("@sfx/alias", 150))
+    assert any("@sfx/alias" in p and "20 s" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_long_silence_marker_requires_a_valid_shot_range(long_mix):
+    ep, sheet, lib = long_mix
+    sheet["silence"] = [{"from": {"shot": "s01", "at": 1801}, "until": "end"}]
+    assert any("silence[0]" in p for p in sound.check(sheet, ep, lib))
+
+
+def test_shorts_without_sound_tokens_keeps_its_existing_gates(long_mix):
+    ep, sheet, lib = long_mix
+    ep["format"] = "roblox-family"
+    sheet["cues"] = [_cue("@sfx/0", at) for at in [0, 1, 2]]
+    assert sound.check(sheet, ep, lib) == []
+
+
+@needs_ffmpeg
+def test_long_loudnorm_meets_the_peak_ceiling_after_downsampling(tmp_path):
+    import numpy as np
+
+    # Short high-frequency bursts on a quiet bed exercise dynamic loudnorm and its 48 kHz output peak.
+    t = np.arange(15 * 48000) / 48000
+    signal = 0.015 * np.sin(2 * np.pi * 440 * t)
+    signal += np.where(t % 5 < 0.015, np.sin(2 * np.pi * 17003 * t) * 0.94, 0)
+    path = tmp_path / "pulses.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams((1, 2, 48000, 0, "NONE", "NONE"))
+        wav.writeframes((signal * 32767).astype("<i2").tobytes())
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/bed", path=path, duration_s=15))
+    ep = {"format": "roblox-family-long", "fps": 30, "shots": [_shot("s01", 450)]}
+    report = sound.mix(_sheet(_cue("@sfx/bed", 0, kind="bed", dur=15)), lib, tmp_path / "mix.wav", ep)
+    assert report["converged"] and report["loop"] is False
+    assert report["loudness"]["tp"] <= sound.MIX_TP
