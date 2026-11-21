@@ -208,8 +208,8 @@ def _ffmpeg(args: list[str]) -> str:
 def mix(sheet: dict, library, out: Path) -> dict:
     """Mix ``sheet`` into the WAV ``out`` (16-bit, stereo, 48 kHz, exactly the episode long) at
     ``rc.TARGET_LUFS`` and at most ``MIX_TP`` dBTP: the raw mix is brought to the target by a gain and a 4x
-    oversampled limiter at ``LIMIT_DBFS``, then by two-pass linear ``loudnorm`` rounds (``rc.MAX_ROUNDS`` at
-    most) until it is within half the tolerance."""
+    oversampled limiter at ``LIMIT_DBFS``, then by two-pass linear ``loudnorm`` rounds: at least one, and more
+    (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance."""
     total = sheet["frames"] * RATE // sheet["fps"]
     pad = f"aresample={RATE},apad=whole_len={total},atrim=end_sample={total}"
     files, graph = audio_graph(sheet, library)
@@ -226,7 +226,7 @@ def mix(sheet: dict, library, out: Path) -> dict:
                  "-c:a", "pcm_f32le", str(cur)])
         meas = rc.measure_loudness(cur, rc.TARGET_LUFS, MIX_TP)
         for n in range(1, rc.MAX_ROUNDS + 1):
-            if abs(meas["input_i"] - rc.TARGET_LUFS) <= rc.LUFS_TOLERANCE / 2 and meas["input_tp"] <= MIX_TP:
+            if n > 1 and abs(meas["input_i"] - rc.TARGET_LUFS) <= rc.LUFS_TOLERANCE / 2 and meas["input_tp"] <= MIX_TP:
                 break
             nxt = Path(tmp) / f"r{n}.wav"
             pass2 = rc.parse_loudnorm(_ffmpeg(["-i", str(cur), "-af",

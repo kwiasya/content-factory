@@ -88,6 +88,7 @@ def _mix(args) -> int:
     loud = report["loudness"]
     print(f"{out}: {report['samples'] / sound.RATE:.3f} s, {loud['i']:g} LUFS, {loud['tp']:g} dBTP, "
           f"LRA {loud['lra']:g} LU")
+    print(f"loudnorm rounds: {', '.join(r['normalization_type'] for r in report['rounds'])}")
     for kind, limit in (("hit", sound.HIT_GAP_S), ("bed", sound.BED_GAP_S)):
         g = sound.gaps(sheet)[kind]
         verdict = "ok" if g["max_s"] <= limit else "WARN"

@@ -316,7 +316,7 @@ How `cues` drafts it:
 ### Mix
 
 - **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to `at`, then `amix normalize=0`, padded and trimmed to exactly `frames` (`frames` × 48000 / `fps` samples).
-- **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`) until it is within ±0.5 LU. The WAV is 16-bit stereo 48 kHz.
+- **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`) until it is within ±0.5 LU; `mix` prints each round's normalization type. loudnorm falls back to `dynamic` when it cannot measure a loudness range (a mix of a few seconds of steady sound); an episode measures one. The WAV is 16-bit stereo 48 kHz.
 - **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`.
 - **Credits.** `assets.json` `sounds` lists each used sound in order of first use: `title` and `page_url` from the Pack sidecar `_meta/<file>.json` when there is one, `ref`, `pack`, `file`, `licence` (`unknown` without a sidecar value) and `used_as` (the cue kinds).
 

@@ -104,21 +104,21 @@ def test_mix_is_exactly_the_episode_long_at_minus_14_lufs_under_minus_1_5_dbtp(t
     lib = FakeLibrary(
         SimpleNamespace(ref="@sfx/song", path=song, duration_s=8.0, loudness={"i": -15.0, "tp": -9.0}),
         SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None))
-    sheet = {"schema": sound.SCHEMA, "fps": 30, "frames": 157, "cues": [
-        {"ref": "@sfx/song", "kind": "bed", "at": 0, "src_start": 1.0, "dur": 3.0, "gain_db": -6.0,
-         "fade_in": 0.02, "fade_out": 0.02},
-        {"ref": "@sfx/song", "kind": "bed", "at": 90, "src_start": 0.0, "dur": 2.233, "gain_db": -6.0,
-         "fade_in": 0.02, "fade_out": 0.02},
+    beds = [(0, 1.0, 3.0, -6.0), (90, 0.0, 4.0, -14.0), (210, 2.0, 3.0, -4.0), (300, 0.0, 1.9, -12.0)]
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "frames": 357, "cues": [
+        *({"ref": "@sfx/song", "kind": "bed", "at": at, "src_start": src, "dur": dur, "gain_db": g,
+           "fade_in": 0.02, "fade_out": 0.02} for at, src, dur, g in beds),
         *({"ref": "@sfx/hit", "kind": "hit", "at": at, "src_start": 0.0, "dur": 0.3, "gain_db": 0.0, "fade_in": 0.0,
-           "fade_out": 0.0} for at in (10, 50, 100, 140))]}
+           "fade_out": 0.0} for at in range(10, 357, 40))]}
     out = tmp_path / "audio" / "mix.wav"
     report = sound.mix(sheet, lib, out)
     with wave.open(str(out)) as w:
-        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (48000, 2, 157 * 1600)
+        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (48000, 2, 357 * 1600)
     measured = render_check.measure_loudness(out, -14.0, -1.5)
     assert abs(measured["input_i"] + 14.0) <= 0.5
     assert measured["input_tp"] <= -1.4
     assert report["loudness"]["i"] == pytest.approx(measured["input_i"], abs=0.05)
+    assert report["rounds"][0]["normalization_type"] == "linear"
 
 
 @needs_ffmpeg
@@ -143,9 +143,10 @@ def _video(tmp_path):
     video = tmp_path / "videos" / "ep"
     video.mkdir(parents=True)
     (video / "episode.json").write_text(json.dumps({"fps": 30, "shots": [
-        _shot("s01", 45, {"kind": "bed", "at": 0, "hint": "@music/pixabay"}, {"kind": "hit", "at": 0, "hint": "@sfx/boom"},
-              {"kind": "hit", "at": 30, "hint": "@sfx/boom"}),
-        _shot("s02", 45, {"kind": "sfx", "at": 10, "hint": "door creak"}, {"kind": "hit", "at": 20, "hint": "@sfx/boom"}),
+        _shot("s01", 45, {"kind": "bed", "at": 0, "hint": "@music/pixabay"},
+              {"kind": "hit", "at": 0, "hint": "@sfx/boom"}, {"kind": "hit", "at": 30, "hint": "@sfx/boom"}),
+        _shot("s02", 45, {"kind": "sfx", "at": 10, "hint": "door creak"},
+              {"kind": "hit", "at": 20, "hint": "@sfx/boom"}),
     ]}))
     (video / "assets.json").write_text(json.dumps({"video": "ep", "models": [{"title": "m"}], "sounds": []}))
     return video, ["--shared-root", str(root), "--db", str(db)]
