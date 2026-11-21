@@ -21,7 +21,16 @@
     "max_words": 4,
     "emoji": ["💀", "😭"],
     "font": "card",
-    "emoji_font": "emoji"
+    "emoji_font": "emoji",
+    "x": 960,
+    "y": 215,
+    "anchor": { "x": 0.5, "y": 0.5 },
+    "font_size": 110,
+    "line_height": 1.12,
+    "fill": "#FFFFFF",
+    "outline": "#101018",
+    "outline_px": 10,
+    "padding": { "x": 96, "y": 12 }
   },
   "sound": {
     "hits_per_min": [15, 25],
