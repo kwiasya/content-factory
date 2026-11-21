@@ -279,13 +279,16 @@ def _where(i: int, shot: Any) -> str:
     return f"shots[{i}]" + (f" {sid}" if isinstance(sid, str) else "")
 
 
-def screen_image(shot: dict, surface: str, frame: int, room: dict) -> str | None:
+def screen_image(shot: dict, surface: str, frame: int, room: dict, *, episode_dir: Path,
+                 manifest_dir: Path) -> Path | None:
     """The image ``surface`` shows on ``frame`` of ``shot``: its latest ``screens`` entry at or before the frame,
-    else the room manifest's ``screens.<surface>.default`` (None when the manifest gives none)."""
+    under episode_dir, else the room manifest's ``screens.<surface>.default``, under manifest_dir (None when the
+    manifest gives none)."""
     shown = [e for e in shot.get("screens", ()) if e["surface"] == surface and e["at"] <= frame]
     if shown:
-        return max(shown, key=lambda e: e["at"])["image"]
-    return room.get("screens", {}).get(surface, {}).get("default")
+        return Path(episode_dir) / max(shown, key=lambda e: e["at"])["image"]
+    default = room.get("screens", {}).get(surface, {}).get("default")
+    return Path(manifest_dir) / default if default else None
 
 
 def _inside(path: Any) -> bool:

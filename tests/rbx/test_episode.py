@@ -833,10 +833,11 @@ def test_screen_image_falls_back_to_the_manifest_default(long_doc):
     shot = long_doc["shots"][2]
     room = {"screens": {"tv": {"default": "screens/tv-off.png"}}}
     shot["screens"] = [{"surface": "tv", "image": "screens/start.png", "at": 10}]
-    assert ep.screen_image(shot, "tv", 0, room) == "screens/tv-off.png"
-    assert ep.screen_image(shot, "tv", 10, room) == "screens/start.png"
-    assert ep.screen_image(shot, "tv", 85, room) == "screens/start.png"
-    assert ep.screen_image({"screens": []}, "tv", 5, {}) is None
+    video, sets = Path("/v/lbf"), Path("/s/family_home")
+    assert ep.screen_image(shot, "tv", 0, room, episode_dir=video, manifest_dir=sets) == sets / "screens/tv-off.png"
+    assert ep.screen_image(shot, "tv", 10, room, episode_dir=video, manifest_dir=sets) == video / "screens/start.png"
+    assert ep.screen_image(shot, "tv", 85, room, episode_dir=video, manifest_dir=sets) == video / "screens/start.png"
+    assert ep.screen_image({"screens": []}, "tv", 5, {}, episode_dir=video, manifest_dir=sets) is None
 
 
 def test_a_vehicle_path_point_may_reverse(long_doc):

@@ -199,7 +199,7 @@ The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.jso
 - **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
   - **Default.** Each surface's default picture is `screens.<surface>.default` in the room's entry of the set manifest (a path relative to the manifest), which the set lane provides. A shot shows the default on a surface until its first `screens` entry for it, and all shot long when it has none.
   - **No carry-over.** Nothing carries over from one shot to the next. A state that has to persist across shots is restated at `at: 0` in every shot that shows the surface, e.g. the TV `SLEEP` screen from 1.08 until it wakes in 5.18.
-  - **Lookup.** `episode.screen_image(shot, surface, frame, room)` gives the picture on a frame: the latest entry at or before it, else the default from the manifest room. The builder and the screen lane use it.
+  - **Lookup.** `episode.screen_image(shot, surface, frame, room, *, episode_dir, manifest_dir)` gives the picture on a frame as a path: the latest entry at or before it, under the episode folder, else the default from the manifest room, under the set manifest's folder. The builder and the screen lane use it.
   - **Checks.** The validator checks the surface names, the order of `at` and that each `image` is a path inside the episode folder. It does not check that the image or the default exists.
 
 ### Set state
