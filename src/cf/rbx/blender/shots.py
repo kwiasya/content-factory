@@ -331,10 +331,9 @@ def wide_candidates(room: dict, placed: dict, points, aspect: float) -> list:
     """Fallback wides, each aimed at the points with its lens fitted to WIDE_MARGIN
     (fit_lens) up to WIDE_MAX_LENS_RATIO of the room lens: placed, down to
     WIDE_MIN_LENS_RATIO of the room lens (or its own lens when that is lower); the room
-    camera down to WIDE_MIN_LENS_RATIO; the room camera down to MIN_LENS_MM."""
+    camera down to MIN_LENS_MM."""
     floor, ceiling = room["lens"] * WIDE_MIN_LENS_RATIO, room["lens"] * WIDE_MAX_LENS_RATIO
     return [fit_lens(placed, points, aspect, min(floor, placed["lens"]), ceiling),
-            fit_lens(dict(room), points, aspect, floor, ceiling),
             fit_lens(dict(room), points, aspect, MIN_LENS_MM, ceiling)]
 
 

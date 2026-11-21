@@ -204,6 +204,55 @@ def test_frame_wide_warns_when_no_camera_holds_the_cast(tmp_path):
     assert len(result["log"]) == 1 and result["log"][0].startswith("WARN frame_wide s99: the cast reaches ")
 
 
+CAST_POINTS_SCRIPT = """
+import json, math
+import bpy
+from cf.rbx.blender.shots import cast_points
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+data = bpy.data.armatures.new("rig")
+rig = bpy.data.objects.new("rig", data)
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+body = data.edit_bones.new("Body")
+body.head, body.tail = (0, 0, 0), (0, 0, 1)
+arm = data.edit_bones.new("Arm")
+arm.head, arm.tail, arm.parent = (0, 0, 1), (0.6, 0, 1), body
+bpy.ops.object.mode_set(mode="OBJECT")
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0.35, 0, 1), scale=(0.6, 0.12, 0.12))
+sleeve = bpy.context.object
+sleeve.parent = rig
+sleeve.vertex_groups.new(name="Arm").add(range(len(sleeve.data.vertices)), 1.0, "REPLACE")
+sleeve.modifiers.new("rig", "ARMATURE").object = rig
+bone = rig.pose.bones["Arm"]
+bone.rotation_mode = "XYZ"
+for frame, raised in ((1, 0.0), (9, 0.0), (10, math.pi / 2)):
+    bone.rotation_euler = (raised, 0.0, 0.0)
+    bone.keyframe_insert("rotation_euler", frame=frame)
+props = []
+for name, x, hidden in (("prop.burger", 1.6, False), ("prop.spare", -3.0, True)):
+    prop = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(prop)
+    bpy.ops.mesh.primitive_cube_add(size=0.1, location=(x, 0.0, 0.5))
+    bpy.context.object.parent = prop
+    bpy.context.object.hide_render = hidden
+    props.append(prop)
+points = cast_points(scene, {"rig": rig}, 0, 10, props=props)
+print("RESULT" + json.dumps({"top": max(p[2] for p in points), "right": max(p[0] for p in points),
+                             "left": min(p[0] for p in points)}))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_cast_points_cover_deformed_meshes_over_the_shot_and_visible_props_only(tmp_path):
+    result = _run(tmp_path, CAST_POINTS_SCRIPT)
+    assert result["top"] > 1.5
+    assert result["right"] == pytest.approx(1.65, abs=0.01)
+    assert result["left"] > -0.1
+
+
 def _pov(tmp_path, geometry):
     script = POV_SCRIPT
     for key, value in geometry.items():
