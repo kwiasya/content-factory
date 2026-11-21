@@ -334,7 +334,7 @@ def gaps(sheet: dict, episode: dict) -> dict:
 
 
 def _s(x: float) -> str:
-    return f"{x:.6g}"
+    return f"{x:.6f}"
 
 
 def audio_graph(cues: list[dict], frames: int, fps: int, library) -> tuple[list[str], str]:

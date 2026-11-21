@@ -444,3 +444,14 @@ def test_credits_prefer_the_library_rights_and_read_a_nested_sidecar(tmp_path):
     sheet = _sheet(*(_cue(f"@music/{n}", at, kind="bed") for n, at in (("theme", 0), ("meme", 30), ("bare", 60))))
     assert [(c["title"], c["page_url"], c["licence"]) for c in sound.credits(sheet, lib, ep)] == [
         ("Theme", None, "ElevenLabs paid plan"), ("Meme", "https://example.test/m/", "own"), ("bare", None, "unknown")]
+
+
+@needs_ffmpeg
+def test_a_tiny_hand_edited_offset_still_mixes(tmp_path):
+    hit = _tone(tmp_path / "hit.wav", "anoisesrc=d=0.5:a=0.5")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.5, loudness=None))
+    ep = {"fps": 30, "shots": [_shot("s01", 60)]}
+    sheet = _sheet(_cue("@sfx/hit", 0, src_start=0.00001), _cue("@sfx/hit", 30, fade_out=0.00002))
+    sound.mix(sheet, lib, tmp_path / "mix.wav", ep)
+    with wave.open(str(tmp_path / "mix.wav")) as w:
+        assert w.getnframes() == 60 * 1600
