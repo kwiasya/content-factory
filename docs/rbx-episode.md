@@ -22,7 +22,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room, cast mark or set manifest is (or the manifest or the room has the wrong shape), one `timing not checked` warning names what is missing.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, one warning says the timing was not checked. A shot whose clip, room, cast mark or set manifest is missing (or whose manifest or room has the wrong shape) is skipped, and one `timing not checked for <shots>: missing <what>` warning at the end names the skipped shots and what they lack; every other shot is still checked.
 
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
@@ -73,11 +73,11 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 | `schema` | yes | `"cf-rbx-episode/2"` |
 | `series` | yes | `roblox-family` |
 | `format` | yes | `roblox-family` (the vertical Short) or `roblox-family-long` (the long video); the Format sets the layout and, from its `style.json` `pacing`, the length and median-shot ranges (Warnings) |
-| `aspect` | yes | `vertical` or `landscape`; the `letterbox` layout is `vertical` |
+| `aspect` | yes | `vertical` or `landscape`, fixed by the Format (`FORMAT_ASPECT`): `roblox-family` is `vertical`, `roblox-family-long` is `landscape`; the `letterbox` layout is `vertical` |
 | `fps` | yes | as in version 1 |
 | `layout` | yes | the Format's layout: `letterbox` for `roblox-family`, `full` for `roblox-family-long`. `full` gives the whole frame to the picture and burns no title |
 | `title` | `letterbox` only | as in version 1. In the `full` layout it is a problem: nothing is burned, and the upload carries the title |
-| `chapters` | no | non-empty list of chapters (below), in cut order |
+| `chapters` | no, `roblox-family-long` only (`CHAPTER_FORMATS`) | non-empty list of chapters (below), in cut order |
 | `part` | no | free text saying which part of an episode this file holds (a test cut, one chapter); a part skips the total-length warning only |
 | `shots` | yes | as in version 1 |
 | `notes` | no | free text |
@@ -88,7 +88,7 @@ A chapter is `{id, title, card}`:
 - `title`: the chapter's name for YouTube chapters, e.g. `Player One And A Half`;
 - `card`: the words of its chapter card, at most 4 words followed by 💀 or 😭, e.g. `Player 1.5 😭`.
 
-When an episode has `chapters`, every shot names one, the shots run through the chapters in their listed order, every chapter has at least one shot, and each chapter shows exactly one `chapter_card` insert (Insert). Without `chapters`, a shot's `chapter` and a `chapter_card` are problems.
+When an episode has `chapters`, every shot names one, the shots run through the chapters in their listed order, every chapter has at least one shot, and each chapter shows exactly one `chapter_card` insert (Insert). Without `chapters`, a shot's `chapter` and a `chapter_card` are problems, and so are `chapters` and `chapter_card` in a Format other than `roblox-family-long`. A `chapter_card` that starts on frame 0 of the episode warns: frame 0 stays clean, so the first card goes on a later frame or shot.
 
 The schema has no title card, cut file or flatten step: a chapter card is an overlay on a running shot, and the cut list is the shot list.
 
@@ -113,7 +113,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `inserts` | no | list of 2D inserts |
 | `sound` | no | list of sound hints for video-sound |
 | `chapter` | `/2` with `chapters` | the id of the chapter the shot belongs to |
-| `screens` | no, `/2` | list of `{surface, image, at}`: from frame `at`, the room's screen `surface` (Set `family_home`) shows `image`, a path relative to the episode folder; `at` is strictly increasing for each surface. A shot starts with every surface showing its default picture until its first entry |
+| `screens` | no, `/2` | list of `{surface, image, at}`: from frame `at`, the room's screen `surface` (Set `family_home`) shows `image`, a path relative to the episode folder; `at` is strictly increasing for each surface. Screens below |
 | `hold` | no, `/2` | the reason a shot is held longer than the Format's `max_hold_s` (Warnings), e.g. `"end screen space"` |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
@@ -186,6 +186,10 @@ The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.jso
 - **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`) and `tv_room_opening` (`living`, `lil`). A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
 - **Objects.** `desk_chair` `spin` turns the desk chair about its yaw, `lp` `spinning` turns the record, and `hoop_net` `swish` plays the net's swish.
 - **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
+  - **Default.** Each surface's default picture is `screens.<surface>.default` in the room's entry of the set manifest (a path relative to the manifest), which the set lane provides. A shot shows the default on a surface until its first `screens` entry for it, and all shot long when it has none.
+  - **No carry-over.** Nothing carries over from one shot to the next. A state that has to persist across shots is restated at `at: 0` in every shot that shows the surface, e.g. the TV `SLEEP` screen from 1.08 until it wakes in 5.18.
+  - **Lookup.** `episode.screen_image(shot, surface, frame, room)` gives the picture on a frame: the latest entry at or before it, else the default from the manifest room. The builder and the screen lane use it.
+  - **Checks.** The validator checks the surface names, the order of `at` and that each `image` is a path inside the episode folder. It does not check that the image or the default exists.
 
 ### Set state
 
@@ -236,6 +240,14 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 | `notes` | no | free text |
 
 **Clips and movement.** Clips are in place: the action library strips root motion, so a clip never moves the root. A few clips end with the body off the root (`sit_sofa`, `sit_idle`, `shock_jump_back`, `lie_floor`); their library entry gives `root_offset`, the hips' floor position on the last frame in the root's frame (metres at role scale 1.0, +Y the facing). A later shot that continues from one starts the character at the root plus that offset. A character starts the shot at its `mark` or `pos`. `path` moves the root. The builder moves it in a straight line, at an even speed, from the previous point (the start mark first) so that it reaches each point at that point's `at`; the walk or run clip plays on top of it. While the root is moving, the character faces the direction it is travelling; after the last point it turns to `facing` when one is given.
+
+**Leaving the room.** A shot has one room, and the `wide` camera frames that room. A character, or a prop with a path, leaves it by a path to the door's mark that may go on with `pos` points past the doorway, still in the shot's room coordinates. A `pos` is not bounded by the room's walls, so a point past a door mark is valid. The next shot, in the other room, picks the action up from that room's mark for the same door. The exits in `lbf-long-01`:
+
+- 1.24: the shot is in `living`. Big and Lil run to `lounge_passage` and on to a `pos` beyond it.
+- 2.22: the shot is in `hall`. The truck path goes to `lounge_passage` and stops on a `pos` just past it, facing `living`. Its parked spot in later `living` shots starts at `living`'s `lounge_passage` mark.
+- 3.19: the shot is in `big`. Lil, then Big, run to `big_door` and on past it.
+- 4.21: the shot is in `mom`. Mom walks to `mom_door` and on past it, with the brothers behind her.
+- 6.22: the shot is in `kitchen`. Both brothers shuffle to `kitchen_door` and on past it.
 
 `clip` takes two forms:
 
@@ -440,7 +452,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 ```
 
 - **Render output.** One directory per episode, `<dir>/frames/`, holds one PNG per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
-- **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
+- **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. It refuses an episode whose layout is not `letterbox`: rbxshort assembles letterbox Shorts, and a `full` long episode goes to rbxlong (lane L-C). The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
 - **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.

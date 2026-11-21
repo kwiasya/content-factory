@@ -664,15 +664,13 @@ def five_minutes(long_doc):
     for k in range(142):
         shot = copy.deepcopy(base[k % len(base)])
         shot["id"] = f"s{k + 1:03d}"
-        if k:
+        if k != 2:
             shot.pop("inserts", None)
         shots.append(shot)
     closing = copy.deepcopy(base[2])
     closing.update(id="c01", frames=330, hold="the YouTube end screen needs 5-20 s of stable space")
     del closing["inserts"]
     shots.append(closing)
-    shots[0]["inserts"] = copy.deepcopy(base[2]["inserts"])
-    shots[0]["inserts"][0]["frames"] = 36
     del long_doc["part"]
     long_doc["shots"] = shots
     return long_doc
@@ -789,3 +787,53 @@ def test_chapter_card_constants_are_the_long_format_tokens():
     card = ep.format_style("roblox-family-long")["chapter_card"]
     assert (card["frames"], card["max_words"], tuple(card["emoji"])) == (
         ep.CHAPTER_CARD_FRAMES, ep.CARD_MAX_WORDS, ep.TITLE_EMOJI)
+
+
+def test_hold_and_day_night_warnings_name_a_shot_without_id(long_doc):
+    del long_doc["part"]
+    shot = long_doc["shots"][5]
+    shot["frames"] = 200
+    del shot["id"]
+    f = ep.validate(long_doc)
+    assert any(p.startswith("shots[5]: missing field 'id'") for p in f.problems), f.problems
+    assert "shots[5]: holds 6.67 s, over 6 s; give hold its reason" in f.warnings
+
+
+def test_day_night_names_shots_without_ids(doc):
+    first, second = doc["shots"][0], doc["shots"][1]
+    first["inserts"] = [{"type": "day_night", "at": first["frames"] - 12, "frames": 24}]
+    del first["id"], second["id"]
+    has(doc, "shots[0] inserts[0] day_night", "next shot shots[1] must have the other light")
+
+
+def test_the_format_sets_the_aspect(long_doc):
+    long_doc["aspect"] = "vertical"
+    has(long_doc, "aspect 'vertical' must be 'landscape' for format roblox-family-long")
+
+
+def test_chapters_belong_to_the_long_format(doc):
+    doc.update(schema=ep.SCHEMA_V2, format="roblox-family", aspect="vertical",
+               chapters=[{"id": "one", "title": "One", "card": "One \U0001F480"}])
+    for shot in doc["shots"]:
+        shot["chapter"] = "one"
+    doc["shots"][1]["inserts"] = [{"type": "chapter_card", "at": 0, "frames": 36, "text": "One \U0001F480"}]
+    has(doc, "chapters are only for format roblox-family-long")
+    has(doc, "s02 inserts[0] chapter_card", "only for format roblox-family-long")
+
+
+def test_a_chapter_card_on_frame_0_warns(long_doc):
+    card = long_doc["shots"][2].pop("inserts")
+    long_doc["shots"][0]["inserts"] = card
+    f = ep.validate(long_doc)
+    assert f.problems == []
+    assert f.warnings == ["shots[0] s001 inserts[0] chapter_card: frame 0 stays clean; start the card later"]
+
+
+def test_screen_image_falls_back_to_the_manifest_default(long_doc):
+    shot = long_doc["shots"][2]
+    room = {"screens": {"tv": {"default": "screens/tv-off.png"}}}
+    shot["screens"] = [{"surface": "tv", "image": "screens/start.png", "at": 10}]
+    assert ep.screen_image(shot, "tv", 0, room) == "screens/tv-off.png"
+    assert ep.screen_image(shot, "tv", 10, room) == "screens/start.png"
+    assert ep.screen_image(shot, "tv", 85, room) == "screens/start.png"
+    assert ep.screen_image({"screens": []}, "tv", 5, {}) is None

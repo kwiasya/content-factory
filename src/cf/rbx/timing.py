@@ -136,42 +136,47 @@ def shot_warnings(shot: dict, marks: dict, library: ActionLibrary, fps: int) -> 
     return out
 
 
-def _gaps(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
-    clips, rooms, marks, sets = set(), set(), set(), set()
-    for shot in episode["shots"]:
-        manifest = manifests.get(shot["set"])
-        where = f'{shot["set"]}/{shot["room"]}'
-        floor = None
-        rooms_in = manifest.get("rooms") if isinstance(manifest, dict) else None
-        if not isinstance(rooms_in, dict):
-            sets.add(shot["set"])
-        elif shot["room"] not in rooms_in:
-            rooms.add(where)
-        elif not (isinstance(rooms_in[shot["room"]], dict)
-                  and isinstance(rooms_in[shot["room"]].get("floor_marks"), dict)):
-            rooms.add(f"{where} floor marks")
-        else:
-            floor = rooms_in[shot["room"]]["floor_marks"]
-        for entry in shot["cast"]:
-            clips.update(item["clip"] for item in _items(entry) if item["clip"] not in library.entries)
-            if floor is not None:
-                named = [entry.get("mark")] + [point.get("mark") for point in entry.get("path", ())]
-                marks.update(f"{where}/{m}" for m in named if m is not None and m not in floor)
-    return ([f"clip {c}" for c in sorted(clips)] + [f"room {r}" for r in sorted(rooms)]
-            + [f"mark {m}" for m in sorted(marks)] + [f"the {s} set manifest" for s in sorted(sets)])
+def _gaps(shot: dict, library: ActionLibrary, manifests: dict) -> list[str]:
+    """What the shot's timing needs and this Mac lacks: clips, its room, marks or its set manifest."""
+    manifest = manifests.get(shot["set"])
+    where = f'{shot["set"]}/{shot["room"]}'
+    rooms = manifest.get("rooms") if isinstance(manifest, dict) else None
+    clips = sorted({item["clip"] for entry in shot["cast"] for item in _items(entry)
+                    if item["clip"] not in library.entries})
+    gaps = [f"clip {c}" for c in clips]
+    if not isinstance(rooms, dict):
+        return gaps + [f"the {shot['set']} set manifest"]
+    room = rooms.get(shot["room"])
+    if room is None:
+        return gaps + [f"room {where}"]
+    if not (isinstance(room, dict) and isinstance(room.get("floor_marks"), dict)):
+        return gaps + [f"room {where} floor marks"]
+    named = {m for entry in shot["cast"]
+             for m in [entry.get("mark")] + [point.get("mark") for point in entry.get("path", ())] if m is not None}
+    return gaps + [f"mark {where}/{m}" for m in sorted(named - room["floor_marks"].keys())]
+
+
+def _sort_gaps(gaps: set[str]) -> list[str]:
+    order = ("clip ", "room ", "mark ", "the ")
+    return sorted(gaps, key=lambda g: (next(k for k, p in enumerate(order) if g.startswith(p)), g))
 
 
 def timing_warnings(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
     """Timing warnings of every shot, as ``"<shot>: <message>"``, against the room manifest of each shot's set
-    (``manifests``: set id to manifest, or None when it is missing). A clip, room, mark or set manifest that is missing,
-    or a manifest or room of the wrong shape, gives one ``timing not checked`` warning naming them instead."""
-    gaps = _gaps(episode, library, manifests)
-    if gaps:
-        return [f"timing not checked: missing {', '.join(gaps)}"]
-    out = []
+    (``manifests``: set id to manifest, or None when it is missing). The shots that need a clip, room, mark or set
+    manifest that is missing, or a manifest or room of the wrong shape, are skipped and named, with what is
+    missing, in one ``timing not checked`` warning at the end; every other shot is checked."""
+    out, skipped, missing = [], [], set()
     for shot in episode["shots"]:
+        gaps = _gaps(shot, library, manifests)
+        if gaps:
+            skipped.append(shot["id"])
+            missing.update(gaps)
+            continue
         marks = manifests[shot["set"]]["rooms"][shot["room"]]["floor_marks"]
         out += [f'{shot["id"]}: {w}' for w in shot_warnings(shot, marks, library, episode["fps"])]
+    if skipped:
+        out.append(f"timing not checked for {', '.join(skipped)}: missing {', '.join(_sort_gaps(missing))}")
     return out
 
 

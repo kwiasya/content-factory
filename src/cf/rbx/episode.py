@@ -27,6 +27,8 @@ SERIES = ("roblox-family",)
 FPS = (30, 60)
 LAYOUTS = ("letterbox", "full")
 FORMAT_LAYOUT = {"roblox-family": "letterbox", "roblox-family-long": "full"}
+FORMAT_ASPECT = {"roblox-family": "vertical", "roblox-family-long": "landscape"}
+CHAPTER_FORMATS = ("roblox-family-long",)
 FORMATS = tuple(FORMAT_LAYOUT)
 ASPECTS = ("vertical", "landscape")
 
@@ -268,6 +270,20 @@ def _one_of(values) -> str:
     return ", ".join(str(v) for v in values)
 
 
+def _where(i: int, shot: Any) -> str:
+    sid = shot.get("id") if isinstance(shot, dict) else None
+    return f"shots[{i}]" + (f" {sid}" if isinstance(sid, str) else "")
+
+
+def screen_image(shot: dict, surface: str, frame: int, room: dict) -> str | None:
+    """The image ``surface`` shows on ``frame`` of ``shot``: its latest ``screens`` entry at or before the frame,
+    else the room manifest's ``screens.<surface>.default`` (None when the manifest gives none)."""
+    shown = [e for e in shot.get("screens", ()) if e["surface"] == surface and e["at"] <= frame]
+    if shown:
+        return max(shown, key=lambda e: e["at"])["image"]
+    return room.get("screens", {}).get(surface, {}).get("default")
+
+
 def _inside(path: Any) -> bool:
     return (isinstance(path, str) and bool(path.strip()) and not Path(path).is_absolute()
             and ".." not in Path(path).parts)
@@ -304,6 +320,7 @@ class _Check:
     def __init__(self, v2: bool = False) -> None:
         self.f = Findings()
         self.v2 = v2
+        self.fmt: str | None = None
 
     def bad(self, where: str, msg: str) -> None:
         self.f.problems.append(f"{where}: {msg}" if where else msg)
@@ -427,7 +444,7 @@ def validate(doc: dict) -> Findings:
         c.bad("", f"fps {fps!r} must be a whole number, one of {_one_of(FPS)}")
     fmt = None
     if v2:
-        fmt = _format(c, doc, layout_ok)
+        fmt = c.fmt = _format(c, doc, layout_ok)
     if v2 and doc.get("layout") == "letterbox" and "title" not in doc:
         c.bad("", "missing field 'title' (the letterbox layout burns it)")
     if not v2 or doc.get("layout") == "letterbox":
@@ -473,6 +490,10 @@ def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
         c.bad("", f"layout {doc['layout']!r} must be {FORMAT_LAYOUT[fmt]!r} for format {fmt}")
     if doc.get("layout") == "letterbox" and doc.get("aspect") == "landscape":
         c.bad("", "the letterbox layout is vertical; aspect must be 'vertical'")
+    if doc.get("aspect") in ASPECTS and doc["aspect"] != FORMAT_ASPECT[fmt]:
+        c.bad("", f"aspect {doc['aspect']!r} must be {FORMAT_ASPECT[fmt]!r} for format {fmt}")
+    if "chapters" in doc and fmt not in CHAPTER_FORMATS:
+        c.bad("", f"chapters are only for format {_one_of(CHAPTER_FORMATS)}")
     return fmt
 
 
@@ -536,16 +557,17 @@ def _day_night(c: _Check, shots: list) -> None:
             if not (isinstance(ins, dict) and ins.get("type") == "day_night"
                     and _int(ins.get("at")) and _int(ins.get("frames"))):
                 continue
-            w = f"shots[{i}] {shot['id']} inserts[{j}] day_night"
+            w = f"{_where(i, shot)} inserts[{j}] day_night"
             after = shots[i + 1] if i + 1 < len(shots) else None
             if after is None:
                 c.bad(w, "needs a next shot to cut to")
                 continue
+            name = after["id"] if isinstance(after.get("id"), str) else f"shots[{i + 1}]"
             if after.get("light", "day") == shot.get("light", "day"):
-                c.bad(w, f"the next shot {after['id']} must have the other light")
+                c.bad(w, f"the next shot {name} must have the other light")
             spill = ins["at"] + ins["frames"] - shot["frames"]
             if spill > after["frames"]:
-                c.bad(w, f"runs {spill} frames into {after['id']}, which has {after['frames']}")
+                c.bad(w, f"runs {spill} frames into {name}, which has {after['frames']}")
 
 
 def _title(c: _Check, title: Any) -> None:
@@ -565,7 +587,7 @@ def _title(c: _Check, title: Any) -> None:
 
 def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -> int | None:
     sid = shot.get("id") if isinstance(shot, dict) else None
-    where = f"shots[{i}]" + (f" {sid}" if isinstance(sid, str) else "")
+    where = _where(i, shot)
     if not c.obj(shot, where, SHOT_KEYS_V2 if c.v2 else SHOT_KEYS):
         return None
     if c.ident(shot, "id", where):
@@ -917,6 +939,9 @@ def _inserts(c: _Check, shot: dict, s: _Shot, chapters: dict | None) -> None:
 def _chapter_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | None) -> None:
     if "frames" in ins and ins["frames"] != CHAPTER_CARD_FRAMES:
         c.bad(w, f"frames {ins['frames']!r} must be {CHAPTER_CARD_FRAMES}")
+    if c.fmt is not None and c.fmt not in CHAPTER_FORMATS:
+        c.bad(w, f"a chapter_card is only for format {_one_of(CHAPTER_FORMATS)}")
+        return
     if chapters is None:
         c.bad(w, "a chapter_card needs the episode's chapters")
         return
@@ -966,7 +991,11 @@ def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, 
     hold = tokens["max_hold_s"]
     for i, (shot, n) in enumerate(zip(shots, lengths)):
         if hold is not None and n / fps > hold and "hold" not in shot:
-            c.warn(f"shots[{i}] {shot['id']}", f"holds {n / fps:.2f} s, over {hold:g} s; give hold its reason")
+            c.warn(_where(i, shot), f"holds {n / fps:.2f} s, over {hold:g} s; give hold its reason")
     first = shots[0]
+    inserts = first.get("inserts")
+    for j, ins in enumerate(inserts if isinstance(inserts, list) else ()):
+        if isinstance(ins, dict) and ins.get("type") == "chapter_card" and ins.get("at") == 0:
+            c.warn(f"{_where(0, first)} inserts[{j}] chapter_card", "frame 0 stays clean; start the card later")
     if first.get("camera") != OPENING_CAMERA:
         c.warn("shots[0]", f"camera {first.get('camera')!r}: frame 0 opens on {OPENING_CAMERA} in motion")

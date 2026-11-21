@@ -34,6 +34,8 @@ def check_frames(frames_dir: Path, total: int) -> None:
 
 def assembler_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None) -> dict:
     """Props for rbxshort.mjs with absolute paths; checks the frames directory first."""
+    if episode.get("layout", "letterbox") != "letterbox":
+        raise ValueError("rbxshort assembles letterbox Shorts; long uses rbxlong")
     check_frames(frames_dir, sum(shot["frames"] for shot in episode["shots"]))
     inserts, start = [], 0
     for shot in episode["shots"]:

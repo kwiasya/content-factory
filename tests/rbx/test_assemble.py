@@ -65,3 +65,9 @@ def test_cli_writes_props_for_a_valid_episode(tmp_path, capsys):
     (frames / f"{total - 1:04d}.png").unlink()
     assert cli.main(["props", str(tmp_path), "--frames", str(frames), "--out", str(out)]) == 1
     assert f"missing [{total - 1}]" in capsys.readouterr().out
+
+
+def test_rbxshort_refuses_a_long_episode(tmp_path):
+    frames = _frames(tmp_path / "frames", range(7))
+    with pytest.raises(ValueError, match="rbxshort assembles letterbox Shorts; long uses rbxlong"):
+        assembler_props({**EPISODE, "layout": "full"}, tmp_path, frames, None)

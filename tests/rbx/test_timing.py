@@ -80,10 +80,15 @@ def test_timing_reads_each_shot_from_its_own_set_manifest():
 def test_missing_rooms_manifests_and_clips_give_one_warning_instead_of_a_crash():
     from cf.rbx.timing import timing_warnings
 
-    episode = _episode(_shot("house", "kitchen"), _shot("house", "yard"), _shot("family_home", "living"),
-                       _shot("house", "kitchen", clip="jump"))
+    jump = _shot("house", "kitchen", clip="jump")
+    jump["id"] = "jumper"
+    checked = _shot("house", "kitchen")
+    checked["cast"][0]["speed"] = 1.0
+    episode = _episode(checked, _shot("house", "yard"), _shot("family_home", "living"), jump)
     assert timing_warnings(episode, LIBRARY, {"house": HOUSE, "family_home": None}) == [
-        "timing not checked: missing clip jump, room house/yard, the family_home set manifest"]
+        "house-kitchen: big_bro walk_in steps at 0.50 m/s but the path moves 0.90 m/s on frames 0-60",
+        "timing not checked for house-yard, family_home-living, jumper: "
+        "missing clip jump, room house/yard, the family_home set manifest"]
 
 
 def test_a_mark_missing_from_the_manifest_gives_the_warning_instead_of_a_crash():
@@ -93,7 +98,7 @@ def test_a_mark_missing_from_the_manifest_gives_the_warning_instead_of_a_crash()
     shot["cast"][0]["path"] = [{"mark": "sofa_arm", "at": 30}]
     shot["cast"].append({"role": "lil_bro", "pose": "stand", "mark": "rug"})
     assert timing_warnings(_episode(shot), LIBRARY, {"house": HOUSE}) == [
-        "timing not checked: missing mark house/kitchen/rug, mark house/kitchen/sofa_arm"]
+        "timing not checked for house-kitchen: missing mark house/kitchen/rug, mark house/kitchen/sofa_arm"]
 
 
 def test_a_manifest_of_the_wrong_shape_gives_the_warning_instead_of_a_crash():
@@ -101,4 +106,5 @@ def test_a_manifest_of_the_wrong_shape_gives_the_warning_instead_of_a_crash():
 
     episode = _episode(_shot("house", "kitchen"), _shot("family_home", "living"))
     assert timing_warnings(episode, LIBRARY, {"house": [], "family_home": {"rooms": {"living": {}}}}) == [
-        "timing not checked: missing room family_home/living floor marks, the house set manifest"]
+        "timing not checked for house-kitchen, family_home-living: "
+        "missing room family_home/living floor marks, the house set manifest"]
