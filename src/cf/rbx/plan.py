@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from cf.rbx.episode import POS_FACING_DEG, SET_STATE_TWEEN_S
+from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S
 
 BLEND_FRAMES = 3
 TURN_FRAMES = 6
@@ -105,6 +105,21 @@ def keyed(entries: list[dict], f: int, field: str):
             break
         value = entry[field]
     return value
+
+
+def unbuildable(shots: list[dict], faces: dict) -> list[str]:
+    """Why the builder cannot build these shots: guest roles, and face keys without a decal file.
+
+    ``faces`` maps face keys to decal paths (the faces manifest).
+    """
+    guests = sorted({f'{shot["id"]} {entry["role"]}' for shot in shots for entry in shot["cast"]
+                     if entry["role"] not in FAMILY_ROLES})
+    keys = {face["key"] for shot in shots for entry in shot["cast"] for face in entry.get("faces", ())}
+    missing = sorted(key for key in keys if key not in faces or not faces[key].is_file())
+    reasons = [f"guest role not buildable yet: {guest}" for guest in guests]
+    if missing:
+        reasons.append(f"no face decal drawn yet for: {', '.join(missing)}")
+    return reasons
 
 
 def tween_frames(fps: int) -> int:

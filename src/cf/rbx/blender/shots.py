@@ -12,8 +12,6 @@ from cf.rbx.episode import CAMERAS, FPS, IMPULSES, ROLE_SCALE
 
 from .clock import bf
 
-# Each tuple is (camera offset from the world-space aim point in metres, lens in mm).
-# Zero bearing puts the camera on the -Y side of the aim point.
 CAMERA_FRAMING = {
     "wide": ((0.0, -4.0, 0.13), 38),
     "floor": ((-0.2, -2.5, -0.67), 32),
@@ -29,7 +27,6 @@ OTS_OFFSET = (0.75, 0.42, 0.08)
 POV_OFFSET = (0.34, 0.0, 0.8, 0.9)
 DOORWAY_OFFSET = (3.25, 0.38, 1.35, 1.2)
 
-# (Offset along camera right, offset along camera up, lens multiplier).
 _REST = (0.0, 0.0, 1.0)
 _IMPULSE_SAMPLES = {
     "shake": ((-0.042, 0.028, 1.0), (0.032, -0.019, 1.0), (-0.017, 0.008, 1.0), _REST),

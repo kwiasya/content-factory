@@ -69,7 +69,6 @@ const ring = (inner: number, outer: number, label: string): Point[] => rim.map((
 const inner = ring(0.21, 0.43, "inner");
 const middle = ring(0.56, 0.79, "middle");
 
-// Adjacent pieces share the same vertices, including the four corners of the picture.
 const shards = rim.flatMap((edge, index) => {
   const next = (index + 1) % rim.length;
   const pieces: Point[][] = [
@@ -133,7 +132,6 @@ export const DayNight = ({ offset, frames }: { offset: number; frames: number })
   const progress = offset < cut
     ? 0.5 * offset / cut
     : 0.5 + 0.5 * (offset - cut) / Math.max(1, frames - 1 - cut);
-  // Opaque over the entire window at the cut. Both ends of the sweep clear the plate.
   const x = interpolate(progress, [0, 0.5, 1], [-1830, -365, 1110], { easing: Easing.inOut(Easing.quad) });
   return (
     <svg width="100%" height="100%" viewBox="0 0 1080 1290" style={{ position: "absolute", inset: 0 }}>

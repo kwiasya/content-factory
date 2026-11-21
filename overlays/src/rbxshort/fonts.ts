@@ -8,7 +8,6 @@ const pendingFonts = new Map<boolean, Promise<unknown>>();
 export const loadFonts = (local: boolean): Promise<unknown> => {
   const pending = pendingFonts.get(local);
   if (pending) return pending;
-  // Title and card use different weights of the same variable font.
   const faces = [
     new FontFace(fonts.title.family, `url("${local ? staticFile(fonts.title.file) : sources.title.url}")`, {
       weight: `${fonts.title.weight} ${fonts.card.weight}`,

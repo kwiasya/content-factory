@@ -284,6 +284,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide; pick a `path` timing or a clip `speed` so that the path speed is `travel_mps` × the role scale × `speed`.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
 - **Not built yet:** guest roles (the cast lane builds the family roles only), `look_at`, sound hints, room practicals.
+- **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
 
 ## Prop library
 

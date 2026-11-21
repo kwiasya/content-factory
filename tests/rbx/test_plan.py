@@ -11,6 +11,7 @@ from cf.rbx.plan import (
     room_camera,
     root_track,
     set_state_keys,
+    unbuildable,
 )
 
 MARKS = {
@@ -90,3 +91,15 @@ def test_room_camera_keeps_the_horizontal_field_of_view_on_a_vertical_sensor():
     plan = room_camera(camera, (1080, 1290))
     assert plan["lens"] == pytest.approx(26 * 1080 / 1290)
     assert plan["location"] == (0, -3, 2)
+
+
+def test_guests_and_undrawn_faces_are_refused_up_front(tmp_path):
+    (tmp_path / "neutral.png").write_bytes(b"png")
+    faces = {"neutral": tmp_path / "neutral.png", "smile": tmp_path / "smile.png"}
+    shots = [{"id": "s01", "cast": [{"role": "big_bro", "faces": [{"key": "neutral", "at": 0}]}]}]
+    assert unbuildable(shots, faces) == []
+    shots.append({"id": "s02", "cast": [
+        {"role": "noob"},
+        {"role": "lil_bro", "faces": [{"key": "smile", "at": 0}, {"key": "sob", "at": 4}]}]})
+    assert unbuildable(shots, faces) == ["guest role not buildable yet: s02 noob",
+                                         "no face decal drawn yet for: smile, sob"]

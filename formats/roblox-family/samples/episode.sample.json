@@ -634,6 +634,14 @@
           "at": 40,
           "hint": "cabinet click"
         }
+      ],
+      "inserts": [
+        {
+          "type": "day_night",
+          "at": 36,
+          "frames": 24,
+          "notes": "clouds cover the window on the cut into s15, which opens at night"
+        }
       ]
     },
     {
@@ -646,18 +654,19 @@
       "inserts": [
         {
           "type": "time_card",
-          "at": 0,
-          "frames": 30,
-          "text": "5 minutes later"
+          "at": 12,
+          "frames": 18,
+          "text": "That night"
         }
       ],
       "sound": [
         {
           "kind": "stinger",
-          "at": 0,
+          "at": 12,
           "hint": "spongebob time card"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s16",
@@ -682,7 +691,8 @@
           ],
           "mark": "tv_cabinet"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s17",
@@ -722,7 +732,8 @@
           "kind": "hit",
           "at": 24
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s18",
@@ -754,7 +765,8 @@
           "at": 0,
           "hint": "dramatic"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s19",
@@ -809,7 +821,8 @@
           "at": 0,
           "hint": "victory"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s20",
@@ -865,7 +878,8 @@
           "kind": "stinger",
           "at": 26
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s21",
@@ -894,7 +908,8 @@
           "role": "big_bro",
           "hint": "uh oh"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s22",
@@ -935,7 +950,8 @@
           "held_by": "big_bro",
           "hand": "right"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s23",
@@ -1009,7 +1025,8 @@
           "kind": "hit",
           "at": 30
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s24",
@@ -1054,7 +1071,8 @@
           "role": "mom",
           "hint": "mmm"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s25",
@@ -1099,7 +1117,8 @@
           "at": 24,
           "hint": "glass"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s26",
@@ -1137,7 +1156,8 @@
           "at": 0,
           "hint": "sad violin"
         }
-      ]
+      ],
+      "light": "night"
     },
     {
       "id": "s27",
@@ -1164,7 +1184,8 @@
           "kind": "hit",
           "at": 12
         }
-      ]
+      ],
+      "light": "night"
     }
   ]
 }

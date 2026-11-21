@@ -42,7 +42,7 @@ def test_decals_are_distinct_rgba_art_with_clear_edges(library):
             assert decal.mode == "RGBA"
             alpha = decal.getchannel("A")
             assert alpha.getextrema() == (0, 255)
-            assert any(alpha.histogram()[1:255])  # antialiased contours
+            assert any(alpha.histogram()[1:255])
             left, top, right, bottom = alpha.getbbox()
             assert 32 <= left < right <= 480
             assert 32 <= top < bottom <= 480

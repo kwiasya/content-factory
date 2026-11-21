@@ -24,7 +24,6 @@ from cf.research.store import local_root
 
 HEAD_PX = 128
 DECAL_PX = 512
-# Draw at twice the decal resolution. Coordinates refer to the 128 px head.
 _SCALE = 2 * DECAL_PX // HEAD_PX
 
 INK = "#130f11"
@@ -95,7 +94,6 @@ def _plain_eyes(d: _Decal, *, y: float = 52) -> None:
 
 
 def _drop(d: _Decal, x: float, y: float, *, size: float = 1) -> None:
-    # The pointed end sits slightly toward screen-left.
     d.shape(
         (x - 2 * size, y - 13 * size),
         (x + 2 * size, y - 8 * size, x + 8 * size, y - 1 * size, x + 7 * size, y + 4 * size),
@@ -427,8 +425,6 @@ _BASE_FACES = {
     "begging": _Face(_begging, "closed", ("pleading", "puppy-eyes")),
 }
 
-# Explicit alternate poses share the base drawing around the mouth. Their ids
-# are asset keys. Episode data continues to use the frozen base FACE_KEYS_EP1.
 _VARIANTS: dict[str, tuple[str, str, Callable[[_Decal], None]]] = {
     "suspicious_open": ("suspicious", "open", lambda d: _suspicious(d, opened=True)),
     "scream_closed": ("scream", "closed", lambda d: _scream(d, mouth="closed")),

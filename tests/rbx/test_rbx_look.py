@@ -98,7 +98,6 @@ def _mock_render(monkeypatch, *, fail_on=None):
 
     def render(**kwargs):
         assert kwargs == {"scene": "Test", "write_still": True}
-        # Simulate Blender writing before failing to finish the current still.
         Path(scene.render.filepath).write_text(str(scene.frame_current))
         return {"CANCELLED"} if fail_on == scene.frame_current else {"FINISHED"}
 

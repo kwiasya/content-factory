@@ -51,7 +51,7 @@ from cf.rbx.blender.look import apply_look
 from cf.rbx.blender.props import hide_unlisted, room_anchors, stage_prop
 from cf.rbx.blender.render import render_frames
 from cf.rbx.blender.shots import contact_sheet, make_camera, rig_heads
-from cf.rbx.episode import FAMILY_ROLES, episode_path as episode_file, load, validate
+from cf.rbx.episode import episode_path as episode_file, load, validate
 from cf.rbx.props import PropSpec, load_props
 
 SERIES = library_dir().parent
@@ -193,8 +193,6 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, house: dict, lib
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
     rigs, switches = {}, []
     for entry in shot["cast"]:
-        if entry["role"] not in FAMILY_ROLES:
-            raise ValueError(f'{shot["id"]}: guest role {entry["role"]!r} is not buildable yet')
         character = append_character(entry["role"])
         if "outfit" in entry:
             set_outfit(character, entry["outfit"])
@@ -233,6 +231,10 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     library = load_library()
     faces = load_faces()
     props = load_props()
+    chosen = [clock.shots[shot_id] for shot_id in clock.order if not shots or shot_id in shots]
+    reasons = plan.unbuildable(chosen, faces)
+    if reasons:
+        raise ValueError("cannot build these shots:\n" + "\n".join(reasons))
     rendered = []
     for shot_id in clock.order:
         if shots and shot_id not in shots:

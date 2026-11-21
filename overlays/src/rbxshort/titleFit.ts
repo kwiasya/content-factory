@@ -5,7 +5,6 @@ const fitSize = (lines: string[], width: number, maxSize: number, measure: Measu
   const guess = Math.min(maxSize, (maxSize * width) / widest);
   if (lines.every((line) => measure(line, guess) <= width)) return guess;
 
-  // Browser glyph metrics can vary with the font size. Verify the proposed size.
   let low = 0;
   let high = guess;
   for (let step = 0; step < 12; step++) {
@@ -34,7 +33,6 @@ export const fitTitle = (
     const candidate = [words.slice(0, index).join(" "), words.slice(index).join(" ")];
     const candidateSize = fitSize(candidate, width, maxSize, measure);
     if (candidateSize > best.size) best = { rows: candidate, size: candidateSize };
-    // Keep the lines balanced even after both can use the maximum size.
     else if (candidateSize === best.size && best.rows.length === 2) {
       const imbalance = (lines: string[]) => Math.abs(measure(lines[0], maxSize) - measure(lines[1], maxSize));
       if (imbalance(candidate) < imbalance(best.rows)) best = { rows: candidate, size: candidateSize };
