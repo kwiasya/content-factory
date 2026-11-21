@@ -1,0 +1,118 @@
+"""Read the Bacon Hair action catalogue without importing Blender.
+
+Frames in the catalogue are zero-based and inclusive at 30 fps. A looping
+action has a repeated seam key at the end of its range. Episode cast entries
+can look up either a clip or a held pose through :meth:`ActionLibrary.resolve`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Mapping
+
+from cf.rbx.episode import BONES, FPS, ID, SKELETON
+
+SCHEMA = "cf-rbx-action-library/1"
+ACTION_FPS = 30
+
+
+def library_dir() -> Path:
+    root = Path(os.environ.get("CF_LOCAL_ROOT", "~/Movies/content-factory")).expanduser()
+    return root / "channels" / "roblox-family" / "actions"
+
+
+@dataclass(frozen=True)
+class Marker:
+    """An action-local event, optionally located at a named joint's head."""
+
+    name: str
+    frame: int
+    bone: str | None = None
+
+
+@dataclass(frozen=True)
+class ActionSpec:
+    id: str
+    kind: str
+    action: str
+    source_file: str
+    source_action: str | None
+    licence: str
+    frame_range: tuple[int, int]
+    loop: bool
+    markers: tuple[Marker, ...]
+    tags: tuple[str, ...]
+    preview: str
+    notes: str = ""
+
+    def frame_at(self, shot_frame: int, *, fps: int = ACTION_FPS) -> float:
+        """Map a shot frame to the source. Loop clips wrap and one-shots hold."""
+        if type(shot_frame) is not int or shot_frame < 0 or fps not in FPS:
+            raise ValueError("expected a nonnegative whole shot frame at 30 or 60 fps")
+        start, end = self.frame_range
+        offset = shot_frame * ACTION_FPS / fps
+        return start + (offset % (end - start) if self.loop else min(offset, end - start))
+
+
+@dataclass(frozen=True)
+class ActionLibrary:
+    path: Path
+    entries: Mapping[str, ActionSpec]
+
+    @property
+    def blend_path(self) -> Path:
+        return self.path.with_name("actions.blend")
+
+    def resolve(self, *, clip: str | None = None, pose: str | None = None) -> ActionSpec:
+        """Resolve the clip/pose fields of an episode cast entry."""
+        if (clip is None) == (pose is None):
+            raise ValueError("provide exactly one clip or pose")
+        kind, action_id = ("clip", clip) if clip is not None else ("pose", pose)
+        entry = self.entries[action_id]
+        if entry.kind != kind:
+            raise ValueError(f"{action_id!r} is a {entry.kind}, expected a {kind}")
+        return entry
+
+
+def _read_entry(raw: dict) -> ActionSpec:
+    action_id = raw["id"]
+    kind = raw["kind"]
+    start, end = raw["frame_range"]
+    loop = raw["loop"]
+    if not ID.fullmatch(action_id) or kind not in ("clip", "pose"):
+        raise ValueError(f"invalid action id or kind for {action_id!r}")
+    if (type(start) is not int or type(end) is not int or start != 0
+            or end < start or (start == end) != (kind == "pose")
+            or type(loop) is not bool or (loop and kind == "pose")):
+        raise ValueError(f"{action_id}: invalid frame range or loop flag")
+    markers = tuple(Marker(**marker) for marker in raw["markers"])
+    if any(type(marker.frame) is not int or not start <= marker.frame <= end
+           or not ID.fullmatch(marker.name)
+           or (marker.bone is not None and marker.bone not in BONES) for marker in markers):
+        raise ValueError(f"{action_id}: invalid marker name, frame, or bone")
+    if len({marker.name for marker in markers}) != len(markers):
+        raise ValueError(f"{action_id}: duplicate marker name")
+    return ActionSpec(**{**raw, "frame_range": (start, end), "markers": markers,
+                         "tags": tuple(raw["tags"])})
+
+
+def load_library(path: str | Path | None = None) -> ActionLibrary:
+    """Load a library.json path or a directory containing the catalogue."""
+    path = Path(path).expanduser() if path is not None else library_dir()
+    if path.is_dir():
+        path = path / "library.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(doc, dict) or doc.get("schema") != SCHEMA
+            or doc.get("skeleton") != SKELETON or doc.get("fps") != ACTION_FPS):
+        raise ValueError(f"{path}: unexpected action library schema, skeleton, or frame rate")
+    entries = {}
+    for raw in doc["entries"]:
+        entry = _read_entry(raw)
+        if entry.id in entries:
+            raise ValueError(f"{path}: duplicate action id {entry.id!r}")
+        entries[entry.id] = entry
+    return ActionLibrary(path, MappingProxyType(entries))
