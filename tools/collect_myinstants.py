@@ -16,7 +16,8 @@ from pathlib import Path
 from cf.research.store import shared_root
 
 SITE = "https://www.myinstants.com"
-UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+UA = "Mozilla/5.0 (compatible; sound-library-collector/1.0; sequential, rate-limited)"
+RETRY = {403, 408, 425, 429}
 BLOCK = re.compile(r'<div class="instant">(.*?)<div class="result-page-instant-sharebox"', re.S)
 PLAY = re.compile(r"play\('([^']+)'")
 LINK = re.compile(r'<a href="(/[^"]*/instant/[^"]+)"[^>]*class="instant-link[^"]*"[^>]*>(.*?)</a>', re.S)
@@ -83,47 +84,67 @@ def write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def on_site(url: str) -> bool:
+    u = urllib.parse.urlparse(url)
+    return u.scheme == "https" and u.netloc == urllib.parse.urlparse(SITE).netloc
+
+
 class Client:
     def __init__(self, delay: float):
         self.delay, self.last = delay, 0.0
 
-    def get(self, url: str, limit: int = MAX_BYTES) -> tuple[int, bytes]:
-        if urllib.parse.urlparse(url).netloc != urllib.parse.urlparse(SITE).netloc:
+    def get(self, url: str, limit: int = MAX_BYTES, attempts: int = 5) -> tuple[int, bytes]:
+        if not on_site(url):
             raise ValueError(f"off-site url {url}")
-        for attempt in range(3):
+        for attempt in range(attempts):
             wait = self.last + self.delay - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             self.last = time.monotonic()
+            pause = 2.0 ** (attempt + 1)
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}),
                                             timeout=30) as r:
+                    if not on_site(r.geturl()):
+                        raise ValueError(f"redirected off-site to {r.geturl()}")
                     body = r.read(limit + 1)
                     if len(body) > limit:
                         raise ValueError(f"over {limit} bytes")
                     return r.status, body
             except urllib.error.HTTPError as e:
-                if e.code < 500 or attempt == 2:
+                if (e.code not in RETRY and e.code < 500) or attempt == attempts - 1:
                     return e.code, b""
+                after = e.headers.get("Retry-After", "") if e.headers else ""
+                pause = max(pause, min(float(after), 120.0)) if after.isdigit() else pause
             except (urllib.error.URLError, TimeoutError, ConnectionError):
-                if attempt == 2:
+                if attempt == attempts - 1:
                     raise
-            time.sleep(2 * (attempt + 1))
+            print(f"retry in {pause:.0f} s: {url}", file=sys.stderr)
+            time.sleep(pause)
         raise RuntimeError("unreachable")
 
 
-def crawl(client: Client, label: str, base: str, max_pages: int) -> list[dict]:
+def crawl(client: Client, label: str, base: str, max_pages: int) -> tuple[list[dict], bool]:
     items, page = [], 1
     while page <= max_pages:
         sep = "&" if "?" in base else "?"
-        status, body = client.get(base if page == 1 else f"{base}{sep}page={page}")
+        try:
+            status, body = client.get(base if page == 1 else f"{base}{sep}page={page}")
+        except (OSError, ValueError) as err:
+            print(f"{label} page {page}: {err}; keeping its old ranks", file=sys.stderr)
+            return items, False
+        if status not in (200, 404):
+            print(f"{label} page {page}: http {status}; keeping its old ranks", file=sys.stderr)
+            return items, False
         found = parse_list(body.decode("utf-8", "replace")) if status == 200 else []
         if not found:
-            break
+            if page == 1:
+                print(f"{label}: first page empty; keeping its old ranks", file=sys.stderr)
+            return items, page > 1
         items.extend(found)
         print(f"{label} page {page}: {len(found)}", file=sys.stderr)
         page += 1
-    return items
+    return items, True
 
 
 def load(pack: Path) -> dict:
@@ -166,8 +187,12 @@ def main(argv=None) -> int:
         sources.append((f"list:{path}", f"{SITE}/en/{path}/", int(n) if n else a.max_pages))
 
     found: dict[str, dict] = {}
+    complete: set[str] = set()
     for label, base, max_pages in sources:
-        for rank, item in enumerate(crawl(client, label, base, max_pages), 1):
+        items, done = crawl(client, label, base, max_pages)
+        if done:
+            complete.add(label)
+        for rank, item in enumerate(items, 1):
             entry = found.setdefault(item["mp3_url"], {**item, "ranks": {}})
             entry["ranks"].setdefault(label, rank)
     counts = {label: sum(label in e["ranks"] for e in found.values()) for label, _, _ in sources}
@@ -178,11 +203,14 @@ def main(argv=None) -> int:
     by_url = {u: r for r in rows for u in [r["mp3_url"], *(x["mp3_url"] for x in r.get("aliases", []))]}
     by_sha = {r["sha256"]: r for r in rows}
     taken = {r["rel"] for r in rows}
-    for r in rows:
-        r["ranks"] = {k: v for k, v in r.get("ranks", {}).items() if k not in counts}
+    fresh: dict[int, dict[str, int]] = {}
     for url, e in found.items():
         if url in by_url:
-            by_url[url]["ranks"].update(e["ranks"])
+            got = fresh.setdefault(id(by_url[url]), {})
+            for k, v in e["ranks"].items():
+                got[k] = min(v, got.get(k, v))
+    for r in rows:
+        r["ranks"] = {**{k: v for k, v in r.get("ranks", {}).items() if k not in complete}, **fresh.get(id(r), {})}
     todo = [e for u, e in found.items() if u not in by_url]
     print(f"already in pack: {len(found) - len(todo)}; to download: {len(todo)}")
     if a.dry_run:
