@@ -110,6 +110,58 @@ OPEN_TABLE = {
 }
 
 
+WIDE_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender.shots import frame_wide, wide_spread
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+for index, (location, scale) in enumerate(BOXES):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location, scale=scale)
+    bpy.context.object.name = f"wall_{index}"
+room = {"location": (0.0, -4.0, 1.8), "target": (0.0, 1.0, 0.4), "lens": 20.9}
+cast = [(x + dx, 1.0, z) for x in (CAST_X - 0.7, CAST_X + 0.7) for dx, z in ((0, 0), (0, 1.8), (-0.3, 1.1), (0.3, 1.1))]
+plan = frame_wide(scene, room, cast, 1080 / 1290, {f"wall_{i}" for i in range(len(BOXES))}, name="s99")
+print("RESULT" + json.dumps({"location": list(plan["location"]), "lens": plan["lens"],
+                             "spread": list(wide_spread(plan, cast, 1080 / 1290))}))
+"""
+
+
+WALL_FAR = ((1.5, -0.58, 1.5), (0.3, 0.04, 3.0))
+WALL_NEAR = ((1.5, -0.3, 1.5), (0.3, 0.2, 3.0))
+
+
+def _wide(tmp_path, cast_x, boxes):
+    return _run(tmp_path, WIDE_SCRIPT.replace("CAST_X", repr(cast_x)).replace("BOXES", repr(boxes)))
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_moves_in_on_the_cast_when_nothing_is_in_the_way(tmp_path):
+    result = _wide(tmp_path, 1.5, [((-3.0, -6.0, 1.5), (0.2, 0.2, 3.0))])
+    assert result["location"][1] > -3.0 and result["location"][2] < 1.8
+    assert result["lens"] == pytest.approx(20.9)
+    assert max(abs(v) for v in result["spread"]) <= 0.85 + 1e-6
+    assert result["log"] == []
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_keeps_a_wall_cleared_framing_that_holds_the_cast(tmp_path):
+    result = _wide(tmp_path, 1.5, [WALL_FAR])
+    assert result["location"][1] > -3.0
+    assert 20.9 * 0.8 <= result["lens"] < 20.9
+    assert max(abs(v) for v in result["spread"]) <= 0.85 + 1e-6
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_falls_back_to_the_room_camera_aimed_at_the_cast_behind_a_near_wall(tmp_path):
+    result = _wide(tmp_path, 1.5, [WALL_NEAR])
+    assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
+    assert result["lens"] >= 20.9 * 0.8
+    assert max(abs(v) for v in result["spread"]) <= 1.0
+    assert result["log"] == []
+
+
 def _pov(tmp_path, geometry):
     script = POV_SCRIPT
     for key, value in geometry.items():

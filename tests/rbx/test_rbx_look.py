@@ -18,6 +18,7 @@ from cf.rbx.blender.shots import (
     face_point,
     impulse_offsets,
     WIDE_MIN_SPAN_M,
+    frame_wide,
     plan_camera,
     wide_framing,
 )
@@ -330,19 +331,68 @@ def test_wide_frames_the_cast_from_the_room_camera_direction_and_fills_the_pictu
     room = [b - a for a, b in zip(_ROOM_WIDE["location"], _ROOM_WIDE["target"])]
     ahead = [b - a for a, b in zip(plan["location"], plan["target"])]
     cos = sum(a * b for a, b in zip(room, ahead)) / math.dist(room, (0, 0, 0)) / math.dist(ahead, (0, 0, 0))
-    assert cos == pytest.approx(1.0)
+    assert cos > 0.98
     assert plan["location"][2] < _ROOM_WIDE["location"][2]
     assert plan["lens"] == _ROOM_WIDE["lens"]
 
 
 def test_wide_on_one_child_stays_a_wide_shot():
     plan = wide_framing(_ROOM_WIDE, _body(0.0, 0.0, 1.3), _ASPECT)
-    depth = _seen(plan, (0.0, 0.0, 0.65))[2]
     tan_w = 18.0 / plan["lens"] * _ASPECT
-    assert 2 * depth * tan_w >= WIDE_MIN_SPAN_M - 1e-6
+    assert 2 * math.dist(plan["location"], (0.0, 0.0, 0.65)) * tan_w >= WIDE_MIN_SPAN_M - 1e-6
 
 
 def test_wide_never_rises_above_the_room_camera_for_a_spread_cast():
     cast = _body(-2.6, 2.0) + _body(2.6, 2.0)
     plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
     assert plan["location"][2] <= _ROOM_WIDE["location"][2] + 1e-9
+
+
+_FRAME_MARGIN = 0.85
+
+
+def _spread(plan, cast):
+    seen = [_seen(plan, p) for p in cast]
+    assert all(depth > 0 for _, _, depth in seen)
+    xs, ys = [x for x, _, _ in seen], [y for _, y, _ in seen]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def test_wide_centres_the_cast_in_perspective_and_fits_it_tightly_inside_the_margin():
+    cast = _body(-2.0, 1.6) + _body(-0.6, -1.4, 1.3)
+    plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
+    left, right, bottom, top = _spread(plan, cast)
+    assert abs(left + right) / 2 < 0.03 and abs(bottom + top) / 2 < 0.03
+    assert max(-left, right, -bottom, top) <= _FRAME_MARGIN + 1e-6
+    assert max(-left, right, -bottom, top) >= _FRAME_MARGIN - 0.1
+
+
+def test_wide_backs_off_along_the_room_direction_until_a_spread_cast_fits():
+    cast = _body(-1.8, 0.2) + _body(1.2, 0.9)
+    plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
+    assert max(abs(v) for v in _spread(plan, cast)) <= _FRAME_MARGIN + 1e-6
+    assert plan["lens"] == _ROOM_WIDE["lens"]
+    assert plan["location"][2] < _ROOM_WIDE["location"][2] - 0.1
+    tan_w = 18.0 / plan["lens"] * _ASPECT
+    assert _seen(plan, (-0.3, 0.55, 0.9))[2] > WIDE_MIN_SPAN_M / (2 * tan_w) + 0.2
+
+
+_LOW_ROOM = {"location": (0.0, -2.0, 1.3), "target": (0.0, 1.0, -0.6), "lens": 24.0}
+
+
+def test_wide_that_does_not_fit_under_the_height_cap_falls_back_to_a_framing_that_keeps_the_cast_in():
+    cast = _body(-2.2, 0.8) + _body(2.2, 0.8)
+    plan = wide_framing(_LOW_ROOM, cast, _ASPECT)
+    assert max(abs(v) for v in _spread(plan, cast)) <= 1.0
+    assert plan["location"][2] <= _LOW_ROOM["location"][2] + 1e-9
+
+
+def test_wide_height_cap_wins_over_the_minimum_span():
+    room = {"location": (0.0, -1.5, 1.4), "target": (0.0, 1.0, 0.2), "lens": 20.9}
+    plan = wide_framing(room, _body(0.0, 0.0, 1.3), _ASPECT)
+    assert plan["location"][2] <= room["location"][2] + 1e-9
+
+
+def test_wide_without_a_cast_keeps_the_room_camera():
+    assert wide_framing(_ROOM_WIDE, [], _ASPECT) == _ROOM_WIDE
+    assert frame_wide(None, _ROOM_WIDE, [], _ASPECT, set()) == _ROOM_WIDE
