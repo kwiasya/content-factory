@@ -344,7 +344,7 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
     kept clear of the room by clear_sightline without swings, joins wide_candidates
     and best_wide picks one, ranking a camera that cannot see every sight after those
     that can. A cast that still crops, or that no camera sees whole, prints a WARN
-    line. No points: the room camera.
+    line. The scene is left at the frame it was on. No points: the room camera.
     """
     points = [tuple(p) for p in points]
     if not points:
@@ -371,11 +371,13 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
                     break
         return seen[key]
 
+    current = scene.frame_current
     plan = best_wide(wide_candidates(room, cleared, points, aspect), points, aspect, blocked)
     overflow = _overflow(plan, points, aspect)
     if overflow > 1.0 or blocked(plan):
         print(f"WARN frame_wide {name}: the cast reaches {overflow:.2f} of the half frame"
               + (" and the room hides a face from the camera" if blocked(plan) else ""))
+    scene.frame_set(current)
     return plan
 
 

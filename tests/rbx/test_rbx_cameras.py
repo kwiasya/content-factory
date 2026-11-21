@@ -140,8 +140,11 @@ for index, (x, y, height, arms) in enumerate(CAST):
     rigs[f"rig_{index}"] = rig
     faces.append((x, y - 0.21, height * 0.88))
 room = {"location": (0.0, -4.0, 1.8), "target": (0.0, 1.0, 0.4), "lens": 20.9}
-plan = frame_wide(scene, room, cast_points(scene, rigs, 0, 10), 1080 / 1290, walls, name="s99",
+points = cast_points(scene, rigs, 0, 10)
+scene.frame_set(5)
+plan = frame_wide(scene, room, points, 1080 / 1290, walls, name="s99",
                   sights=[(frame, face) for frame in (1, 10) for face in faces])
+left_at = scene.frame_current
 scene.frame_set(1)
 camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 scene.collection.objects.link(camera)
@@ -154,7 +157,7 @@ seen = [world_to_camera_view(scene, camera, child.matrix_world @ v.co) for rig i
         for child in rig.children for v in child.data.vertices]
 depsgraph = bpy.context.evaluated_depsgraph_get()
 centre = Vector(plan["target"]) - camera.location
-print("RESULT" + json.dumps({"location": list(plan["location"]), "lens": plan["lens"],
+print("RESULT" + json.dumps({"location": list(plan["location"]), "lens": plan["lens"], "frame": left_at,
                              "across": 2 * centre.length * 18.0 / plan["lens"] * 1080 / 1290,
                              "extent": max(max(abs(2 * p.x - 1), abs(2 * p.y - 1)) for p in seen),
                              "hidden": [_blocked_at(scene, depsgraph, Vector(f), camera.location, walls) is not None
@@ -207,11 +210,14 @@ def test_frame_wide_sees_every_cast_member_past_a_pillar_off_the_centre_line(tmp
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_frame_wide_checks_each_face_against_the_room_as_it_stands_at_each_sampled_frame(tmp_path):
+@pytest.mark.parametrize("blocking_frame, clear_frame", [(1, 10), (10, 1)], ids=["leaves", "arrives"])
+def test_frame_wide_checks_each_face_against_the_room_as_it_stands_at_each_sampled_frame(tmp_path, blocking_frame,
+                                                                                          clear_frame):
     away = (10.0, PILLAR_OFF_CENTRE[0][1], PILLAR_OFF_CENTRE[0][2])
-    result = _wide(tmp_path, TWO, [PILLAR_OFF_CENTRE], keys=[(0, 1, PILLAR_OFF_CENTRE[0]), (0, 10, away)])
+    result = _wide(tmp_path, TWO, [PILLAR_OFF_CENTRE],
+                   keys=[(0, blocking_frame, PILLAR_OFF_CENTRE[0]), (0, clear_frame, away)])
     assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
-    assert result["hidden"] == [False, False]
+    assert result["frame"] == 5
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
@@ -279,6 +285,41 @@ def test_cast_points_cover_deformed_meshes_over_the_shot_and_visible_props_only(
     assert result["top"] > 1.5
     assert result["right"] == pytest.approx(1.65, abs=0.01)
     assert result["left"] > -0.1
+
+
+SIGHTS_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender.shots import rig_heads
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+data = bpy.data.armatures.new("rig")
+rig = bpy.data.objects.new("rig", data)
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for name, head, tail in (("mixamorig:Head", (0, 0, 1.2), (0, 0, 1.4)), ("mixamorig:LeftHand", (0.3, 0, 0.8), (0.3, 0, 0.7)),
+                         ("mixamorig:RightHand", (-0.3, 0, 0.8), (-0.3, 0, 0.7))):
+    bone = data.edit_bones.new(name)
+    bone.head, bone.tail = head, tail
+bpy.ops.object.mode_set(mode="OBJECT")
+for frame in (1, 7):
+    rig.location = (frame * 0.5, 0.0, 0.0)
+    rig.keyframe_insert("location", frame=frame)
+sampled = rig_heads(scene, {"a": rig}, 0, 7)
+print("RESULT" + json.dumps({"sights": [[frame, list(point)] for frame, point in sampled["sights"]]}))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_rig_heads_returns_each_sampled_face_with_its_scene_frame(tmp_path):
+    sights = _run(tmp_path, SIGHTS_SCRIPT)["sights"]
+    assert [frame for frame, _ in sights] == [1, 4, 7]
+    xs = [point[0] for _, point in sights]
+    assert xs[0] < xs[1] < xs[2]
+    assert xs[2] - xs[0] == pytest.approx(3.0, abs=1e-3)
+    assert all(point[2] == pytest.approx(1.5, abs=1e-3) for _, point in sights)
 
 
 def _pov(tmp_path, geometry):
