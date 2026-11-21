@@ -116,3 +116,44 @@ def test_steering_for_a_new_forward_leg_waits_until_backing_finishes():
     assert all(key.yaw == pytest.approx(0) for key in track[12:25])
     assert -math.pi / 2 < track[25].yaw < 0
     assert track[30].yaw == pytest.approx(-math.pi / 2)
+
+
+def _departure_speed(track, waypoint, stride, fps):
+    """Recover the one-sided endpoint speed from four samples of a cubic leg."""
+    origin = track[waypoint].location
+    d1, d2, d3 = (math.dist(origin, track[waypoint + i * stride].location) for i in (1, 2, 3))
+    return fps * (18 * d1 - 9 * d2 + 2 * d3) / 6
+
+
+@pytest.mark.parametrize("points", [
+    [(0, 0), (0, 3), (0, 1), (0, 2)],
+    [(0, 0), (0, 3), (2, 3), (2, 4)],
+])
+def test_forward_reverse_forward_reaches_zero_speed_on_both_sides_of_each_shift(points):
+    track = motion.vehicle_track(points, [0, 30, 48, 73], 30, 0.25, reverse=[False, True, False])
+    for waypoint, location in zip((30, 48), points[1:3]):
+        assert track[waypoint].location[:2] == pytest.approx(location)
+        for stride in (-1, 1):
+            assert _departure_speed(track, waypoint, stride, 30) == pytest.approx(0, abs=1e-10)
+        before, shift, after = (key.wheel_angle for key in track[waypoint-1:waypoint+2])
+        assert (shift - before) * (after - shift) < 0
+
+
+@pytest.mark.parametrize(("destination", "expected_speed"), [
+    ((0, 0), 0),
+    ((0.8, 0.4), 0),
+    ((2, 2), 2),
+])
+def test_forward_turn_only_stops_when_the_angle_exceeds_ninety_degrees(destination, expected_speed):
+    track = motion.vehicle_track([(0, 0), (0, 2), destination], [0, 30, 60], 30, 0.25)
+    for stride in (-1, 1):
+        assert _departure_speed(track, 30, stride, 30) == pytest.approx(expected_speed, abs=1e-10)
+    assert track[30].location == (0, 2, 0)
+    assert track[29].wheel_angle < track[30].wheel_angle < track[31].wheel_angle
+
+
+def test_speed_warnings_identify_only_legs_above_the_authored_speed_limit():
+    points = [(0, 0), (3, 4), (3, 4), (3, 4, 3), (2, 4, 3)]
+    assert motion.vehicle_speed_warnings(points, [10, 40, 42, 57, 72], 30, 5) == [
+        "vehicle leg on frames 42-57 averages 6.00 m/s (limit 5.00 m/s)"
+    ]

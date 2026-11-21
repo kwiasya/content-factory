@@ -26,6 +26,31 @@ def _xyz(point):
     return coords
 
 
+def _timed_points(points, at, fps):
+    points = [_xyz(p) for p in points]
+    at = list(at)
+    if len(at) != len(points) or len(at) < 2:
+        raise ValueError("expected one frame per waypoint, with at least two waypoints")
+    if not all(type(f) is int and f >= 0 for f in at) or any(b <= a for a, b in zip(at, at[1:])):
+        raise ValueError("waypoint frames must be strictly increasing non-negative integers")
+    if not isfinite(fps) or fps <= 0:
+        raise ValueError("fps must be positive and finite")
+    return points, at
+
+
+def vehicle_speed_warnings(points, at, fps, max_mps) -> list[str]:
+    """Report legs whose average speed between authored waypoints exceeds max_mps."""
+    points, at = _timed_points(points, at, fps)
+    if not isfinite(max_mps) or max_mps < 0:
+        raise ValueError("max_mps must be non-negative and finite")
+    warnings = []
+    for a, b, start, end in zip(points, points[1:], at, at[1:]):
+        speed = dist(a, b) * fps / (end - start)
+        if speed > max_mps:
+            warnings.append(f"vehicle leg on frames {start}-{end} averages {speed:.2f} m/s (limit {max_mps:.2f} m/s)")
+    return warnings
+
+
 def _leg_headings(legs, reverse):
     """Hold the nose through stops and reverse legs. Unwrap forward turns."""
     headings = []
@@ -62,26 +87,31 @@ def _steering(legs, at, reverse):
     return samples
 
 
+def _stop_waypoints(points, reverse):
+    """Treat holds, gear changes and turns sharper than a right angle as stops."""
+    stops = [True]
+    for i, (a, b, c) in enumerate(zip(points, points[1:], points[2:])):
+        dot = sum((y - x) * (z - y) for x, y, z in zip(a, b, c))
+        stops.append(a == b or b == c or reverse[i] != reverse[i + 1] or dot < 0)
+    return stops + [True]
+
+
 def vehicle_track(points, at, fps, wheel_radius, tow_offset=None, *, reverse=None):
     """Sample a timed polyline, inclusive of both end frames.
 
     Pass one zero-based integer frame per resolved XY/XYZ waypoint. The first
-    and last legs ease at takeoff and arrival. A repeated point creates a
-    stop with easing on both sides. Yaw follows the tangent with up to six
-    frames of steering around a corner. Short legs share the time between turns.
+    and last legs ease at takeoff and arrival. Repeated points, gear changes
+    and turns over 90 degrees have zero speed at the waypoint and ease on
+    both sides. Yaw follows the tangent with up to six frames of steering
+    around a corner. Short legs share the time between turns.
     reverse is one boolean per destination (points[1:]), defaulting to all False.
     A reverse leg keeps the preceding heading and subtracts distance/radius
     from wheel_angle. A shot starting in reverse faces opposite its travel.
     The optional offset is in vehicle space (+X right, +Y nose, +Z up).
     """
-    points = [_xyz(p) for p in points]
-    at = list(at)
-    if len(at) != len(points) or len(at) < 2:
-        raise ValueError("expected one frame per waypoint, with at least two waypoints")
-    if not all(type(f) is int and f >= 0 for f in at) or any(b <= a for a, b in zip(at, at[1:])):
-        raise ValueError("waypoint frames must be strictly increasing non-negative integers")
-    if not all(isfinite(v) and v > 0 for v in (fps, wheel_radius)):
-        raise ValueError("fps and wheel_radius must be positive")
+    points, at = _timed_points(points, at, fps)
+    if not isfinite(wheel_radius) or wheel_radius <= 0:
+        raise ValueError("wheel_radius must be positive and finite")
     if tow_offset is not None:
         ox, oy, oz = _xyz(tow_offset)
     legs = list(zip(points, points[1:]))
@@ -89,12 +119,12 @@ def vehicle_track(points, at, fps, wheel_radius, tow_offset=None, *, reverse=Non
     if len(reverse) != len(legs) or not all(isinstance(flag, bool) for flag in reverse):
         raise ValueError("reverse must contain one boolean per destination waypoint")
     steering = _steering(legs, at, reverse)
+    stops = _stop_waypoints(points, reverse)
     rolled_distance = 0.0
     track = []
     for i, (a, b) in enumerate(legs):
         last = i == len(legs) - 1
-        ease_in = i == 0 or points[i - 1] == a
-        ease_out = last or points[i + 2] == b
+        ease_in, ease_out = stops[i], stops[i + 1]
         signed_length = dist(a, b) * (-1 if reverse[i] else 1)
         for frame in range(at[i], at[i + 1] + int(last)):
             t = (frame - at[i]) / (at[i + 1] - at[i])
