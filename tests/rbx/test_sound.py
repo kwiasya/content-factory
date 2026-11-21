@@ -200,3 +200,9 @@ def test_cues_skip_the_leading_silence_of_their_source(tmp_path):
     assert hit["dur"] == pytest.approx(1.0, abs=0.02)
     assert bed["src_start"] == pytest.approx(0.3, abs=0.02)
     assert bed["dur"] == 2.0
+
+
+def test_a_bed_source_that_runs_out_just_before_its_span_ends_does_not_restart_for_a_few_frames():
+    lib = FakeLibrary(_asset("song", 1.0, i=-24.0, tp=-10.0))
+    ep = {"fps": 30, "shots": [_shot("s01", 33, {"kind": "bed", "at": 0, "hint": "@sfx/song"})]}
+    assert [(c["at"], c["dur"]) for c in sound.draft(ep, lib)["cues"]] == [(0, 1.0)]

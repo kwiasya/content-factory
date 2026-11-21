@@ -311,7 +311,7 @@ How `cues` drafts it:
 - **Onset.** A cue starts at its source's onset, the first moment above −40 dBFS, so a hit lands on its frame.
 - **Gain.** Each source is brought to its kind's target from the Library's measured loudness (a loudnorm measurement of the file when the Library has none): bed −24, hit −16, stinger −15, interjection −14, sfx −18 LUFS. The gain is lowered until the source's true peak stays at −1 dBTP, within −30 to +18 dB. The Pack spans about −26 to +5 LUFS, so this step is what keeps one meme from drowning the next.
 - **Length.** A one-shot plays to its end, at most 1.5 s for a hit, 2.5 s for a stinger and 2 s for an interjection or an sfx, with a 0.05 s fade when it is cut.
-- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end. A span longer than 4 s is cut on shot boundaries into chunks of at most 4 s, leaving at least 2 s after each cut where a boundary allows; each chunk starts the span's music again. A song used again later continues where it stopped. Bed cues fade 0.02 s at both edges.
+- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end. A span longer than 4 s is cut on shot boundaries into chunks of at most 4 s, leaving at least 2 s after each cut where a boundary allows; each chunk starts the span's music again. When the music runs out less than 0.25 s before the chunk ends, the rest of the chunk stays silent instead of restarting it. A song used again later continues where it stopped. Bed cues fade 0.02 s at both edges.
 
 ### Mix
 

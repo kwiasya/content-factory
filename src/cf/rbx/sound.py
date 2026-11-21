@@ -21,6 +21,7 @@ TAIL_FADE_S = 0.05
 BED_EDGE_FADE_S = 0.02
 BED_CHUNK_S = (2.0, 4.0)
 MIN_REST_S = 1.0
+MIN_PIECE_S = 0.25
 ONSET_DB = -40.0
 RATE = 48000
 HIT_GAP_S = 1.5
@@ -82,8 +83,9 @@ def _chunks(start: int, end: int, cuts: list[int], fps: int) -> list[tuple[int, 
 
 
 def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps: int, used: dict) -> list[dict]:
-    """The bed cues of one span: per chunk the span's refs in order, each to its end, the last one looping; every
-    chunk starts again where the span started, and a ref used before continues where it stopped."""
+    """The bed cues of one span: per chunk the span's refs in order, each to its end, the last one looping (a
+    piece shorter than ``MIN_PIECE_S`` after the first leaves the rest of the chunk silent); every chunk starts
+    again where the span started, and a ref used before continues where it stopped."""
     assets = [library.resolve(n) for n in names]
     first = {}
     for n, a in zip(names, assets):
@@ -96,6 +98,8 @@ def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps:
         while t < c1:
             a = assets[k]
             take = min(max(1, int((a.duration_s - off) * fps)), c1 - t)
+            if t > c0 and take < MIN_PIECE_S * fps:
+                break
             cues.append({"ref": names[k], "kind": "bed", "at": t, "src_start": round(off, 3),
                          "dur": round(take / fps, 3), "gain_db": gain_db("bed", loudness(a)),
                          "fade_in": BED_EDGE_FADE_S, "fade_out": BED_EDGE_FADE_S})
