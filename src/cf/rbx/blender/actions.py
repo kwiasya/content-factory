@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import bpy
@@ -141,6 +141,9 @@ class Take:
     event: tuple[str, str, str] | None = None
     keep_root: bool = False
     notes: str = ""
+    markers: tuple[Marker, ...] = ()
+    # Additional whole actions from the same pack, with their target durations in frames.
+    continuation: tuple[tuple[str, int], ...] = ()
 
 
 IN_PLACE = "In-place cycle. Move the cast root at travel_mps times the role scale."
@@ -170,6 +173,35 @@ TAKES = {
     "knockback": Take("ual2", "Hit_Knockback", ("karma", "hit", "reaction"), frames=18,
                       notes="Falls flat on the back; the head ends about 0.6 m behind the root."),
 }
+
+TAKES.update({
+    "jump_start": Take("ual1", "Jump_Start", ("jump", "takeoff"), keep_root=True),
+    "jump_loop": Take("ual1", "Jump_Loop", ("jump", "airborne"), True, keep_root=True),
+    "jump_land": Take("ual1", "Jump_Land", ("jump", "land"), keep_root=True),
+    "jump": Take("ual1", "Jump_Start", ("jump",), frames=12, keep_root=True,
+                 continuation=(("Jump_Loop", 6), ("Jump_Land", 12)),
+                 notes="One jump from crouch through the airborne cycle to a standing landing."),
+    "hit_knockback": TAKES["knockback"],
+    "hit_head": Take("ual1", "Hit_Head", ("hit", "reaction")),
+    "hit_chest": Take("ual1", "Hit_Chest", ("hit", "reaction")),
+    "overhand_throw": Take("ual2", "OverhandThrow", ("throw",), frames=40,
+                           markers=(_marker(RELEASE, 11, "RightHand"),)),
+    "pickup_table": Take("ual1", "PickUp_Table", ("grab", "table"),
+                         event=(GRAB, "LeftHand", "reach")),
+    "push_loop": Take("ual1", "Push_Loop", ("locomotion", "push"), True, notes=IN_PLACE),
+    "walk_carry": Take("ual2", "Walk_Carry_Loop", ("locomotion", "walk", "carry"), True, notes=IN_PLACE),
+    "interact": Take("ual1", "Interact", ("reach", "press"), event=("hand_at", "LeftHand", "reach")),
+    "fix_kneel": Take("ual1", "Fixing_Kneeling", ("kneel", "repair")),
+    "nod_yes": Take("ual2", "Yes", ("yes", "reaction")),
+    "dance_loop": Take("ual1", "Dance_Loop", ("dance",), True),
+    "fold_arms": TAKES["arms_crossed"],
+    "drive_seated": Take("ual1", "Driving_Loop", ("sit", "drive"), True,
+                         event=("seat", "Hips", "end"), keep_root=True),
+    "phone_talk": Take("ual2", "Idle_TalkingPhone_Loop", ("phone",), True,
+                       notes="Hold the phone at the right ear throughout the cycle."),
+    "sit_enter": replace(TAKES["sit_sofa"], tags=("sit", "chair")),
+    "sit_chair_idle": replace(TAKES["sit_idle"], tags=("sit", "chair")),
+})
 
 
 @dataclass(frozen=True)
@@ -553,7 +585,7 @@ def _measure(rig, bone, measure):
 
 
 def _events(rig, end, take):
-    markers = []
+    markers = list(take.markers)
     if take.event and take.event[2] == "end":
         markers.append(_marker(take.event[0], end, take.event[1]))
     elif take.event:
@@ -574,12 +606,60 @@ def _events(rig, end, take):
     return tuple(markers)
 
 
-def build_take(action_id, take, source, rig):
-    action = source.load(take.source)
-    first, last = take.trim or (round(action.frame_range[0]), round(action.frame_range[1]))
-    frames = take.frames or last - first
+# The UAL game clips leave vertical travel to the character controller. In the
+# episode the cast root stays on its floor mark. Supply the missing clearance
+# at the hips, measuring both deformed boots of the blockier Bacon Hair body.
+JUMP_CLEARANCE_M = 0.32
+JUMP_LIFT = {
+    # Start/end fractions of the transition and the sole clearance at each end.
+    "Jump_Start": (0.075, 0.45, 0.0, JUMP_CLEARANCE_M),
+    "Jump_Loop": (0.0, 1.0, JUMP_CLEARANCE_M, JUMP_CLEARANCE_M),
+    "Jump_Land": (0.0, 0.16, JUMP_CLEARANCE_M, 0.0),
+}
+
+
+def _lift_jump(rig, poses, profile):
+    legs = [obj for obj in rig.children if obj.name.endswith("_leg")]
+    if len(legs) != 2:
+        raise ValueError(f"{rig.name}: jump retarget needs both cast leg meshes")
+    if rig.animation_data:
+        rig.animation_data.action = None
+    deps = bpy.context.evaluated_depsgraph_get()
+    vertical = _rest(rig, HIPS).inverted() @ (rig.matrix_world.to_3x3().inverted() @ Vector((0, 0, 1)))
+    start, end, initial, final = profile
+    for frame, pose in enumerate(poses):
+        phase = frame / (len(poses) - 1)
+        t = min(1.0, max(0.0, (phase - start) / (end - start)))
+        target = initial + (final - initial) * t * t * (3 - 2 * t)
+        _apply(rig, pose)
+        bpy.context.view_layer.update()
+        posed = [leg.evaluated_get(deps) for leg in legs]
+        sole = min((leg.matrix_world @ v.co).z for leg in posed for v in leg.data.vertices)
+        pose.hips += vertical * max(0.0, target - sole)
+
+
+def _sample_take(source, rig, name, trim, frames, keep_root):
+    action = source.load(name)
+    first, last = trim or (round(action.frame_range[0]), round(action.frame_range[1]))
+    frames = frames or last - first
     samples = [first + (last - first) * i / frames for i in range(frames + 1)]
-    poses = retarget(source, rig, samples, take.keep_root)
+    poses = retarget(source, rig, samples, keep_root)
+    if source.pack == "ual1" and name in JUMP_LIFT:
+        _lift_jump(rig, poses, JUMP_LIFT[name])
+    return poses
+
+
+def build_take(action_id, take, source, rig):
+    poses = _sample_take(source, rig, take.source, take.trim, take.frames, take.keep_root)
+    for name, duration in take.continuation:
+        following = _sample_take(source, rig, name, None, duration, take.keep_root)
+        # The airborne loop and landing have different knee angles. Ease into the
+        # first pose of each phase over two frames while keeping the shared origin.
+        before, after = poses[-1], following[0]
+        poses.append(Pose({n: q.slerp(after.rotations[n], .5) for n, q in before.rotations.items()},
+                          before.hips.lerp(after.hips, .5)))
+        poses.extend(following)
+    frames = len(poses) - 1
     if take.loop:
         poses[-1] = poses[0].copy()
     result = _new_action(action_id)
@@ -847,7 +927,10 @@ def build(out_dir, only=None, previews=True):
     entries, actions = [], []
     sources = {}
     bases = {}
-    needed = {g.base for i, g in GESTURES.items() if not only or i in only}
+    gestures = {i: g for i, g in GESTURES.items() if not only or i in only}
+    needed = {g.base for g in gestures.values()}
+    if gestures:
+        needed.add("idle")  # Arm solvers calibrate from the neutral stance.
     for action_id, take in TAKES.items():
         if only and action_id not in only and action_id not in needed:
             continue
@@ -860,16 +943,17 @@ def build(out_dir, only=None, previews=True):
         actions.append(action)
         source_file = (source.path / take.source if take.pack == "mixamo" else source.path)
         entries.append(_entry(action_id, "clip", action, str(source_file.relative_to(DOWNLOADS.parent.parent)),
-                              take.source, source.licence, frame_range, take.loop, markers, take.tags,
+                              " + ".join([take.source, *(name for name, _ in take.continuation)]),
+                              source.licence, frame_range, take.loop, markers, take.tags,
                               take.notes))
     for source in sources.values():
         source.close()
     rig.animation_data.action = None
-    _apply(rig, bases["idle"])
-    solvers = {side: ArmSolver(rig, side) for side in ("Right", "Left")}
-    for action_id, gesture in GESTURES.items():
-        if only and action_id not in only:
-            continue
+    solvers = {}
+    if gestures:
+        _apply(rig, bases["idle"])
+        solvers = {side: ArmSolver(rig, side) for side in ("Right", "Left")}
+    for action_id, gesture in gestures.items():
         action, frame_range = build_gesture(action_id, gesture, rig, bases[gesture.base], solvers)
         kind = "pose" if frame_range[1] == 0 else "clip"
         actions.append(action)

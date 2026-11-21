@@ -3,6 +3,8 @@
 Frames in the catalogue are zero-based and inclusive at 30 fps. A looping
 action has a repeated seam key at the end of its range. Episode cast entries
 can look up either a clip or a held pose through :meth:`ActionLibrary.resolve`.
+For a composite clip, ``source_action`` lists its source takes in playback order,
+joined with `` + ``.
 
 A ``grab_f`` marker is the frame a hand closes on a prop or a handle, and a
 ``release_f`` marker the frame it lets go; ``hand`` says which hand. A looping
