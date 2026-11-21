@@ -12,7 +12,8 @@ BLENDER = Path(os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/
 SRC = Path(__file__).resolve().parents[2] / "src"
 IDS = {"palm_stop", "traffic_cop", "hand_it_over", "pocket_in", "pocket_out", "periscope", "flex",
        "lunge", "paint_strokes", "dj_scratch", "scrub_dish", "dry_stack", "floor_sit", "sit_lean_left",
-       "sit_lean_right", "shrug", "waiter_bow", "walk_backward", "freeze_run", "head_tick"}
+       "sit_lean_right", "shrug", "waiter_bow", "walk_backward", "freeze_run", "head_tick",
+       "faceplant"}
 
 POCKETING = {"pocket_in", "pocket_out"}
 
@@ -188,8 +189,11 @@ def test_the_body_stays_on_or_above_the_floor(built):
 
 
 def test_the_face_stays_visible_and_unblocked(built):
+    takeoff = marker(built[0].entries["faceplant"], "takeoff").frame
     for action_id in IDS:
         for frame, data in frames(built, action_id).items():
+            if action_id == "faceplant" and frame > takeoff:
+                continue
             forward = data["face_forward"]
             assert forward[1] > math.cos(math.radians(60)), (action_id, frame, forward)
             assert data["occluded"]["front"] == 0, (action_id, frame)
@@ -362,3 +366,23 @@ def test_head_tick_snaps_the_head_on_each_tick(built):
     rest, ticked = keyed[0]["face_forward"], keyed[tick]["face_forward"]
     angle = math.degrees(math.acos(max(-1, min(1, sum(a * b for a, b in zip(rest, ticked))))))
     assert angle > 8
+
+
+def test_faceplant_flies_and_lands_flat_face_down_in_a_still_hold(built):
+    spec = built[0].entries["faceplant"]
+    assert not spec.loop
+    keyed = frames(built, "faceplant")
+    end = spec.frame_range[1]
+    takeoff, impact = marker(spec, "takeoff").frame, marker(spec, "impact").frame
+    assert takeoff < impact < end
+    assert any(min(keyed[f]["min_z"].values()) > 0.1 for f in range(takeoff, impact))
+    hit = keyed[impact]
+    assert hit["face_forward"][2] < -0.6 and hit["joints"]["Head"][2] < 0.45
+    last = keyed[end]
+    assert last["face_forward"][2] < -0.8
+    assert last["joints"]["Hips"][2] < 0.35 and last["joints"]["Head"][2] < 0.35
+    assert last["joints"]["Head"][1] - last["joints"]["Hips"][1] > 0.4
+    assert last["joints"]["Hips"][1] - keyed[0]["joints"]["Hips"][1] > 0.8
+    for name, position in last["joints"].items():
+        assert keyed[end - 2]["joints"][name] == pytest.approx(position, abs=1e-3), name
+    assert spec.root_offset is not None and spec.root_offset[1] > 0.8

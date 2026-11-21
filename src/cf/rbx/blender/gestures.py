@@ -112,6 +112,14 @@ BOW = dict(hips=(-0.05, 0), Spine=(28, 0, 0), Spine1=(16, 0, 0), Head=(-30, 0, 0
 FLEX = dict(RightArm=(0, 62, 0), LeftArm=(0, -62, 0), RightForeArm=(0, 105, 0), LeftForeArm=(0, -105, 0),
             Spine2=(-8, 0, 0), Head=(-6, 0, 0))
 
+SUPERMAN = dict(RightArm=(-140, -35, 0), LeftArm=(-140, 35, 0))
+SPLAT = dict(Hips=(90, 0, 0), Head=(-28, 0, 0), RightArm=(0, 80, 0), LeftArm=(30, -80, 30))
+
+
+def _plant(frame, up, knee):
+    return _beat(frame, hips=(1.25, up), **SPLAT, **_leg("Right", 0, knee, foot=-40), **_leg("Left", 0, knee, foot=-40))
+
+
 GESTURES = {
     "palm_stop": Gesture((
         _beat(0),
@@ -245,6 +253,17 @@ GESTURES = {
               RightUpLeg=(-80, 0, 0), RightLeg=(100, 0, 0), RightFoot=(-10, 0, 0),
               LeftUpLeg=(12, 0, 0), LeftLeg=(8, 0, 0), LeftFoot=(-12, 0, 0)),
     ), ("freeze", "run", "reaction")),
+    "faceplant": Gesture((
+        _beat(0, hips=(0.05, -0.06), Spine=(22, 0, 0), RightArm=(45, 15, 0), LeftArm=(45, -15, 0),
+              **_leg("Right", -30, 60), **_leg("Left", -30, 60)),
+        _beat(4, hips=(0.3, 0.2), Hips=(35, 0, 0), **SUPERMAN, **_leg("Right", 15, 20), **_leg("Left", 25, 30)),
+        _beat(9, hips=(0.75, 0.3), Hips=(70, 0, 0), Head=(-20, 0, 0), **SUPERMAN,
+              **_leg("Right", 0, 10), **_leg("Left", 0, 10)),
+        _plant(14, -0.355, 80), _plant(17, -0.365, 95), _plant(22, -0.37, 12), _plant(26, -0.37, 12),
+    ), ("faceplant", "fall", "reaction", "lil"), (_marker("takeoff", 4), _marker("impact", 14, "Head")),
+        notes="Launch, superman flight and a flat face-down landing; the face is hidden from takeoff on. impact "
+              "is the hit (cue the bonk there), the feet kick up and drop, and frames 22-26 are a still hold "
+              "that plays on past the end. The body ends about 1.25 m ahead of the root (root_offset)."),
     "head_tick": Gesture((
         _beat(0), _beat(3, Head=(10, 0, -22)), _beat(6, Head=(4, 0, -8)), _beat(9),
     ), ("count", "head", "reaction"), (_marker("tick", 3, "Head"),), True,
@@ -264,9 +283,10 @@ def _frames(start, end, loop):
     return [start, start + round((end - start) / 2), end]
 
 
-def _aim(camera, location):
-    camera.location = location
-    camera.rotation_euler = (Vector((0, -0.15, 0.8)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+def _aim(camera, location, offset=(0.0, 0.0)):
+    centre = Vector((offset[0] / 2, offset[1] / 2 - 0.15, 0.8))
+    camera.location = centre + (Vector(location) - Vector((0, -0.15, 0.8))) * (1 + math.hypot(*offset) / 2)
+    camera.rotation_euler = (centre - camera.location).to_track_quat("-Z", "Y").to_euler()
 
 
 def _previews(library, out_dir):
@@ -282,7 +302,8 @@ def _previews(library, out_dir):
             actions._set_action(rig, bpy.data.actions[entry["action"]])
             start, end = entry["frame_range"]
             for i, frame in enumerate(_frames(start, end, entry["loop"])):
-                _aim(scene.camera, PREVIEW_VIEWS[i] if start == end else PREVIEW_VIEWS[0])
+                _aim(scene.camera, PREVIEW_VIEWS[i] if start == end else PREVIEW_VIEWS[0],
+                     entry.get("root_offset", (0.0, 0.0)))
                 scene.frame_set(frame)
                 scene.render.filepath = str(Path(tmp) / f"{entry['id']}_{i:02d}.png")
                 bpy.ops.render.render(write_still=True)
