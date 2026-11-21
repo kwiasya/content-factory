@@ -201,16 +201,20 @@ CAST_KEYS = (
 )
 CLIP_KEYS = ({"clip", "at"}, {"from", "speed"})
 PATH_KEYS = ({"at"}, {"mark", "pos"})
+PROP_PATH_KEYS = ({"at"}, {"mark", "pos", "reverse"})
 FACE_ENTRY_KEYS = ({"key", "at"}, set())
 IMPULSE_KEYS = ({"kind", "at"}, set())
 OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
 SET_STATE_KEYS = ({"object", "state", "at"}, set())
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
-PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "worn_by", "spot", "facing"})
+PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "worn_by", "spot", "facing", "with",
+                                              "rotation_deg"})
 PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
 PROP_PLACES = ("mark", "slot", "pos", "held_by")
 PROP_PLACES_V2 = PROP_PLACES + ("on", "worn_by")
-PROP_STATE_KEYS_V2 = (PROP_STATE_KEYS[0], PROP_STATE_KEYS[1] | {"on", "worn_by", "spot"})
+PROP_STATE_KEYS_V2 = (PROP_STATE_KEYS[0], PROP_STATE_KEYS[1] | {"on", "worn_by", "spot", "with", "rotation_deg"})
+HOLD_HANDS = HANDS + ("both",)
+WITH_KEYS = ({"held_by", "hand"}, set())
 INSERT_KEYS = ({"type", "at", "frames"}, {"text", "image", "notes"})
 SOUND_KEYS = ({"kind", "at"}, {"role", "offscreen", "hint"})
 
@@ -401,6 +405,20 @@ class _Check:
             return False
         return True
 
+    def _with(self, d: dict, where: str, shot: _Shot) -> None:
+        if "held_by" not in d:
+            self.bad(where, "with is only for held_by")
+            return
+        if d.get("hand") == "both":
+            self.bad(where, "with names the second hand, so hand is right or left")
+        second, w = d["with"], f"{where} with"
+        if not self.obj(second, w, WITH_KEYS):
+            return
+        self.handle(second, "held_by", w, shot)
+        if self.enum(second, "hand", HANDS, w) and (second["held_by"], second["hand"]) == (
+                d["held_by"], d.get("hand", "right")):
+            self.bad(where, "with names the same hand twice")
+
     def place(self, d: dict, where: str, choices: tuple[str, ...], shot: _Shot) -> None:
         given = [k for k in choices if k in d]
         if len(given) != 1:
@@ -417,7 +435,14 @@ class _Check:
         if "hand" in d:
             if "held_by" not in d:
                 self.bad(where, "hand is only for held_by")
-            self.enum(d, "hand", HANDS, where)
+            self.enum(d, "hand", HOLD_HANDS if self.v2 else HANDS, where)
+        if "with" in d:
+            self._with(d, where, shot)
+        if "rotation_deg" in d:
+            if "on" not in d:
+                self.bad(where, "rotation_deg is only for on")
+            elif not _vec(d["rotation_deg"], 3):
+                self.bad(where, f"rotation_deg must be [x, y, z] degrees, got {d['rotation_deg']!r}")
         if "worn_by" in d:
             self.handle(d, "worn_by", where, shot)
             if "spot" not in d:
@@ -769,14 +794,19 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
         c.bad(w, "missing field 'faces' (a family role shows a face key from frame 0)")
 
 
-def _path(c: _Check, d: dict, w: str, s: _Shot) -> None:
+def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
     path = c.lst(d, "path", w, nonempty=True)
     for k, point in enumerate(path):
         wk = f"{w} path[{k}]"
-        if c.obj(point, wk, PATH_KEYS):
+        if c.obj(point, wk, PROP_PATH_KEYS if prop else PATH_KEYS):
             c.place(point, wk, ("mark", "pos"), s)
             if point.get("at") == 0:
                 c.bad(wk, "at 0 is the start mark; a path point comes later")
+            if prop and "reverse" in point:
+                if point["reverse"] is not True:
+                    c.bad(wk, "reverse must be true or left out")
+                elif d.get("vehicle") is not True:
+                    c.bad(wk, "reverse is only for a vehicle")
     c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
 
 
@@ -857,7 +887,7 @@ def _props(c: _Check, shot: dict, s: _Shot) -> None:
         if "path" in prop:
             if not any(k in prop for k in ("mark", "pos")) or "states" in prop:
                 c.bad(w, "path starts from a single mark or pos")
-            _path(c, prop, w, s)
+            _path(c, prop, w, s, prop=True)
         if "vehicle" in prop and prop["vehicle"] is not True:
             c.bad(w, "vehicle is true or left out")
         if "facing" in prop:

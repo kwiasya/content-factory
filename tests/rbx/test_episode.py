@@ -837,3 +837,56 @@ def test_screen_image_falls_back_to_the_manifest_default(long_doc):
     assert ep.screen_image(shot, "tv", 10, room) == "screens/start.png"
     assert ep.screen_image(shot, "tv", 85, room) == "screens/start.png"
     assert ep.screen_image({"screens": []}, "tv", 5, {}) is None
+
+
+def test_a_vehicle_path_point_may_reverse(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "rc_truck", "vehicle": True, "pos": [1.0, 1.4],
+         "path": [{"mark": "keepaway", "at": 20}, {"pos": [1.0, 1.4], "at": 40, "reverse": True}]},
+        {"id": "ps5", "pos": [0, 0], "path": [{"pos": [1, 0], "at": 20, "reverse": True}]},
+        {"id": "plate", "vehicle": True, "pos": [0, 0], "path": [{"pos": [1, 0], "at": 20, "reverse": "yes"}]},
+    ]
+    found = problems(long_doc)
+    assert not any("props[0]" in p for p in found), found
+    has(long_doc, "s004 props[1] path[0]", "reverse is only for a vehicle")
+    has(long_doc, "s004 props[2] path[0]", "reverse must be true or left out")
+    shot["props"] = []
+    shot["cast"][0]["path"] = [{"mark": "keepaway", "at": 20, "reverse": True}]
+    has(long_doc, "s004 cast[0]", "path[0]", "unknown field 'reverse'")
+
+
+def test_two_hands_hold_one_prop(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "dualsense", "held_by": "big_bro", "hand": "both"},
+        {"id": "ps5", "held_by": "lil_bro", "hand": "right", "with": {"held_by": "big_bro", "hand": "left"}},
+        {"id": "plate", "states": [{"at": 0, "held_by": "lil_bro", "hand": "both"},
+                                   {"at": 9, "held_by": "lil_bro", "with": {"held_by": "big_bro"}}]},
+        {"id": "cup", "held_by": "big_bro", "hand": "both", "with": {"held_by": "lil_bro", "hand": "left"}},
+        {"id": "sponge", "mark": "rug", "with": {"held_by": "lil_bro", "hand": "left"}},
+        {"id": "tray", "held_by": "big_bro", "hand": "left", "with": {"held_by": "big_bro", "hand": "left"}},
+        {"id": "towel", "held_by": "big_bro", "with": {"held_by": "mom", "hand": "both"}},
+    ]
+    found = problems(long_doc)
+    assert not any(f"props[{k}]" in p for k in (0, 1) for p in found), found
+    has(long_doc, "s004 props[2] states[1] with", "hand")
+    has(long_doc, "s004 props[3]", "with names the second hand, so hand is right or left")
+    has(long_doc, "s004 props[4]", "with is only for held_by")
+    has(long_doc, "s004 props[5]", "with names the same hand twice")
+    has(long_doc, "s004 props[6] with", "held_by 'mom' is not in this shot's cast")
+
+
+def test_a_carried_prop_may_turn_on_its_carrier(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "paint_tray", "mark": "rug"},
+        {"id": "dualsense", "states": [{"at": 0, "held_by": "big_bro"},
+                                       {"at": 20, "on": "paint_tray", "rotation_deg": [180, 0, 0]}]},
+        {"id": "plate", "on": "paint_tray", "rotation_deg": [0, 0]},
+        {"id": "cup", "mark": "rug", "rotation_deg": [0, 0, 90]},
+    ]
+    found = problems(long_doc)
+    assert not any(f"props[{k}]" in p for k in (0, 1) for p in found), found
+    has(long_doc, "s004 props[2]", "rotation_deg must be [x, y, z] degrees")
+    has(long_doc, "s004 props[3]", "rotation_deg is only for on")
