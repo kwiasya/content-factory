@@ -130,12 +130,18 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
             offset = grip_offset
         obj.location = offset if held else prop_anchor(state, marks, slots, floor_z=floor_z)
         obj.keyframe_insert(data_path="location", frame=frame)
-        hidden = not state["visible"]
-        obj.hide_render = obj.hide_viewport = hidden
-        obj.keyframe_insert(data_path="hide_render", frame=frame)
-        obj.keyframe_insert(data_path="hide_viewport", frame=frame)
+        key_hidden(obj, not state["visible"], frame)
     hold_keys(obj)
     return obj
+
+
+def key_hidden(obj, hidden: bool, frame) -> None:
+    """Key the prop root and every object under it hidden or shown from frame, CONSTANT."""
+    for part in (obj, *obj.children_recursive):
+        part.hide_render = part.hide_viewport = hidden
+        part.keyframe_insert(data_path="hide_render", frame=frame)
+        part.keyframe_insert(data_path="hide_viewport", frame=frame)
+        hold_keys(part)
 
 
 def hide_unlisted(objects, shot: dict, *, start: int = 0) -> None:
@@ -148,7 +154,4 @@ def hide_unlisted(objects, shot: dict, *, start: int = 0) -> None:
     for prop_id, obj in objects.items():
         if prop_id in listed:
             continue
-        obj.hide_render = obj.hide_viewport = True
-        obj.keyframe_insert(data_path="hide_render", frame=bf(start))
-        obj.keyframe_insert(data_path="hide_viewport", frame=bf(start))
-        hold_keys(obj)
+        key_hidden(obj, True, bf(start))

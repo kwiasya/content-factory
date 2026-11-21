@@ -47,3 +47,41 @@ def test_prop_states_switch_on_their_frame_in_blender(tmp_path):
     assert result["modes"] == ["CONSTANT"]
     assert result["influence"] == [0.0, 0.0, 1.0]
     assert result["x"][:2] == [result["x"][0]] * 2 and result["x"][2] == pytest.approx(2.0)
+
+
+HIDE_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender.clock import bf
+from cf.rbx.blender.props import hide_unlisted, stage_prop
+
+scene = bpy.context.scene
+roots = {}
+for prop_id in ("burger", "cup"):
+    root = bpy.data.objects.new(f"prop.{prop_id}", None)
+    scene.collection.objects.link(root)
+    bpy.ops.mesh.primitive_cube_add(size=0.1)
+    bpy.context.object.parent = root
+    roots[prop_id] = root
+shot = {"props": [{"id": "burger", "states": [{"at": 0, "mark": "door"}, {"at": 5, "mark": "door", "visible": False}]}]}
+hide_unlisted(roots, shot, start=0)
+stage_prop(roots["burger"], shot["props"][0], {"door": (0.0, 0.0, 0.0)}, {}, {})
+shown = {}
+for f in (0, 4, 5, 9):
+    scene.frame_set(bf(f))
+    shown[f] = {prop_id: [not o.hide_render for o in root.children_recursive] for prop_id, root in roots.items()}
+print("RESULT" + json.dumps(shown))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_hidden_props_hide_their_meshes_in_blender(tmp_path):
+    script = tmp_path / "probe.py"
+    script.write_text(HIDE_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    shown = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert [shown[f]["burger"] for f in ("0", "4", "5", "9")] == [[True], [True], [False], [False]]
+    assert all(shown[f]["cup"] == [False] for f in ("0", "4", "5", "9"))
