@@ -28,6 +28,7 @@ def _cube(name, position, scale, color, parent=None):
 
 
 def _truck_shot(directory):
+    """Render X-axle wheels and independently keyed monitors sharing a UV mesh."""
     import bpy
     from mathutils import Matrix, Vector
     from cf.rbx import motion
@@ -45,7 +46,6 @@ def _truck_shot(directory):
         for y in (-0.31, 0.31):
             bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.15, depth=0.09)
             wheel = bpy.context.object
-            # Bake cylinder geometry into an X axle, like the truck wheel pivots.
             wheel.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Y'))
             wheel.parent, wheel.location = root, (x, y, 0.15)
             wheel.data.materials.append(_material("tire", (0.018, 0.022, 0.025)))
@@ -64,7 +64,6 @@ def _truck_shot(directory):
     for f, image in ((0, "ready"), (12, "go"), (24, "ready")):
         screens.set_image(surface, (0, 0, 1, 1), directory / (image + ".png"), f)
 
-    # A second monitor may instance the first monitor's UV mesh.
     spare = surface.copy()
     scene.collection.objects.link(spare)
     spare.location.x += 10

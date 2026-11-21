@@ -30,11 +30,11 @@ def test_spin_is_unwrapped_and_measured_in_revolutions_per_second():
 
 
 def test_ball_passes_over_the_higher_endpoint_and_lands_on_the_rim():
+    """A 4 m rise and 1 m fall put the apex two thirds of the way to the rim."""
     arc = motion.ball_arc((0, 0, 1), (3, 0, 4), 1, 31)
     assert len(arc) == 31
     assert arc[0] == (0, 0, 1)
     assert arc[-1] == pytest.approx((3, 0, 4))
-    # Rise 4 m and fall 1 m under constant gravity: the apex is 2/3 of the way there.
     assert arc[20] == pytest.approx((2, 0, 5))
 
 

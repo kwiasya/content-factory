@@ -9,6 +9,7 @@ def animate(obj, track, wheel_names):
 
     Each wheel rolls about its own X axle. Its imported rest rotation is kept.
     The unparented root's origin and local axes are in room/world coordinates.
+    Linear interpolation applies only to transform keys for this track.
     """
     parts = {part.name: part for part in obj.children_recursive}
     wheels = [parts[name] for name in wheel_names]
@@ -29,7 +30,6 @@ def animate(obj, track, wheel_names):
             wheel.rotation_euler.x = wheel["cf_axle_rest_x"] - key.wheel_angle
             wheel.keyframe_insert("rotation_euler", index=0, frame=frame)
 
-    # Preserve existing visibility, placement, and pose keys outside this track.
     for part in (obj, *wheels):
         for curve in fcurves(part):
             axle = 2 if part == obj else 0

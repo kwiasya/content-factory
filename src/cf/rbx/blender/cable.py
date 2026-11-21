@@ -9,6 +9,11 @@ _SEGMENTS = 16
 
 
 def _shape(a, b, length):
+    """Match the rendered polyline length by deepening a quadratic bow.
+
+    The bow is perpendicular to the chord so its length grows with depth.
+    A vertical chord sags sideways.
+    """
     from mathutils import Vector
 
     chord = b - a
@@ -16,14 +21,12 @@ def _shape(a, b, length):
     down = Vector((0, 0, -1))
     sag = down - axis * down.dot(axis)
     if sag.length < 1e-5:
-        sag = Vector((1, 0, 0))  # Vertical ports need room for a sideways loop.
+        sag = Vector((1, 0, 0))
     sag.normalize()
     ts = [i / _SEGMENTS for i in range(_SEGMENTS + 1)]
     base = [a + chord * t for t in ts]
     if chord.length >= length - 1e-7:
         return base
-    # A quadratic bow perpendicular to the chord grows monotonically in length.
-    # Match the length of the actual rendered polyline, including its short chords.
     offsets = [sag * (4 * t * (1 - t)) for t in ts]
     lo, hi = 0.0, length
     for _ in range(22):
@@ -48,9 +51,9 @@ def _material(name, color, metallic):
 
 
 def _plug(scene, lead):
+    """Build the dark housing and metal collar with the exposed tip at the origin."""
     import bpy
 
-    # The origin is the exposed tip. The dark housing sits behind a metal collar.
     verts, faces = [], []
     for y, w, h in ((-0.030, 0.008, 0.005), (-0.007, 0.008, 0.005),
                     (-0.007, 0.005, 0.0025), (0, 0.005, 0.0025)):
@@ -77,7 +80,7 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
     """Bake over scene.frame_start..frame_end after anchor animation is staged.
 
     a_obj is the controller jack, b_obj the console port (world-space origins).
-    Before release the console holds the tip. If the controller is staged out
+    The console holds the tip through the last subframe before release. If the controller is staged out
     of reach, the wire stops at full extension. At the zero-based episode
     pop_frame the tip recoils from its socket and swings down with the controller.
     Returns the bevelled curve, with the visible plug as its child.
@@ -125,7 +128,6 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
         for owner in (data, plug):
             for curve in fcurves(owner):
                 for key in curve.keyframe_points:
-                    # Keep the tip in the port through the subframe before the pop.
                     key.interpolation = 'CONSTANT' if release == key.co.x + 1 else 'LINEAR'
     finally:
         scene.frame_set(saved[0], subframe=saved[1])

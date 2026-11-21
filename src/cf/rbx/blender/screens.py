@@ -7,6 +7,7 @@ from .props import fcurves
 
 
 def _screen_material(obj):
+    """Bind cues to the object so multiple screens can share a mesh."""
     import bpy
 
     old = obj.active_material
@@ -22,7 +23,6 @@ def _screen_material(obj):
         if obj.data.users > 1:
             obj.data = obj.data.copy()
         obj.data.materials.append(None)
-    # Bind to the object so a second screen can share the same mesh.
     slot = obj.material_slots[obj.active_material_index]
     slot.link, slot.material = 'OBJECT', mat
     return mat

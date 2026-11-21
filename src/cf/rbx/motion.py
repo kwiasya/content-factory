@@ -26,7 +26,8 @@ def vehicle_track(points, at, fps, wheel_radius, tow_offset=None):
     """Sample a timed polyline, inclusive of both end frames.
 
     Pass one zero-based integer frame per resolved XY/XYZ waypoint. The first
-    and last legs ease at the outside ends. Yaw changes at the corner frame.
+    and last legs use cubic Hermite easing at takeoff and arrival. Intermediate
+    endpoints retain unit speed in normalized leg time. Yaw changes at the corner frame.
     wheel_angle accumulates positive distance/radius. The optional offset is
     in vehicle space (+X right, +Y nose, +Z up).
     """
@@ -52,7 +53,6 @@ def vehicle_track(points, at, fps, wheel_radius, tow_offset=None):
         length = dist(a, b)
         for frame in range(at[i], at[i + 1] + int(last)):
             t = (frame - at[i]) / (at[i + 1] - at[i])
-            # Cubic Hermite with unit endpoint speed except at takeoff and arrival.
             u = t - first * t * (1 - t)**2 + last * t**2 * (1 - t)
             x, y, z = (v + (w - v) * u for v, w in zip(a, b))
             tow = None
@@ -76,7 +76,8 @@ def ball_arc(p0, p1, apex_height, frames, bounce=False):
     """Return XYZ samples including takeoff and landing, with at most one rebound.
 
     apex_height is clearance above the higher endpoint. A bounce contacts the
-    destination Z on a whole frame, then continues towards p1 under the same gravity.
+    destination Z on a whole frame and rebounds towards p1 under the same gravity,
+    at about 40% of the incoming vertical speed.
     """
     a, b = _xyz(p0), _xyz(p1)
     if type(frames) is not int or frames < (5 if bounce else 2):
@@ -90,7 +91,6 @@ def ball_arc(p0, p1, apex_height, frames, bounce=False):
     if bounce:
         if fall == 0:
             raise ValueError("a bounce needs downward speed at impact")
-        # Rebound at about 40% of the incoming vertical speed.
         flight_fraction = (rise + fall) / (rise + fall + 0.8 * fall)
         impact = min(end - 2, max(2, round(end * flight_fraction)))
     half_gravity = ((rise + fall) / impact)**2
