@@ -32,7 +32,8 @@ def test_preset_matches_the_picture_window():
     style = json.loads(LOOK_PATH.with_name("style.json").read_text())
     picture = style["layout"]["picture"]
 
-    assert preset["output"]["resolution"] == [picture["w"], picture["h"]]
+    assert preset["presets"]["vertical"]["resolution"] == [picture["w"], picture["h"]]
+    assert "resolution" not in preset["output"]
     assert preset["output"]["fps_presets"] == list(FPS)
     assert resolve_fps(preset) == 30
     assert resolve_fps(preset, 60) == 60
@@ -128,6 +129,14 @@ def test_render_shot_uses_master_names_and_one_based_blender_frames(tmp_path, mo
     assert [path.read_text() for path in output] == ["5", "6"]
     assert scene.render.filepath == "original"
     assert (scene.frame_current, scene.frame_subframe, scene.camera) == (7, 0.5, "current camera")
+
+
+def test_render_shot_uses_webp_suffix_for_landscape(tmp_path, monkeypatch):
+    scene = _mock_render(monkeypatch)
+    scene.render.image_settings.file_format = "WEBP"
+    paths = render_shot(scene, {"frames": 2}, tmp_path, start=8)
+    assert paths == [tmp_path / "0008.webp", tmp_path / "0009.webp"]
+    assert [path.read_text() for path in paths] == ["9", "10"]
 
 
 def test_failed_frame_keeps_prior_png_and_restores_scene(tmp_path, monkeypatch):
