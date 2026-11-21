@@ -396,3 +396,30 @@ def test_cli_mix_warns_when_loudnorm_does_not_converge(tmp_path, capsys, monkeyp
     out = capsys.readouterr().out
     assert ("- WARN loudness -15.2 LUFS / -1.8 dBTP is not within 0.5 LU of -14 LUFS under -1.5 dBTP after 2 "
             "loudnorm rounds") in out
+
+
+@needs_ffmpeg
+def test_gain_comes_from_the_window_that_plays_not_the_whole_file(tmp_path):
+    song = _tone(tmp_path / "song.wav", "aevalsrc=if(lt(t\\,3)\\,0.02\\,0.3)*sin(2*PI*1000*t):d=10")
+    whole = render_check.measure_loudness(song)
+    lib = FakeLibrary(
+        SimpleNamespace(ref="@sfx/song", path=song, duration_s=10.0,
+                        loudness={"i": whole["input_i"], "tp": whole["input_tp"]}),
+        _asset("pop", 0.3, i=-20.0, tp=-6.0))
+    ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/song"},
+                                     {"kind": "hit", "at": 10, "hint": "@sfx/pop"})]}
+    bed, pop = sound.draft(ep, lib)["cues"]
+    assert whole["input_i"] > -15.0
+    assert (bed["src_start"], bed["dur"]) == (0.0, 2.0)
+    assert bed["gain_db"] == pytest.approx(-24.0 + 36.97, abs=0.3)
+    assert pop["gain_db"] == 4.0
+
+
+@needs_ffmpeg
+def test_a_covering_bed_never_starts_inside_its_source_leading_silence(tmp_path):
+    lead = _tone(tmp_path / "lead.wav", "aevalsrc=if(gte(t\\,0.3)\\,0.3*sin(2*PI*220*t)\\,0):d=2")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/lead", path=lead, duration_s=2.0, loudness={"i": -20.0, "tp": -10.0}))
+    ep = {"fps": 30, "shots": [_shot("s01", 57, {"kind": "bed", "at": 0, "hint": "@sfx/lead"})]}
+    (bed,) = sound.draft(ep, lib)["cues"]
+    assert bed["src_start"] == pytest.approx(0.3, abs=0.02)
+    assert bed["dur"] == pytest.approx(1.7, abs=0.04)

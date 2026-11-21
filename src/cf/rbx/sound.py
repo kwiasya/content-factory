@@ -26,6 +26,7 @@ BED_CHUNK_S = (2.0, 4.0)
 MIN_REST_S = 1.0
 MIN_PIECE_S = 0.25
 ONSET_DB = -40.0
+MIN_WINDOW_S = 0.4
 RATE = 48000
 HIT_GAP_S = 1.5
 BED_GAP_S = 4.0
@@ -54,6 +55,23 @@ def loudness(asset) -> dict:
     return {"i": m["input_i"], "tp": m["input_tp"]}
 
 
+def window_loudness(asset, start: float, dur: float) -> dict:
+    """The loudness of the ``dur`` seconds of ``asset`` from ``start``, the part a cue plays. A window shorter than
+    ``MIN_WINDOW_S`` (one loudness block), a silent one or one ffmpeg cannot read falls back to ``loudness``."""
+    if dur >= MIN_WINDOW_S:
+        done = subprocess.run([rc.FFMPEG, "-hide_banner", "-nostats", "-nostdin", "-i", str(asset.path), "-af",
+                               f"atrim=start={_s(start)}:duration={_s(dur)},{rc._loudnorm_filter(-24.0, -2.0)}",
+                               "-f", "null", "-"], capture_output=True, text=True)
+        try:
+            m = rc.parse_loudnorm(done.stderr) if done.returncode == 0 else {}
+        except ValueError:
+            m = {}
+        i, tp = m.get("input_i"), m.get("input_tp")
+        if _num(i) and _num(tp) and i > rc.SILENCE_LUFS:
+            return {"i": i, "tp": tp}
+    return loudness(asset)
+
+
 def gain_db(kind: str, loudness: dict) -> float:
     """The gain that brings a source of ``loudness`` to its kind's target, lowered until its true peak stays at
     ``CUE_PEAK_DBTP``."""
@@ -65,8 +83,8 @@ def _one_shot(kind: str, asset) -> dict:
     start = onset_s(asset)
     rest = asset.duration_s - start
     dur = round(min(rest, MAX_DUR_S[kind]), 3)
-    return {"src_start": start, "dur": dur, "gain_db": gain_db(kind, loudness(asset)), "fade_in": 0.0,
-            "fade_out": TAIL_FADE_S if dur < rest else 0.0}
+    return {"src_start": start, "dur": dur, "gain_db": gain_db(kind, window_loudness(asset, start, dur)),
+            "fade_in": 0.0, "fade_out": TAIL_FADE_S if dur < rest else 0.0}
 
 
 def _chunks(start: int, end: int, cuts: list[int], fps: int) -> list[tuple[int, int]]:
@@ -115,7 +133,8 @@ def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps:
             if t > c0 and take < MIN_PIECE_S * fps:
                 break
             cues.append({"ref": names[k], "kind": "bed", "at": t, "src_start": round(off, 3),
-                         "dur": round(take / fps, 3), "gain_db": gain_db("bed", loudness(a)),
+                         "dur": round(take / fps, 3),
+                         "gain_db": gain_db("bed", window_loudness(a, round(off, 3), take / fps)),
                          "fade_in": BED_EDGE_FADE_S, "fade_out": BED_EDGE_FADE_S})
             off += take / fps
             used[names[k]] = off
