@@ -43,13 +43,14 @@ LOWEST_PITCH = -0.75
 FACE_SWING_DEG = (10, -10, 15, -15)
 POV_MARGIN = 0.84
 POV_DROP_STEP_M = 0.1
-POV_ABOVE_PROP_M = 0.25
+POV_CROUCH_ABOVE_M = 0.5
 POV_BACK_STEP_M = 0.1
 POV_BACK_MAX_M = 1.0
 POV_NEAR_M = 0.15
-FOREARM_AT = 0.3
-POV_STEEPEST_DEG = 55.0
-SHOULDER_BONES = ("mixamorig:LeftArm", "mixamorig:RightArm")
+ARM_STEPS = 20
+ARM_EDGE_Y = -0.3
+POV_STEEP_DEG = (55.0, 60.0, 65.0, 70.0, 75.0)
+SHOULDER_BONES = {"right": "mixamorig:RightArm", "left": "mixamorig:LeftArm"}
 ARM_GROUP_PARTS = ("Shoulder", "Arm", "Hand")
 
 _REST = (0.0, 0.0, 1.0)
@@ -369,19 +370,29 @@ def _fit(scene, location, points):
     return turn, min(POV_MARGIN * half_w / spread_x, POV_MARGIN * half_h / spread_y)
 
 
-def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid) -> dict:
+def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid, name: str = "") -> dict:
     """Frame a pov_hands shot on what the hands do: ``{location, rotation, lens}``.
 
-    The camera starts at the planned eye. Over the shot it samples both hands, the
-    forearms (FOREARM_AT of the way from hand to shoulder) and the visible props (their
-    bounding-box centre). It tries places from the eye, each lower by POV_DROP_STEP_M
-    down to POV_ABOVE_PROP_M above the lowest prop, and at each height steps back from
-    the samples by POV_BACK_STEP_M up to POV_BACK_MAX_M. A place counts when all samples
-    fit inside POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM, the look
-    dips no more than POV_STEEPEST_DEG below level and every forearm sits below its
-    hand in the frame, so the arms come in from the bottom as in first person. The first place where room objects hide at most half the prop samples
-    wins, else the one that shows the most; it aims at the samples' mean with the
-    longest lens that keeps them in.
+    The camera starts at the planned eye. Over the shot it samples both hands, the arms
+    (hand to shoulder, ARM_STEPS points) and the visible props (their bounding-box
+    centre). Places step back from the samples by POV_BACK_STEP_M up to
+    POV_BACK_MAX_M and, crouching, drop by POV_DROP_STEP_M down to POV_CROUCH_ABOVE_M
+    above the lowest prop (the hands without props). A place must fit every sample
+    inside POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM. The first place,
+    least crouched and least stepped back, that meets the strictest rule left wins:
+
+    1. standing at eye height, the look dips at most POV_STEEP_DEG[0] below level,
+       both arms come in from the bottom, as in first person (followed from the hand
+       to the shoulder, each ends where it leaves the frame or passes the lens, or at
+       the shoulder, lower than its hand and lower than ARM_EDGE_Y of the half height)
+       and room objects hide at most half the prop samples;
+    2. the same, crouched;
+    3. the same with the dip allowed up to each further POV_STEEP_DEG in turn;
+    4. the arms may come in from elsewhere;
+    5. the place that shows the most prop samples.
+
+    Below rule 1 it prints a ``WARN pov_framing <name>:`` line naming what it relaxed.
+    It aims at the samples' mean with the longest lens that keeps them in.
     """
     import bpy
     from mathutils import Vector
@@ -390,10 +401,9 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid) -
     hands, stuff, arms = [], [], []
     for f in sampled:
         scene.frame_set(bf(start + f))
-        grip = [rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()]
-        shoulder = [rig.matrix_world @ rig.pose.bones[name].head for name in SHOULDER_BONES]
-        hands += grip
-        arms += [(hand, hand.lerp(root, FOREARM_AT)) for hand, root in zip(grip, shoulder)]
+        grip = {side: rig.matrix_world @ rig.pose.bones[bone].head for side, bone in HAND_BONES.items()}
+        hands += grip.values()
+        arms += [(grip[side], rig.matrix_world @ rig.pose.bones[bone].head) for side, bone in SHOULDER_BONES.items()]
         stuff += [(f, _bounds_centre(obj)) for obj in props if not obj.hide_render]
 
     def shown(location):
@@ -406,42 +416,74 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid) -
             seen += sum(_blocked_at(scene, depsgraph, location, point, solid) is None for g, point in stuff if g == f)
         return seen / len(stuff)
 
-    def from_below(location, turn):
+    def from_below(location, turn, lens):
         back = turn.inverted()
-        for hand, forearm in arms:
-            hand, forearm = back @ (hand - location), back @ (forearm - location)
-            if forearm.z > -POV_NEAR_M or forearm.y / -forearm.z >= hand.y / -hand.z:
+        tan_h = 18.0 / lens
+        tan_w = tan_h * scene.render.resolution_x / scene.render.resolution_y
+        for hand, shoulder in arms:
+            path = []
+            for i in range(ARM_STEPS + 1):
+                seen = back @ (hand.lerp(shoulder, i / ARM_STEPS) - location)
+                if seen.z > -POV_NEAR_M:
+                    break
+                path.append((seen.x / -seen.z / tan_w, seen.y / -seen.z / tan_h))
+                if abs(path[-1][0]) > 1.0 or abs(path[-1][1]) > 1.0:
+                    break
+            if not path or path[-1][1] >= min(ARM_EDGE_Y, path[0][1]):
                 return False
         return True
 
     eye = Vector(plan["location"])
     points = hands + [point for _, point in stuff]
     centre = sum(points, Vector()) / len(points)
-
-    def steep(location):
-        look = centre - location
-        return math.degrees(math.atan2(-look.z, math.hypot(look.x, look.y))) > POV_STEEPEST_DEG
     away = Vector((eye.x - centre.x, eye.y - centre.y, 0.0))
     away = away.normalized() if away.length > 1e-6 else Vector((0.0, -1.0, 0.0))
-    floor = min(point.z for _, point in stuff) + POV_ABOVE_PROP_M if stuff else eye.z
+    floor = min(point.z for point in ([point for _, point in stuff] or hands)) + POV_CROUCH_ABOVE_M
     drops = max(0, math.floor((eye.z - floor) / POV_DROP_STEP_M + 1e-9))
-    best = None
+    places = []
     for drop in range(drops + 1):
         for step in range(round(POV_BACK_MAX_M / POV_BACK_STEP_M) + 1):
-            candidate = eye + away * (step * POV_BACK_STEP_M) - Vector((0.0, 0.0, drop * POV_DROP_STEP_M))
-            fit = _fit(scene, candidate, points)
-            if fit is None or fit[1] < MIN_LENS_MM or steep(candidate) or not from_below(candidate, fit[0]):
+            location = eye + away * (step * POV_BACK_STEP_M) - Vector((0.0, 0.0, drop * POV_DROP_STEP_M))
+            fit = _fit(scene, location, points)
+            if fit is None or fit[1] < MIN_LENS_MM:
                 continue
-            share = shown(candidate)
-            if best is None or share > best[0]:
-                best = (share, candidate, fit)
-            if share >= 0.5:
-                break
-        if best is not None and best[0] >= 0.5:
+            look = centre - location
+            lens = max(MIN_LENS_MM, min(plan["lens"], fit[1]))
+            places.append({"location": location, "fit": fit, "crouch": drop > 0,
+                           "below": from_below(location, fit[0], lens),
+                           "down": math.degrees(math.atan2(-look.z, math.hypot(look.x, look.y)))})
+    shares = {}
+
+    def share(place):
+        key = tuple(place["location"])
+        if key not in shares:
+            shares[key] = shown(place["location"])
+        return shares[key]
+
+    rules = [([], lambda p: not p["crouch"] and p["down"] <= POV_STEEP_DEG[0] and p["below"] and share(p) >= 0.5),
+             (["crouched"], lambda p: p["down"] <= POV_STEEP_DEG[0] and p["below"] and share(p) >= 0.5)]
+    rules += [(["crouched", f"look down to {limit:g} deg"],
+               lambda p, limit=limit: p["down"] <= limit and p["below"] and share(p) >= 0.5)
+              for limit in POV_STEEP_DEG[1:]]
+    rules.append((["crouched", f"look down to {POV_STEEP_DEG[-1]:g} deg", "arms not from the bottom"],
+                  lambda p: p["down"] <= POV_STEEP_DEG[-1] and share(p) >= 0.5))
+    chosen, relaxed = None, []
+    for relaxed, rule in rules:
+        chosen = next((place for place in places if rule(place)), None)
+        if chosen is not None:
             break
-    if best is None:
-        best = (0.0, eye, _fit(scene, eye, points) or ((centre - eye).to_track_quat("-Z", "Y"), MIN_LENS_MM))
-    _, location, (turn, lens) = best
+    if chosen is None and places:
+        chosen = max(places, key=lambda p: (share(p), p["below"], -p["down"]))
+        relaxed = ["everything: the room hides the props most of the shot"]
+    if chosen is None:
+        relaxed = ["everything: nothing fits the frame, plain eye"]
+        chosen = {"location": eye, "crouch": False, "below": False, "down": 90.0,
+                  "fit": ((centre - eye).to_track_quat("-Z", "Y"), MIN_LENS_MM)}
+    if relaxed:
+        relaxed = [item for item in relaxed if item != "crouched" or chosen["crouch"]]
+        print(f"WARN pov_framing {name}: relaxed {', '.join(relaxed)}; look down {chosen['down']:.0f} deg, "
+              f"props show {share(chosen):.0%}, arms from the bottom: {chosen['below']}", flush=True)
+    location, (turn, lens) = chosen["location"], chosen["fit"]
     lens = max(MIN_LENS_MM, min(plan["lens"], lens))
     return {"location": tuple(location), "rotation": tuple(turn.to_euler()), "lens": lens}
 

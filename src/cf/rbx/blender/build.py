@@ -217,7 +217,8 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
     if pov:
         eye = plan_camera(shot, heads=sampled["heads"], facings=sampled["facings"], hands=sampled["hands"])
-        framing = pov_framing(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"], solid)
+        framing = pov_framing(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"], solid,
+                              name=shot["id"])
         shot = dict(shot, camera_override={"pos": list(framing["location"]),
                                            "rot": [math.degrees(a) for a in framing["rotation"]],
                                            "lens": framing["lens"]})
