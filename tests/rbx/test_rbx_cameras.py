@@ -125,6 +125,10 @@ for index, (location, scale) in enumerate(BOXES):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location, scale=scale)
     bpy.context.object.name = f"wall_{index}"
     walls.add(bpy.context.object.name)
+for index, frame, location in KEYS:
+    wall = bpy.data.objects[f"wall_{index}"]
+    wall.location = location
+    wall.keyframe_insert("location", frame=frame)
 rigs, faces = {}, []
 for index, (x, y, height, arms) in enumerate(CAST):
     rig = bpy.data.objects.new(f"rig_{index}", bpy.data.armatures.new(f"rig_{index}"))
@@ -136,7 +140,9 @@ for index, (x, y, height, arms) in enumerate(CAST):
     rigs[f"rig_{index}"] = rig
     faces.append((x, y - 0.21, height * 0.88))
 room = {"location": (0.0, -4.0, 1.8), "target": (0.0, 1.0, 0.4), "lens": 20.9}
-plan = frame_wide(scene, room, cast_points(scene, rigs, 0, 1), 1080 / 1290, walls, name="s99", sights=faces)
+plan = frame_wide(scene, room, cast_points(scene, rigs, 0, 10), 1080 / 1290, walls, name="s99",
+                  sights=[(frame, face) for frame in (1, 10) for face in faces])
+scene.frame_set(1)
 camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 scene.collection.objects.link(camera)
 scene.camera = camera
@@ -147,7 +153,9 @@ bpy.context.view_layer.update()
 seen = [world_to_camera_view(scene, camera, child.matrix_world @ v.co) for rig in rigs.values()
         for child in rig.children for v in child.data.vertices]
 depsgraph = bpy.context.evaluated_depsgraph_get()
+centre = Vector(plan["target"]) - camera.location
 print("RESULT" + json.dumps({"location": list(plan["location"]), "lens": plan["lens"],
+                             "across": 2 * centre.length * 18.0 / plan["lens"] * 1080 / 1290,
                              "extent": max(max(abs(2 * p.x - 1), abs(2 * p.y - 1)) for p in seen),
                              "hidden": [_blocked_at(scene, depsgraph, Vector(f), camera.location, walls) is not None
                                         for f in faces]}))
@@ -160,8 +168,9 @@ ONE = [(1.5, 1.0, 1.8, 1.7)]
 TWO = [(0.2, 1.0, 1.8, 1.2), (2.4, 1.6, 1.3, 1.0)]
 
 
-def _wide(tmp_path, cast, boxes):
-    return _run(tmp_path, WIDE_SCRIPT.replace("CAST", repr(cast)).replace("BOXES", repr(boxes)))
+def _wide(tmp_path, cast, boxes, keys=()):
+    return _run(tmp_path, WIDE_SCRIPT.replace("CAST", repr(cast)).replace("BOXES", repr(boxes))
+                .replace("KEYS", repr(list(keys))))
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
@@ -195,6 +204,25 @@ def test_frame_wide_sees_every_cast_member_past_a_pillar_off_the_centre_line(tmp
     assert result["hidden"] == [False, False]
     assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
     assert result["extent"] <= 0.85 + 1e-3
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_checks_each_face_against_the_room_as_it_stands_at_each_sampled_frame(tmp_path):
+    away = (10.0, PILLAR_OFF_CENTRE[0][1], PILLAR_OFF_CENTRE[0][2])
+    result = _wide(tmp_path, TWO, [PILLAR_OFF_CENTRE], keys=[(0, 1, PILLAR_OFF_CENTRE[0]), (0, 10, away)])
+    assert result["location"] == pytest.approx([0.0, -4.0, 1.8])
+    assert result["hidden"] == [False, False]
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_frame_wide_tightens_on_one_child_past_the_starting_span_but_not_past_the_lens_ceiling(tmp_path):
+    big = _wide(tmp_path, [(1.0, 1.0, 1.8, 1.4)], [])
+    assert big["across"] < 2.4
+    assert big["extent"] == pytest.approx(0.85, abs=0.01)
+    assert ROOM_LENS < big["lens"] <= ROOM_LENS * 1.5 + 1e-6
+    small = _wide(tmp_path, [(1.0, 1.0, 0.5, 0.2)], [])
+    assert small["lens"] == pytest.approx(ROOM_LENS * 1.5)
+    assert small["extent"] < 0.8
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")

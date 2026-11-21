@@ -339,7 +339,8 @@ def wide_candidates(room: dict, placed: dict, points, aspect: float) -> list:
 
 def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", sights=()) -> dict:
     """The wide camera for a shot. Points are the cast's mesh corners (cast_points),
-    sights the points (the cast's heads) the camera must see past solid. wide_framing,
+    sights (scene frame, point) pairs, the cast's faces (rig_heads), that the camera
+    must see past solid as the room stands at that frame. wide_framing,
     kept clear of the room by clear_sightline without swings, joins wide_candidates
     and best_wide picks one, ranking a camera that cannot see every sight after those
     that can. A cast that still crops, or that no camera sees whole, prints a WARN
@@ -352,11 +353,23 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
     from mathutils import Vector
 
     cleared = clear_sightline(scene, wide_framing(room, points, aspect), solid, swings=())
-    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    frames = {}
+    for frame, sight in sights:
+        frames.setdefault(frame, []).append(Vector(sight))
+    seen = {}
 
     def blocked(plan):
-        return any(_blocked_at(scene, depsgraph, Vector(sight), Vector(plan["location"]), solid) is not None
-                   for sight in sights)
+        key = tuple(plan["location"])
+        if key not in seen:
+            seen[key] = False
+            for frame, faces in sorted(frames.items()):
+                scene.frame_set(frame)
+                depsgraph = bpy.context.evaluated_depsgraph_get()
+                if any(_blocked_at(scene, depsgraph, face, Vector(key), solid) is not None for face in faces):
+                    seen[key] = True
+                    break
+        return seen[key]
 
     plan = best_wide(wide_candidates(room, cleared, points, aspect), points, aspect, blocked)
     overflow = _overflow(plan, points, aspect)
@@ -396,7 +409,8 @@ def _doorway(door, origin):
 
 
 def rig_heads(scene, rigs, start: int, frames: int) -> dict:
-    """Sample the rigs over a shot: ``{heads, facings, hands, faces, pitches}``, each by handle.
+    """Sample the rigs over a shot: ``{heads, facings, hands, faces, pitches}``, each by
+    handle, and ``sights``, every sampled face as (scene frame, point).
 
     Heads are the mean world Head bone head; facings the heading (degrees) the face looks
     along, from the Head bone, so a clip that turns the head away from the body still
@@ -411,6 +425,7 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
                for handle, rig in rigs.items()}
     sums = {key: {handle: Vector() for handle in rigs} for key in ("heads", "hands", "faces", "looks")}
     pitch = {handle: 0.0 for handle in rigs}
+    sights = []
     sampled = sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1})
     for f in sampled:
         scene.frame_set(bf(start + f))
@@ -419,8 +434,9 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
             turn = rig.matrix_world.to_3x3() @ bone.matrix.to_3x3()
             head = rig.matrix_world @ bone.head
             sums["heads"][handle] += head
-            sums["faces"][handle] += head + (turn @ Vector((0.0, 1.0, 0.0))).normalized() * FACE_LIFT_M * \
-                rig.matrix_world.to_scale().z
+            face = head + (turn @ Vector((0.0, 1.0, 0.0))).normalized() * FACE_LIFT_M * rig.matrix_world.to_scale().z
+            sums["faces"][handle] += face
+            sights.append((bf(start + f), tuple(face)))
             sums["hands"][handle] += sum((rig.matrix_world @ rig.pose.bones[name].head for name in HAND_BONES.values()),
                                          Vector()) / len(HAND_BONES)
             look = (turn @ forward[handle]).normalized()
@@ -433,7 +449,8 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
         facings[handle] = math.degrees(math.atan2(-look.x, look.y)) % 360.0
     mean = {key: {handle: tuple(v / len(sampled)) for handle, v in sums[key].items()}
             for key in ("heads", "hands", "faces")}
-    return {**mean, "facings": facings, "pitches": {handle: p / len(sampled) for handle, p in pitch.items()}}
+    return {**mean, "facings": facings, "pitches": {handle: p / len(sampled) for handle, p in pitch.items()},
+            "sights": sights}
 
 
 def body_meshes(objects) -> list:

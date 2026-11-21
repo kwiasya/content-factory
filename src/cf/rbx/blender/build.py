@@ -221,7 +221,7 @@ def shot_camera(scene, shot: dict, room: dict, house: dict, start: int, rigs: di
             width, height = house["picture_size"]
             points = cast_points(scene, rigs, start, shot["frames"], props=objects.values())
             placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
-                                   sights=[tuple(face) for face in sampled["faces"].values()])
+                                   sights=sampled["sights"])
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
