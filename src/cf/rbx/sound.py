@@ -4,6 +4,7 @@ its mix into ``audio/mix.wav`` (``docs/rbx-episode.md``, Mix)."""
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 import tempfile
@@ -166,7 +167,7 @@ def _anchor(frame: int, episode: dict) -> dict | str:
 def _sound_tokens(episode: dict) -> dict:
     fmt = episode.get("format")
     tokens = format_style(fmt).get("sound", {}) if fmt else {}
-    return {"allow_loop": False, "trim_peak_overshoot": True, **tokens} if tokens else {}
+    return {"allow_loop": True, "trim_peak_overshoot": False, **tokens}
 
 
 def draft(episode: dict, library) -> dict:
@@ -176,7 +177,7 @@ def draft(episode: dict, library) -> dict:
     reaction roles and seed each role's editable palette with its distinct resolved refs."""
     fps = episode["fps"]
     cues: list[dict] = []
-    long_sound = bool(_sound_tokens(episode))
+    use_palettes = "palette_repeat_s" in _sound_tokens(episode)
     palettes: dict[str, list[str]] = {}
     beds: list[tuple[int, list[str]]] = []
     unplaced: list[dict] = []
@@ -184,7 +185,7 @@ def draft(episode: dict, library) -> dict:
     for shot, start in zip(episode["shots"], cuts):
         for hint in shot.get("sound", []):
             found = [r for r in refs.find(hint.get("hint", "")) if library.resolve(r) is not None]
-            role = {"role": hint["role"]} if long_sound and "role" in hint else {}
+            role = {"role": hint["role"]} if use_palettes and "role" in hint else {}
             if not found:
                 unplaced.append({"shot": shot["id"], "at": hint["at"], "kind": hint["kind"],
                                  "hint": hint.get("hint", ""), **role})
@@ -210,7 +211,7 @@ def draft(episode: dict, library) -> dict:
                 cues.append(c)
     cues.sort(key=lambda c: (c["abs"], c["kind"] != "bed"))
     return {"schema": SCHEMA, "fps": fps, "cues": [{k: v for k, v in c.items() if k != "abs"} for c in cues],
-            "unplaced": unplaced, **({"palettes": palettes} if long_sound else {})}
+            "unplaced": unplaced, **({"palettes": palettes} if use_palettes else {})}
 
 
 class SheetError(ValueError):
@@ -302,8 +303,8 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     or the episode end that no ``silence_before`` (on the next bed) or ``silence_after`` marks as meant, or, without
     ``until``, stops short of the next bed in a later shot when its source has not run out. In a loop
     (``"loop": true``) the bed after the last is the first, a loop later, so one silence can span the seam, and a
-    cue may not be longer than the loop. Long-format sheets use their Format sound tokens for rolling hit
-    counts, repeat intervals, role palettes and marked bed gaps over the entire episode."""
+    cue may not be longer than the loop. Format sound tokens control repeat intervals, role palettes and
+    marked bed gaps. Rolling hit counts are reported separately by ``density_warnings``."""
     try:
         sheet = upgrade(sheet, episode)
     except SheetError as e:
@@ -315,9 +316,10 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
         return ["sound.json: loop must be true or false"]
     tokens = _sound_tokens(episode)
     loop = _loops(sheet)
-    if loop and not tokens.get("allow_loop", True):
+    if loop and not tokens["allow_loop"]:
         return [f"sound.json: Format {episode['format']} does not allow a loop"]
-    palettes, problems = _resolve_palettes(sheet.get("palettes", {}), library) if tokens else ({}, [])
+    use_palettes = "palette_repeat_s" in tokens
+    palettes, problems = _resolve_palettes(sheet.get("palettes", {}), library) if use_palettes else ({}, [])
     cues = sheet.get("cues") or []
     if not cues:
         return [*problems, "sound.json: no cues; the mix would be silent"]
@@ -329,7 +331,7 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
 
     for k, c in enumerate(cues):
         problem = _cue_problem(c, lengths, starts, episode["fps"], library, loop)
-        if not problem and tokens and "role" in c:
+        if not problem and use_palettes and "role" in c:
             role = c["role"]
             allowed = palettes.get(role, set()) if isinstance(role, str) else set()
             if c["kind"] == "bed" or library.resolve(c["ref"]).ref not in allowed:
@@ -339,8 +341,9 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     if problems:
         return problems
     frames, fps = _cuts(episode)[1], episode["fps"]
+    check_silence_ranges = "bed_silence_max_s" in tokens or "bed_silence_marked_only" in tokens
     try:
-        marked = _marked_silence(sheet, starts, lengths) if tokens else []
+        marked = _marked_silence(sheet, starts, lengths) if check_silence_ranges else []
     except SheetError as e:
         return [str(e)]
     silence_limit = tokens.get("bed_silence_max_s", MIN_PIECE_S) * fps
@@ -349,10 +352,9 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     for a, k in sorted((_abs(c, starts), k) for k, c in enumerate(cues) if c["kind"] == "bed"):
         c = _full(cues[k], library.resolve(cues[k]["ref"]), starts, fps, loop)
         spans.append((a, a + round(c["dur"] * fps), k, c))
-    if tokens:
-        beds = [{**c, "at": at, "ref": library.resolve(c["ref"]).ref} for at, _, _, c in spans]
-        problems.extend(_sound_density(cues, starts, fps, set(_bed_changes(beds, fps)), tokens, library))
-    if tokens and marks_required:
+    if tokens.keys() & {"no_repeat_s", "generic_repeat_s", "palette_repeat_s"}:
+        problems.extend(_repeat_problems(cues, starts, fps, tokens, library, loop))
+    if check_silence_ranges and marks_required and not loop:
         first = spans[0][0] if spans else frames
         if (first > silence_limit and not (spans and spans[0][3].get("silence_before"))
                 and not any(lo == 0 and first <= hi for lo, hi in marked)):
@@ -365,7 +367,7 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
         what = f"the next bed at frame {nxt % frames if seam else nxt}" if nc is not None else (
             f"the episode end at frame {frames}")
         meant = bool(c.get("silence_after") or (nc is not None and nc.get("silence_before")))
-        played_end = a + round(c["dur"] * RATE) * fps / RATE if tokens else end
+        played_end = a + round(c["dur"] * RATE) * fps / RATE if check_silence_ranges else end
         gap = nxt - played_end
         meant = meant or any(lo <= played_end and nxt <= hi for lo, hi in marked)
         if nc is not None and end > nxt:
@@ -373,13 +375,13 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
             problems.append(f"{where(k, c)}: this bed ends at {ends}, past {what}; "
                             + ("move its until, or shorten it" if "until" in c else
                                "anchor its end with until, or shorten it"))
-        elif (end < nxt and not meant and (not tokens or gap <= silence_limit) and "until" not in c
+        elif (end < nxt and not meant and (not check_silence_ranges or gap <= silence_limit) and "until" not in c
               and end > starts[c["shot"]] + lengths[c["shot"]] and not _ran_out(c, library, fps)):
             problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}"
                             f"{' (' + at + ')' if seam else ''}; anchor its end with until where it should stop")
         elif gap > silence_limit and marks_required and not meant:
             mark = "silence_before on the bed after it" if nc is not None else "silence_after on this bed"
-            if tokens:
+            if check_silence_ranges:
                 mark = "silence ranges in sound.json (from, until)"
             if seam and end < frames and nxt > frames:
                 span = f"frames {end}-{frames} and 0-{nxt - frames}, across the loop seam"
@@ -387,7 +389,7 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
                 span = f"frames {end - frames}-{nxt - frames}, after the loop seam"
             else:
                 span = f"frames {end}-{nxt}"
-            seconds = f"{gap / fps:.3f}" if tokens else f"{gap / fps:.2f}"
+            seconds = f"{gap / fps:.3f}" if check_silence_ranges else f"{gap / fps:.2f}"
             problems.append(f"{where(k, c)}: the bed is silent for {seconds} s after it ({span}); "
                             f"extend a bed over it, or mark it intentional with {mark}")
     return problems
@@ -419,34 +421,52 @@ def _resolve_palettes(palettes, library) -> tuple[dict[str, set[str]], list[str]
     return resolved, problems
 
 
-def _sound_density(cues: list[dict], starts: dict, fps: int, bed_changes: set[int], tokens: dict,
-                   library) -> list[str]:
-    frames = starts[EPISODE_END]
-    ordered = sorted((_abs(c, starts), k) for k, c in enumerate(cues))
-    hits = [at for at, k in ordered if cues[k]["kind"] != "bed"]
-    problems = []
+def density_warnings(sheet: dict, episode: dict) -> list[str]:
+    """Advisory rolling-window counts of non-bed cue starts in a checked sheet."""
+    tokens = _sound_tokens(episode)
+    if "hits_per_min" not in tokens and "max_hits_per_s" not in tokens:
+        return []
+    hits = [c["at"] for c in placed(sheet, episode) if c["kind"] != "bed"]
+    starts, fps = _starts(episode), episode["fps"]
+    warnings = []
     if "hits_per_min" in tokens:
         low, high = tokens["hits_per_min"]
-        problems.extend(_hit_windows(hits, starts, fps, 60, low, high))
+        warnings.extend(_hit_windows(hits, starts, fps, 60, low, high))
     if "max_hits_per_s" in tokens:
-        problems.extend(_hit_windows(hits, starts, fps, 1, 0, tokens["max_hits_per_s"]))
-    if "no_repeat_s" not in tokens:
-        return problems
+        warnings.extend(_hit_windows(hits, starts, fps, 1, 0, tokens["max_hits_per_s"]))
+    return warnings
 
+
+def _repeat_problems(cues: list[dict], starts: dict, fps: int, tokens: dict, library, loop: bool) -> list[str]:
+    """A bed runs continuously across abutting uses of its sound, including a restart from the source onset.
+    A drafted duration can be the exact frame span or that span rounded to milliseconds by ``_bed``."""
+    frames = starts[EPISODE_END]
+    ordered = sorted((_abs(c, starts), k) for k, c in enumerate(cues))
+    problems = []
+    previous_bed = None
     last_use = {}
     for at, k in ordered:
         c = cues[k]
         ref, role = c["ref"], c.get("role")
         asset = library.resolve(ref)
         start = at * RATE // fps
-        dur = _full(c, asset, starts, fps)["dur"]
+        dur = _full(c, asset, starts, fps, loop)["dur"]
         end = min(start + round(dur * RATE), frames * RATE // fps)
         previous_end, previous_role = last_use.get(asset.ref, (None, None))
-        continuation = c["kind"] == "bed" and at not in bed_changes
+        continuation = False
+        if c["kind"] == "bed":
+            if previous_bed is not None:
+                prev_ref, prev_at, prev_dur = previous_bed
+                span = (at - prev_at) / fps
+                continuation = asset.ref == prev_ref and prev_dur in (span, round(span, 3))
+            previous_bed = asset.ref, at, dur
         if previous_end is not None and not continuation:
-            own_palette = role is not None and role == previous_role
-            wait = tokens.get("palette_repeat_s", tokens["no_repeat_s"]) if own_palette else tokens["no_repeat_s"]
-            if start - previous_end < wait * RATE:
+            wait = tokens.get("no_repeat_s")
+            if c["kind"] == "hit" and "generic_repeat_s" in tokens:
+                wait = tokens["generic_repeat_s"]
+            elif role is not None and role == previous_role:
+                wait = tokens.get("palette_repeat_s", wait)
+            if wait is not None and start - previous_end < wait * RATE:
                 problems.append(f"cues[{k}] {ref} {c['shot']}+{c['at']}: repeat at {start / RATE:.3f} s; "
                                 f"the previous use ends at {previous_end / RATE:.3f} s; allow {wait:g} s after it")
         if previous_end is None or end >= previous_end:
@@ -739,10 +759,13 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     two-decimal measurement and final PCM quantization. Every cue is placed by its shot in ``episode``,
     which also sets the length.
     ``sheet`` is checked first (``check``): a problem, or a raw mix at or below ``rc.SILENCE_LUFS``, raises
-    ``SheetError`` before anything is written."""
+    ``SheetError`` before anything is written. Hit-density warnings are logged and returned in ``warnings``."""
     problems = check(sheet, episode, library)
     if problems:
         raise SheetError("\n".join(problems))
+    warnings = density_warnings(sheet, episode)
+    for warning in warnings:
+        logging.getLogger(__name__).warning("- WARN %s", warning)
     loop = _loops(sheet)
     frames = _cuts(episode)[1]
     total = frames * RATE // episode["fps"]
@@ -754,7 +777,7 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     files, graph = audio_graph(placed(sheet, episode, library), frames, episode["fps"], library, loop)
     rounds: list[dict] = []
     peak_trim_db = 0.0
-    trim_peak = _sound_tokens(episode).get("trim_peak_overshoot", False)
+    trim_peak = _sound_tokens(episode)["trim_peak_overshoot"]
     with tempfile.TemporaryDirectory(prefix="cf-rbx-mix-") as tmp:
         raw = Path(tmp) / "raw.wav"
         args = [a for f in files for a in ("-i", f)]
@@ -813,7 +836,8 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
         part.replace(out)
     final = rc.measure_loudness(out, rc.TARGET_LUFS, MIX_TP)
     return {"loudness": {"i": final["input_i"], "tp": final["input_tp"], "lra": final["input_lra"]},
-            "rounds": rounds, "samples": total, "converged": _converged(final), "loop": loop}
+            "rounds": rounds, "samples": total, "converged": _converged(final), "loop": loop,
+            "warnings": warnings}
 
 
 def seam(path: Path) -> dict:

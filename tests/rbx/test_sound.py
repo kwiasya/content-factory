@@ -978,9 +978,10 @@ def test_long_hit_count_in_a_rolling_minute_across_a_cut(long_mix, too_many):
             sheet["cues"].extend(_cue(f"@sfx/{ref + i}", start + 45 + 90 * i, shot) for i in range(3))
     else:
         del sheet["cues"][18:24]
-    problem, = sound.check(sheet, ep, lib)
-    assert f"{26 if too_many else 14} hits" in problem and "60 s" in problem and "15-25" in problem
-    assert "nearest shot s" in problem
+    assert sound.check(sheet, ep, lib) == []
+    warning, = sound.density_warnings(sheet, ep)
+    assert f"{26 if too_many else 14} hits" in warning and "60 s" in warning and "15-25" in warning
+    assert "nearest shot s" in warning
 
 
 def test_long_hits_in_any_one_second_include_other_one_shots(long_mix):
@@ -988,10 +989,11 @@ def test_long_hits_in_any_one_second_include_other_one_shots(long_mix):
     early = _cue("@sfx/8", 1795, kind="stinger")
     late = _cue("@sfx/9", 24, "s02", kind="sfx")
     sheet["cues"].extend([early, late])
-    problem, = sound.check(sheet, ep, lib)
-    assert all(value in problem for value in ("3 hits", "1 s window", "59.833 s", "nearest shot s02", "0-2"))
-    late["at"] += 1
     assert sound.check(sheet, ep, lib) == []
+    warning, = sound.density_warnings(sheet, ep)
+    assert all(value in warning for value in ("3 hits", "1 s window", "59.833 s", "nearest shot s02", "0-2"))
+    late["at"] += 1
+    assert sound.density_warnings(sheet, ep) == []
 
 
 @pytest.mark.parametrize("split_bed", [False, True])
@@ -1061,8 +1063,9 @@ def test_long_bed_silence_over_a_quarter_second_needs_full_marking(long_mix, gap
     assert sound.check(sheet, ep, lib) == []
 
 
-def test_long_mix_rejects_a_loop_sheet(long_mix):
+def test_long_mix_rejects_a_loop_sheet(long_mix, sound_format):
     ep, sheet, lib = long_mix
+    ep["format"] = sound_format("test-long", allow_loop=False, trim_peak_overshoot=True)
     sheet["loop"] = True
     assert any("loop" in p for p in sound.check(sheet, ep, lib))
 
@@ -1076,13 +1079,41 @@ def sound_format(tmp_path, monkeypatch):
     sound_tokens = episode.format_style("roblox-family-long")["sound"]
     monkeypatch.setattr(episode, "REPO_ROOT", tmp_path)
 
-    def write(fmt, **overrides):
+    def write(fmt, *, inherit=True, **overrides):
         path = tmp_path / "formats" / fmt / "style.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"sound": {**sound_tokens, **overrides}}), encoding="utf-8")
+        tokens = {**sound_tokens, **overrides} if inherit else overrides
+        path.write_text(json.dumps({"sound": tokens}), encoding="utf-8")
         return fmt
 
     return write
+
+
+def test_an_unrelated_sound_token_keeps_shorts_defaults(long_mix, sound_format):
+    ep, sheet, lib = long_mix
+    ep["format"] = sound_format("test-format", inherit=False, gain_db=0)
+    sheet["loop"] = True
+    assert sound.check(sheet, ep, lib) == []
+    del sheet["loop"]
+    sheet["cues"] = [_cue("@sfx/0", at) for at in (0, 1, 2)]
+    assert sound.check(sheet, ep, lib) == [] and sound.density_warnings(sheet, ep) == []
+    ep["shots"][0]["sound"] = [{"kind": "interjection", "at": 0, "role": "mom", "hint": "@sfx/huh"}]
+    draft = sound.draft(ep, FakeLibrary(_asset("huh")))
+    assert "palettes" not in draft and "role" not in draft["cues"][0]
+
+
+@pytest.mark.parametrize("kind", ["hit", "sfx", "interjection", "stinger"])
+def test_generic_repeat_token_changes_only_hits(long_mix, sound_format, kind):
+    ep, sheet, lib = long_mix
+    ep["format"] = sound_format("test-format", generic_repeat_s=3)
+    first = _cue("@sfx/13", 0, kind=kind, dur=1)
+    again = {**first, "at": 119}
+    sheet["cues"].extend((first, again))
+    wait = 3 if kind == "hit" else 20
+    problem, = sound.check(sheet, ep, lib)
+    assert f"allow {wait} s" in problem
+    again["at"] = (1 + wait) * 30
+    assert sound.check(sheet, ep, lib) == []
 
 
 @pytest.mark.parametrize("allow", [True, False])
@@ -1105,7 +1136,31 @@ def test_long_split_bed_continuing_the_same_recording_is_one_use(long_mix):
     sheet["cues"].append({**bed, "at": 120, "src_start": 4, "dur": 116})
     assert sound.check(sheet, ep, lib) == []
     sheet["cues"][-1]["src_start"] = 0
+    assert sound.check(sheet, ep, lib) == []
+    sheet["cues"][-1]["at"] += 1
     assert any("20 s" in p for p in sound.check(sheet, ep, lib))
+
+
+@needs_ffmpeg
+def test_ten_second_bed_loops_under_two_minutes_from_draft_to_wav(tmp_path, sound_format, caplog):
+    tone = _tone(tmp_path / "bed.wav", "sine=f=330:d=10")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/bed", path=tone, duration_s=10, loudness=None))
+    hint = {"kind": "bed", "at": 0, "hint": "@sfx/bed"}
+    ep = {"format": sound_format("test-long", allow_loop=False, trim_peak_overshoot=True), "fps": 30,
+          "shots": [_shot("s01", 1800, hint), _shot("s02", 1800)]}
+    sheet = sound.draft(ep, lib)
+    assert len(sheet["cues"]) == 12 and all(c["src_start"] == 0 for c in sheet["cues"])
+    assert sound.check(sheet, ep, lib) == []
+    out = tmp_path / "mix.wav"
+    report = sound.mix(sheet, lib, out, ep)
+    assert report["loop"] is False
+    warning, = report["warnings"]
+    assert "0 hits" in warning and "60 s window" in warning
+    assert f"- WARN {warning}" in caplog.messages
+    with wave.open(str(out)) as wav:
+        assert wav.getnframes() == wav.getframerate() * 120
+        wav.setpos(wav.getframerate() * 115)
+        assert any(wav.readframes(4800))
 
 
 def test_long_bed_anchored_to_end_reports_a_short_source(long_mix):
@@ -1149,7 +1204,7 @@ def test_shorts_without_sound_tokens_keeps_its_existing_gates(long_mix):
 
 
 @needs_ffmpeg
-@pytest.mark.parametrize("trim_peak", [True, False])
+@pytest.mark.parametrize("trim_peak", [True, False, None])
 def test_format_controls_peak_trim_after_downsampling(tmp_path, sound_format, trim_peak):
     """High-frequency bursts on a quiet bed exercise dynamic loudnorm and its 48 kHz output peak."""
     import numpy as np
@@ -1162,7 +1217,9 @@ def test_format_controls_peak_trim_after_downsampling(tmp_path, sound_format, tr
         wav.setparams((1, 2, 48000, 0, "NONE", "NONE"))
         wav.writeframes((signal * 32767).astype("<i2").tobytes())
     lib = FakeLibrary(SimpleNamespace(ref="@sfx/bed", path=path, duration_s=15))
-    ep = {"format": sound_format("test-format", trim_peak_overshoot=trim_peak), "fps": 30, "shots": [_shot("s01", 450)]}
+    flags = {"trim_peak_overshoot": trim_peak} if trim_peak is not None else {}
+    ep = {"format": sound_format("test-format", inherit=False, allow_loop=True, **flags),
+          "fps": 30, "shots": [_shot("s01", 450)]}
     report = sound.mix(_sheet(_cue("@sfx/bed", 0, kind="bed", dur=15)), lib, tmp_path / "mix.wav", ep)
     assert report["loop"] is False
     if trim_peak:
