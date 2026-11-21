@@ -293,7 +293,7 @@ python -m cf.rbx mix <episode.json | video folder> [--out <wav>]
 
 ### Cue sheet
 
-`cf-rbx-sound/1`: `fps`, `frames` (the episode length), `cues` and `unplaced`. A cue is:
+`cf-rbx-sound/1`: `fps`, `frames` (the episode length), `cuts` (the first frame of every shot), `cues` and `unplaced`. A cue is:
 
 | Field | Value |
 |---|---|
@@ -311,11 +311,12 @@ How `cues` drafts it:
 - **Onset.** A cue starts at its source's onset, the first moment above −40 dBFS, so a hit lands on its frame.
 - **Gain.** Each source is brought to its kind's target from the Library's measured loudness (a loudnorm measurement of the file when the Library has none): bed −24, hit −16, stinger −15, interjection −14, sfx −18 LUFS. The gain is lowered until the source's true peak stays at −1 dBTP, within −30 to +18 dB. The Pack spans about −26 to +5 LUFS, so this step is what keeps one meme from drowning the next.
 - **Length.** A one-shot plays to its end, at most 1.5 s for a hit, 2.5 s for a stinger and 2 s for an interjection or an sfx, with a 0.05 s fade when it is cut.
-- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end. A span longer than 4 s is cut on shot boundaries into chunks of at most 4 s, leaving at least 2 s after each cut where a boundary allows; each chunk starts the span's music again. When the music runs out less than 0.25 s before the chunk ends, the rest of the chunk stays silent instead of restarting it. A song used again later continues where it stopped. Bed cues fade 0.02 s at both edges.
+- **Bed.** A bed hint starts a span that runs to the next bed hint or the episode end. A span longer than 4 s is cut on shot boundaries into chunks of at most 4 s, leaving at least 2 s after each cut where a boundary allows; each chunk starts the span's music again. When the music would run out less than 0.25 s before the chunk ends, it starts that much earlier in the source to cover the chunk; a source too short even for that leaves the rest of the chunk silent instead of restarting for a few frames. A song used again later continues where it stopped. Bed cues fade 0.02 s at both edges.
 
 ### Mix
 
-- **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to `at`, then `amix normalize=0`, padded and trimmed to exactly `frames` (`frames` × 48000 / `fps` samples).
+- **Checks.** Before mixing, `mix` checks the sheet against `episode.json`, which always sets the length. A sheet whose `fps`, `frames` or shot starts (`cuts`) differ was drafted before the episode was retimed: `mix` refuses it and says to run `cues --force` or fix the sheet by hand. It also refuses a sheet with no cues, and prints one line per bad cue (`cues[k] <ref> at <frame>: …`): a ref not in the Library, a missing file, `at` below 0 or past the end, `dur` not above 0, fades longer than `dur`, a cue that plays past the end of its source, a non-number gain. A raw mix at or below `cf.render_check.SILENCE_LUFS` is refused before any gain is applied, so silence never becomes amplified noise. Nothing is written on a refusal.
+- **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to `at`, then `amix normalize=0`, padded and trimmed to exactly `frames` (`frames` × 48000 / `fps` samples). A cue that runs past the episode end stops there with a fade of at least 15 ms, and the last 15 ms of the mix fade out.
 - **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`) until it is within ±0.5 LU; `mix` prints each round's normalization type. loudnorm falls back to `dynamic` when it cannot measure a loudness range (a mix of a few seconds of steady sound); an episode measures one. The WAV is 16-bit stereo 48 kHz.
 - **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`.
 - **Credits.** `assets.json` `sounds` lists each used sound in order of first use: `title` and `page_url` from the Pack sidecar `_meta/<file>.json` when there is one, `ref`, `pack`, `file`, `licence` (`unknown` without a sidecar value) and `used_as` (the cue kinds).

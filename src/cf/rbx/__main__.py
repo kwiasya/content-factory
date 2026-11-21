@@ -81,7 +81,7 @@ def _mix(args) -> int:
         sheet = _write_cues(video, library)
     out = Path(args.out) if args.out else video / "audio" / "mix.wav"
     try:
-        report = sound.mix(sheet, library, out)
+        report = sound.mix(sheet, library, out, episode.load(video / "episode.json"))
     except ValueError as e:
         print(e)
         return 1

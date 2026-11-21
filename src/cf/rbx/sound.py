@@ -18,6 +18,7 @@ MAX_DUR_S = {"hit": 1.5, "stinger": 2.5, "interjection": 2.0, "sfx": 2.0}
 CUE_PEAK_DBTP = -1.0
 GAIN_RANGE_DB = (-30.0, 18.0)
 TAIL_FADE_S = 0.05
+END_FADE_S = 0.015
 BED_EDGE_FADE_S = 0.02
 BED_CHUNK_S = (2.0, 4.0)
 MIN_REST_S = 1.0
@@ -83,9 +84,10 @@ def _chunks(start: int, end: int, cuts: list[int], fps: int) -> list[tuple[int, 
 
 
 def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps: int, used: dict) -> list[dict]:
-    """The bed cues of one span: per chunk the span's refs in order, each to its end, the last one looping (a
-    piece shorter than ``MIN_PIECE_S`` after the first leaves the rest of the chunk silent); every chunk starts
-    again where the span started, and a ref used before continues where it stopped."""
+    """The bed cues of one span: per chunk the span's refs in order, each to its end, the last one looping; every
+    chunk starts again where the span started, and a ref used before continues where it stopped. A source that
+    would end less than ``MIN_PIECE_S`` before the chunk does starts earlier to cover it; when it is too short for
+    that, the piece that would follow it is dropped and the rest of the chunk stays silent."""
     assets = [library.resolve(n) for n in names]
     first = {}
     for n, a in zip(names, assets):
@@ -97,7 +99,10 @@ def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps:
         t, k, off = c0, 0, first[names[0]]
         while t < c1:
             a = assets[k]
-            take = min(max(1, int((a.duration_s - off) * fps)), c1 - t)
+            short = (c1 - t) - int(round((a.duration_s - off) * fps, 6))
+            if 0 < short < MIN_PIECE_S * fps:
+                off = round(max(0.0, a.duration_s - (c1 - t) / fps), 3)
+            take = min(max(1, int(round((a.duration_s - off) * fps, 6))), c1 - t)
             if t > c0 and take < MIN_PIECE_S * fps:
                 break
             cues.append({"ref": names[k], "kind": "bed", "at": t, "src_start": round(off, 3),
@@ -144,7 +149,69 @@ def draft(episode: dict, library) -> dict:
             cues += [{**c, "shot": _shot_at(c["at"], cuts, episode)} for c in _bed((at, end), names, library, cuts,
                                                                                   fps, used)]
     cues.sort(key=lambda c: (c["at"], c["kind"] != "bed"))
-    return {"schema": SCHEMA, "fps": fps, "frames": start, "cues": cues, "unplaced": unplaced}
+    return {"schema": SCHEMA, "fps": fps, "frames": start, "cuts": cuts, "cues": cues, "unplaced": unplaced}
+
+
+class SheetError(ValueError):
+    """A cue sheet that cannot be mixed against its episode."""
+
+
+def _cuts(episode: dict) -> tuple[list[int], int]:
+    cuts, t = [], 0
+    for shot in episode["shots"]:
+        cuts.append(t)
+        t += shot["frames"]
+    return cuts, t
+
+
+def check(sheet: dict, episode: dict, library) -> list[str]:
+    """One line per reason ``sheet`` cannot be mixed against ``episode``; a sheet drafted before the episode was
+    retimed gives that one reason only."""
+    cuts, frames = _cuts(episode)
+    if (sheet.get("fps"), sheet.get("frames")) != (episode["fps"], frames) or sheet.get("cuts", cuts) != cuts:
+        return [f"sound.json: the episode was retimed after sound.json was drafted (sheet {sheet.get('frames')} "
+                f"frames at {sheet.get('fps')} fps, episode {frames} at {episode['fps']}; shot starts "
+                f"{'match' if sheet.get('cuts', cuts) == cuts else 'differ'}); draft it again with "
+                f"`python -m cf.rbx cues <video> --force`, or fix its frames, cuts and cue frames by hand"]
+    cues = sheet.get("cues") or []
+    if not cues:
+        return ["sound.json: no cues; the mix would be silent"]
+    problems = []
+    for k, c in enumerate(cues):
+        where = f"cues[{k}] {c.get('ref')} at {c.get('at')}"
+        at = c.get("at")
+        if not isinstance(at, int) or isinstance(at, bool) or at < 0:
+            problems.append(f"{where}: at must be a whole frame >= 0")
+        elif at >= frames:
+            problems.append(f"{where}: starts past the episode end (frame {frames})")
+        else:
+            problem = _cue_problem(c, library)
+            if problem:
+                problems.append(f"{where}: {problem}")
+    return problems
+
+
+def _num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _cue_problem(c: dict, library) -> str | None:
+    a = library.resolve(c.get("ref") or "")
+    if a is None:
+        return "not in the Library"
+    if not Path(a.path).is_file():
+        return f"its file is missing: {a.path}"
+    for key in ("src_start", "dur", "gain_db", "fade_in", "fade_out"):
+        if not _num(c.get(key, 0.0)) or (key != "gain_db" and c.get(key, 0.0) < 0):
+            return f"{key} must be a number" + ("" if key == "gain_db" else " >= 0")
+    if c["dur"] <= 0:
+        return "dur must be > 0"
+    fades = c.get("fade_in", 0.0) + c.get("fade_out", 0.0)
+    if fades > c["dur"]:
+        return f"fade_in + fade_out ({fades:g} s) is longer than dur ({c['dur']:g} s)"
+    if a.duration_s is not None and c["src_start"] + c["dur"] > a.duration_s + 0.05:
+        return f"plays past the end of its source ({c['src_start']:g} + {c['dur']:g} s > {a.duration_s:g} s)"
+    return None
 
 
 def _shot_at(frame: int, cuts: list[int], episode: dict) -> str:
@@ -170,7 +237,8 @@ def _s(x: float) -> str:
 
 def audio_graph(sheet: dict, library) -> tuple[list[str], str]:
     """Input files and the ``-filter_complex`` that places every cue of ``sheet`` into ``[aout]``: stereo, 48 kHz,
-    exactly ``frames`` long. Input ``k`` of the list is ffmpeg input ``k``."""
+    exactly ``frames`` long; a cue that runs past the end stops there with a fade of at least ``END_FADE_S``.
+    Input ``k`` of the list is ffmpeg input ``k``."""
     fps, total = sheet["fps"], sheet["frames"] * RATE // sheet["fps"]
     files: list[str] = []
     chains: list[str] = []
@@ -179,13 +247,18 @@ def audio_graph(sheet: dict, library) -> tuple[list[str], str]:
         if a is None:
             raise ValueError(f"{c['ref']} at frame {c['at']}: not in the Library")
         files.append(str(a.path))
-        steps = [f"atrim=start={_s(c['src_start'])}:duration={_s(c['dur'])}", "asetpts=PTS-STARTPTS",
+        dur, fade_out = c["dur"], c.get("fade_out", 0.0)
+        room = (sheet["frames"] - c["at"]) / fps
+        if dur > room:
+            dur = room
+            fade_out = min(dur - c.get("fade_in", 0.0), max(fade_out, END_FADE_S))
+        steps = [f"atrim=start={_s(c['src_start'])}:duration={_s(dur)}", "asetpts=PTS-STARTPTS",
                  f"aresample={RATE}", "aformat=sample_fmts=fltp:channel_layouts=stereo",
                  f"volume={c['gain_db']:g}dB"]
         if c.get("fade_in"):
             steps.append(f"afade=t=in:st=0:d={_s(c['fade_in'])}")
-        if c.get("fade_out"):
-            steps.append(f"afade=t=out:st={_s(c['dur'] - c['fade_out'])}:d={_s(c['fade_out'])}")
+        if fade_out:
+            steps.append(f"afade=t=out:st={_s(dur - fade_out)}:d={_s(fade_out)}")
         if c["at"]:
             steps.append(f"adelay={RATE * c['at'] // fps}S:all=1")
         chains.append(f"[{k}:a]{','.join(steps)}[a{k}]")
@@ -205,12 +278,17 @@ def _ffmpeg(args: list[str]) -> str:
     return done.stderr
 
 
-def mix(sheet: dict, library, out: Path) -> dict:
+def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     """Mix ``sheet`` into the WAV ``out`` (16-bit, stereo, 48 kHz, exactly the episode long) at
     ``rc.TARGET_LUFS`` and at most ``MIX_TP`` dBTP: the raw mix is brought to the target by a gain and a 4x
     oversampled limiter at ``LIMIT_DBFS``, then by two-pass linear ``loudnorm`` rounds: at least one, and more
-    (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance."""
-    total = sheet["frames"] * RATE // sheet["fps"]
+    (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance; the last ``END_FADE_S`` fades out. The
+    length comes from ``episode``. ``sheet`` is checked against it first (``check``): a problem, or a raw mix at or
+    below ``rc.SILENCE_LUFS``, raises ``SheetError`` before anything is written."""
+    problems = check(sheet, episode, library)
+    if problems:
+        raise SheetError("\n".join(problems))
+    total = _cuts(episode)[1] * RATE // episode["fps"]
     pad = f"aresample={RATE},apad=whole_len={total},atrim=end_sample={total}"
     files, graph = audio_graph(sheet, library)
     rounds: list[dict] = []
@@ -219,6 +297,9 @@ def mix(sheet: dict, library, out: Path) -> dict:
         args = [a for f in files for a in ("-i", f)]
         _ffmpeg([*args, "-filter_complex", graph, "-map", "[aout]", "-c:a", "pcm_f32le", str(raw)])
         meas = rc.measure_loudness(raw, rc.TARGET_LUFS, MIX_TP)
+        if not meas["input_i"] > rc.SILENCE_LUFS:
+            raise SheetError(f"sound.json: the mix is silent ({meas['input_i']} LUFS, at or below "
+                             f"{rc.SILENCE_LUFS:g}); no gain is applied to silence, so nothing was written")
         cur = Path(tmp) / "r0.wav"
         limit = 10 ** (LIMIT_DBFS / 20)
         _ffmpeg(["-i", str(raw), "-af", f"volume={rc.TARGET_LUFS - meas['input_i']:.3f}dB,aresample={RATE * 4},"
@@ -238,7 +319,9 @@ def mix(sheet: dict, library, out: Path) -> dict:
                            "i": meas["input_i"], "tp": meas["input_tp"]})
         out.parent.mkdir(parents=True, exist_ok=True)
         part = out.with_name(out.stem + ".part" + out.suffix)
-        _ffmpeg(["-i", str(cur), "-af", pad, "-c:a", "pcm_s16le", "-f", "wav", str(part)])
+        n = round(RATE * END_FADE_S)
+        _ffmpeg(["-i", str(cur), "-af", f"{pad},afade=t=out:start_sample={total - n}:nb_samples={n}",
+                 "-c:a", "pcm_s16le", "-f", "wav", str(part)])
         part.replace(out)
     final = rc.measure_loudness(out, rc.TARGET_LUFS, MIX_TP)
     return {"loudness": {"i": final["input_i"], "tp": final["input_tp"], "lra": final["input_lra"]},
