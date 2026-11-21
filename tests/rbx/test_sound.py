@@ -701,3 +701,88 @@ def test_in_a_loop_a_bed_at_frame_0_that_goes_on_with_the_song_that_ends_the_loo
     assert sound.gaps(sheet, ep)["bed"] == {"max_s": 6.667, "from": 200, "to": 100}
     cues[0]["src_start"] = 9.0
     assert sound.gaps(sheet, ep)["bed"] == {"max_s": 3.333, "from": 0, "to": 100}
+
+
+def _samples(path):
+    import numpy as np
+
+    with wave.open(str(path)) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, 2)[:, 0].astype(float)
+
+
+def _rms(x):
+    import numpy as np
+
+    return float(np.sqrt(np.mean(x ** 2)))
+
+
+def _loop_lib(tmp_path):
+    song = _tone(tmp_path / "song.wav", "aevalsrc=0.4*sin(2*PI*220*t)*(0.7+0.3*sin(2*PI*0.25*t)):d=8")
+    hit = _tone(tmp_path / "hit.wav", "anoisesrc=d=0.3:a=0.9")
+    return FakeLibrary(SimpleNamespace(ref="@sfx/song", path=song, duration_s=8.0, loudness={"i": -16.0, "tp": -8.0}),
+                       SimpleNamespace(ref="@sfx/hit", path=hit, duration_s=0.3, loudness=None))
+
+
+LOOP_EP = {"fps": 30, "shots": [_shot("s01", 90), _shot("s02", 90)]}
+
+
+def _bed_cue(at, shot, until, **kw):
+    return {"ref": "@sfx/song", "kind": "bed", "shot": shot, "at": at, "src_start": 0.0, "gain_db": 0.0,
+            "fade_in": 0.0, "fade_out": 0.0, "until": until, **kw}
+
+
+@needs_ffmpeg
+def test_a_loop_mix_runs_a_wrapped_bed_on_across_the_seam_with_no_end_fade(tmp_path):
+    lib = _loop_lib(tmp_path)
+    sheet = _loop(_sheet(_bed_cue(30, "s01", {"shot": "s02", "at": 60}),
+                         _bed_cue(60, "s02", {"shot": "s01", "at": 30}, src_start=4.0)))
+    assert sound.check(sheet, LOOP_EP, lib) == []
+    out = tmp_path / "mix.wav"
+    report = sound.mix(sheet, lib, out, LOOP_EP)
+    y = _samples(out)
+    assert len(y) == 180 * 1600
+    assert report["loop"] is True
+    assert _rms(y[-960:]) == pytest.approx(_rms(y[:960]), rel=0.15)
+    seam = sound.seam(out)
+    assert seam["jump"] <= seam["p999"]
+    assert abs(seam["end_db"] - seam["before_end_db"]) < 2.0
+    assert abs(seam["start_db"] - seam["after_start_db"]) < 2.0
+
+
+@needs_ffmpeg
+def test_a_one_shot_running_past_the_end_of_a_loop_goes_on_at_the_start(tmp_path):
+    lib = _loop_lib(tmp_path)
+    cues = [_bed_cue(30, "s01", {"shot": "s02", "at": 85}, silence_after=True),
+            {**_cue("@sfx/hit", 85, "s02"), "kind": "hit"}]
+    looped, plain = tmp_path / "loop.wav", tmp_path / "plain.wav"
+    sound.mix(_loop(_sheet(*cues)), lib, looped, LOOP_EP)
+    sound.mix(_sheet(*cues), lib, plain, LOOP_EP)
+    y, p = _samples(looped), _samples(plain)
+    assert _rms(y[:6000]) > 300
+    assert abs(y[9000:45000]).max() < 30
+    assert abs(p[:45000]).max() < 30
+
+
+def _wav(path, y):
+    import numpy as np
+
+    pcm = np.repeat((np.asarray(y) * 32767).astype("<i2")[:, None], 2, axis=1)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(pcm.tobytes())
+    return path
+
+
+def test_the_seam_report_flags_a_click_and_a_fade_at_the_seam(tmp_path):
+    import numpy as np
+
+    t = np.arange(96000) / 48000
+    smooth = 0.5 * np.sin(2 * np.pi * 240 * t)
+    assert sound.seam(_wav(tmp_path / "smooth.wav", smooth))["ok"] is True
+    click = sound.seam(_wav(tmp_path / "click.wav", 0.5 * np.cos(2 * np.pi * 240 * t + 0.3)[: 96000 - 50]))
+    assert click["jump"] > 10 * click["p999"] and click["ok"] is False
+    faded = smooth * np.minimum(1.0, (96000 - np.arange(96000)) / 2400)
+    report = sound.seam(_wav(tmp_path / "faded.wav", faded))
+    assert report["before_end_db"] - report["end_db"] > 10 and report["ok"] is False

@@ -7,7 +7,10 @@ import json
 import re
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
+
+import numpy as np
 
 from cf import render_check as rc
 from cf.library import refs
@@ -29,6 +32,10 @@ MIN_WINDOW_S = 0.4
 RATE = 48000
 HIT_GAP_S = 1.5
 BED_GAP_S = 4.0
+SEAM_PAD_S = 1.0
+SEAM_EDGE_S = 0.02
+SEAM_NEAR_S = 0.25
+SEAM_RMS_DB = 3.0
 MIX_TP = rc.TARGET_TP - rc.TP_MARGIN
 LIMIT_DBFS = MIX_TP - 1.0
 
@@ -485,18 +492,24 @@ def _s(x: float) -> str:
     return f"{x:.6f}"
 
 
-def audio_graph(cues: list[dict], frames: int, fps: int, library) -> tuple[list[str], str]:
+def audio_graph(cues: list[dict], frames: int, fps: int, library, loop: bool = False) -> tuple[list[str], str]:
     """Input files and the ``-filter_complex`` that places ``cues`` (``placed``, at absolute frames) into
     ``[aout]``: stereo, 48 kHz, exactly ``frames`` long; a cue that runs past the end stops there with a fade of at
-    least ``END_FADE_S``. Input ``k`` of the list is ffmpeg input ``k``."""
+    least ``END_FADE_S``, or, in a ``loop``, goes on from the start of the mix, whole, as one cue with its own
+    fades. Input ``k`` of the list is ffmpeg input ``k``."""
     total = frames * RATE // fps
     files: list[str] = []
     chains: list[str] = []
+    labels: list[str] = []
     for k, c in enumerate(cues):
         files.append(str(library.resolve(c["ref"]).path))
         dur, fade_in, fade_out = c["dur"], c["fade_in"], c["fade_out"]
         room = (frames - c["at"]) / fps
-        if dur > room:
+        wraps = loop and round(dur * RATE) > round(room * RATE)
+        labels.append(f"[a{k}]")
+        if wraps:
+            labels.append(f"[a{k}w]")
+        elif dur > room:
             dur = room
             fade_in = min(fade_in, dur / 2)
             fade_out = min(dur - fade_in, max(fade_out, END_FADE_S))
@@ -507,12 +520,17 @@ def audio_graph(cues: list[dict], frames: int, fps: int, library) -> tuple[list[
             steps.append(f"afade=t=in:st=0:d={_s(fade_in)}")
         if fade_out:
             steps.append(f"afade=t=out:st={_s(dur - fade_out)}:d={_s(fade_out)}")
+        at = RATE * c["at"] // fps
+        if wraps:
+            chains.append(f"[{k}:a]{','.join(steps)},asplit=2[a{k}h][a{k}t]")
+            chains.append(f"[a{k}h]atrim=end_sample={total - at}" + (f",adelay={at}S:all=1" if at else "") + f"[a{k}]")
+            chains.append(f"[a{k}t]atrim=start_sample={total - at},asetpts=PTS-STARTPTS[a{k}w]")
+            continue
         if c["at"]:
-            steps.append(f"adelay={RATE * c['at'] // fps}S:all=1")
+            steps.append(f"adelay={at}S:all=1")
         chains.append(f"[{k}:a]{','.join(steps)}[a{k}]")
     tail = f"apad=whole_len={total},atrim=end_sample={total}[aout]"
-    mixed = "".join(f"[a{k}]" for k in range(len(files)))
-    chains.append(f"{mixed}amix=inputs={len(files)}:normalize=0,{tail}")
+    chains.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0,{tail}")
     return files, ";".join(chains)
 
 
@@ -528,16 +546,24 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     """Mix ``sheet`` into the WAV ``out`` (16-bit, stereo, 48 kHz, exactly the episode long) at
     ``rc.TARGET_LUFS`` and at most ``MIX_TP`` dBTP: the raw mix is brought to the target by a gain and a 4x
     oversampled limiter at ``LIMIT_DBFS``, then by two-pass linear ``loudnorm`` rounds: at least one, and more
-    (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance; the last ``END_FADE_S`` fades out. Every
-    cue is placed by its shot in ``episode``, which also sets the length. ``sheet`` is checked first (``check``):
-    a problem, or a raw mix at or below ``rc.SILENCE_LUFS``, raises ``SheetError`` before anything is written."""
+    (``rc.MAX_ROUNDS`` at most) until it is within half the tolerance; the last ``END_FADE_S`` fades out. In a
+    loop (``"loop": true``) cues past the end go on at the start, nothing fades at the end, and the limiter and
+    ``loudnorm`` run on the mix padded on each side with ``SEAM_PAD_S`` of its other end, so their state is the
+    same on both sides of the seam. Every cue is placed by its shot in ``episode``, which also sets the length.
+    ``sheet`` is checked first (``check``): a problem, or a raw mix at or below ``rc.SILENCE_LUFS``, raises
+    ``SheetError`` before anything is written."""
     problems = check(sheet, episode, library)
     if problems:
         raise SheetError("\n".join(problems))
+    loop = _loops(sheet)
     frames = _cuts(episode)[1]
     total = frames * RATE // episode["fps"]
     pad = f"aresample={RATE},apad=whole_len={total},atrim=end_sample={total}"
-    files, graph = audio_graph(placed(sheet, episode, library), frames, episode["fps"], library)
+    side = min(round(RATE * SEAM_PAD_S), total) if loop else 0
+    whole = total + 2 * side
+    padded = f"aresample={RATE},apad=whole_len={whole},atrim=end_sample={whole}"
+    trim = f"aresample={RATE},atrim=start_sample={side}:end_sample={side + total},asetpts=PTS-STARTPTS"
+    files, graph = audio_graph(placed(sheet, episode, library), frames, episode["fps"], library, loop)
     rounds: list[dict] = []
     with tempfile.TemporaryDirectory(prefix="cf-rbx-mix-") as tmp:
         raw = Path(tmp) / "raw.wav"
@@ -547,19 +573,37 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
         if not meas["input_i"] > rc.SILENCE_LUFS:
             raise SheetError(f"sound.json: the mix is silent ({meas['input_i']} LUFS, at or below "
                              f"{rc.SILENCE_LUFS:g}); no gain is applied to silence, so nothing was written")
-        cur = Path(tmp) / "r0.wav"
         limit = 10 ** (LIMIT_DBFS / 20)
-        _ffmpeg(["-i", str(raw), "-af", f"volume={rc.TARGET_LUFS - meas['input_i']:.3f}dB,aresample={RATE * 4},"
-                 f"alimiter=limit={limit:.5f}:attack=1:release=60:level=0:latency=1,{pad}",
-                 "-c:a", "pcm_f32le", str(cur)])
+        limiter = (f"volume={rc.TARGET_LUFS - meas['input_i']:.3f}dB,aresample={RATE * 4},"
+                   f"alimiter=limit={limit:.5f}:attack=1:release=60:level=0:latency=1")
+        if loop:
+            ring = Path(tmp) / "ring.wav"
+            _ffmpeg(["-i", str(raw), "-filter_complex",
+                     f"[0:a]asplit=3[p][m][q];[p]atrim=start_sample={total - side},asetpts=PTS-STARTPTS[pe];"
+                     f"[q]atrim=end_sample={side},asetpts=PTS-STARTPTS[qs];[pe][m][qs]concat=n=3:v=0:a=1[aout]",
+                     "-map", "[aout]", "-c:a", "pcm_f32le", str(ring)])
+            ring_cur = Path(tmp) / "r0p.wav"
+            _ffmpeg(["-i", str(ring), "-af", f"{limiter},{padded}", "-c:a", "pcm_f32le", str(ring_cur)])
+            cur = Path(tmp) / "r0.wav"
+            _ffmpeg(["-i", str(ring_cur), "-af", trim, "-c:a", "pcm_f32le", str(cur)])
+        else:
+            cur = Path(tmp) / "r0.wav"
+            _ffmpeg(["-i", str(raw), "-af", f"{limiter},{pad}", "-c:a", "pcm_f32le", str(cur)])
         meas = rc.measure_loudness(cur, rc.TARGET_LUFS, MIX_TP)
         for n in range(1, rc.MAX_ROUNDS + 1):
             if n > 1 and _converged(meas):
                 break
             nxt = Path(tmp) / f"r{n}.wav"
-            pass2 = rc.parse_loudnorm(_ffmpeg(["-i", str(cur), "-af",
-                                               f"{rc._loudnorm_filter(rc.TARGET_LUFS, MIX_TP, meas)},{pad}",
-                                               "-c:a", "pcm_f32le", str(nxt)]))
+            norm = rc._loudnorm_filter(rc.TARGET_LUFS, MIX_TP, meas)
+            if loop:
+                ring_nxt = Path(tmp) / f"r{n}p.wav"
+                pass2 = rc.parse_loudnorm(_ffmpeg(["-i", str(ring_cur), "-af", f"{norm},{padded}",
+                                                   "-c:a", "pcm_f32le", str(ring_nxt)]))
+                _ffmpeg(["-i", str(ring_nxt), "-af", trim, "-c:a", "pcm_f32le", str(nxt)])
+                ring_cur = ring_nxt
+            else:
+                pass2 = rc.parse_loudnorm(_ffmpeg(["-i", str(cur), "-af", f"{norm},{pad}",
+                                                   "-c:a", "pcm_f32le", str(nxt)]))
             cur = nxt
             meas = rc.measure_loudness(cur, rc.TARGET_LUFS, MIX_TP)
             rounds.append({"round": n, "normalization_type": pass2.get("normalization_type"),
@@ -567,12 +611,33 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
         out.parent.mkdir(parents=True, exist_ok=True)
         part = out.with_name(out.stem + ".part" + out.suffix)
         n = round(RATE * END_FADE_S)
-        _ffmpeg(["-i", str(cur), "-af", f"{pad},afade=t=out:start_sample={total - n}:nb_samples={n}",
-                 "-c:a", "pcm_s16le", "-f", "wav", str(part)])
+        end = pad if loop else f"{pad},afade=t=out:start_sample={total - n}:nb_samples={n}"
+        _ffmpeg(["-i", str(cur), "-af", end, "-c:a", "pcm_s16le", "-f", "wav", str(part)])
         part.replace(out)
     final = rc.measure_loudness(out, rc.TARGET_LUFS, MIX_TP)
     return {"loudness": {"i": final["input_i"], "tp": final["input_tp"], "lra": final["input_lra"]},
-            "rounds": rounds, "samples": total, "converged": _converged(final)}
+            "rounds": rounds, "samples": total, "converged": _converged(final), "loop": loop}
+
+
+def seam(path: Path) -> dict:
+    """How the end of the WAV ``path`` meets its start when it loops: the sample jump across the seam (the largest
+    over the channels, in full scale) against the 99.9th percentile of the jumps between neighbouring samples in
+    the file, and the RMS (dBFS) of its last and first ``SEAM_EDGE_S`` against the ``SEAM_NEAR_S`` beside each;
+    ``ok`` when the jump is within that percentile and each edge within ``SEAM_RMS_DB`` of its neighbour."""
+    with wave.open(str(path)) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, w.getnchannels()) / 32768.0
+    edge, near = round(RATE * SEAM_EDGE_S), round(RATE * SEAM_NEAR_S)
+
+    def db(part) -> float:
+        return round(float(20 * np.log10(max(np.sqrt(np.mean(part ** 2)), 1e-9))), 2)
+
+    out = {"jump": round(float(np.abs(x[0] - x[-1]).max()), 5),
+           "p999": round(float(np.percentile(np.abs(np.diff(x, axis=0)).max(axis=1), 99.9)), 5),
+           "end_db": db(x[-edge:]), "before_end_db": db(x[-edge - near:-edge]),
+           "start_db": db(x[:edge]), "after_start_db": db(x[edge:edge + near])}
+    out["ok"] = bool(out["jump"] <= out["p999"] and abs(out["end_db"] - out["before_end_db"]) <= SEAM_RMS_DB
+                     and abs(out["start_db"] - out["after_start_db"]) <= SEAM_RMS_DB)
+    return out
 
 
 def _converged(meas: dict) -> bool:
