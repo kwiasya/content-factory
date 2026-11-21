@@ -289,7 +289,7 @@ python -m cf.rbx mix <episode.json | video folder> [--out <wav>]
 ```
 
 - **`cues`** drafts `sound.json`, the cue sheet, next to `episode.json`. It keeps an existing sheet unless `--force` is given, so hand edits survive. It prints the hints it could not place: a hint whose text has no `@<category>/<name>` ref the Library resolves (a fridge door, a sniff) goes to `unplaced`; add a cue for it by hand. `--upgrade` rewrites a `cf-rbx-sound/1` sheet as `cf-rbx-sound/2` and anchors bed ends (below), keeping everything else in it.
-- **`mix`** drafts the sheet when it is missing, mixes it, prints the length, loudness and the gap report, and writes the credit of every used sound to `assets.json` `sounds`; every other key of that file stays.
+- **`mix`** drafts the sheet when it is missing, mixes it, prints the length, loudness, the gap report and, for a loop, the seam report, and writes the credit of every used sound to `assets.json` `sounds`; every other key of that file stays.
 
 ### Cue sheet
 
@@ -340,6 +340,13 @@ How `cues` drafts it:
 - **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to its episode frame, then `amix normalize=0`, padded and trimmed to exactly the episode (`frames` × 48000 / `fps` samples). A cue that runs past the episode end stops there with a fade of at least 15 ms, and the last 15 ms of the mix fade out.
 - **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds until it is within ±0.5 LU (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`). `mix` prints each round's normalization type, and a `- WARN` line when the result is not within ±0.5 LU under −1.5 dBTP. loudnorm falls back to `dynamic` when the measured loudness range is 0 (a steady sound, however long) or when the gain it needs would push the true peak over −1.5 dBTP. The WAV is 16-bit stereo 48 kHz.
 - **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`. A bed cue that goes on with the same song exactly where the cue before it stopped is not a change.
+- **Loop.** A sheet with `"loop": true` at the top makes a seamless loop; without it, `mix` writes the same bytes as before. In a loop:
+  - a bed's `until` may come before its start: the bed plays through the episode end and goes on from frame 0, as one cue with one gain. `until` at the cue's own start, or a cue longer than the loop, is refused. `cues --upgrade` keeps a wrapped `until` and hand-set `src_start` values;
+  - every cue that runs past the end, bed or one-shot, is laid back onto the start of the mix, not cut, and nothing fades at the end;
+  - the limiter and `loudnorm` run on the mix padded with its last second before it and its first second after it, and the padding is trimmed off, so their state is the same on both sides of the seam. A round that falls back to `dynamic` prints a `- WARN`, since its gain then rides differently on the two sides;
+  - checks and gaps go around the seam: the bed after the last is the first, a loop later, so a silence at the end and one at the start count as one stretch (`silence_after` on the last bed or `silence_before` on the first marks it as meant), and a wrapped bed must stop before the first bed starts. Hit and bed-change gaps may run from late in the loop to early in it (`to` before `from`); frame 0 is no mark, and a bed that wraps over it, or goes on there with the song that ends the loop, is no change;
+  - `mix` prints a `- WARN` for each fade at the seam: `fade_in` on a bed that starts at frame 0 with no bed wrapping over it, or `fade_out` on a bed that ends at the episode end. Drafted beds have 20 ms edge fades, so set those to 0 or wrap the last bed;
+  - `mix` prints the seam report (`sound.seam`): the sample jump across the seam against the file's 99.9th-percentile jump between neighbouring samples, and the RMS of the last and first 20 ms against the 250 ms beside each. It is `ok` when the jump is within that percentile and each edge is within 3 dB of its neighbour, else `WARN`.
 - **Credits.** `assets.json` `sounds` lists each used sound in order of first use, with these fields:
   - `title` and `page_url`, from the Pack sidecar `_meta/<file>.json` when there is one. The fields are read at the sidecar's top level or under `sidecar`, where the elevenlabs Pack keeps them;
   - `ref`, `pack` and `file`;
