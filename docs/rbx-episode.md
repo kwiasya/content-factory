@@ -30,6 +30,17 @@ The command prints one line per problem, then the `- WARN` lines, then `N proble
 
 Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro faces[0]: the first face key must be at frame 0, got 6`.
 
+```
+python -m cf.rbx props <episode | video> --frames <dir> [--audio mix.wav] --out <props.json> [--kind short|long]
+python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
+python -m cf.rbx screens <episode | video>
+```
+
+- `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`). It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
+- `render` runs the Blender builder (Episode builder, below) with `CF_BLENDER`, or `/Applications/Blender.app` when that is unset.
+- `screens` draws the screen library (`cf.rbx.screens_cli`) into `<video>/screens/`. A shot's `screens` and a `phone_screen` `image` then name `screens/<id>.png`.
+- `mix` prints the Shorts' largest hit and bed gap lines only for a Short. A `roblox-family-long` mix is gated by its Format's `sound` tokens instead.
+
 ## Conventions
 
 - **Time** is whole frames at the episode `fps`. The episode's `fps` wins over the `canvas.fps` default in `style.json` and the `output.fps` default in `look.json`. Inside a shot, frames count from 0, and every `at` is an offset into that shot: `0 <= at < frames`.
@@ -131,7 +142,7 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
 - it faces where the subject's face looks on average (the Head bone), so a clip that turns the head away from the body still gets the face; a face that mostly looks up or down (lying) takes the body's heading;
-- `face_xcu` aims at the face centre from straight in front of the face; it only lowers the camera, when the head pitches well down, and never turns it sideways; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
+- `face_xcu` aims at the face centre from straight in front of the body, and from in front of the face only when the face pitches hard down; it only lowers the camera, when the head pitches well down, and never turns it sideways; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
 - when a wall or furniture stands between the subject and the camera, or near the edge of the view, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90° (at most 15° for `face_xcu`, which otherwise just moves in);
 - it never goes below 12 cm above the floor;
 - `ots` moves out and up from the `over` shoulder until the line to the subject clears the `over` head, so a shorter subject stays in view;
@@ -256,6 +267,11 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 
 A `pose` is one held frame for the whole shot.
 
+Jumps and hits in `lbf-long-01`:
+
+- Every jump in `beats.md` plays `jump` (35 frames: crouch, the airborne cycle, a standing landing), not a chain of `jump_start`, `jump_loop` and `jump_land`. Those three stay for a jump that must hold in the air.
+- A hit that throws the body back plays `hit_knockback` (UAL2 `Hit_Knockback`, kept on the floor), not `knockback`.
+
 Roles and their scale (`ROLE_SCALE`):
 
 - Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.0, `grandma` 1.0 (not chosen yet; grandma comes in a later episode).
@@ -331,7 +347,9 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 - A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame. The action library (`channels/roblox-family/actions/library.json`) marks that frame `grab_f`, and the frame a hand lets go `release_f`, each with its `hand`; a prop state goes at the clip's `at` plus that marker frame.
 - A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
 - `worn_by` works like `held_by`, with a spot on the body for the hand. It attaches the prop to the wearer's `mixamorig:Hips` bone at the spot's offset (the cast lane places the three spots on the body), so the prop moves with the hips and scales with the wearer's role. The wearer must be in the shot's cast. The transmitter in Dad's back pocket is `{"worn_by": "dad", "spot": "back_pocket"}`. Slipping it in from the hand is two states, `{"at": 0, "held_by": "dad"}` then `{"at": 29, "worn_by": "dad", "spot": "back_pocket"}`, and pulling it out is the reverse.
-- `on` works like `held_by`, with a prop for the holder. It attaches the prop to the carrier at the carry point that the carrier's library entry defines (the truck's bed, a plate's top, the tray's paint well), or on the carrier's top centre when it defines none. The carried prop then follows the carrier wherever it goes: along its `path`, in a hand, or on yet another carrier. The carrier must be listed in the same shot. A prop is never carried by itself or, through others, in a loop. The controller dropping into the truck bed is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 26, "on": "rc_truck"}`.
+- Two hands: `"hand": "both"` puts the prop between the holder's two hands. `"with": {"held_by": <handle>, "hand": "right" | "left"}` names the second hand, which may be another member's: for one controller held by two brothers, `{"held_by": "lil_bro", "hand": "right", "with": {"held_by": "big_bro", "hand": "left"}}`. The prop copies the first hand's grip and sits halfway to the second hand's grip. `with` goes only with `held_by`; with it, `hand` is `right` or `left`, and the two hands differ.
+- `on` works like `held_by`, with a prop for the holder. It attaches the prop to the carrier at the carry point that the carrier's library entry defines (the truck's bed, a plate's top, the tray's paint well), or on the carrier's top centre when it defines none. The carried prop then follows the carrier wherever it goes: along its `path`, in a hand, or on yet another carrier. The carrier must be listed in the same shot. A prop is never carried by itself or, through others, in a loop. The controller dropping into the truck bed is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 26, "on": "rc_truck"}`. An `on` state may add `rotation_deg`, `[x, y, z]` XYZ Euler degrees in the carry point's space: the controller face-down in the tray is `{"at": 29, "on": "paint_tray", "rotation_deg": [180, 0, 0]}`. `rotation_deg` goes with `on` only.
+- A `path` point of a `vehicle` may add `"reverse": true`: the vehicle backs into that point, keeping the heading it had (the truck over Big's foot, 2.15). `reverse` on another prop, or on a cast path, is a problem.
 
 ## Insert
 
@@ -451,14 +469,18 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
     --python src/cf/rbx/blender/build.py -- <episode.json> --out <dir> [--shots s01] [--frames 0-59] [--audio mix.wav]
 ```
 
-- **Render output.** One directory per episode, `<dir>/frames/`, holds one PNG per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
+- **Render output.** One directory per episode, `<dir>/frames/`, holds one still per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … (`.webp` in landscape) A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
 - **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. It refuses an episode whose layout is not `letterbox`: rbxshort assembles letterbox Shorts, and a `full` long episode goes to rbxlong (lane L-C). The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
+- **Aspect.** Shots render at the episode's `aspect` with the look preset `look.preset(aspect)`. `vertical` gives 1080×1290 PNG; `landscape` gives 1920×1080 lossless WebP (`0000.webp` …). Both use a vertical 36 mm sensor, so a face is the same fraction of the picture height. The room's `practicals` light at night.
+- **Disk.** Before the first frame, the builder needs 1.19 MiB a frame plus 10 GiB free under `--out` (`render.check_render_space`), and stops with the numbers when that is not free.
+- **Seats.** The seated clips (tagged `sit`: `sit_sofa`, `sit_idle`, `sit_enter`, `sit_chair_idle`, `pocket_out_seated`) put the hips 0.42 m up. On a seat mark (`plan.SEAT_HEIGHT_M`: `family_home` `sofa` 0.469 m, kitchen `seat_*` 0.459 m), where the entry stands or its path ends, the root rises by the seat height minus 0.42 m. The rise eases in and out with the seated clip's weight. The sofa poses fit the dining chairs.
+- **Cameras.** `face_xcu` stands in front of the subject's body. It takes the head's look line only when the face pitches hard down, so a head turned aside still reads frontal. A `wide` whose cast walks out through a door keeps that door in frame: the door's `aperture` from the set manifest, or its mark and leaf pivot from the floor to 2.1 m (`shots.exit_points`). A `doorway` camera takes the room's camera for its door (`room["cameras"][room["doorways"][door]]`).
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
 - **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
 - **Night.** At `light: night` the key and fill dim to greyish blue tints, the picture keeps the look's night `saturation_ratio` of its saturation (so the carpet reads dark blue-grey), the window views darken to the night window tint, and a `pov_hands` shot gets the night hands fill (`hands_fill_watts`) in place of the dimmed face fill.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
-- **Not built yet:** guest roles (the cast lane builds the family roles only), room practicals. Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
+- **Not built yet:** guest roles (the cast lane builds the family roles only). Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
 
 ## Prop library
@@ -472,6 +494,13 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 | `size_m` | its largest dimension in metres at role scale 1.0 |
 | `grip` | per hand (`right`, `left`): `offset` in metres and `rotation_deg` (XYZ Euler) in the hand bone's space |
 | `title`, `author`, `licence`, `source` | the credit line |
+
+A sidecar `extras.json` next to the manifest maps prop ids to optional fields, so the manifest rows keep their fields:
+
+| Field | Value |
+|---|---|
+| `carry` | `[x, y, z]` metres in the prop's space from its bottom centre: where a prop `on` it sits (the truck's bed, a plate's top, the tray's paint well). A carrier without `carry` carries on its top centre |
+| `lod_file` | a decimated model at the same size and grip, relative to the manifest (`load_props(prefer_lod=True)`) |
 
 A prop id an episode names that the library lacks renders as a placeholder box.
 

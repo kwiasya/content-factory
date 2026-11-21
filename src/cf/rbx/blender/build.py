@@ -19,15 +19,14 @@ holder); the camera is the room's manifest camera unless the shot names a subjec
 door or a ``camera_override``; a ``wide`` with a cast moves in to frame it
 (``shots.frame_wide``), and a subject camera sees past the room's walls and
 furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
-so the numbering has no gaps. Frames render with the look preset to ``DIR/frames/NNNN.png``, numbered by
+so the numbering has no gaps. Frames render with the episode aspect's look preset to ``DIR/frames/NNNN.png`` (``.webp`` in landscape), numbered by
 zero-based episode frame. Once the directory holds every frame of the episode,
 ``DIR/rbxshort.json`` gets the props for ``overlays/rbxshort.mjs``
 (``cf.rbx.assemble``); a partial render skips it.
 
 Cast members are tracked by handle, never by collection name: a second copy of a role
 gets a ``.001`` suffix. A prop id missing from the library renders as a placeholder box.
-Not built yet: guest roles (the cast lane builds family roles only), sound hints and room
-practicals.
+Not built yet: guest roles (the cast lane builds family roles only) and sound hints.
 """
 
 from __future__ import annotations
