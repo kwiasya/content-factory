@@ -6,7 +6,7 @@ import json
 from math import radians
 from pathlib import Path
 
-from cf.rbx.episode import FPS
+from cf.rbx.episode import FPS, LIGHTS
 
 LOOK_PATH = Path(__file__).resolve().parents[4] / "formats" / "roblox-family" / "look.json"
 _EFFECT = "Roblox Family Look"
@@ -26,11 +26,45 @@ def resolve_fps(preset: dict, fps: int | None = None) -> int:
     return rate
 
 
-def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, origin=(0, 0, 0)):
+def hex_rgb(value: str) -> tuple[float, float, float]:
+    """Convert an sRGB hex colour to linear RGB for Blender light colours."""
+    value = value.lstrip("#")
+    if len(value) != 6:
+        raise ValueError(f"not a #RRGGBB colour: {value!r}")
+    channels = (int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+
+
+def light_rig(lighting: dict, light: str = "day") -> dict:
+    """Resolve key, fill, practical and world settings for a shot's day or night light."""
+    if light not in LIGHTS:
+        raise ValueError(f"unknown Roblox family light: {light!r}")
+    fill = lighting["fill"]
+    rig = {
+        "key": {"energy": lighting["key"]["strength"], "color": (1.0, 1.0, 1.0)},
+        "fill": {"energy": fill["power_at_full_strength_watts"] * fill["strength_ratio"], "color": (1.0, 1.0, 1.0)},
+        "world_strength": lighting["world_strength"],
+        "lamps_on": False,
+    }
+    if light == "night":
+        night = lighting["night"]
+        rig["key"] = {"energy": rig["key"]["energy"] * night["key_strength_ratio"], "color": hex_rgb(night["key_tint"])}
+        rig["fill"] = {"energy": rig["fill"]["energy"] * night["fill_strength_ratio"],
+                       "color": hex_rgb(night["fill_tint"])}
+        rig["world_strength"] = night["world_strength"]
+        rig["lamps_on"] = night["lamps_on"]
+    return rig
+
+
+def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, origin=(0, 0, 0),
+               light: str = "day", practicals=()):
     """Apply a look preset to a Blender scene and return it.
 
     Pass fps=60 for a 60 fps episode. Origin is the floor centre of the active
-    room, in world metres. Call again after switching rooms to move the lights.
+    room, in world metres. Call again after switching rooms to move the lights,
+    and before each shot with its light, day or night. At night the key and fill
+    dim and turn blue, and the warm practical lamp plus the given practicals
+    (the room's own lamp lights) render; by day they are hidden.
     Existing scene effects are kept in the stack. A custom world shader controls
     its own brightness unless a Background feeds the active World Output directly.
     """
@@ -60,21 +94,22 @@ def apply_look(scene, preset: dict | None = None, *, fps: int | None = None, ori
         if obj.type == "CAMERA":
             obj.data.dof.use_dof = preset["depth_of_field"]
 
-    _lighting(scene, preset["lighting"], origin)
+    _lighting(scene, preset["lighting"], origin, light_rig(preset["lighting"], light), practicals)
     _compositor(scene, preset["saturation"], preset["bloom"])
     return scene
 
 
-def _lighting(scene, lighting: dict, origin) -> None:
+def _lighting(scene, lighting: dict, origin, rig: dict, practicals) -> None:
     import bpy
     from mathutils import Vector
 
     lights = {obj.get(_LIGHT_TAG): obj for obj in scene.collection.objects if obj.type == "LIGHT"}
-    for role in ("key", "fill"):
+    kinds = {"key": lighting["key"]["kind"], "fill": lighting["fill"]["kind"], "practical": "point"}
+    for role, kind in kinds.items():
         light = lights.get(role)
         if light is None:
             name = f"RBX {role.title()}"
-            data = bpy.data.lights.new(name, lighting[role]["kind"].upper())
+            data = bpy.data.lights.new(name, kind.upper())
             light = bpy.data.objects.new(name, data)
             scene.collection.objects.link(light)
             light[_LIGHT_TAG] = role
@@ -83,18 +118,28 @@ def _lighting(scene, lighting: dict, origin) -> None:
     key = lights["key"]
     key.location = origin
     key.rotation_euler = tuple(map(radians, lighting["key"]["angle_deg"]))
-    key.data.energy = lighting["key"]["strength"]
-    # The key reaches interior sets through walls. The large fill casts soft contact shadows.
+    key.data.energy = rig["key"]["energy"]
+    key.data.color = rig["key"]["color"]
     key.data.use_shadow = False
 
     fill = lights["fill"]
     spec = lighting["fill"]
     fill.location = Vector(origin) + Vector(spec["position"])
     fill.rotation_euler = (0, 0, 0)
-    fill.data.energy = spec["power_at_full_strength_watts"] * spec["strength_ratio"]
+    fill.data.energy = rig["fill"]["energy"]
+    fill.data.color = rig["fill"]["color"]
     fill.data.size = spec["size_m"]
     fill.data.use_shadow = True
     fill.data.use_shadow_jitter = lighting["shadows"] == "soft"
+
+    lamp = lights["practical"]
+    spec = lighting["night"]["practical"]
+    lamp.location = Vector(origin) + Vector(spec["position"])
+    lamp.data.energy = spec["power_watts"]
+    lamp.data.color = hex_rgb(spec["color"])
+    lamp.data.shadow_soft_size = spec["radius_m"]
+    for obj in (lamp, *practicals):
+        obj.hide_render = not rig["lamps_on"]
 
     world = scene.world
     if world is None:
@@ -107,7 +152,7 @@ def _lighting(scene, lighting: dict, origin) -> None:
     if output and output.inputs["Surface"].is_linked:
         background = output.inputs["Surface"].links[0].from_node
         if background.type == "BACKGROUND" and not background.inputs["Strength"].is_linked:
-            background.inputs["Strength"].default_value = lighting["world_strength"]
+            background.inputs["Strength"].default_value = rig["world_strength"]
 
 
 def _compositor(scene, saturation: float, bloom: dict) -> None:

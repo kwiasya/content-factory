@@ -1,4 +1,5 @@
 import json
+import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,11 +7,11 @@ from types import SimpleNamespace
 import pytest
 
 from cf.rbx.blender.clock import Clock, bf, mf
-from cf.rbx.blender.look import LOOK_PATH, load_preset, resolve_fps
-from cf.rbx.blender.props import prop_anchor
+from cf.rbx.blender.look import LOOK_PATH, hex_rgb, light_rig, load_preset, resolve_fps
+from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
-from cf.rbx.blender.shots import CAMERA_FRAMING, camera_framing, impulse_offsets
-from cf.rbx.episode import CAMERAS, FPS
+from cf.rbx.blender.shots import CAMERA_FRAMING, camera_framing, face_point, impulse_offsets, plan_camera
+from cf.rbx.episode import BONES, CAMERAS, FPS, ROLE_SCALE
 
 
 def test_preset_matches_the_picture_window():
@@ -130,3 +131,95 @@ def test_failed_frame_keeps_prior_png_and_restores_scene(tmp_path, monkeypatch):
     assert scene.render.filepath == "original"
     assert (scene.frame_current, scene.frame_subframe, scene.camera) == (7, 0.5, "current camera")
     assert sorted(path.name for path in tmp_path.iterdir()) == ["0000.png", "0001.png"]
+
+
+def test_prop_shorthand_and_states_expand_with_defaults():
+    assert prop_states({"id": "burger", "slot": "fridge_shelf"}) == [
+        {"at": 0, "slot": "fridge_shelf", "visible": True}]
+    states = prop_states({"id": "burger", "states": [
+        {"at": 0, "slot": "sofa_cushion", "visible": False},
+        {"at": 14, "held_by": "lil_bro", "hand": "left"},
+        {"at": 20, "held_by": "big_bro"},
+    ]})
+    assert states == [
+        {"at": 0, "slot": "sofa_cushion", "visible": False},
+        {"at": 14, "held_by": "lil_bro", "hand": "left", "visible": True},
+        {"at": 20, "held_by": "big_bro", "hand": "right", "visible": True},
+    ]
+    assert [state_at(states, f)["at"] for f in (0, 13, 14, 19, 20, 40)] == [0, 0, 14, 14, 20, 20]
+
+
+def test_slots_and_hands_resolve():
+    marks, slots = room_anchors({
+        "floor_marks": {"center": {"location": [0.2, -0.6, 0]}},
+        "slots": {"sofa_cushion": {"location": [-2.65, 0.66, 0.609], "behind": "sofa_lift_cushion"}},
+    })
+    assert prop_anchor({"slot": "sofa_cushion"}, marks, slots) == (-2.65, 0.66, 0.609)
+    assert prop_anchor({"mark": "center"}, marks, slots) == (0.2, -0.6, 0)
+    assert HAND_BONES == {"right": "mixamorig:RightHand", "left": "mixamorig:LeftHand"}
+    assert set(HAND_BONES.values()) <= set(BONES)
+
+
+_HEADS = {"big_bro": (0.0, 0.0, 1.26), "lil_bro": (0.0, 2.0, 0.91)}
+_CAST = [{"role": "big_bro", "mark": "center"}, {"role": "lil_bro", "mark": "center"}]
+
+
+def _plan(**shot):
+    return plan_camera({"id": "s01", "frames": 10, "cast": _CAST, **shot}, heads=_HEADS,
+                       facings={"big_bro": 0.0, "lil_bro": 180.0}, doors={"living_door": (0.7, -3.44, 0.0)})
+
+
+def test_face_xcu_frames_the_subject_head_from_the_front_at_its_scale():
+    big = _plan(camera="face_xcu", subject="big_bro")
+    assert big["target"] == pytest.approx(face_point(_HEADS["big_bro"]))
+    assert big["location"][1] > big["target"][1]
+    lil = _plan(camera="face_xcu", subject="lil_bro")
+    assert lil["location"][1] < lil["target"][1]
+    big_dist = abs(big["location"][1] - big["target"][1])
+    lil_dist = abs(lil["location"][1] - lil["target"][1])
+    assert lil_dist == pytest.approx(big_dist * ROLE_SCALE["lil_bro"])
+
+
+def test_ots_sits_behind_the_over_shoulder_and_aims_at_the_subject():
+    plan = _plan(camera="ots", subject="lil_bro", over="big_bro")
+    assert plan["location"][1] < 0 < plan["location"][0]
+    assert plan["target"] == pytest.approx(face_point(_HEADS["lil_bro"], ROLE_SCALE["lil_bro"]))
+
+
+def test_pov_hands_looks_ahead_and_down_from_the_subject_face():
+    plan = _plan(camera="pov_hands", subject="big_bro")
+    assert plan["target"][1] > plan["location"][1]
+    assert plan["target"][2] < plan["location"][2]
+
+
+def test_doorway_looks_from_inside_the_room_at_the_door():
+    plan = _plan(camera="doorway", door="living_door")
+    assert plan["location"][1] > -3.44 + 3
+    assert plan["target"][:2] == (0.7, -3.44)
+
+
+def test_override_replaces_the_preset_in_room_metres():
+    plan = plan_camera({"id": "s01", "camera": "wide", "frames": 5, "cast": [],
+                        "camera_override": {"pos": [1, 2, 1.5], "rot": [90, 0, 180], "lens": 30}},
+                       origin=(10.0, 0.0, 0.0))
+    assert plan["location"] == (11.0, 2.0, 1.5)
+    assert plan["rotation"] == pytest.approx((math.pi / 2, 0, math.pi))
+    assert plan["lens"] == 30
+
+
+def test_wide_without_subject_or_target_fails():
+    with pytest.raises(ValueError, match="needs a subject or a target"):
+        plan_camera({"id": "s01", "camera": "wide", "frames": 5, "cast": []})
+
+
+def test_night_dims_and_tints_the_rig():
+    lighting = load_preset()["lighting"]
+    day, night = light_rig(lighting), light_rig(lighting, "night")
+    assert night["key"]["energy"] < day["key"]["energy"]
+    assert night["fill"]["energy"] < day["fill"]["energy"]
+    assert night["world_strength"] < day["world_strength"]
+    assert night["fill"]["color"][2] > night["fill"]["color"][0]
+    assert night["lamps_on"] and not day["lamps_on"]
+    assert hex_rgb("#FFFFFF") == pytest.approx((1, 1, 1))
+    with pytest.raises(ValueError, match="unknown Roblox family light"):
+        light_rig(lighting, "dusk")

@@ -17,12 +17,20 @@
       "kind": "area",
       "strength_ratio": 0.6,
       "power_at_full_strength_watts": 720,
-      "position": [0.8, 1.35, 3.4],
+      "position": [0.8, 1.35, 2.4],
       "size_m": 4.0
     },
     "world_strength": 0.65,
     "shadows": "soft",
-    "night": { "key_strength_ratio": 0.25, "world_strength": 0.15, "key_tint": "#9DB4FF", "lamps_on": true }
+    "night": {
+      "key_strength_ratio": 0.25,
+      "world_strength": 0.15,
+      "key_tint": "#9DB4FF",
+      "lamps_on": true,
+      "fill_strength_ratio": 0.35,
+      "fill_tint": "#7F9CFF",
+      "practical": { "color": "#FFB35C", "power_watts": 90, "position": [-2.2, 1.8, 1.7], "radius_m": 0.25 }
+    }
   },
   "bloom": { "via": "compositor_glare", "type": "bloom", "threshold": 0.95, "size": 0.3, "mix": 0.22 },
   "depth_of_field": false,
