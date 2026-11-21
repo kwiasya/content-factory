@@ -263,6 +263,7 @@ def test_doc_lists_every_frozen_name():
     names += [n for room in ep.FAMILY_HOME_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
     names += [n for room in ep.FAMILY_HOME_SCREENS.values() for n in room]
     names += [n for room in ep.FAMILY_HOME_SLOTS.values() for n in room]
+    names += [*ep.BODY_SPOTS]
     assert [n for n in names if f"`{n}`" not in text] == []
     family_home = text.split("### Set `family_home`", 1)[1].split("\n## ", 1)[0].splitlines()
     for room in ep.SETS["family_home"]:
@@ -753,3 +754,38 @@ def test_family_home_slots(long_doc):
     assert problems(long_doc) == []
     shot["props"][1] = {"id": "ps5", "slot": "desk_top"}
     has(long_doc, "s003 props[1]", "slot 'desk_top' is not a slot of living (tv_cabinet_top)")
+
+
+def test_a_chapter_of_the_wrong_type_is_a_problem_not_a_crash(long_doc):
+    long_doc["shots"][1]["chapter"] = ["keep_away"]
+    long_doc["shots"][2]["chapter"] = {"id": "keep_away"}
+    has(long_doc, "s002", "chapter ['keep_away'] is not one of keep_away")
+    has(long_doc, "s003", "chapter {'id': 'keep_away'} is not one of keep_away")
+
+
+def test_a_prop_worn_on_a_body_spot(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "transmitter", "states": [{"at": 0, "held_by": "big_bro"},
+                                         {"at": 20, "worn_by": "big_bro", "spot": "back_pocket"}]},
+        {"id": "phone", "worn_by": "lil_bro", "spot": "belt"},
+        {"id": "brush", "worn_by": "mom", "spot": "back_pocket"},
+        {"id": "cup", "worn_by": "lil_bro", "spot": "hat"},
+        {"id": "plate", "worn_by": "lil_bro"},
+        {"id": "key", "mark": "rug", "spot": "belt"},
+        {"id": "case", "worn_by": "lil_bro", "spot": "belt", "facing": 90},
+    ]
+    found = problems(long_doc)
+    assert not any("props[0]" in p or "props[1]" in p for p in found), found
+    has(long_doc, "s004 props[2]", "worn_by 'mom' is not in this shot's cast")
+    has(long_doc, "s004 props[3]", "spot 'hat' is not one of back_pocket, front_pocket, belt")
+    has(long_doc, "s004 props[4]", "worn_by needs spot")
+    has(long_doc, "s004 props[5]", "spot is only for worn_by")
+    has(long_doc, "s004 props[6]", "facing is for a prop on the floor or furniture")
+    assert ep.BODY_SPOTS == ("back_pocket", "front_pocket", "belt")
+
+
+def test_chapter_card_constants_are_the_long_format_tokens():
+    card = ep.format_style("roblox-family-long")["chapter_card"]
+    assert (card["frames"], card["max_words"], tuple(card["emoji"])) == (
+        ep.CHAPTER_CARD_FRAMES, ep.CARD_MAX_WORDS, ep.TITLE_EMOJI)

@@ -22,7 +22,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room, cast mark or set manifest is, one `timing not checked` warning names what is missing.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room, cast mark or set manifest is (or the manifest or the room has the wrong shape), one `timing not checked` warning names what is missing.
 
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
@@ -302,20 +302,23 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | Field | Required | Value |
 |---|---|---|
 | `id` | yes | prop id from the house or cast library, unique in the shot |
-| `mark` / `slot` / `pos` / `held_by` / `on` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot; `on` is `/2` only |
+| `mark` / `slot` / `pos` / `held_by` / `on` / `worn_by` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot; `on` and `worn_by` are `/2` only |
 | `hand` | no | with `held_by`: `right` (default) or `left` |
 | `on` | no, `/2` | the id of another prop in the same shot that carries this one (below) |
-| `facing` | no, `/2` | the prop's heading in degrees `[0, 360)`, as a cast entry's `facing` (Conventions). It is for a prop on the floor or on furniture, not with a shorthand `held_by` or `on`. A vehicle faces where it travels while its path moves it, then turns to `facing`. Left out, the prop keeps its model's rest heading |
+| `worn_by` | no, `/2` | handle of the cast member who wears the prop on the body, at `spot` (below) |
+| `spot` | with `worn_by` | where on the body: `back_pocket`, `front_pocket` or `belt` (`BODY_SPOTS`) |
+| `facing` | no, `/2` | the prop's heading in degrees `[0, 360)`, as a cast entry's `facing` (Conventions). It is for a prop on the floor or on furniture, not with a shorthand `held_by`, `on` or `worn_by`. A vehicle faces where it travels while its path moves it, then turns to `facing`. Left out, the prop keeps its model's rest heading |
 | `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
-| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on, hand?, visible?}`; the first one is at frame 0 |
+| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on / worn_by, hand?, spot?, visible?}`; the first one is at frame 0 |
 | `path` | no, `/2` | as a cast entry's `path`: a list of `{mark or pos, at}` with `at > 0`, from the prop's single `mark` or `pos` (not with `states`); the prop moves in straight legs at an even speed |
-| `vehicle` | no, `/2` | `true` (or left out): the prop is a vehicle, such as the RC truck, that faces where it travels on its path, as a walking character does |
+| `vehicle` | no, `/2` | `true` marks the prop as a vehicle, such as the RC truck, that faces where it travels on its path, as a walking character does. Leave it out for any other prop; `false` is a problem |
 | `notes` | no | free text |
 
 - `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip the prop's library entry defines for that hand. The holder must be in the shot's cast. A held prop scales with its holder's role scale.
 - Slots are fixed to the room. A prop in a slot is hidden by the furniture itself (the slot's `behind` object in its rest state: a closed cabinet, a lowered cushion), never by `visible: false`, so it shows while that object is open.
 - A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame. The action library (`channels/roblox-family/actions/library.json`) marks that frame `grab_f`, and the frame a hand lets go `release_f`, each with its `hand`; a prop state goes at the clip's `at` plus that marker frame.
 - A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
+- `worn_by` works like `held_by`, with a spot on the body for the hand. It attaches the prop to the wearer's `mixamorig:Hips` bone at the spot's offset (the cast lane places the three spots on the body), so the prop moves with the hips and scales with the wearer's role. The wearer must be in the shot's cast. The transmitter in Dad's back pocket is `{"worn_by": "dad", "spot": "back_pocket"}`. Slipping it in from the hand is two states, `{"at": 0, "held_by": "dad"}` then `{"at": 29, "worn_by": "dad", "spot": "back_pocket"}`, and pulling it out is the reverse.
 - `on` works like `held_by`, with a prop for the holder. It attaches the prop to the carrier at the carry point that the carrier's library entry defines (the truck's bed, a plate's top, the tray's paint well), or on the carrier's top centre when it defines none. The carried prop then follows the carrier wherever it goes: along its `path`, in a hand, or on yet another carrier. The carrier must be listed in the same shot. A prop is never carried by itself or, through others, in a loop. The controller dropping into the truck bed is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 26, "on": "rc_truck"}`.
 
 ## Insert

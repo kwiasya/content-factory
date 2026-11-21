@@ -94,3 +94,11 @@ def test_a_mark_missing_from_the_manifest_gives_the_warning_instead_of_a_crash()
     shot["cast"].append({"role": "lil_bro", "pose": "stand", "mark": "rug"})
     assert timing_warnings(_episode(shot), LIBRARY, {"house": HOUSE}) == [
         "timing not checked: missing mark house/kitchen/rug, mark house/kitchen/sofa_arm"]
+
+
+def test_a_manifest_of_the_wrong_shape_gives_the_warning_instead_of_a_crash():
+    from cf.rbx.timing import timing_warnings
+
+    episode = _episode(_shot("house", "kitchen"), _shot("family_home", "living"))
+    assert timing_warnings(episode, LIBRARY, {"house": [], "family_home": {"rooms": {"living": {}}}}) == [
+        "timing not checked: missing room family_home/living floor marks, the house set manifest"]

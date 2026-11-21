@@ -165,6 +165,7 @@ CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
 CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
 IMPULSES = ("shake", "snap_zoom")
 HANDS = ("right", "left")
+BODY_SPOTS = ("back_pocket", "front_pocket", "belt")
 INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card")
 INSERTS_V1 = INSERTS[:4]
 INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True}
@@ -203,11 +204,11 @@ IMPULSE_KEYS = ({"kind", "at"}, set())
 OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
 SET_STATE_KEYS = ({"object", "state", "at"}, set())
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
-PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "facing"})
+PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "worn_by", "spot", "facing"})
 PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
 PROP_PLACES = ("mark", "slot", "pos", "held_by")
-PROP_PLACES_V2 = PROP_PLACES + ("on",)
-PROP_STATE_KEYS_V2 = (PROP_STATE_KEYS[0], PROP_STATE_KEYS[1] | {"on"})
+PROP_PLACES_V2 = PROP_PLACES + ("on", "worn_by")
+PROP_STATE_KEYS_V2 = (PROP_STATE_KEYS[0], PROP_STATE_KEYS[1] | {"on", "worn_by", "spot"})
 INSERT_KEYS = ({"type", "at", "frames"}, {"text", "image", "notes"})
 SOUND_KEYS = ({"kind", "at"}, {"role", "offscreen", "hint"})
 
@@ -400,6 +401,14 @@ class _Check:
             if "held_by" not in d:
                 self.bad(where, "hand is only for held_by")
             self.enum(d, "hand", HANDS, where)
+        if "worn_by" in d:
+            self.handle(d, "worn_by", where, shot)
+            if "spot" not in d:
+                self.bad(where, f"worn_by needs spot ({_one_of(BODY_SPOTS)})")
+        if "spot" in d:
+            if "worn_by" not in d:
+                self.bad(where, "spot is only for worn_by")
+            self.enum(d, "spot", BODY_SPOTS, where)
 
 
 def validate(doc: dict) -> Findings:
@@ -501,7 +510,7 @@ def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
     last = -1
     cards = {cid: 0 for cid in order}
     for i, shot in enumerate(shots):
-        if not isinstance(shot, dict) or shot.get("chapter") not in chapters:
+        if not isinstance(shot, dict) or not isinstance(shot.get("chapter"), str) or shot["chapter"] not in chapters:
             continue
         k = order.index(shot["chapter"])
         if k < last:
@@ -511,7 +520,7 @@ def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
         inserts = shot.get("inserts")
         cards[shot["chapter"]] += sum(1 for ins in (inserts if isinstance(inserts, list) else ())
                                       if isinstance(ins, dict) and ins.get("type") == "chapter_card")
-    used = {s.get("chapter") for s in shots if isinstance(s, dict)}
+    used = {s["chapter"] for s in shots if isinstance(s, dict) and isinstance(s.get("chapter"), str)}
     for cid in order:
         if cid not in used:
             c.bad(f"chapter {cid}", "has no shots")
@@ -803,7 +812,7 @@ def _props(c: _Check, shot: dict, s: _Shot) -> None:
             seen.add(prop["id"])
         placements = [prop]
         if "states" in prop:
-            extra = [k for k in (*places, "hand", "visible") if k in prop]
+            extra = [k for k in (*places, "hand", "spot", "visible") if k in prop]
             if extra:
                 c.bad(w, f"give states or the single placement, not both (got states and {_one_of(extra)})")
             states = c.lst(prop, "states", w, nonempty=True)
@@ -832,7 +841,7 @@ def _props(c: _Check, shot: dict, s: _Shot) -> None:
         if "facing" in prop:
             if not (_num(prop["facing"]) and 0 <= prop["facing"] < 360):
                 c.bad(w, f"facing {prop['facing']!r} must be degrees in [0, 360)")
-            elif any(k in prop for k in ("held_by", "on")):
+            elif any(k in prop for k in ("held_by", "on", "worn_by")):
                 c.bad(w, "facing is for a prop on the floor or furniture, not one held or carried")
         c.notes(prop, "notes", w)
     _carry_loops(c, s, props, carriers)
@@ -912,7 +921,8 @@ def _chapter_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | Non
         c.bad(w, "a chapter_card needs the episode's chapters")
         return
     _card_text(c, ins.get("text"), w)
-    card = chapters.get(shot.get("chapter"), {}).get("card")
+    chapter = shot.get("chapter")
+    card = chapters.get(chapter, {}).get("card") if isinstance(chapter, str) else None
     if card is not None and ins.get("text") != card:
         c.bad(w, f"text {ins.get('text')!r} must be the card of chapter {shot['chapter']}, {card!r}")
 

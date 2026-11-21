@@ -142,12 +142,16 @@ def _gaps(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
         manifest = manifests.get(shot["set"])
         where = f'{shot["set"]}/{shot["room"]}'
         floor = None
-        if manifest is None:
+        rooms_in = manifest.get("rooms") if isinstance(manifest, dict) else None
+        if not isinstance(rooms_in, dict):
             sets.add(shot["set"])
-        elif shot["room"] not in manifest.get("rooms", {}):
+        elif shot["room"] not in rooms_in:
             rooms.add(where)
+        elif not (isinstance(rooms_in[shot["room"]], dict)
+                  and isinstance(rooms_in[shot["room"]].get("floor_marks"), dict)):
+            rooms.add(f"{where} floor marks")
         else:
-            floor = manifest["rooms"][shot["room"]].get("floor_marks", {})
+            floor = rooms_in[shot["room"]]["floor_marks"]
         for entry in shot["cast"]:
             clips.update(item["clip"] for item in _items(entry) if item["clip"] not in library.entries)
             if floor is not None:
@@ -159,8 +163,8 @@ def _gaps(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
 
 def timing_warnings(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
     """Timing warnings of every shot, as ``"<shot>: <message>"``, against the room manifest of each shot's set
-    (``manifests``: set id to manifest, or None when it is missing). A clip, room, mark or set manifest that is missing
-    gives one ``timing not checked`` warning naming them instead."""
+    (``manifests``: set id to manifest, or None when it is missing). A clip, room, mark or set manifest that is missing,
+    or a manifest or room of the wrong shape, gives one ``timing not checked`` warning naming them instead."""
     gaps = _gaps(episode, library, manifests)
     if gaps:
         return [f"timing not checked: missing {', '.join(gaps)}"]
