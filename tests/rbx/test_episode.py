@@ -262,12 +262,14 @@ def test_doc_lists_every_frozen_name():
     names += [n for room in ep.FAMILY_HOME_MARKS.values() for n in room]
     names += [n for room in ep.FAMILY_HOME_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
     names += [n for room in ep.FAMILY_HOME_SCREENS.values() for n in room]
+    names += [n for room in ep.FAMILY_HOME_SLOTS.values() for n in room]
     assert [n for n in names if f"`{n}`" not in text] == []
     family_home = text.split("### Set `family_home`", 1)[1].split("\n## ", 1)[0].splitlines()
     for room in ep.SETS["family_home"]:
         row = next(line for line in family_home if line.startswith(f"| `{room}` |"))
         assert all(f"`{m}`" in row for m in ep.FAMILY_HOME_MARKS[room]), room
         assert all(f"`{o}`" in row for o in ep.FAMILY_HOME_OBJECTS[room]), room
+        assert all(f"`{n}`" in row for n in ep.FAMILY_HOME_SLOTS.get(room, ())), room
     assert f"{ep.CHAPTER_CARD_FRAMES} frames" in text
     starred = {k for k in ep.FACE_KEYS if f"`{k}`*" in text}
     assert starred == set(ep.FACE_KEYS_EP1)
@@ -696,3 +698,58 @@ def test_schema_registry_covers_both_versions():
 
     assert (SCHEMAS["episode"], SCHEMAS["episode_v1"]) == ("cf-rbx-episode/2", "cf-rbx-episode/1")
     assert ep.SCHEMA_VERSIONS == ("cf-rbx-episode/1", "cf-rbx-episode/2")
+
+
+def test_a_prop_rides_on_another_prop(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "rc_truck", "vehicle": True, "pos": [1.0, 1.4], "path": [{"mark": "keepaway", "at": 30}]},
+        {"id": "controller", "states": [{"at": 0, "held_by": "big_bro"}, {"at": 20, "on": "rc_truck"}]},
+        {"id": "transmitter", "on": "transmitter"},
+        {"id": "cup", "on": "sofa"},
+        {"id": "plate", "on": "rc_truck", "hand": "left"},
+    ]
+    found = problems(long_doc)
+    assert not any("props[0]" in p or "props[1]" in p for p in found), found
+    has(long_doc, "s004 props[2]", "on 'transmitter' names the prop itself")
+    has(long_doc, "s004 props[3]",
+        "on 'sofa' is not a prop in this shot (rc_truck, controller, transmitter, cup, plate)")
+    has(long_doc, "s004 props[4]", "hand is only for held_by")
+
+
+def test_props_carry_each_other_without_a_loop(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [{"id": "tray", "on": "plate"}, {"id": "plate", "states": [{"at": 0, "on": "tray"}]}]
+    has(long_doc, "s004 props[0] tray", "rides in a loop: tray, plate")
+
+
+def test_prop_facing(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "rc_truck", "vehicle": True, "mark": "lounge_passage", "facing": 270},
+        {"id": "ps5", "pos": [0, 0], "facing": 360},
+        {"id": "controller", "held_by": "big_bro", "facing": 90},
+        {"id": "phone", "states": [{"at": 0, "mark": "rug"}], "facing": 0},
+    ]
+    found = problems(long_doc)
+    assert not any("props[0]" in p or "props[3]" in p for p in found), found
+    has(long_doc, "s004 props[1]", "facing 360 must be degrees in [0, 360)")
+    has(long_doc, "s004 props[2]", "facing is for a prop on the floor or furniture, not one held or carried")
+
+
+def test_family_home_slots(long_doc):
+    assert ep.FAMILY_HOME_SLOTS == {
+        "living": ("tv_cabinet_top",),
+        "lil": ("desk_top",),
+        "kitchen": ("place_big", "place_lil", "place_mom", "place_dad", "table_center", "sink_counter",
+                    "counter_top"),
+        "mom": ("drawing_table_top",),
+        "big": ("desk_top", "hoop_rim"),
+        "dad": ("listening_desk_top", "lp"),
+    }
+    assert ep.SET_SLOTS["family_home"] is ep.FAMILY_HOME_SLOTS
+    shot = long_doc["shots"][2]
+    shot["props"][1] = {"id": "ps5", "slot": "tv_cabinet_top"}
+    assert problems(long_doc) == []
+    shot["props"][1] = {"id": "ps5", "slot": "desk_top"}
+    has(long_doc, "s003 props[1]", "slot 'desk_top' is not a slot of living (tv_cabinet_top)")

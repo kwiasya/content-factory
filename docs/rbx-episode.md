@@ -22,7 +22,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room or set manifest is, one `timing not checked` warning names what is missing.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room, cast mark or set manifest is, one `timing not checked` warning names what is missing.
 
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
@@ -157,19 +157,32 @@ Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `livi
 
 ### Set `family_home`
 
-The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.json`). Every room is frozen. It has no slots yet, so a `slot` in it is a problem.
+The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.json`). Every room is frozen.
 
-| Room | Marks | Objects: states (rest state first) | Screens |
-|---|---|---|---|
-| `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening` | `lounge_passage`: `open`, `closed` | `tv` |
-| `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening` | `lil_door`: `open`, `closed` | |
-| `kitchen` | `kitchen_door`, `sink`, `seat_big`, `seat_lil`, `seat_mom`, `seat_dad` | `kitchen_door`: `open`, `closed` | |
-| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`: `open`, `closed` | |
-| `mom` | `mom_door`, `easel`, `window`, `center` | `mom_door`: `open`, `closed` | `canvas` |
-| `big` | `big_door`, `desk_chair`, `hoop`, `center` | `big_door`: `open`, `closed`; `desk_chair`: `rest`, `spin`; `hoop_net`: `still`, `swish` | |
-| `dad` | `dad_door`, `turntable`, `deck_side`, `center` | `dad_door`: `open`, `closed`; `lp`: `stopped`, `spinning` | |
+| Room | Marks | Slots | Objects: states (rest state first) | Screens |
+|---|---|---|---|---|
+| `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening` | `tv_cabinet_top` | `lounge_passage`: `open`, `closed` | `tv` |
+| `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening` | `desk_top` | `lil_door`: `open`, `closed` | |
+| `kitchen` | `kitchen_door`, `sink`, `seat_big`, `seat_lil`, `seat_mom`, `seat_dad` | `place_big`, `place_lil`, `place_mom`, `place_dad`, `table_center`, `sink_counter`, `counter_top` | `kitchen_door`: `open`, `closed` | |
+| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door` | | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`: `open`, `closed` | |
+| `mom` | `mom_door`, `easel`, `window`, `center` | `drawing_table_top` | `mom_door`: `open`, `closed` | `canvas` |
+| `big` | `big_door`, `desk_chair`, `hoop`, `center` | `desk_top`, `hoop_rim` | `big_door`: `open`, `closed`; `desk_chair`: `rest`, `spin`; `hoop_net`: `still`, `swish` | |
+| `dad` | `dad_door`, `turntable`, `deck_side`, `center` | `listening_desk_top`, `lp` | `dad_door`: `open`, `closed`; `lp`: `stopped`, `spinning` | |
 
 - **Marks.** A mark named like a door (`lil_door`, `tv_room_opening`) is the floor spot in that doorway, on the side of the room that lists it. `keepaway` is `layout.json`'s `Big.keepaway`, `arrives` its `Lil.arrives`, `desk` the floor in front of `Desk.ps5`, `turntable` the floor in front of `Listening.desk`, `easel` the floor in front of `Drawing.table`, and the four `seat_*` marks are the dining chairs. `window` in `mom` is the posing spot by the window, and `deck_side` in `dad` is the side of the listening desk.
+- **Slots** (`FAMILY_HOME_SLOTS`), for the props on furniture in `lbf-long-01`:
+  - `tv_cabinet_top`: the media cabinet, where the console and the game case sit;
+  - `desk_top`: in `lil`, Lil's desk with the RC truck and the transmitter; in `big`, Big's desk;
+  - `place_big`, `place_lil`, `place_mom`, `place_dad`: the dining table's place settings, where the plates go;
+  - `table_center`: the middle of the dining table;
+  - `sink_counter`: the counter by the sink, with the dish stack and the sponge;
+  - `counter_top`: the counter where the dried plates are stacked;
+  - `drawing_table_top`: Mom's table, with the paint tray and the brush;
+  - `hoop_rim`: the mini hoop's rim;
+  - `listening_desk_top`: Dad's desk beside the record;
+  - `lp`: the record itself. The `lp` slot turns with the `lp` object, so a prop placed there rides the spin.
+
+  A prop that sits on another prop, such as the cloche on a plate or the controller in the paint tray, uses `on` (Prop), not a slot.
 - **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`) and `tv_room_opening` (`living`, `lil`). A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
 - **Objects.** `desk_chair` `spin` turns the desk chair about its yaw, `lp` `spinning` turns the record, and `hoop_net` `swish` plays the net's swish.
 - **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
@@ -289,10 +302,12 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | Field | Required | Value |
 |---|---|---|
 | `id` | yes | prop id from the house or cast library, unique in the shot |
-| `mark` / `slot` / `pos` / `held_by` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot |
+| `mark` / `slot` / `pos` / `held_by` / `on` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot; `on` is `/2` only |
 | `hand` | no | with `held_by`: `right` (default) or `left` |
+| `on` | no, `/2` | the id of another prop in the same shot that carries this one (below) |
+| `facing` | no, `/2` | the prop's heading in degrees `[0, 360)`, as a cast entry's `facing` (Conventions). It is for a prop on the floor or on furniture, not with a shorthand `held_by` or `on`. A vehicle faces where it travels while its path moves it, then turns to `facing`. Left out, the prop keeps its model's rest heading |
 | `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
-| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by, hand?, visible?}`; the first one is at frame 0 |
+| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on, hand?, visible?}`; the first one is at frame 0 |
 | `path` | no, `/2` | as a cast entry's `path`: a list of `{mark or pos, at}` with `at > 0`, from the prop's single `mark` or `pos` (not with `states`); the prop moves in straight legs at an even speed |
 | `vehicle` | no, `/2` | `true` (or left out): the prop is a vehicle, such as the RC truck, that faces where it travels on its path, as a walking character does |
 | `notes` | no | free text |
@@ -301,6 +316,7 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 - Slots are fixed to the room. A prop in a slot is hidden by the furniture itself (the slot's `behind` object in its rest state: a closed cabinet, a lowered cushion), never by `visible: false`, so it shows while that object is open.
 - A state switches on its frame, without a tween; the action clip times the reach, so that the prop's switch from a slot into the hand lands on the grab frame. The action library (`channels/roblox-family/actions/library.json`) marks that frame `grab_f`, and the frame a hand lets go `release_f`, each with its `hand`; a prop state goes at the clip's `at` plus that marker frame.
 - A handoff is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 14, "held_by": "lil_bro"}`.
+- `on` works like `held_by`, with a prop for the holder. It attaches the prop to the carrier at the carry point that the carrier's library entry defines (the truck's bed, a plate's top, the tray's paint well), or on the carrier's top centre when it defines none. The carried prop then follows the carrier wherever it goes: along its `path`, in a hand, or on yet another carrier. The carrier must be listed in the same shot. A prop is never carried by itself or, through others, in a loop. The controller dropping into the truck bed is two states: `{"at": 0, "held_by": "big_bro"}`, then `{"at": 26, "on": "rc_truck"}`.
 
 ## Insert
 

@@ -139,9 +139,17 @@ FAMILY_HOME_OBJECTS = {
     "big": {"big_door": DOOR_STATES, "desk_chair": ("rest", "spin"), "hoop_net": ("still", "swish")},
     "dad": {"dad_door": DOOR_STATES, "lp": ("stopped", "spinning")},
 }
+FAMILY_HOME_SLOTS = {
+    "living": ("tv_cabinet_top",),
+    "lil": ("desk_top",),
+    "kitchen": ("place_big", "place_lil", "place_mom", "place_dad", "table_center", "sink_counter", "counter_top"),
+    "mom": ("drawing_table_top",),
+    "big": ("desk_top", "hoop_rim"),
+    "dad": ("listening_desk_top", "lp"),
+}
 FAMILY_HOME_SCREENS = {"living": ("tv",), "mom": ("canvas",)}
 SET_MARKS = {"house": ROOM_MARKS, "family_home": FAMILY_HOME_MARKS}
-SET_SLOTS = {"house": ROOM_SLOTS, "family_home": {}}
+SET_SLOTS = {"house": ROOM_SLOTS, "family_home": FAMILY_HOME_SLOTS}
 SET_OBJECTS = {"house": ROOM_OBJECTS, "family_home": FAMILY_HOME_OBJECTS}
 SET_DOORS = {
     "house": {room: tuple(d for d in DOORS if d in objects) for room, objects in ROOM_OBJECTS.items()},
@@ -195,9 +203,11 @@ IMPULSE_KEYS = ({"kind", "at"}, set())
 OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
 SET_STATE_KEYS = ({"object", "state", "at"}, set())
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
-PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle"})
+PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "facing"})
 PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
 PROP_PLACES = ("mark", "slot", "pos", "held_by")
+PROP_PLACES_V2 = PROP_PLACES + ("on",)
+PROP_STATE_KEYS_V2 = (PROP_STATE_KEYS[0], PROP_STATE_KEYS[1] | {"on"})
 INSERT_KEYS = ({"type", "at", "frames"}, {"text", "image", "notes"})
 SOUND_KEYS = ({"kind", "at"}, {"role", "offscreen", "hint"})
 
@@ -778,36 +788,81 @@ def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
 
 
 def _props(c: _Check, shot: dict, s: _Shot) -> None:
-    ids: set[str] = set()
-    for j, prop in enumerate(c.lst(shot, "props", s.where)):
+    props = c.lst(shot, "props", s.where)
+    ids = [p["id"] for p in props if isinstance(p, dict) and isinstance(p.get("id"), str)]
+    places = PROP_PLACES_V2 if c.v2 else PROP_PLACES
+    seen: set[str] = set()
+    carriers: dict[str, set[str]] = {}
+    for j, prop in enumerate(props):
         w = f"{s.where} props[{j}]"
         if not c.obj(prop, w, PROP_KEYS_V2 if c.v2 else PROP_KEYS):
             continue
         if c.ident(prop, "id", w):
-            if prop["id"] in ids:
+            if prop["id"] in seen:
                 c.bad(w, f"id {prop['id']!r} appears twice in this shot")
-            ids.add(prop["id"])
+            seen.add(prop["id"])
+        placements = [prop]
         if "states" in prop:
-            extra = [k for k in (*PROP_PLACES, "hand", "visible") if k in prop]
+            extra = [k for k in (*places, "hand", "visible") if k in prop]
             if extra:
                 c.bad(w, f"give states or the single placement, not both (got states and {_one_of(extra)})")
             states = c.lst(prop, "states", w, nonempty=True)
+            placements = []
             for k, st in enumerate(states):
                 wk = f"{w} states[{k}]"
-                if c.obj(st, wk, PROP_STATE_KEYS):
-                    c.place(st, wk, PROP_PLACES, s)
+                if c.obj(st, wk, PROP_STATE_KEYS_V2 if c.v2 else PROP_STATE_KEYS):
+                    c.place(st, wk, places, s)
                     _visible(c, st, wk)
+                    _on(c, st, wk, prop.get("id"), ids)
+                    placements.append(st)
             c.keyed(states, f"{w} states", s.frames, first_zero=True, label="state")
         else:
-            c.place(prop, w, PROP_PLACES, s)
+            c.place(prop, w, places, s)
             _visible(c, prop, w)
+            _on(c, prop, w, prop.get("id"), ids)
+        if isinstance(prop.get("id"), str):
+            carriers.setdefault(prop["id"], set()).update(
+                st["on"] for st in placements if isinstance(st.get("on"), str) and st["on"] in ids)
         if "path" in prop:
             if not any(k in prop for k in ("mark", "pos")) or "states" in prop:
                 c.bad(w, "path starts from a single mark or pos")
             _path(c, prop, w, s)
         if "vehicle" in prop and prop["vehicle"] is not True:
             c.bad(w, "vehicle is true or left out")
+        if "facing" in prop:
+            if not (_num(prop["facing"]) and 0 <= prop["facing"] < 360):
+                c.bad(w, f"facing {prop['facing']!r} must be degrees in [0, 360)")
+            elif any(k in prop for k in ("held_by", "on")):
+                c.bad(w, "facing is for a prop on the floor or furniture, not one held or carried")
         c.notes(prop, "notes", w)
+    _carry_loops(c, s, props, carriers)
+
+
+def _on(c: _Check, d: dict, w: str, own: Any, ids: list[str]) -> None:
+    if "on" not in d:
+        return
+    if d["on"] == own:
+        c.bad(w, f"on {d['on']!r} names the prop itself")
+    elif not isinstance(d["on"], str) or d["on"] not in ids:
+        c.bad(w, f"on {d['on']!r} is not a prop in this shot ({_one_of(ids) or 'empty'})")
+
+
+def _carry_loops(c: _Check, s: _Shot, props: list, carriers: dict[str, set[str]]) -> None:
+    reported: set[str] = set()
+    for j, prop in enumerate(props):
+        start = prop.get("id") if isinstance(prop, dict) else None
+        if not isinstance(start, str) or start in reported:
+            continue
+        chain, todo = [start], list(carriers.get(start, ()))
+        while todo:
+            nxt = todo.pop()
+            if nxt == start:
+                c.bad(f"{s.where} props[{j}] {start}", f"rides in a loop: {_one_of(chain)}")
+                reported.update(chain)
+                break
+            if nxt not in chain:
+                chain.append(nxt)
+                todo.extend(carriers.get(nxt, ()))
 
 
 def _visible(c: _Check, d: dict, w: str) -> None:

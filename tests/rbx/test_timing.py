@@ -84,3 +84,13 @@ def test_missing_rooms_manifests_and_clips_give_one_warning_instead_of_a_crash()
                        _shot("house", "kitchen", clip="jump"))
     assert timing_warnings(episode, LIBRARY, {"house": HOUSE, "family_home": None}) == [
         "timing not checked: missing clip jump, room house/yard, the family_home set manifest"]
+
+
+def test_a_mark_missing_from_the_manifest_gives_the_warning_instead_of_a_crash():
+    from cf.rbx.timing import timing_warnings
+
+    shot = _shot("house", "kitchen")
+    shot["cast"][0]["path"] = [{"mark": "sofa_arm", "at": 30}]
+    shot["cast"].append({"role": "lil_bro", "pose": "stand", "mark": "rug"})
+    assert timing_warnings(_episode(shot), LIBRARY, {"house": HOUSE}) == [
+        "timing not checked: missing mark house/kitchen/rug, mark house/kitchen/sofa_arm"]
