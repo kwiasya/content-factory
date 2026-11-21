@@ -1,0 +1,42 @@
+# Format: Roblox family long
+
+- id: `roblox-family-long`; series Lil Bro Files (@lilbrofiles), the long-form sibling of `roblox-family`
+- Platform: YouTube long video (landscape), with YouTube chapters and an end screen
+- Length: 4:50–5:10, 1920×1080 at 30 fps (`style.json` `canvas`, `pacing`)
+- Source: picture first, as in `roblox-family`: wordless family sitcom gags acted by Roblox models in the Family Home set, rendered in Blender from rig code; no footage, no AI video
+- Script: `episode.json` in the Video folder, `cf-rbx-episode/2` with `"format": "roblox-family-long"`, `"aspect": "landscape"`, `"layout": "full"` and `chapters` (`docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
+- Face and voice: no Author face or voice, no narrator, no dialogue; characters react in interjections from a fixed palette each
+- Rules: `STYLE.md`; tokens in `style.json` (canvas, pacing, chapter card, sound). Cast, faces, look and the house rules are those of `formats/roblox-family/STYLE.md` unless `STYLE.md` here says otherwise
+- Pipeline: `/produce`, Rig episode (picture-first) chain, as `roblox-family` (`docs/agents/video-chain.md`)
+- First Video: `lbf-long-01` ("POV: GTA 6 drops and the house has one controller 💀" in the upload only)
+
+## Structure
+
+One premise played as a chain of chapters. An object (the controller in `lbf-long-01`) passes from room to room and from hand to hand, and each chapter's exit hook is the next chapter's first shot, with no cut in time.
+
+1. **Cold open**: frame 0 is a `face_xcu` already in motion.
+2. **Chapters**: seven in `lbf-long-01`, 30–50 s each, each with a want, an escalation, a payoff and an exit hook. A parent decides the turn in most of them.
+3. **Plant and payoff**: a gag planted in an early chapter pays off the last one, so the win reads with the sound off.
+4. **Closing**: one hold of 5–20 s, marked with `hold`, that leaves a calm part of the frame empty for the YouTube end screen, kept alive by small action beats.
+
+There is no loop tail: a long video does not replay.
+
+## On screen
+
+The picture fills the whole frame (`full` layout). There is no burned title: the title lives in the upload. On screen go only:
+
+- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture;
+- in-world screens (TV, easel canvas) set by `screens`;
+- phone screens.
+
+There is no title card, no captions, no stickers and no end card; the YouTube end screen sits over the closing hold.
+
+## Deviations from author-wide rules
+
+- **No dubs, no subtitle file.** As in `roblox-family`: a wordless Video has nothing to dub or caption.
+- **Chapter cards.** The author-wide rule keeps on-screen words minimal for dubs. Each chapter card is at most 4 words, and the cards are the only words besides in-world screens.
+- **Meme sounds.** Licences are not checked; each sound's source is recorded in the Asset manifest. Models carry a CC-BY credit line each.
+
+## Files per Video
+
+As in `roblox-family`: `brief.md`, `beats.md`, `episode.json`, `video.json`, the Asset manifest and `renders/` in `~/Movies/content-factory/videos/<slug>/`, plus `chapters.ffmeta` for YouTube chapters. Series assets live once in `~/Movies/content-factory/channels/roblox-family/` (the Family Home set in `sets/family-home/`).

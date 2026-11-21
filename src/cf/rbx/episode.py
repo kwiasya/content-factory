@@ -1,4 +1,5 @@
-"""``cf-rbx-episode/1``: the episode file of the Roblox family Format and its frozen names (``docs/rbx-episode.md``).
+"""``cf-rbx-episode/1`` and ``/2``: the episode file of the Roblox family Formats and its frozen names
+(``docs/rbx-episode.md``).
 
 The names below are the contract between the lanes (cast and rig, faces, house, actions, look, title and
 inserts, sound): a lane reads them from here and never keeps its own copy. ``check_path`` loads an episode
@@ -16,9 +17,18 @@ from typing import Any
 
 from cf.rbx import SCHEMAS
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+SCHEMA_V1 = SCHEMAS["episode_v1"]
+SCHEMA_V2 = SCHEMAS["episode"]
+SCHEMA_VERSIONS = (SCHEMA_V1, SCHEMA_V2)
+
 SERIES = ("roblox-family",)
 FPS = (30, 60)
-LAYOUTS = ("letterbox",)
+LAYOUTS = ("letterbox", "full")
+FORMAT_LAYOUT = {"roblox-family": "letterbox", "roblox-family-long": "full"}
+FORMATS = tuple(FORMAT_LAYOUT)
+ASPECTS = ("vertical", "landscape")
 
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
@@ -77,7 +87,10 @@ FACE_VARIANTS = (
     "nervous_sweat_open", "drool_closed", "chewing_open", "begging_open",
 )
 
-SETS = {"house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard")}
+SETS = {
+    "house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard"),
+    "family_home": ("living", "lil", "kitchen", "hall", "mom", "big", "dad"),
+}
 ROOM_MARKS = {
     "kitchen": ("fridge_front", "kitchen_door", "table", "counter", "center"),
     "living_room": ("sofa_front", "sofa_side", "tv_cabinet", "living_door", "center"),
@@ -95,6 +108,47 @@ ROOM_OBJECTS = {
     },
 }
 DOORS = ("kitchen_door", "living_door")
+
+DOOR_STATES = ("open", "closed")
+FAMILY_HOME_DOORS = {
+    "lounge_passage": ("living", "hall"),
+    "lil_door": ("lil", "hall"),
+    "big_door": ("hall", "big"),
+    "mom_door": ("hall", "mom"),
+    "dad_door": ("hall", "dad"),
+    "kitchen_door": ("kitchen", "hall"),
+    "tv_room_opening": ("living", "lil"),
+}
+FAMILY_HOME_OPENINGS = ("tv_room_opening",)
+FAMILY_HOME_MARKS = {
+    "living": ("keepaway", "sofa_arm", "sofa", "rug", "lounge_passage", "tv_room_opening"),
+    "lil": ("desk", "arrives", "lil_door", "tv_room_opening"),
+    "kitchen": ("kitchen_door", "sink", "seat_big", "seat_lil", "seat_mom", "seat_dad"),
+    "hall": ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door", "dad_door"),
+    "mom": ("mom_door", "easel", "window", "center"),
+    "big": ("big_door", "desk_chair", "hoop", "center"),
+    "dad": ("dad_door", "turntable", "deck_side", "center"),
+}
+FAMILY_HOME_OBJECTS = {
+    "living": {"lounge_passage": DOOR_STATES},
+    "lil": {"lil_door": DOOR_STATES},
+    "kitchen": {"kitchen_door": DOOR_STATES},
+    "hall": {door: DOOR_STATES for door in ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door",
+                                            "dad_door")},
+    "mom": {"mom_door": DOOR_STATES},
+    "big": {"big_door": DOOR_STATES, "desk_chair": ("rest", "spin"), "hoop_net": ("still", "swish")},
+    "dad": {"dad_door": DOOR_STATES, "lp": ("stopped", "spinning")},
+}
+FAMILY_HOME_SCREENS = {"living": ("tv",), "mom": ("canvas",)}
+SET_MARKS = {"house": ROOM_MARKS, "family_home": FAMILY_HOME_MARKS}
+SET_SLOTS = {"house": ROOM_SLOTS, "family_home": {}}
+SET_OBJECTS = {"house": ROOM_OBJECTS, "family_home": FAMILY_HOME_OBJECTS}
+SET_DOORS = {
+    "house": {room: tuple(d for d in DOORS if d in objects) for room, objects in ROOM_OBJECTS.items()},
+    "family_home": {room: tuple(d for d, rooms in FAMILY_HOME_DOORS.items() if room in rooms)
+                    for room in SETS["family_home"]},
+}
+SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS}
 SET_STATE_TWEEN_S = 0.2
 POS_FACING_DEG = 180
 LIGHTS = ("day", "night")
@@ -103,8 +157,11 @@ CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
 CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
 IMPULSES = ("shake", "snap_zoom")
 HANDS = ("right", "left")
-INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card")
-INSERT_TEXT = {"time_card": True, "phone_screen": False}
+INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card")
+INSERTS_V1 = INSERTS[:4]
+INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True}
+CHAPTER_CARD_FRAMES = 36
+CARD_MAX_WORDS = 4
 INSERT_IMAGE = ("phone_screen",)
 SOUND_KINDS = ("bed", "hit", "interjection", "stinger", "sfx")
 
@@ -117,11 +174,16 @@ OPENING_CAMERA = "face_xcu"
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 EPISODE_KEYS = ({"schema", "series", "title", "fps", "layout", "shots"}, {"notes"})
+EPISODE_KEYS_V2 = ({"schema", "series", "format", "aspect", "fps", "layout", "shots"},
+                   {"title", "chapters", "part", "notes"})
+CHAPTER_KEYS = ({"id", "title", "card"}, set())
 SHOT_KEYS = (
     {"id", "set", "room", "camera", "frames", "cast"},
     {"subject", "over", "door", "camera_override", "impulse", "light", "set_state", "props", "inserts", "sound",
      "notes"},
 )
+SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold"})
+SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
     {"role"},
     {"id", "outfit", "clip", "from", "speed", "pose", "faces", "mark", "pos", "path", "facing", "look_at", "notes"},
@@ -133,6 +195,7 @@ IMPULSE_KEYS = ({"kind", "at"}, set())
 OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
 SET_STATE_KEYS = ({"object", "state", "at"}, set())
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
+PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle"})
 PROP_STATE_KEYS = ({"at"}, {"mark", "slot", "pos", "held_by", "hand", "visible"})
 PROP_PLACES = ("mark", "slot", "pos", "held_by")
 INSERT_KEYS = ({"type", "at", "frames"}, {"text", "image", "notes"})
@@ -194,17 +257,42 @@ def _one_of(values) -> str:
     return ", ".join(str(v) for v in values)
 
 
+def _inside(path: Any) -> bool:
+    return (isinstance(path, str) and bool(path.strip()) and not Path(path).is_absolute()
+            and ".." not in Path(path).parts)
+
+
+def format_style(fmt: str) -> dict:
+    """``formats/<fmt>/style.json``; EpisodeError when it cannot be read."""
+    path = REPO_ROOT / "formats" / fmt / "style.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise EpisodeError(f"no Format style {path}: {e}") from None
+
+
+def pacing(fmt: str | None) -> dict:
+    """The Format's ``pacing`` tokens (``length_s``, ``median_shot_s``, optional ``max_hold_s``); a Format without
+    them, and an episode 1 file, keep ``LENGTH_S`` and ``MEDIAN_SHOT_S``."""
+    tokens = format_style(fmt).get("pacing", {}) if fmt else {}
+    return {"length_s": tuple(tokens.get("length_s", LENGTH_S)),
+            "median_shot_s": tuple(tokens.get("median_shot_s", MEDIAN_SHOT_S)),
+            "max_hold_s": tokens.get("max_hold_s")}
+
+
 @dataclass
 class _Shot:
     where: str
     frames: int | None
     room: str | None
     cast: dict[str, str]
+    set: str | None = None
 
 
 class _Check:
-    def __init__(self) -> None:
+    def __init__(self, v2: bool = False) -> None:
         self.f = Findings()
+        self.v2 = v2
 
     def bad(self, where: str, msg: str) -> None:
         self.f.problems.append(f"{where}: {msg}" if where else msg)
@@ -289,9 +377,9 @@ class _Check:
         given = [k for k in choices if k in d]
         if len(given) != 1:
             self.bad(where, f"give exactly one of {_one_of(choices)}" + (f", got {_one_of(given)}" if given else ""))
-        for key, table in (("mark", ROOM_MARKS), ("slot", ROOM_SLOTS)):
+        for key, tables in (("mark", SET_MARKS), ("slot", SET_SLOTS)):
             if key in d and self.ident(d, key, where) and shot.room is not None:
-                names = table.get(shot.room, ())
+                names = tables[shot.set].get(shot.room, ())
                 if d[key] not in names:
                     self.bad(where, f"{key} {d[key]!r} is not a {key} of {shot.room} ({_one_of(names) or 'none yet'})")
         if "pos" in d and not _vec(d["pos"], 2):
@@ -305,19 +393,30 @@ class _Check:
 
 
 def validate(doc: dict) -> Findings:
-    c = _Check()
-    if not c.obj(doc, "", EPISODE_KEYS):
+    v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
+    c = _Check(v2)
+    if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
         return c.f
-    if "schema" in doc and doc["schema"] != SCHEMAS["episode"]:
-        c.bad("", f"schema {doc['schema']!r} must be {SCHEMAS['episode']!r}")
+    if "schema" in doc and doc["schema"] not in SCHEMA_VERSIONS:
+        c.bad("", f"schema {doc['schema']!r} must be {' or '.join(repr(v) for v in SCHEMA_VERSIONS)}")
     c.enum(doc, "series", SERIES, "")
-    c.enum(doc, "layout", LAYOUTS, "")
+    layout_ok = c.enum(doc, "layout", LAYOUTS if v2 else LAYOUTS[:1], "")
     c.notes(doc, "notes", "")
     fps = doc.get("fps")
     fps_ok = "fps" in doc and _int(fps) and c.enum(doc, "fps", FPS, "")
     if "fps" in doc and not _int(fps):
         c.bad("", f"fps {fps!r} must be a whole number, one of {_one_of(FPS)}")
-    _title(c, doc.get("title"))
+    fmt = None
+    if v2:
+        fmt = _format(c, doc, layout_ok)
+    if v2 and doc.get("layout") == "letterbox" and "title" not in doc:
+        c.bad("", "missing field 'title' (the letterbox layout burns it)")
+    if not v2 or doc.get("layout") == "letterbox":
+        _title(c, doc.get("title"))
+    elif "title" in doc:
+        c.bad("", f"title is burned only in the letterbox layout; layout {doc['layout']!r} has none "
+                  "(the upload carries the title)")
+    chapters = _chapters(c, doc) if v2 else None
     shots = doc.get("shots")
     if "shots" in doc and not (isinstance(shots, list) and shots):
         c.bad("", "shots must be a non-empty list")
@@ -327,14 +426,87 @@ def validate(doc: dict) -> Findings:
     seen: set[str] = set()
     lengths: list[int] = []
     for i, shot in enumerate(shots):
-        n = _shot(c, shot, i, seen)
+        n = _shot(c, shot, i, seen, chapters)
         if n is not None:
             lengths.append(n)
-    if fps_ok and len(lengths) == len(shots):
-        _pacing(c, shots, lengths, fps)
+    if chapters:
+        _chapter_order(c, shots, chapters)
+    if fps_ok and len(lengths) == len(shots) and (fmt or not v2):
+        try:
+            tokens = pacing(fmt)
+        except EpisodeError as e:
+            c.bad("", str(e))
+        else:
+            _pacing(c, shots, lengths, fps, tokens, part="part" in doc)
     if len(lengths) == len(shots):
         _day_night(c, shots)
     return c.f
+
+
+def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
+    c.enum(doc, "aspect", ASPECTS, "")
+    if "part" in doc and not (isinstance(doc["part"], str) and doc["part"].strip()):
+        c.bad("", "part must say which part of the episode this cut holds")
+    if not c.enum(doc, "format", FORMATS, ""):
+        return None
+    fmt = doc["format"]
+    if layout_ok and doc["layout"] != FORMAT_LAYOUT[fmt]:
+        c.bad("", f"layout {doc['layout']!r} must be {FORMAT_LAYOUT[fmt]!r} for format {fmt}")
+    if doc.get("layout") == "letterbox" and doc.get("aspect") == "landscape":
+        c.bad("", "the letterbox layout is vertical; aspect must be 'vertical'")
+    return fmt
+
+
+def _card_text(c: _Check, text: Any, where: str) -> None:
+    if not isinstance(text, str) or not text.strip():
+        return
+    words = text.split()
+    if words[-1] not in TITLE_EMOJI or not 1 <= len(words) - 1 <= CARD_MAX_WORDS:
+        c.bad(where, f"card {text!r} must be {CARD_MAX_WORDS} words or fewer, then {' or '.join(TITLE_EMOJI)}")
+
+
+def _chapters(c: _Check, doc: dict) -> dict[str, dict] | None:
+    if "chapters" not in doc:
+        return None
+    out: dict[str, dict] = {}
+    for k, ch in enumerate(c.lst(doc, "chapters", "", nonempty=True)):
+        w = f"chapters[{k}]"
+        if not c.obj(ch, w, CHAPTER_KEYS):
+            continue
+        if c.ident(ch, "id", w):
+            if ch["id"] in out:
+                c.bad(w, f"id {ch['id']!r} is used by an earlier chapter")
+            out[ch["id"]] = ch
+            w = f"chapters[{k}] {ch['id']}"
+        for key in ("title", "card"):
+            if key in ch and not (isinstance(ch[key], str) and ch[key].strip()):
+                c.bad(w, f"{key} must be a non-empty string")
+        _card_text(c, ch.get("card"), w)
+    return out
+
+
+def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
+    """Shots run through the chapters in their listed order, and each chapter shows its card once."""
+    order = list(chapters)
+    last = -1
+    cards = {cid: 0 for cid in order}
+    for i, shot in enumerate(shots):
+        if not isinstance(shot, dict) or shot.get("chapter") not in chapters:
+            continue
+        k = order.index(shot["chapter"])
+        if k < last:
+            c.bad(f"shots[{i}] {shot.get('id')}", f"chapter {shot['chapter']!r} comes after "
+                                                  f"chapter {order[last]!r}; shots keep the chapters' order")
+        last = max(last, k)
+        inserts = shot.get("inserts")
+        cards[shot["chapter"]] += sum(1 for ins in (inserts if isinstance(inserts, list) else ())
+                                      if isinstance(ins, dict) and ins.get("type") == "chapter_card")
+    used = {s.get("chapter") for s in shots if isinstance(s, dict)}
+    for cid in order:
+        if cid not in used:
+            c.bad(f"chapter {cid}", "has no shots")
+        elif cards[cid] != 1:
+            c.bad(f"chapter {cid}", f"shows {cards[cid]} chapter_card inserts; give it exactly one")
 
 
 def _day_night(c: _Check, shots: list) -> None:
@@ -372,32 +544,64 @@ def _title(c: _Check, title: Any) -> None:
         c.warn("", f"title {title!r} does not end with {' or '.join(TITLE_EMOJI)}")
 
 
-def _shot(c: _Check, shot: Any, i: int, seen: set[str]) -> int | None:
+def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -> int | None:
     sid = shot.get("id") if isinstance(shot, dict) else None
     where = f"shots[{i}]" + (f" {sid}" if isinstance(sid, str) else "")
-    if not c.obj(shot, where, SHOT_KEYS):
+    if not c.obj(shot, where, SHOT_KEYS_V2 if c.v2 else SHOT_KEYS):
         return None
     if c.ident(shot, "id", where):
         if sid in seen:
             c.bad(where, f"id {sid!r} is used by an earlier shot")
         seen.add(sid)
     room = None
-    if c.enum(shot, "set", tuple(SETS), where) and c.enum(shot, "room", SETS[shot["set"]], where):
+    sets = tuple(SETS) if c.v2 else ("house",)
+    if c.enum(shot, "set", sets, where) and c.enum(shot, "room", SETS[shot["set"]], where):
         room = shot["room"]
     c.enum(shot, "light", LIGHTS, where)
     c.notes(shot, "notes", where)
+    if "hold" in shot and not (isinstance(shot["hold"], str) and shot["hold"].strip()):
+        c.bad(where, "hold must give the reason for the long hold")
+    if chapters is not None:
+        if "chapter" not in shot:
+            c.bad(where, "missing field 'chapter' (the episode has chapters)")
+        else:
+            c.enum(shot, "chapter", tuple(chapters), where)
+    elif "chapter" in shot:
+        c.bad(where, "chapter needs the episode's chapters")
     frames = shot.get("frames")
     if "frames" in shot and not (_int(frames) and frames > 0):
         c.bad(where, f"frames {frames!r} must be a whole number > 0")
         frames = None
-    s = _Shot(where, frames, room, {})
+    s = _Shot(where, frames, room, {}, shot["set"] if room else None)
     _cast(c, shot, s)
     _camera(c, shot, s)
     _set_state(c, shot, s)
     _props(c, shot, s)
-    _inserts(c, shot, s)
+    _screens(c, shot, s)
+    _inserts(c, shot, s, chapters)
     _sound(c, shot, s)
     return frames
+
+
+def _screens(c: _Check, shot: dict, s: _Shot) -> None:
+    items = c.lst(shot, "screens", s.where)
+    surfaces = SET_SCREENS[s.set].get(s.room, ()) if s.room else ()
+    per_surface: dict[str, list] = {}
+    for j, item in enumerate(items):
+        w = f"{s.where} screens[{j}]"
+        if not c.obj(item, w, SCREEN_KEYS):
+            continue
+        if "image" in item and not _inside(item["image"]):
+            c.bad(w, f"image {item['image']!r} must be a path inside the episode folder")
+        surface = item.get("surface")
+        if s.room is None or "surface" not in item:
+            continue
+        if not isinstance(surface, str) or surface not in surfaces:
+            c.bad(w, f"surface {surface!r} is not a screen of {s.room} ({_one_of(surfaces) or 'none'})")
+            continue
+        per_surface.setdefault(surface, []).append(item)
+    for surface, entries in per_surface.items():
+        c.keyed(entries, f"{s.where} screens {surface}", s.frames, first_zero=False, label="screen change")
 
 
 def _camera(c: _Check, shot: dict, s: _Shot) -> None:
@@ -437,7 +641,7 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
     if cam == "doorway":
         if "door" in shot:
             if s.room is not None:
-                doors = [d for d in DOORS if d in ROOM_OBJECTS.get(s.room, {})]
+                doors = SET_DOORS[s.set].get(s.room, ())
                 if not isinstance(shot["door"], str) or shot["door"] not in doors:
                     c.bad(where, f"door {shot['door']!r} is not a door of {s.room} ({_one_of(doors) or 'none yet'})")
         elif not override:
@@ -512,14 +716,7 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
         c.ident(entry, "outfit", w)
     c.place(entry, w, ("mark", "pos"), s)
     if "path" in entry:
-        path = c.lst(entry, "path", w, nonempty=True)
-        for k, point in enumerate(path):
-            wk = f"{w} path[{k}]"
-            if c.obj(point, wk, PATH_KEYS):
-                c.place(point, wk, ("mark", "pos"), s)
-                if point.get("at") == 0:
-                    c.bad(wk, "at 0 is the start mark; a path point comes later")
-        c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
+        _path(c, entry, w, s)
     if "facing" in entry and not (_num(entry["facing"]) and 0 <= entry["facing"] < 360):
         c.bad(w, f"facing {entry['facing']!r} must be degrees in [0, 360)")
     if "look_at" in entry and c.handle(entry, "look_at", w, s) and entry["look_at"] == handle:
@@ -529,6 +726,17 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
         _faces(c, entry["faces"], w, s.frames)
     elif entry.get("role") in FAMILY_ROLES:
         c.bad(w, "missing field 'faces' (a family role shows a face key from frame 0)")
+
+
+def _path(c: _Check, d: dict, w: str, s: _Shot) -> None:
+    path = c.lst(d, "path", w, nonempty=True)
+    for k, point in enumerate(path):
+        wk = f"{w} path[{k}]"
+        if c.obj(point, wk, PATH_KEYS):
+            c.place(point, wk, ("mark", "pos"), s)
+            if point.get("at") == 0:
+                c.bad(wk, "at 0 is the start mark; a path point comes later")
+    c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
 
 
 def _clip_timing(c: _Check, d: dict, w: str) -> None:
@@ -550,7 +758,7 @@ def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
 
 def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
     items = c.lst(shot, "set_state", s.where)
-    objects = ROOM_OBJECTS.get(s.room, {}) if s.room else {}
+    objects = SET_OBJECTS[s.set].get(s.room, {}) if s.room else {}
     per_object: dict[str, list] = {}
     for j, item in enumerate(items):
         w = f"{s.where} set_state[{j}]"
@@ -573,7 +781,7 @@ def _props(c: _Check, shot: dict, s: _Shot) -> None:
     ids: set[str] = set()
     for j, prop in enumerate(c.lst(shot, "props", s.where)):
         w = f"{s.where} props[{j}]"
-        if not c.obj(prop, w, PROP_KEYS):
+        if not c.obj(prop, w, PROP_KEYS_V2 if c.v2 else PROP_KEYS):
             continue
         if c.ident(prop, "id", w):
             if prop["id"] in ids:
@@ -593,6 +801,12 @@ def _props(c: _Check, shot: dict, s: _Shot) -> None:
         else:
             c.place(prop, w, PROP_PLACES, s)
             _visible(c, prop, w)
+        if "path" in prop:
+            if not any(k in prop for k in ("mark", "pos")) or "states" in prop:
+                c.bad(w, "path starts from a single mark or pos")
+            _path(c, prop, w, s)
+        if "vehicle" in prop and prop["vehicle"] is not True:
+            c.bad(w, "vehicle is true or left out")
         c.notes(prop, "notes", w)
 
 
@@ -601,13 +815,13 @@ def _visible(c: _Check, d: dict, w: str) -> None:
         c.bad(w, f"visible {d['visible']!r} must be true or false")
 
 
-def _inserts(c: _Check, shot: dict, s: _Shot) -> None:
+def _inserts(c: _Check, shot: dict, s: _Shot, chapters: dict | None) -> None:
     for j, ins in enumerate(c.lst(shot, "inserts", s.where)):
         w = f"{s.where} inserts[{j}]"
         if not c.obj(ins, w, INSERT_KEYS):
             continue
         kind = ins.get("type")
-        if c.enum(ins, "type", INSERTS, w):
+        if c.enum(ins, "type", INSERTS if c.v2 else INSERTS_V1, w):
             w = f"{s.where} inserts[{j}] {kind}"
             if "text" in ins and kind not in INSERT_TEXT:
                 c.bad(w, f"text is only for {_one_of(INSERT_TEXT)}")
@@ -619,9 +833,10 @@ def _inserts(c: _Check, shot: dict, s: _Shot) -> None:
             image = ins["image"]
             if kind not in INSERT_IMAGE:
                 c.bad(w, f"image is only for {_one_of(INSERT_IMAGE)}")
-            elif not (isinstance(image, str) and image.strip()) or Path(image).is_absolute() \
-                    or ".." in Path(image).parts:
+            elif not _inside(image):
                 c.bad(w, f"image {image!r} must be a path inside the episode folder")
+        if kind == "chapter_card":
+            _chapter_card(c, ins, w, shot, chapters)
         c.notes(ins, "notes", w)
         at_ok = c.frame(ins, "at", w, s.frames)
         n = ins.get("frames")
@@ -633,6 +848,18 @@ def _inserts(c: _Check, shot: dict, s: _Shot) -> None:
                          f"frame {s.frames}")
         elif at_ok and s.frames is not None and "frames" in ins and ins["at"] + n > s.frames:
             c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {s.frames} frames")
+
+
+def _chapter_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | None) -> None:
+    if "frames" in ins and ins["frames"] != CHAPTER_CARD_FRAMES:
+        c.bad(w, f"frames {ins['frames']!r} must be {CHAPTER_CARD_FRAMES}")
+    if chapters is None:
+        c.bad(w, "a chapter_card needs the episode's chapters")
+        return
+    _card_text(c, ins.get("text"), w)
+    card = chapters.get(shot.get("chapter"), {}).get("card")
+    if card is not None and ins.get("text") != card:
+        c.bad(w, f"text {ins.get('text')!r} must be the card of chapter {shot['chapter']}, {card!r}")
 
 
 def _sound(c: _Check, shot: dict, s: _Shot) -> None:
@@ -662,15 +889,19 @@ def _sound(c: _Check, shot: dict, s: _Shot) -> None:
             c.bad(w, "hint must be a string")
 
 
-def _pacing(c: _Check, shots: list, lengths: list[int], fps: int) -> None:
+def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, *, part: bool) -> None:
     total = sum(lengths) / fps
-    lo, hi = LENGTH_S
-    if not lo <= total <= hi:
+    lo, hi = tokens["length_s"]
+    if not part and not lo <= total <= hi:
         c.warn("", f"length {total:.2f} s is outside {lo:g}-{hi:g} s")
     median = statistics.median(lengths) / fps
-    lo, hi = MEDIAN_SHOT_S
+    lo, hi = tokens["median_shot_s"]
     if not lo <= median <= hi:
         c.warn("", f"median shot {median:.2f} s is outside {lo:g}-{hi:g} s")
+    hold = tokens["max_hold_s"]
+    for i, (shot, n) in enumerate(zip(shots, lengths)):
+        if hold is not None and n / fps > hold and "hold" not in shot:
+            c.warn(f"shots[{i}] {shot['id']}", f"holds {n / fps:.2f} s, over {hold:g} s; give hold its reason")
     first = shots[0]
     if first.get("camera") != OPENING_CAMERA:
         c.warn("shots[0]", f"camera {first.get('camera')!r}: frame 0 opens on {OPENING_CAMERA} in motion")

@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+from pathlib import Path
 
 from cf.rbx import plan
 from cf.rbx.actions import ACTION_FPS, GRAB, RELEASE, ActionLibrary
@@ -21,6 +22,7 @@ SPEED_TOLERANCE = 0.2
 GRAB_TOLERANCE_FRAMES = 2
 STILL_MPS = 0.1
 DERIVED_SPEED = (0.5, 2.5)
+SET_MANIFESTS = {"house": Path("sets") / "manifest.json", "family_home": Path("sets") / "family-home" / "manifest.json"}
 
 
 def _legs(entry: dict, marks: dict, fps: int) -> list[tuple[float, float, float]]:
@@ -134,24 +136,47 @@ def shot_warnings(shot: dict, marks: dict, library: ActionLibrary, fps: int) -> 
     return out
 
 
-def timing_warnings(episode: dict, library: ActionLibrary, house: dict) -> list[str]:
-    """Timing warnings of every shot, as ``"<shot>: <message>"``."""
+def _gaps(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
+    clips, rooms, sets = set(), set(), set()
+    for shot in episode["shots"]:
+        manifest = manifests.get(shot["set"])
+        if manifest is None:
+            sets.add(shot["set"])
+        elif shot["room"] not in manifest.get("rooms", {}):
+            rooms.add(f'{shot["set"]}/{shot["room"]}')
+        for entry in shot["cast"]:
+            clips.update(item["clip"] for item in _items(entry) if item["clip"] not in library.entries)
+    return ([f"clip {c}" for c in sorted(clips)] + [f"room {r}" for r in sorted(rooms)]
+            + [f"the {s} set manifest" for s in sorted(sets)])
+
+
+def timing_warnings(episode: dict, library: ActionLibrary, manifests: dict) -> list[str]:
+    """Timing warnings of every shot, as ``"<shot>: <message>"``, against the room manifest of each shot's set
+    (``manifests``: set id to manifest, or None when it is missing). A clip, room or set manifest that is missing
+    gives one ``timing not checked`` warning naming them instead."""
+    gaps = _gaps(episode, library, manifests)
+    if gaps:
+        return [f"timing not checked: missing {', '.join(gaps)}"]
     out = []
     for shot in episode["shots"]:
-        marks = house["rooms"][shot["room"]]["floor_marks"]
+        marks = manifests[shot["set"]]["rooms"][shot["room"]]["floor_marks"]
         out += [f'{shot["id"]}: {w}' for w in shot_warnings(shot, marks, library, episode["fps"])]
     return out
 
 
 def check_timing(episode: dict) -> list[str]:
-    """Timing warnings against this Mac's action library and house manifest, or why they were skipped."""
+    """Timing warnings against this Mac's action library and set manifests, or why they were skipped."""
     from cf.rbx import series_root
     from cf.rbx.actions import load_library
 
-    house = series_root() / "sets" / "manifest.json"
     try:
         library = load_library()
-        rooms = json.loads(house.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"timing not checked: {e}"]
-    return timing_warnings(episode, library, rooms)
+    manifests = {}
+    for set_id in {shot["set"] for shot in episode["shots"]}:
+        try:
+            manifests[set_id] = json.loads((series_root() / SET_MANIFESTS[set_id]).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            manifests[set_id] = None
+    return timing_warnings(episode, library, manifests)

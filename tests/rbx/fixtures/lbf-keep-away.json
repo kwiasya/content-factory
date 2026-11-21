@@ -1,0 +1,100 @@
+{
+  "schema": "cf-rbx-episode/2",
+  "series": "roblox-family",
+  "format": "roblox-family-long",
+  "aspect": "landscape",
+  "fps": 30,
+  "layout": "full",
+  "part": "beats 1.01-1.06 of lbf-long-01, a test cut of chapter 1",
+  "chapters": [
+    {"id": "keep_away", "title": "Keep Away", "card": "Keep Away 💀"}
+  ],
+  "shots": [
+    {
+      "id": "s001", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "face_xcu",
+      "subject": "lil_bro", "frames": 36,
+      "cast": [
+        {"role": "lil_bro", "clip": "jump", "mark": "rug",
+         "faces": [{"key": "begging", "at": 0}, {"key": "angry_open", "at": 18}]},
+        {"role": "big_bro", "pose": "hold_overhead", "mark": "keepaway",
+         "faces": [{"key": "grin_smug", "at": 0}]}
+      ],
+      "props": [{"id": "controller", "held_by": "big_bro"}],
+      "sound": [
+        {"kind": "bed", "at": 0, "hint": "@sfx/henry-mancini-the-pink-panther from its sneaky intro"},
+        {"kind": "hit", "at": 7, "hint": "@sfx/simple-whoosh"}
+      ],
+      "notes": "1.01 Frame 0: Lil's face rises into frame at the top of a jump and drops out again."
+    },
+    {
+      "id": "s002", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "face_xcu",
+      "subject": "big_bro", "frames": 50,
+      "cast": [
+        {"role": "big_bro", "clip": "idle", "mark": "keepaway", "faces": [{"key": "grin_smug", "at": 0}]}
+      ],
+      "props": [{"id": "controller", "held_by": "big_bro"}],
+      "sound": [
+        {"kind": "interjection", "at": 10, "role": "big_bro", "hint": "@sfx/hehe-michael-jackson"},
+        {"kind": "hit", "at": 36, "hint": "@sfx/pop-7e9is8l"}
+      ],
+      "notes": "1.02 Big wiggles the DualSense next to his ear."
+    },
+    {
+      "id": "s003", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "wide",
+      "frames": 86,
+      "cast": [
+        {"role": "big_bro", "pose": "hold_overhead", "mark": "keepaway", "faces": [{"key": "grin_smug", "at": 0}]},
+        {"role": "lil_bro", "clip": "jump", "mark": "rug", "faces": [{"key": "angry", "at": 0}]}
+      ],
+      "props": [{"id": "controller", "held_by": "big_bro"}, {"id": "ps5", "pos": [-1.91, 1.0]}],
+      "screens": [{"surface": "tv", "image": "screens/start.png", "at": 0}],
+      "inserts": [{"type": "chapter_card", "at": 0, "frames": 36, "text": "Keep Away 💀"}],
+      "sound": [
+        {"kind": "hit", "at": 17, "hint": "@sfx/cartoon-boing-7vrwdlc"},
+        {"kind": "hit", "at": 60, "hint": "@sfx/cartoon-boing-7vrwdlc"}
+      ],
+      "notes": "1.03 Geography: Big holds the controller overhead, Lil jumps a metre short. TV menu behind."
+    },
+    {
+      "id": "s004", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "floor",
+      "frames": 52,
+      "cast": [
+        {"role": "lil_bro", "clip": "jump", "mark": "rug", "faces": [{"key": "angry", "at": 0}]},
+        {"role": "big_bro", "clip": "idle", "mark": "keepaway", "faces": [{"key": "grin_smug", "at": 0}]}
+      ],
+      "sound": [
+        {"kind": "hit", "at": 9, "hint": "@sfx/swoosh-sound-effects"},
+        {"kind": "hit", "at": 32, "hint": "@sfx/swoosh-sound-effects"}
+      ],
+      "notes": "1.04 Lil's feet hop, Big's feet pivot away on each hop."
+    },
+    {
+      "id": "s005", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "face_xcu",
+      "subject": "lil_bro", "frames": 48,
+      "cast": [
+        {"role": "lil_bro", "clip": "idle", "mark": "rug", "look_at": "big_bro",
+         "faces": [{"key": "suspicious", "at": 0}, {"key": "evil_grin", "at": 26}]},
+        {"role": "big_bro", "clip": "idle", "mark": "keepaway", "faces": [{"key": "grin_smug", "at": 0}]}
+      ],
+      "sound": [{"kind": "interjection", "at": 26, "role": "lil_bro", "hint": "@sfx/rehehehe"}],
+      "notes": "1.05 Lil looks off at the sofa arm. Cut on the grin."
+    },
+    {
+      "id": "s006", "chapter": "keep_away", "set": "family_home", "room": "living", "camera": "wide",
+      "frames": 94,
+      "cast": [
+        {"role": "lil_bro", "mark": "rug",
+         "clip": [{"clip": "run", "at": 0}, {"clip": "jump", "at": 34}, {"clip": "faceplant", "at": 57}],
+         "path": [{"mark": "sofa_arm", "at": 34}, {"pos": [-1.2, -1.6], "at": 60}],
+         "faces": [{"key": "evil_grin", "at": 0}, {"key": "shocked", "at": 57}]},
+        {"role": "big_bro", "clip": "idle", "mark": "keepaway", "faces": [{"key": "neutral", "at": 0}]}
+      ],
+      "props": [{"id": "controller", "held_by": "big_bro"}],
+      "sound": [
+        {"kind": "hit", "at": 40, "hint": "@sfx/simple-whoosh"},
+        {"kind": "hit", "at": 63, "hint": "@sfx/bonk-meme"}
+      ],
+      "notes": "1.06 Lil runs the sofa and launches off its arm; Big turns 90 degrees, Lil faceplants into the cushions."
+    }
+  ]
+}

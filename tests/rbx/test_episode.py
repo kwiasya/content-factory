@@ -258,7 +258,17 @@ def test_doc_lists_every_frozen_name():
     names += [*ep.LIGHTS, *ep.HANDS, *ep.DOORS, *ep.CAMERA_SUBJECT_REQUIRED, *ep.INSERT_IMAGE]
     names += [n for table in (ep.ROOM_MARKS, ep.ROOM_SLOTS) for room in table.values() for n in room]
     names += [n for room in ep.ROOM_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
+    names += [*ep.SCHEMA_VERSIONS, *ep.FORMATS, *ep.LAYOUTS, *ep.ASPECTS, *ep.FAMILY_HOME_DOORS, *ep.DOOR_STATES]
+    names += [n for room in ep.FAMILY_HOME_MARKS.values() for n in room]
+    names += [n for room in ep.FAMILY_HOME_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
+    names += [n for room in ep.FAMILY_HOME_SCREENS.values() for n in room]
     assert [n for n in names if f"`{n}`" not in text] == []
+    family_home = text.split("### Set `family_home`", 1)[1].split("\n## ", 1)[0].splitlines()
+    for room in ep.SETS["family_home"]:
+        row = next(line for line in family_home if line.startswith(f"| `{room}` |"))
+        assert all(f"`{m}`" in row for m in ep.FAMILY_HOME_MARKS[room]), room
+        assert all(f"`{o}`" in row for o in ep.FAMILY_HOME_OBJECTS[room]), room
+    assert f"{ep.CHAPTER_CARD_FRAMES} frames" in text
     starred = {k for k in ep.FACE_KEYS if f"`{k}`*" in text}
     assert starred == set(ep.FACE_KEYS_EP1)
     for role, scale in ep.ROLE_SCALE.items():
@@ -473,3 +483,216 @@ def test_override_makes_subject_over_door_optional(doc):
 
 def test_grandma_scale_is_unset_default():
     assert ep.ROLE_SCALE["grandma"] == 1.0
+
+
+KEEP_AWAY = Path(__file__).resolve().parent / "fixtures" / "lbf-keep-away.json"
+
+
+@pytest.fixture
+def long_doc():
+    return json.loads(KEEP_AWAY.read_text(encoding="utf-8"))
+
+
+def test_keep_away_fixture_is_clean(long_doc):
+    f = ep.validate(long_doc)
+    assert f.problems == []
+    assert f.warnings == []
+
+
+EP01 = Path.home() / "Movies" / "content-factory" / "videos" / "rbx-ep01-last-burger" / "episode.json"
+
+
+@pytest.mark.skipif(not EP01.is_file(), reason="episode 1 is not on this Mac")
+def test_episode1_v06_is_still_clean():
+    f = ep.check_path(EP01)
+    assert (f.problems, f.warnings) == ([], [])
+
+
+def test_version1_rejects_every_version2_name(doc):
+    shot = doc["shots"][0]
+    doc["format"] = "roblox-family"
+    shot["chapter"] = "one"
+    shot["screens"] = []
+    shot["inserts"] = [{"type": "chapter_card", "at": 0, "frames": 36, "text": "Keep Away \U0001F480"}]
+    doc["shots"][1]["set"] = "family_home"
+    doc["shots"][2]["props"][0]["vehicle"] = True
+    has(doc, "unknown field 'format'")
+    has(doc, "s01", "unknown field 'chapter'")
+    has(doc, "s01", "unknown field 'screens'")
+    has(doc, "s01 inserts[0]", "type 'chapter_card' is not one of phone_screen")
+    has(doc, "s02", "set 'family_home' is not one of house")
+    has(doc, "s03 props[0]", "unknown field 'vehicle'")
+
+
+def test_format_sets_layout_and_title(long_doc):
+    long_doc["layout"] = "letterbox"
+    has(long_doc, "layout 'letterbox' must be 'full' for format roblox-family-long")
+    has(long_doc, "the letterbox layout is vertical")
+    long_doc["layout"] = "full"
+    long_doc["title"] = "POV: GTA 6 drops \U0001F480"
+    has(long_doc, "title is burned only in the letterbox layout")
+    del long_doc["title"]
+    long_doc["format"] = "roblox-family-tall"
+    long_doc["aspect"] = "square"
+    has(long_doc, "format 'roblox-family-tall' is not one of roblox-family, roblox-family-long")
+    has(long_doc, "aspect 'square' is not one of vertical, landscape")
+
+
+def test_short_format_in_version2_keeps_the_burned_title(doc):
+    doc.update(schema=ep.SCHEMA_V2, format="roblox-family", aspect="vertical")
+    assert ep.validate(doc).problems == [] and ep.validate(doc).warnings == []
+    del doc["title"]
+    has(doc, "missing field 'title'")
+
+
+def test_chapters(long_doc):
+    long_doc["chapters"].append({"id": "keep_away", "title": "", "card": "Keep Away From Big Bro Now \U0001F480"})
+    has(long_doc, "chapters[1]", "id 'keep_away' is used by an earlier chapter")
+    has(long_doc, "chapters[1]", "title must be a non-empty string")
+    has(long_doc, "chapters[1]", "must be 4 words or fewer, then")
+    long_doc["chapters"][1] = {"id": "traffic_stop", "title": "Traffic Stop", "card": "Traffic Stop"}
+    has(long_doc, "chapters[1] traffic_stop", "card 'Traffic Stop' must be 4 words or fewer")
+    has(long_doc, "chapter traffic_stop", "has no shots")
+
+
+def test_every_shot_names_a_chapter_in_order(long_doc):
+    long_doc["chapters"].append({"id": "traffic_stop", "title": "Traffic Stop", "card": "Traffic Stop \U0001F480"})
+    shots = long_doc["shots"]
+    del shots[0]["chapter"]
+    shots[1]["chapter"] = "rebound"
+    shots[2]["chapter"] = "traffic_stop"
+    shots[4]["inserts"] = [{"type": "chapter_card", "at": 0, "frames": 36, "text": "Traffic Stop \U0001F480"}]
+    has(long_doc, "s001", "missing field 'chapter'")
+    has(long_doc, "s002", "chapter 'rebound' is not one of keep_away, traffic_stop")
+    has(long_doc, "s004", "chapter 'keep_away' comes after chapter 'traffic_stop'")
+    has(long_doc, "s003 inserts[0] chapter_card", "must be the card of chapter traffic_stop")
+    has(long_doc, "s005 inserts[0] chapter_card", "must be the card of chapter keep_away")
+    for shot in shots:
+        shot["chapter"] = "keep_away"
+    shots[-1]["chapter"] = "traffic_stop"
+    shots[4]["inserts"][0]["text"] = "Keep Away \U0001F480"
+    has(long_doc, "chapter keep_away", "shows 2 chapter_card inserts")
+    has(long_doc, "chapter traffic_stop", "shows 0 chapter_card inserts")
+    del long_doc["chapters"]
+    has(long_doc, "s002", "chapter needs the episode's chapters")
+    has(long_doc, "s003 inserts[0] chapter_card", "needs the episode's chapters")
+
+
+def test_chapter_card_is_36_frames_of_its_chapter_card(long_doc):
+    card = long_doc["shots"][2]["inserts"][0]
+    card["frames"] = 30
+    card["text"] = "Keep Away"
+    has(long_doc, "s003 inserts[0] chapter_card", "frames 30 must be 36")
+    has(long_doc, "s003 inserts[0] chapter_card", "card 'Keep Away' must be 4 words or fewer")
+    del card["text"]
+    has(long_doc, "s003 inserts[0] chapter_card", "missing field 'text'")
+
+
+def test_family_home_names(long_doc):
+    shot = long_doc["shots"][2]
+    shot["cast"][0]["mark"] = "fridge_front"
+    shot["camera"] = "doorway"
+    shot["door"] = "living_door"
+    shot["set_state"] = [{"object": "lounge_passage", "state": "closed", "at": 4},
+                         {"object": "desk_chair", "state": "spin", "at": 5}]
+    has(long_doc, "s003 cast[0] big_bro", "mark 'fridge_front' is not a mark of living (keepaway")
+    has(long_doc, "s003", "door 'living_door' is not a door of living (lounge_passage, tv_room_opening)")
+    has(long_doc, "s003 set_state[1]", "object 'desk_chair' is not an object of living (lounge_passage)")
+    assert not any("set_state[0]" in p for p in problems(long_doc))
+    shot["door"] = "tv_room_opening"
+    shot["set_state"] = [{"object": "tv_room_opening", "state": "open", "at": 0}]
+    assert not any("door" in p and "s003:" in p for p in problems(long_doc))
+    has(long_doc, "s003 set_state[0]", "object 'tv_room_opening' is not an object of living")
+
+
+def test_family_home_objects_have_their_states():
+    assert ep.SET_OBJECTS["family_home"]["big"]["desk_chair"] == ("rest", "spin")
+    assert ep.SET_OBJECTS["family_home"]["big"]["hoop_net"] == ("still", "swish")
+    assert ep.SET_OBJECTS["family_home"]["dad"]["lp"] == ("stopped", "spinning")
+    assert set(ep.SET_DOORS["family_home"]["hall"]) == {"lounge_passage", "lil_door", "big_door", "mom_door",
+                                                          "dad_door", "kitchen_door"}
+    for door, rooms in ep.FAMILY_HOME_DOORS.items():
+        for room in rooms:
+            assert (door in ep.FAMILY_HOME_OBJECTS[room]) == (door not in ep.FAMILY_HOME_OPENINGS), (door, room)
+    assert ep.SET_MARKS["house"] is ep.ROOM_MARKS and ep.SET_OBJECTS["house"] is ep.ROOM_OBJECTS
+
+
+def test_screens(long_doc):
+    shot = long_doc["shots"][2]
+    shot["screens"] = [{"surface": "tv", "image": "screens/start.png", "at": 0},
+                       {"surface": "tv", "image": "../off.png", "at": 0},
+                       {"surface": "canvas", "image": "paint1.png", "at": 3},
+                       {"surface": "tv", "at": 99}]
+    has(long_doc, "s003 screens[1]", "image '../off.png' must be a path inside the episode folder")
+    has(long_doc, "s003 screens tv[1]", "at 0 must be later than the previous screen change's 0")
+    has(long_doc, "s003 screens[2]", "surface 'canvas' is not a screen of living (tv)")
+    has(long_doc, "s003 screens[3]", "missing field 'image'")
+    has(long_doc, "s003 screens tv[2]", "at 99 is outside the shot's 86 frames")
+
+
+def test_prop_path_and_vehicle(long_doc):
+    shot = long_doc["shots"][3]
+    shot["props"] = [
+        {"id": "rc_truck", "vehicle": True, "pos": [1.0, 1.4],
+         "path": [{"mark": "keepaway", "at": 20}, {"pos": [0.2, -0.3], "at": 40}]},
+        {"id": "ball", "vehicle": "yes", "held_by": "big_bro", "path": [{"mark": "hoop", "at": 0}]},
+    ]
+    found = problems(long_doc)
+    assert not any("props[0]" in p for p in found), found
+    has(long_doc, "s004 props[1]", "vehicle is true or left out")
+    has(long_doc, "s004 props[1]", "path starts from a single mark or pos")
+    has(long_doc, "s004 props[1] path[0]", "mark 'hoop' is not a mark of living")
+    has(long_doc, "s004 props[1] path[0]", "at 0 is the start mark")
+
+
+def test_long_pacing_comes_from_the_format_style(long_doc):
+    assert ep.pacing("roblox-family-long") == {"length_s": (290, 310), "median_shot_s": (1.4, 2.6), "max_hold_s": 6}
+    assert ep.pacing(None) == {"length_s": ep.LENGTH_S, "median_shot_s": ep.MEDIAN_SHOT_S, "max_hold_s": None}
+    del long_doc["part"]
+    f = ep.validate(long_doc)
+    assert f.problems == []
+    assert f.warnings == ["length 12.20 s is outside 290-310 s"]
+
+
+def five_minutes(long_doc):
+    """A 16:9 long episode of 143 shots, 299 s, median 52 f, closing on a marked 11 s hold."""
+    base = long_doc["shots"]
+    shots = []
+    for k in range(142):
+        shot = copy.deepcopy(base[k % len(base)])
+        shot["id"] = f"s{k + 1:03d}"
+        if k:
+            shot.pop("inserts", None)
+        shots.append(shot)
+    closing = copy.deepcopy(base[2])
+    closing.update(id="c01", frames=330, hold="the YouTube end screen needs 5-20 s of stable space")
+    del closing["inserts"]
+    shots.append(closing)
+    shots[0]["inserts"] = copy.deepcopy(base[2]["inserts"])
+    shots[0]["inserts"][0]["frames"] = 36
+    del long_doc["part"]
+    long_doc["shots"] = shots
+    return long_doc
+
+
+def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc):
+    doc = five_minutes(long_doc)
+    total = sum(s["frames"] for s in doc["shots"])
+    assert 290 * 30 <= total <= 310 * 30
+    f = ep.validate(doc)
+    assert (f.problems, f.warnings) == ([], [])
+    del doc["shots"][-1]["hold"]
+    assert ep.validate(doc).warnings == ["shots[142] c01: holds 11.00 s, over 6 s; give hold its reason"]
+
+
+def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
+    assert cli.main(["validate", str(KEEP_AWAY)]) == 0
+    assert "0 problems, 1 warnings" in capsys.readouterr().out
+
+
+def test_schema_registry_covers_both_versions():
+    from cf.rbx import SCHEMAS
+
+    assert (SCHEMAS["episode"], SCHEMAS["episode_v1"]) == ("cf-rbx-episode/2", "cf-rbx-episode/1")
+    assert ep.SCHEMA_VERSIONS == ("cf-rbx-episode/1", "cf-rbx-episode/2")

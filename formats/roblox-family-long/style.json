@@ -1,0 +1,39 @@
+{
+  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate); sound is for the sound lane; chapter_card is for the overlay lane. canvas.fps is the default; an episode's own fps wins.",
+  "id": "roblox-family-long/full",
+  "status": "v1",
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  },
+  "layout": {
+    "kind": "full",
+    "picture": { "x": 0, "y": 0, "w": 1920, "h": 1080 }
+  },
+  "pacing": {
+    "length_s": [290, 310],
+    "median_shot_s": [1.4, 2.6],
+    "max_hold_s": 6
+  },
+  "chapter_card": {
+    "frames": 36,
+    "max_words": 4,
+    "emoji": ["💀", "😭"],
+    "font": "card",
+    "emoji_font": "emoji"
+  },
+  "sound": {
+    "hits_per_min": [15, 25],
+    "max_hits_per_s": 2,
+    "no_repeat_s": 20,
+    "palette_repeat_s": 10,
+    "bed_silence_max_s": 0.25,
+    "bed_silence_marked_only": true
+  },
+  "fonts": {
+    "title": { "family": "Noto Sans", "weight": 700, "file": "fonts/rbx-noto-sans.ttf" },
+    "emoji": { "family": "Noto Color Emoji", "file": "fonts/rbx-noto-color-emoji.ttf" },
+    "card": { "family": "Noto Sans", "weight": 900, "file": "fonts/rbx-noto-sans.ttf" }
+  }
+}

@@ -1,6 +1,6 @@
 # cf.rbx: Roblox family episode schema
 
-`cf-rbx-episode/1` is the shot list of one Video of the Roblox family Format (`formats/roblox-family/`). For each shot it says:
+`cf-rbx-episode/1` and `cf-rbx-episode/2` are the shot list of one Video of the Roblox family Formats: the vertical Short (`formats/roblox-family/`) and the 5-minute landscape long video (`formats/roblox-family-long/`). For each shot it says:
 
 - which room and which camera;
 - who stands where, and which action clips or poses they play;
@@ -22,7 +22,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 python -m cf.rbx validate <episode.json | video folder>
 ```
 
-The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and house manifest (`cf.rbx.timing`); see Timing warnings below. When they are missing, one warning says the timing was not checked.
+The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, or a shot's clip, room or set manifest is, one `timing not checked` warning names what is missing.
 
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
@@ -64,6 +64,34 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 
 `title` is a problem when it is empty or holds a line break; the title band wraps it to at most two rows. It warns when it does not open with `POV: ` or `When `, or does not end with 💀 or 😭.
 
+### Version 2
+
+`cf-rbx-episode/2` is frozen. A `/1` file parses and validates exactly as before, and every field and name that version 2 adds is a problem in a `/1` file. In a `/2` file, the episode's fields are:
+
+| Field | Required | Value |
+|---|---|---|
+| `schema` | yes | `"cf-rbx-episode/2"` |
+| `series` | yes | `roblox-family` |
+| `format` | yes | `roblox-family` (the vertical Short) or `roblox-family-long` (the long video); the Format sets the layout and, from its `style.json` `pacing`, the length and median-shot ranges (Warnings) |
+| `aspect` | yes | `vertical` or `landscape`; the `letterbox` layout is `vertical` |
+| `fps` | yes | as in version 1 |
+| `layout` | yes | the Format's layout: `letterbox` for `roblox-family`, `full` for `roblox-family-long`. `full` gives the whole frame to the picture and burns no title |
+| `title` | `letterbox` only | as in version 1. In the `full` layout it is a problem: nothing is burned, and the upload carries the title |
+| `chapters` | no | non-empty list of chapters (below), in cut order |
+| `part` | no | free text saying which part of an episode this file holds (a test cut, one chapter); a part skips the total-length warning only |
+| `shots` | yes | as in version 1 |
+| `notes` | no | free text |
+
+A chapter is `{id, title, card}`:
+
+- `id`: a unique id, which each shot names in its `chapter` field;
+- `title`: the chapter's name for YouTube chapters, e.g. `Player One And A Half`;
+- `card`: the words of its chapter card, at most 4 words followed by 💀 or 😭, e.g. `Player 1.5 😭`.
+
+When an episode has `chapters`, every shot names one, the shots run through the chapters in their listed order, every chapter has at least one shot, and each chapter shows exactly one `chapter_card` insert (Insert). Without `chapters`, a shot's `chapter` and a `chapter_card` are problems.
+
+The schema has no title card, cut file or flatten step: a chapter card is an overlay on a running shot, and the cut list is the shot list.
+
 ## Shot
 
 | Field | Required | Value |
@@ -84,6 +112,9 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 | `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
 | `inserts` | no | list of 2D inserts |
 | `sound` | no | list of sound hints for video-sound |
+| `chapter` | `/2` with `chapters` | the id of the chapter the shot belongs to |
+| `screens` | no, `/2` | list of `{surface, image, at}`: from frame `at`, the room's screen `surface` (Set `family_home`) shows `image`, a path relative to the episode folder; `at` is strictly increasing for each surface. A shot starts with every surface showing its default picture until its first entry |
+| `hold` | no, `/2` | the reason a shot is held longer than the Format's `max_hold_s` (Warnings), e.g. `"end screen space"` |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
 Camera presets (the look lane owns the framing; a shot only names the preset):
@@ -111,6 +142,9 @@ With a `subject`, the builder places the camera from the subject over the whole 
 | Set | Rooms |
 |---|---|
 | `house` | `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard` |
+| `family_home` | `living`, `lil`, `kitchen`, `hall`, `mom`, `big`, `dad` (`/2` only) |
+
+Each set has its own tables of marks, slots, objects, doors and screens (`SET_MARKS`, `SET_SLOTS`, `SET_OBJECTS`, `SET_DOORS`, `SET_SCREENS`), so the same room name in two sets (`kitchen`) has its own names in each. The `house` tables below are `ROOM_MARKS`, `ROOM_SLOTS`, `ROOM_OBJECTS` and `DOORS`.
 
 Marks, slots and objects are frozen for the rooms that episode 1 uses. The other rooms get theirs when an episode needs them; until then, a `mark`, `slot`, `door` or `set_state` in those rooms is a problem (`pos` still works).
 
@@ -120,6 +154,25 @@ Marks, slots and objects are frozen for the rooms that episode 1 uses. The other
 | `living_room` | `sofa_front`, `sofa_side`, `tv_cabinet`, `living_door`, `center` | `sofa_cushion`, `tv_cabinet_inside`, `coffee_table_top` | `sofa_cushion`: `down`, `up`; `tv_cabinet_doors`: `closed`, `open`; `living_door`: `closed`, `open` |
 
 Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `living_door`.
+
+### Set `family_home`
+
+The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.json`). Every room is frozen. It has no slots yet, so a `slot` in it is a problem.
+
+| Room | Marks | Objects: states (rest state first) | Screens |
+|---|---|---|---|
+| `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening` | `lounge_passage`: `open`, `closed` | `tv` |
+| `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening` | `lil_door`: `open`, `closed` | |
+| `kitchen` | `kitchen_door`, `sink`, `seat_big`, `seat_lil`, `seat_mom`, `seat_dad` | `kitchen_door`: `open`, `closed` | |
+| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`: `open`, `closed` | |
+| `mom` | `mom_door`, `easel`, `window`, `center` | `mom_door`: `open`, `closed` | `canvas` |
+| `big` | `big_door`, `desk_chair`, `hoop`, `center` | `big_door`: `open`, `closed`; `desk_chair`: `rest`, `spin`; `hoop_net`: `still`, `swish` | |
+| `dad` | `dad_door`, `turntable`, `deck_side`, `center` | `dad_door`: `open`, `closed`; `lp`: `stopped`, `spinning` | |
+
+- **Marks.** A mark named like a door (`lil_door`, `tv_room_opening`) is the floor spot in that doorway, on the side of the room that lists it. `keepaway` is `layout.json`'s `Big.keepaway`, `arrives` its `Lil.arrives`, `desk` the floor in front of `Desk.ps5`, `turntable` the floor in front of `Listening.desk`, `easel` the floor in front of `Drawing.table`, and the four `seat_*` marks are the dining chairs. `window` in `mom` is the posing spot by the window, and `deck_side` in `dad` is the side of the listening desk.
+- **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`) and `tv_room_opening` (`living`, `lil`). A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
+- **Objects.** `desk_chair` `spin` turns the desk chair about its yaw, `lp` `spinning` turns the record, and `hoop_net` `swish` plays the net's swish.
+- **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
 
 ### Set state
 
@@ -131,7 +184,7 @@ Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `livi
 
 ## Room manifest
 
-The house lane publishes the rooms in `~/Movies/content-factory/channels/roblox-family/sets/manifest.json`, schema `cf-rbx-house/1`, next to `house.blend`. The episode builder reads the room's names from this file; `episode.py` freezes the names, and the manifest carries the geometry. Coordinates and angles follow the Conventions above.
+The house lane publishes the rooms in `~/Movies/content-factory/channels/roblox-family/sets/manifest.json`, schema `cf-rbx-house/1`, next to `house.blend`. The `family_home` set gets its own manifest of the same shape, `sets/family-home/manifest.json`, next to `Family Home.blend` (`cf.rbx.timing.SET_MANIFESTS`). The episode builder reads the room's names from this file; `episode.py` freezes the names, and the manifest carries the geometry. Coordinates and angles follow the Conventions above.
 
 Top level: `schema` (`"cf-rbx-house/1"`), `set` (`"house"`), `blend` (the .blend file, relative to the manifest), `coordinates` (a plain-words statement of the conventions), `scale` (`character_height_m` and the stud size), `picture_size` (`[1080, 1290]`), `sources` (licence and URL of every asset source), and `rooms`.
 
@@ -240,6 +293,8 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | `hand` | no | with `held_by`: `right` (default) or `left` |
 | `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
 | `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by, hand?, visible?}`; the first one is at frame 0 |
+| `path` | no, `/2` | as a cast entry's `path`: a list of `{mark or pos, at}` with `at > 0`, from the prop's single `mark` or `pos` (not with `states`); the prop moves in straight legs at an even speed |
+| `vehicle` | no, `/2` | `true` (or left out): the prop is a vehicle, such as the RC truck, that faces where it travels on its path, as a walking character does |
 | `notes` | no | free text |
 
 - `held_by` attaches the prop to the holder's hand bone (`mixamorig:RightHand` or `mixamorig:LeftHand`), at the grip the prop's library entry defines for that hand. The holder must be in the shot's cast. A held prop scales with its holder's role scale.
@@ -253,10 +308,10 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 
 | Field | Required | Value |
 |---|---|---|
-| `type` | yes | `phone_screen`, `shatter_card`, `day_night`, `time_card` |
+| `type` | yes | `phone_screen`, `shatter_card`, `day_night`, `time_card`, `chapter_card` (`/2`) |
 | `at` | yes | first frame in the shot |
 | `frames` | yes | length; `at + frames` stays inside the shot, except for `day_night` (below) |
-| `text` | `time_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
+| `text` | `time_card`, `chapter_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
 | `image` | no | `phone_screen` only (`INSERT_IMAGE`): a picture on the phone, a path relative to the episode folder |
 | `notes` | no | free text |
 
@@ -264,6 +319,7 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 - `shatter_card`: the frame freezes and shatters into shards.
 - `day_night`: clouds sweep across, and the window comes back at the other time of day. The clouds cover the window on the insert's middle frame, `at + frames // 2`, and that frame must be the cut: the insert straddles the end of its shot into the next shot, which must exist, have the other `light` and hold the rest of the insert.
 - `time_card`: a "some time later" card in the cartoon time-card style.
+- `chapter_card`: the chapter's card, drawn over the running picture for exactly 36 frames (`CHAPTER_CARD_FRAMES`). Its `text` is its shot's chapter `card`: at most 4 words followed by 💀 or 😭.
 
 The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.assemble` does that conversion (below).
 
@@ -394,13 +450,16 @@ Rebuild the library with `PYTHONPATH=src blender -b --factory-startup --python-u
 
 Warnings never fail. In each shot, two cast members that start on the same mark warn. Across the whole episode, measured at its `fps`:
 
-- total length outside 38–45 s;
-- median shot length outside 1.2–1.8 s;
+- total length outside the Format's range, except in a `part`;
+- median shot length outside the Format's range;
+- in a Format with `max_hold_s`, a shot longer than that without a `hold` reason;
 - a first shot whose camera is not `face_xcu`.
+
+The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `median_shot_s`, `max_hold_s`). A `/1` file, or a Format without those tokens, keeps `LENGTH_S` 38–45 s and `MEDIAN_SHOT_S` 1.2–1.8 s. `roblox-family-long` sets 290–310 s (4:50–5:10), a median of 1.4–2.6 s and holds of at most 6 s.
 
 ### Timing warnings
 
-Checked against the action library and the house manifest, per shot:
+Checked against the action library and the room manifest of the shot's set, per shot:
 
 - a path leg whose speed differs by more than 20 % from the playing locomotion clip at its role scale and `speed`, or a root that moves while the clip has no `travel_mps`;
 - a locomotion clip whose derived speed falls outside 0.5–2.5×: give the path more frames or less distance;

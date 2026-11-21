@@ -4,7 +4,8 @@
 from pathlib import Path
 
 SCHEMAS = {
-    "episode": "cf-rbx-episode/1",
+    "episode": "cf-rbx-episode/2",
+    "episode_v1": "cf-rbx-episode/1",
 }
 
 

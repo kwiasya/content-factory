@@ -53,3 +53,34 @@ def test_prop_switches_follow_the_hand_markers():
     release = [{"at": 0, "held_by": "mom", "hand": "right"}, {"at": 26, "slot": "table"}]
     assert shot_warnings(shot("hide", release), MARKS, LIBRARY, 30) == [
         "burger switches at 26 but mom's right hand lets go at 12"]
+
+
+def _episode(*shots):
+    return {"fps": 30, "shots": list(shots)}
+
+
+def _shot(set_id, room, clip="walk_in"):
+    return {"id": f"{set_id}-{room}", "set": set_id, "room": room, "frames": 60,
+            "cast": [_walker(clip=clip, path=[{"mark": "near", "at": 60}])]}
+
+
+HOUSE = {"rooms": {"kitchen": {"floor_marks": MARKS}}}
+
+
+def test_timing_reads_each_shot_from_its_own_set_manifest():
+    from cf.rbx.timing import timing_warnings
+
+    manifests = {"house": {"rooms": {}}, "family_home": {"rooms": {"living": {"floor_marks": MARKS}}}}
+    episode = _episode(_shot("family_home", "living", clip="walk_in"))
+    episode["shots"][0]["cast"][0]["speed"] = 1.0
+    assert timing_warnings(episode, LIBRARY, manifests) == [
+        "family_home-living: big_bro walk_in steps at 0.50 m/s but the path moves 0.90 m/s on frames 0-60"]
+
+
+def test_missing_rooms_manifests_and_clips_give_one_warning_instead_of_a_crash():
+    from cf.rbx.timing import timing_warnings
+
+    episode = _episode(_shot("house", "kitchen"), _shot("house", "yard"), _shot("family_home", "living"),
+                       _shot("house", "kitchen", clip="jump"))
+    assert timing_warnings(episode, LIBRARY, {"house": HOUSE, "family_home": None}) == [
+        "timing not checked: missing clip jump, room house/yard, the family_home set manifest"]
