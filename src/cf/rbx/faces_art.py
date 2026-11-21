@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 import json
+from math import cos, sin, tau
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -399,6 +400,62 @@ def _begging(d: _Decal, *, opened: bool = False) -> None:
     d.line((88, 76), (92, 77), width=2.3, fill=FLUSH)
 
 
+def _pain(d: _Decal) -> None:
+    d.curve((31, 46), (40, 47, 47, 40, 54, 36), width=4.2)
+    d.curve((71, 39), (77, 47, 85, 48, 95, 47), width=4.2)
+    d.line((34, 52), (54, 56), (37, 63), width=4.3)
+    d.curve((72, 60), (78, 54, 87, 51, 94, 56), width=4.7)
+    d.curve((80, 62), (85, 59, 90, 59, 93, 60), width=2)
+    d.shape(
+        (40, 82), (45, 75, 52, 76, 59, 73), (70, 66, 80, 68, 85, 75),
+        (88, 80, 86, 85, 81, 85), (70, 81, 61, 85, 53, 89),
+        (46, 93, 36, 91, 40, 82), fill=WHITE, width=3.6,
+    )
+    d.curve((41, 86), (54, 85, 67, 74, 84, 78), width=2)
+    d.line((28, 64), (32, 69), width=2.6, fill=FLUSH)
+    d.line((94, 68), (100, 63), width=2.6, fill=FLUSH)
+
+
+def _dizzy(d: _Decal) -> None:
+    for x, y, direction in ((46, 54, 1), (83, 50, -1)):
+        d.oval(x, y, 15, 16, fill=WHITE, width=3.1)
+        spiral = []
+        for step in range(81):
+            t = step / 80
+            angle = direction * tau * 1.5 * t
+            spiral.append((x + 10 * t * cos(angle), y + 11 * t * sin(angle)))
+        d.line(*spiral, width=2.8)
+    d.curve((44, 80), (52, 73, 57, 76, 63, 81), (70, 88, 74, 88, 83, 80), width=4)
+    d.curve((26, 43), (26, 38, 31, 32, 37, 30), width=2.5)
+    d.curve((94, 72), (100, 69, 103, 64, 104, 59), width=2.5)
+
+
+def _confused(d: _Decal) -> None:
+    d.curve((31, 39), (37, 28, 48, 25, 57, 32), width=4.3)
+    d.curve((72, 43), (80, 45, 88, 43, 93, 39), width=4.3)
+    d.oval(46, 52, 11.5, 13.5, fill=WHITE, width=3)
+    d.shape(
+        (70, 51), (75, 50, 88, 49, 94, 48), (95, 65, 73, 69, 70, 51),
+        fill=WHITE, width=3,
+    )
+    d.oval(49, 57, 3.3, 4.8)
+    d.oval(82, 56, 3.3, 4)
+    d.shape((56, 82), (62, 78, 70, 71, 76, 74), (82, 80, 77, 87, 70, 85),
+            (64, 83, 61, 83, 56, 84))
+
+
+def _proud(d: _Decal) -> None:
+    d.curve((34, 40), (39, 35, 49, 34, 55, 37), width=3.3)
+    d.curve((72, 36), (78, 31, 88, 31, 94, 34), width=3.3)
+    d.curve((34, 51), (40, 60, 51, 60, 57, 51), width=4.3)
+    d.curve((72, 49), (78, 57, 89, 56, 94, 46), width=4.3)
+    d.curve((49, 73), (55, 83, 73, 84, 84, 69), width=4)
+    d.curve((82, 69), (84, 67, 87, 67, 89, 69), width=2.2)
+    for x, y in ((35, 69), (92, 65)):
+        d.line((x, y), (x + 3, y - 4), width=2.3, fill=FLUSH)
+        d.line((x + 6, y), (x + 9, y - 4), width=2.3, fill=FLUSH)
+
+
 @dataclass(frozen=True)
 class _Face:
     draw: Callable[[_Decal], None]
@@ -435,6 +492,13 @@ _VARIANTS: dict[str, tuple[str, str, Callable[[_Decal], None]]] = {
     "drool_closed": ("drool", "closed", lambda d: _drool(d, opened=False)),
     "chewing_open": ("chewing", "open", lambda d: _chewing(d, opened=True)),
     "begging_open": ("begging", "open", lambda d: _begging(d, opened=True)),
+}
+
+_LONG_FACES = {
+    "pain": _Face(_pain, "closed", ("wince", "clenched-teeth")),
+    "dizzy": _Face(_dizzy, "closed", ("disoriented", "spiral-eyes")),
+    "confused": _Face(_confused, "open", ("puzzled", "raised-brow")),
+    "proud": _Face(_proud, "closed", ("pleased", "eyes-closed")),
 }
 
 
@@ -479,6 +543,7 @@ def write_library(output: Path) -> Path:
     faces = {key: _BASE_FACES[key] for key in FACE_KEYS_EP1}
     for key, (base, mouth, draw) in _VARIANTS.items():
         faces[key] = _Face(draw, mouth, faces[base].tags)
+    faces.update(_LONG_FACES)
 
     entries = []
     decals = []
