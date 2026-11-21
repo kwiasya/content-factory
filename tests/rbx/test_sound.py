@@ -81,7 +81,7 @@ def test_a_bed_span_plays_its_songs_as_continuous_runs_anchored_to_where_the_spa
         ("s01", 0, "@sfx/song", 0.0, None, {"shot": "s04", "at": 0}),
         ("s04", 0, "@sfx/sting", 0.0, 1.0, None),
         ("s04", 30, "@sfx/riser", 0.0, None, {"shot": "s05", "at": 0}),
-        ("s05", 0, "@sfx/song", 4.0, None, {"shot": "s07", "at": 70}),
+        ("s05", 0, "@sfx/song", 4.0, None, "end"),
     ]
     assert [round(c["dur"], 3) for c in sound.placed(sound.draft(ep, lib), ep)] == [4.0, 1.0, 1.0, 5.667]
     first = sound.draft(ep, lib)["cues"][0]
@@ -120,7 +120,7 @@ def test_upgrade_anchors_a_bed_that_ends_on_the_next_bed_in_a_later_shot_and_kee
                    _cue("@sfx/c", 15, "s03", kind="bed", dur=0.5))
     up = sound.upgrade(sheet, ep)
     assert [(c["shot"], c["at"], c.get("dur"), c.get("until")) for c in up["cues"]] == [
-        ("s01", 9, None, {"shot": "s03", "at": 0}), ("s03", 0, 0.5, None), ("s03", 15, None, {"shot": "s03", "at": 30})]
+        ("s01", 9, None, {"shot": "s03", "at": 0}), ("s03", 0, 0.5, None), ("s03", 15, None, "end")]
     assert sound.upgrade(up, ep) == up
 
 
@@ -551,4 +551,61 @@ def test_a_bed_that_stops_because_its_source_ran_out_is_not_refused(tmp_path):
     ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 32), _shot("s03", 30)]}
     sheet = _sheet(_cue("@sfx/hit", 0, kind="bed", src_start=0.1, dur=1.9),
                    _cue("@sfx/hit", 0, "s03", kind="bed", dur=1.0))
+    assert sound.check(sheet, ep, lib) == []
+
+
+def _retimed(ep, sid, delta):
+    return {**ep, "shots": [{**s, "frames": s["frames"] + (delta if s["id"] == sid else 0)} for s in ep["shots"]]}
+
+
+@pytest.mark.parametrize("delta", [-1, 1, 6, 15])
+def test_a_bed_drafted_to_the_episode_end_follows_the_end_through_a_retime_of_the_last_shot(tmp_path, delta):
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/hit"].duration_s = 20.0
+    lib.by_ref["@sfx/hit"].loudness = {"i": -24.0, "tp": -10.0}
+    ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/hit"}), _shot("s02", 60)]}
+    sheet = sound.draft(ep, lib)
+    assert sheet["cues"][0]["until"] == "end"
+    retimed = _retimed(ep, "s02", delta)
+    assert sound.check(sheet, retimed, lib) == []
+    assert _bed_ends(sheet, retimed) == [(0, 120 + delta)]
+
+
+def test_upgrade_turns_an_anchor_at_the_last_shot_end_into_the_episode_end():
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 30)]}
+    sheet = _sheet({**_cue("@sfx/a", 0, kind="bed"), "until": {"shot": "s02", "at": 30}})
+    del sheet["cues"][0]["dur"]
+    assert sound.upgrade(sheet, ep)["cues"][0]["until"] == "end"
+
+
+def _ran_out_sheet(tmp_path, **flags):
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/hit"].duration_s = 2.0
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 32), _shot("s03", 30)]}
+    sheet = _sheet(_cue("@sfx/hit", 0, kind="bed", src_start=0.1, dur=1.9),
+                   {**_cue("@sfx/hit", 0, "s03", kind="bed", **flags), "until": "end"})
+    del sheet["cues"][1]["dur"]
+    return lib, ep, sheet
+
+
+def test_a_silence_in_the_bed_longer_than_a_quarter_second_is_refused_unless_marked(tmp_path):
+    lib, ep, sheet = _ran_out_sheet(tmp_path)
+    assert sound.check(sheet, ep, lib) == []
+    longer = _retimed(ep, "s02", 9)
+    assert sound.check(sheet, longer, lib) == [
+        "cues[0] @sfx/hit s01+0: the bed is silent for 0.47 s after it (frames 57-71); extend a bed over it, or "
+        "mark it intentional with silence_before on the bed after it"]
+    lib, ep, marked = _ran_out_sheet(tmp_path, silence_before=True)
+    assert sound.check(marked, longer, lib) == []
+
+
+def test_a_silence_after_a_last_bed_that_ran_out_is_refused_unless_marked(tmp_path):
+    lib = _hit_lib(tmp_path)
+    lib.by_ref["@sfx/hit"].duration_s = 1.5
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 30)]}
+    sheet = _sheet(_cue("@sfx/hit", 0, kind="bed", dur=1.5))
+    assert sound.check(sheet, ep, lib) == [
+        "cues[0] @sfx/hit s01+0: the bed is silent for 0.50 s after it (frames 45-60); extend a bed over it, or "
+        "mark it intentional with silence_after on this bed"]
+    sheet["cues"][0]["silence_after"] = True
     assert sound.check(sheet, ep, lib) == []

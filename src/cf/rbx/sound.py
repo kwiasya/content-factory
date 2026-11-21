@@ -144,13 +144,12 @@ def _in_shot(frame: int, cuts: list[int], episode: dict) -> tuple[str, int]:
     return episode["shots"][i]["id"], frame - cuts[i]
 
 
-def _anchor(frame: int, episode: dict) -> dict:
-    """The ``until`` of an end at episode ``frame``: the shot and frame in it, or the last shot's length at the
-    episode end."""
+def _anchor(frame: int, episode: dict) -> dict | str:
+    """The ``until`` of an end at episode ``frame``: the shot and frame in it, or ``"end"`` at the episode end,
+    which follows the end through any retime."""
     cuts, frames = _cuts(episode)
     if frame >= frames:
-        last = episode["shots"][-1]
-        return {"shot": last["id"], "at": last["frames"]}
+        return "end"
     shot, at = _in_shot(frame, cuts, episode)
     return {"shot": shot, "at": at}
 
@@ -227,9 +226,17 @@ def upgrade(sheet: dict, episode: dict) -> dict:
     return sheet if anchored == sheet["cues"] else {**sheet, "cues": anchored}
 
 
+EPISODE_END = "<end>"
+
+
 def _starts(episode: dict) -> dict:
-    cuts, _ = _cuts(episode)
-    return {s["id"]: t for s, t in zip(episode["shots"], cuts)}
+    """Each shot's first episode frame, and the episode length under ``EPISODE_END`` (no shot id has ``<``)."""
+    cuts, frames = _cuts(episode)
+    return {**{s["id"]: t for s, t in zip(episode["shots"], cuts)}, EPISODE_END: frames}
+
+
+def _until_at(u, starts: dict) -> int | None:
+    return starts[EPISODE_END] if u == "end" else _abs(u, starts) if isinstance(u, dict) else None
 
 
 def _abs(item: dict, starts: dict) -> int | None:
@@ -246,8 +253,12 @@ def _anchor_beds(sheet: dict, episode: dict) -> list[dict]:
     cues = list(sheet.get("cues") or [])
     boundaries = {*_cuts(episode)[0][1:], frames}
     beds = sorted((a, k) for k, c in enumerate(cues) if c.get("kind") == "bed" and (a := _abs(c, starts)) is not None)
+    last = episode["shots"][-1]
     for j, (a, k) in enumerate(beds):
         c = cues[k]
+        if c.get("until") == {"shot": last["id"], "at": last["frames"]}:
+            cues[k] = {**c, "until": "end"}
+            continue
         if "until" in c or not _num(c.get("dur")):
             continue
         end = a + round(c["dur"] * fps)
@@ -264,8 +275,9 @@ REQUIRED = ("ref", "kind", "shot", "at")
 def check(sheet: dict, episode: dict, library) -> list[str]:
     """One line per reason ``sheet`` cannot be mixed against ``episode``: a sheet that cannot be upgraded or is at
     another fps gives that one reason; otherwise one line per cue that does not fit its shot or is wrong, then one
-    per bed without ``until`` that overlaps the next bed or stops short of it in a later shot, unless its source
-    ran out there."""
+    per bed that overlaps the next bed, or is followed by more than ``MIN_PIECE_S`` of silence before the next bed
+    or the episode end that no ``silence_before`` (on the next bed) or ``silence_after`` marks as meant, or, without
+    ``until``, stops short of the next bed in a later shot when its source has not run out."""
     try:
         sheet = upgrade(sheet, episode)
     except SheetError as e:
@@ -290,20 +302,27 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     if problems:
         return problems
     frames, fps = _cuts(episode)[1], episode["fps"]
-    beds = sorted((_abs(c, starts), k) for k, c in enumerate(cues) if c["kind"] == "bed")
-    for j, (a, k) in enumerate(beds):
-        c = _full(cues[k], library.resolve(cues[k]["ref"]))
-        if "until" in c:
-            continue
-        end = a + round(c["dur"] * fps)
-        nxt = beds[j + 1][0] if j + 1 < len(beds) else frames
-        what = f"the next bed at frame {nxt}" if j + 1 < len(beds) else f"the episode end at frame {frames}"
-        if j + 1 < len(beds) and end > nxt:
-            problems.append(f"{where(k, c)}: this bed ends at frame {end}, past {what}; anchor its end with until, "
-                            f"or shorten it")
-        elif end < nxt and end > starts[c["shot"]] + lengths[c["shot"]] and not _ran_out(c, library, fps):
+    spans = []
+    for a, k in sorted((_abs(c, starts), k) for k, c in enumerate(cues) if c["kind"] == "bed"):
+        c = _full(cues[k], library.resolve(cues[k]["ref"]), starts, fps)
+        spans.append((a, a + round(c["dur"] * fps), k, c))
+    for j, (a, end, k, c) in enumerate(spans):
+        nc = spans[j + 1][3] if j + 1 < len(spans) else None
+        nxt = spans[j + 1][0] if nc is not None else frames
+        what = f"the next bed at frame {nxt}" if nc is not None else f"the episode end at frame {frames}"
+        meant = bool(c.get("silence_after") or (nc is not None and nc.get("silence_before")))
+        if nc is not None and end > nxt:
+            problems.append(f"{where(k, c)}: this bed ends at frame {end}, past {what}; "
+                            + ("move its until, or shorten it" if "until" in c else
+                               "anchor its end with until, or shorten it"))
+        elif (end < nxt and not meant and "until" not in c and end > starts[c["shot"]] + lengths[c["shot"]]
+              and not _ran_out(c, library, fps)):
             problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}; "
                             f"anchor its end with until where it should stop")
+        elif nxt - end > MIN_PIECE_S * fps and not meant:
+            mark = "silence_before on the bed after it" if nc is not None else "silence_after on this bed"
+            problems.append(f"{where(k, c)}: the bed is silent for {(nxt - end) / fps:.2f} s after it (frames "
+                            f"{end}-{nxt}); extend a bed over it, or mark it intentional with {mark}")
     return problems
 
 
@@ -321,7 +340,7 @@ def _full(c: dict, a, starts: dict | None = None, fps: int | None = None) -> dic
     ``starts`` and ``fps``) or the source played to its end."""
     out = {"src_start": 0.0, "gain_db": 0.0, "fade_in": 0.0, "fade_out": 0.0, **c}
     if "until" in out and starts is not None:
-        end, start = _abs(out["until"], starts), _abs(out, starts)
+        end, start = _until_at(out["until"], starts), _abs(out, starts)
         if end is not None and start is not None:
             out["dur"] = (end - start) / fps
     elif "dur" not in out and a is not None and a.duration_s is not None and _num(out["src_start"]):
@@ -331,8 +350,10 @@ def _full(c: dict, a, starts: dict | None = None, fps: int | None = None) -> dic
 
 def _until_problem(c: dict, lengths: dict, starts: dict) -> str | None:
     u = c["until"]
+    if u == "end":
+        return None
     if not isinstance(u, dict) or u.get("shot") not in lengths or not isinstance(u.get("at"), int):
-        return "until must be {shot, at} with a shot of the episode"
+        return "until must be \"end\" or {shot, at} with a shot of the episode"
     if not 0 <= u["at"] <= lengths[u["shot"]]:
         return f"until {u['shot']}+{u['at']}: {u['shot']} is {lengths[u['shot']]} frames now"
     if _abs(u, starts) <= _abs(c, starts):
@@ -353,6 +374,9 @@ def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library) -> str
         return f"the episode has no shot {c['shot']}; move the cue to a shot or drop it"
     if at >= lengths[c["shot"]]:
         return f"{c['shot']} is {lengths[c['shot']]} frames now; move the cue into it or drop it"
+    for flag in ("silence_before", "silence_after"):
+        if flag in c and (c["kind"] != "bed" or not isinstance(c[flag], bool)):
+            return f"{flag} is true or false, on a bed only"
     if "until" in c:
         problem = _until_problem(c, lengths, starts)
         if problem:
