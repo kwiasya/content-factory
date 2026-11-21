@@ -293,7 +293,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
 - **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
-- **Night.** At `light: night` the window views darken to the look's night window tint.
+- **Night.** At `light: night` the key and fill dim to greyish blue tints, the picture keeps the look's night `saturation_ratio` of its saturation (so the carpet reads dark blue-grey), the window views darken to the night window tint, and a `pov_hands` shot gets the night hands fill (`hands_fill_watts`) in place of the dimmed face fill.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
 - **Not built yet:** guest roles (the cast lane builds the family roles only), sound hints, room practicals.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them.
