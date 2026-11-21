@@ -18,11 +18,10 @@ SCHEMA_V1 = "cf-rbx-sound/1"
 TARGET_LUFS = {"bed": -24.0, "hit": -16.0, "stinger": -15.0, "interjection": -14.0, "sfx": -18.0}
 MAX_DUR_S = {"hit": 1.5, "stinger": 2.5, "interjection": 2.0, "sfx": 2.0}
 CUE_PEAK_DBTP = -1.0
-GAIN_RANGE_DB = (-30.0, 18.0)
+GAIN_RANGE_DB = (-30.0, 12.0)
 TAIL_FADE_S = 0.05
 END_FADE_S = 0.015
 BED_EDGE_FADE_S = 0.02
-BED_CHUNK_S = (2.0, 4.0)
 MIN_REST_S = 1.0
 MIN_PIECE_S = 0.25
 ONSET_DB = -40.0
@@ -87,32 +86,18 @@ def _one_shot(kind: str, asset) -> dict:
             "fade_in": 0.0, "fade_out": TAIL_FADE_S if dur < rest else 0.0}
 
 
-def _chunks(start: int, end: int, cuts: list[int], fps: int) -> list[tuple[int, int]]:
-    """``[start, end)`` cut on shot boundaries into chunks of at most ``BED_CHUNK_S[1]``, each leaving at least
-    ``BED_CHUNK_S[0]`` after it where a boundary allows; a shot longer than the chunk stays whole."""
-    lo, hi = round(BED_CHUNK_S[0] * fps), round(BED_CHUNK_S[1] * fps)
-    out = []
-    while end - start > hi:
-        cands = [b for b in cuts if start < b <= start + hi and b < end]
-        if not cands:
-            break
-        good = [b for b in cands if end - b >= lo]
-        pick = max(good or cands)
-        out.append((start, pick))
-        start = pick
-    return out + [(start, end)]
-
-
 def _frames_left(a, off: float, fps: int) -> int:
     return int(round((a.duration_s - off) * fps, 6))
 
 
-def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps: int, used: dict) -> list[dict]:
-    """The bed cues of one span, at absolute frames: the span's refs in order, each to its end, the last one
-    looping, cut into chunks on shot boundaries (``_chunks``); a chunk continues the song where the one before it
-    stopped, and a ref used in an earlier span continues where it stopped there. A source that would end less than
-    ``MIN_PIECE_S`` before its chunk does starts earlier to cover it, never before its onset; when it is too short
-    for that, the piece that would follow it is dropped and the rest of the chunk stays silent."""
+def _bed(span: tuple[int, int], names: list[str], library, fps: int, used: dict) -> list[dict]:
+    """The bed cues of one span, at absolute frames: the span's refs in order, each one continuous run to its
+    end, the last one looping. A ref used in an earlier span continues where it stopped there, from its onset once
+    less than ``MIN_REST_S`` of it is left. A source that would end less than ``MIN_PIECE_S`` before the span does
+    starts earlier to cover it, never before its onset; when it is too short for that, the piece that would follow
+    it is dropped and the rest of the span stays silent. A run that reaches the span's end gets ``end`` (the
+    frame it is anchored to) in place of ``dur``."""
+    c0, c1 = span
     assets = [library.resolve(n) for n in names]
     onsets = [onset_s(a) for a in assets]
 
@@ -121,30 +106,28 @@ def _bed(span: tuple[int, int], names: list[str], library, cuts: list[int], fps:
         return off if assets[k].duration_s - off >= MIN_REST_S else onsets[k]
 
     cues = []
-    k, off = 0, start_of(0)
-    for c0, c1 in _chunks(*span, cuts, fps):
-        t = c0
-        while t < c1:
-            a = assets[k]
-            short = (c1 - t) - _frames_left(a, off, fps)
-            if 0 < short < MIN_PIECE_S * fps:
-                off = round(max(onsets[k], a.duration_s - (c1 - t) / fps), 3)
-            take = min(max(1, _frames_left(a, off, fps)), c1 - t)
-            if t > c0 and take < MIN_PIECE_S * fps:
-                break
-            cues.append({"ref": names[k], "kind": "bed", "at": t, "src_start": round(off, 3),
-                         "dur": round(take / fps, 3),
-                         "gain_db": gain_db("bed", window_loudness(a, round(off, 3), take / fps)),
-                         "fade_in": BED_EDGE_FADE_S, "fade_out": BED_EDGE_FADE_S})
-            off += take / fps
-            used[names[k]] = off
-            t += take
-            if _frames_left(a, off, fps) < 1:
-                if k < len(names) - 1:
-                    k += 1
-                    off = start_of(k)
-                else:
-                    off = onsets[k]
+    k, off, t = 0, start_of(0), c0
+    while t < c1:
+        a = assets[k]
+        short = (c1 - t) - _frames_left(a, off, fps)
+        if 0 < short < MIN_PIECE_S * fps:
+            off = round(max(onsets[k], a.duration_s - (c1 - t) / fps), 3)
+        take = min(max(1, _frames_left(a, off, fps)), c1 - t)
+        if t > c0 and take < MIN_PIECE_S * fps:
+            break
+        cue = {"ref": names[k], "kind": "bed", "at": t, "src_start": round(off, 3),
+               "gain_db": gain_db("bed", window_loudness(a, round(off, 3), take / fps)),
+               "fade_in": BED_EDGE_FADE_S, "fade_out": BED_EDGE_FADE_S}
+        cues.append({**cue, "end": c1} if t + take == c1 else {**cue, "dur": round(take / fps, 3)})
+        off += take / fps
+        used[names[k]] = off
+        t += take
+        if _frames_left(a, off, fps) < 1:
+            if k < len(names) - 1:
+                k += 1
+                off = start_of(k)
+            else:
+                off = onsets[k]
     return cues
 
 
@@ -161,10 +144,21 @@ def _in_shot(frame: int, cuts: list[int], episode: dict) -> tuple[str, int]:
     return episode["shots"][i]["id"], frame - cuts[i]
 
 
+def _anchor(frame: int, episode: dict) -> dict:
+    """The ``until`` of an end at episode ``frame``: the shot and frame in it, or the last shot's length at the
+    episode end."""
+    cuts, frames = _cuts(episode)
+    if frame >= frames:
+        last = episode["shots"][-1]
+        return {"shot": last["id"], "at": last["frames"]}
+    shot, at = _in_shot(frame, cuts, episode)
+    return {"shot": shot, "at": at}
+
+
 def draft(episode: dict, library) -> dict:
     """The cue sheet for ``episode``: one cue per ``@sfx/...`` ref of its sound hints, at its frame in its shot; a
-    ``bed`` hint starts a bed span that runs to the next one. A hint without a ref the Library resolves goes to
-    ``unplaced``."""
+    ``bed`` hint starts a bed span that runs to the next one, and the run that reaches it is anchored there with
+    ``until``. A hint without a ref the Library resolves goes to ``unplaced``."""
     fps = episode["fps"]
     cues: list[dict] = []
     beds: list[tuple[int, list[str]]] = []
@@ -186,9 +180,12 @@ def draft(episode: dict, library) -> dict:
     for j, (at, names) in enumerate(beds):
         end = beds[j + 1][0] if j + 1 < len(beds) else frames
         if end > at:
-            for c in _bed((at, end), names, library, cuts, fps, used):
+            for c in _bed((at, end), names, library, fps, used):
                 shot, rel = _in_shot(c["at"], cuts, episode)
-                cues.append({**c, "abs": c["at"], "shot": shot, "at": rel})
+                c = {**c, "abs": c["at"], "shot": shot, "at": rel}
+                if "end" in c:
+                    c["until"] = _anchor(c.pop("end"), episode)
+                cues.append(c)
     cues.sort(key=lambda c: (c["abs"], c["kind"] != "bed"))
     return {"schema": SCHEMA, "fps": fps, "cues": [{k: v for k, v in c.items() if k != "abs"} for c in cues],
             "unplaced": unplaced}
@@ -199,30 +196,64 @@ class SheetError(ValueError):
 
 
 def upgrade(sheet: dict, episode: dict) -> dict:
-    """``sheet`` as ``SCHEMA``: a ``cf-rbx-sound/1`` sheet, whose frames count from the episode start, gets each
-    cue's frame in the shot that holds it, provided the episode still has the length and shot starts it was
-    drafted for; otherwise ``SheetError``. Every other field, hand edits included, is kept."""
-    if sheet.get("schema") == SCHEMA:
-        return sheet
-    if sheet.get("schema") != SCHEMA_V1:
+    """``sheet`` as ``SCHEMA`` with its bed ends anchored. A ``cf-rbx-sound/1`` sheet, whose frames count from the
+    episode start, gets each cue's frame in the shot that holds it, provided the episode still has the length and
+    shot starts it was drafted for; otherwise ``SheetError``. A bed with a ``dur`` that ends on the next bed (or
+    the episode end), at or after the end of the shot it starts in, gets ``until`` there in place of ``dur``, so a
+    later retime moves its end with that boundary. Every other field, hand edits included, is kept; a sheet with
+    nothing to change comes back as it is."""
+    if sheet.get("schema") not in (SCHEMA, SCHEMA_V1):
         raise SheetError(f"sound.json: unknown schema {sheet.get('schema')!r}; expected {SCHEMA!r}")
     cuts, frames = _cuts(episode)
-    if (sheet.get("fps"), sheet.get("frames"), sheet.get("cuts", cuts)) != (episode["fps"], frames, cuts):
-        raise SheetError(f"sound.json: the episode was retimed after this {SCHEMA_V1} sheet was drafted (sheet "
-                         f"{sheet.get('frames')} frames at {sheet.get('fps')} fps, episode {frames} at "
-                         f"{episode['fps']}), and its frames count from the episode start, so they cannot move with "
-                         f"their shots; draft it again with `python -m cf.rbx cues <video> --force`, or fix it by hand")
+    if sheet["schema"] == SCHEMA_V1:
+        if (sheet.get("fps"), sheet.get("frames"), sheet.get("cuts", cuts)) != (episode["fps"], frames, cuts):
+            raise SheetError(f"sound.json: the episode was retimed after this {SCHEMA_V1} sheet was drafted "
+                             f"(sheet {sheet.get('frames')} frames at {sheet.get('fps')} fps, episode {frames} at "
+                             f"{episode['fps']}), and its frames count from the episode start, so they cannot "
+                             f"move with their shots; draft it again with `python -m cf.rbx cues <video> --force`, "
+                             f"or fix it by hand")
 
-    def rel(item: dict) -> dict:
-        at = item.get("at")
-        if not isinstance(at, int) or not 0 <= at < frames:
-            return item
-        shot, off = _in_shot(at, cuts, episode)
-        return {**item, "shot": shot, "at": off}
+        def rel(item: dict) -> dict:
+            at = item.get("at")
+            if not isinstance(at, int) or not 0 <= at < frames:
+                return item
+            shot, off = _in_shot(at, cuts, episode)
+            return {**item, "shot": shot, "at": off}
 
-    out = {k: v for k, v in sheet.items() if k not in ("frames", "cuts")}
-    return {**out, "schema": SCHEMA, "cues": [rel(c) for c in sheet.get("cues") or []],
-            "unplaced": [rel(u) for u in sheet.get("unplaced") or []]}
+        out = {k: v for k, v in sheet.items() if k not in ("frames", "cuts")}
+        sheet = {**out, "schema": SCHEMA, "cues": [rel(c) for c in sheet.get("cues") or []],
+                 "unplaced": [rel(u) for u in sheet.get("unplaced") or []]}
+    anchored = _anchor_beds(sheet, episode)
+    return sheet if anchored == sheet["cues"] else {**sheet, "cues": anchored}
+
+
+def _starts(episode: dict) -> dict:
+    cuts, _ = _cuts(episode)
+    return {s["id"]: t for s, t in zip(episode["shots"], cuts)}
+
+
+def _abs(item: dict, starts: dict) -> int | None:
+    at = item.get("at")
+    if item.get("shot") not in starts or not isinstance(at, int) or isinstance(at, bool):
+        return None
+    return starts[item["shot"]] + at
+
+
+def _anchor_beds(sheet: dict, episode: dict) -> list[dict]:
+    fps, frames = episode["fps"], _cuts(episode)[1]
+    starts = _starts(episode)
+    lengths = {s["id"]: s["frames"] for s in episode["shots"]}
+    cues = list(sheet.get("cues") or [])
+    beds = sorted((a, k) for k, c in enumerate(cues) if c.get("kind") == "bed" and (a := _abs(c, starts)) is not None)
+    for j, (a, k) in enumerate(beds):
+        c = cues[k]
+        if "until" in c or not _num(c.get("dur")):
+            continue
+        end = a + round(c["dur"] * fps)
+        nxt = beds[j + 1][0] if j + 1 < len(beds) else frames
+        if end == nxt and end >= starts[c["shot"]] + lengths[c["shot"]]:
+            cues[k] = {**{x: v for x, v in c.items() if x != "dur"}, "until": _anchor(end, episode)}
+    return cues
 
 
 REQUIRED = ("ref", "kind", "shot", "at")
@@ -230,7 +261,8 @@ REQUIRED = ("ref", "kind", "shot", "at")
 
 def check(sheet: dict, episode: dict, library) -> list[str]:
     """One line per reason ``sheet`` cannot be mixed against ``episode``: a sheet that cannot be upgraded or is at
-    another fps gives that one reason; otherwise one line per cue that does not fit its shot or is wrong."""
+    another fps gives that one reason; otherwise one line per cue that does not fit its shot or is wrong, then one
+    per bed without ``until`` that overlaps the next bed or stops short of it in a later shot."""
     try:
         sheet = upgrade(sheet, episode)
     except SheetError as e:
@@ -242,11 +274,33 @@ def check(sheet: dict, episode: dict, library) -> list[str]:
     if not cues:
         return ["sound.json: no cues; the mix would be silent"]
     lengths = {s["id"]: s["frames"] for s in episode["shots"]}
+    starts = _starts(episode)
+
+    def where(k: int, c: dict) -> str:
+        return f"cues[{k}] {c.get('ref')} {c.get('shot')}+{c.get('at')}"
+
     problems = []
     for k, c in enumerate(cues):
-        problem = _cue_problem(c, lengths, library)
+        problem = _cue_problem(c, lengths, starts, episode["fps"], library)
         if problem:
-            problems.append(f"cues[{k}] {c.get('ref')} {c.get('shot')}+{c.get('at')}: {problem}")
+            problems.append(f"{where(k, c)}: {problem}")
+    if problems:
+        return problems
+    frames, fps = _cuts(episode)[1], episode["fps"]
+    beds = sorted((_abs(c, starts), k) for k, c in enumerate(cues) if c["kind"] == "bed")
+    for j, (a, k) in enumerate(beds):
+        c = _full(cues[k], library.resolve(cues[k]["ref"]))
+        if "until" in c:
+            continue
+        end = a + round(c["dur"] * fps)
+        nxt = beds[j + 1][0] if j + 1 < len(beds) else frames
+        what = f"the next bed at frame {nxt}" if j + 1 < len(beds) else f"the episode end at frame {frames}"
+        if j + 1 < len(beds) and end > nxt:
+            problems.append(f"{where(k, c)}: this bed ends at frame {end}, past {what}; anchor its end with until, "
+                            f"or shorten it")
+        elif end < nxt and end > starts[c["shot"]] + lengths[c["shot"]]:
+            problems.append(f"{where(k, c)}: this bed ends at frame {end}, in a later shot and short of {what}; "
+                            f"anchor its end with until where it should stop")
     return problems
 
 
@@ -254,15 +308,31 @@ def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-def _full(c: dict, a) -> dict:
-    """``c`` with its optional fields filled: no offset, gain or fades, and the source played to its end."""
+def _full(c: dict, a, starts: dict | None = None, fps: int | None = None) -> dict:
+    """``c`` with its optional fields filled: no offset, gain or fades, and ``dur`` up to its ``until`` (with
+    ``starts`` and ``fps``) or the source played to its end."""
     out = {"src_start": 0.0, "gain_db": 0.0, "fade_in": 0.0, "fade_out": 0.0, **c}
-    if "dur" not in out and a is not None and a.duration_s is not None and _num(out["src_start"]):
+    if "until" in out and starts is not None:
+        end, start = _abs(out["until"], starts), _abs(out, starts)
+        if end is not None and start is not None:
+            out["dur"] = (end - start) / fps
+    elif "dur" not in out and a is not None and a.duration_s is not None and _num(out["src_start"]):
         out["dur"] = round(a.duration_s - out["src_start"], 3)
     return out
 
 
-def _cue_problem(c: dict, lengths: dict, library) -> str | None:
+def _until_problem(c: dict, lengths: dict, starts: dict) -> str | None:
+    u = c["until"]
+    if not isinstance(u, dict) or u.get("shot") not in lengths or not isinstance(u.get("at"), int):
+        return "until must be {shot, at} with a shot of the episode"
+    if not 0 <= u["at"] <= lengths[u["shot"]]:
+        return f"until {u['shot']}+{u['at']}: {u['shot']} is {lengths[u['shot']]} frames now"
+    if _abs(u, starts) <= _abs(c, starts):
+        return f"until {u['shot']}+{u['at']} is not after the cue's start"
+    return None
+
+
+def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library) -> str | None:
     missing = [k for k in REQUIRED if k not in c]
     if missing:
         return f"{', '.join(missing)} missing ({', '.join(REQUIRED)} are required)"
@@ -275,12 +345,16 @@ def _cue_problem(c: dict, lengths: dict, library) -> str | None:
         return f"the episode has no shot {c['shot']}; move the cue to a shot or drop it"
     if at >= lengths[c["shot"]]:
         return f"{c['shot']} is {lengths[c['shot']]} frames now; move the cue into it or drop it"
+    if "until" in c:
+        problem = _until_problem(c, lengths, starts)
+        if problem:
+            return problem
     a = library.resolve(c["ref"])
     if a is None:
         return "not in the Library"
     if not Path(a.path).is_file():
         return f"its file is missing: {a.path}"
-    c = _full(c, a)
+    c = _full(c, a, starts, fps)
     for key in ("src_start", "dur", "gain_db", "fade_in", "fade_out"):
         if not _num(c.get(key)) or (key != "gain_db" and c[key] < 0):
             return f"{key} must be a number" + ("" if key == "gain_db" else " >= 0")
@@ -290,18 +364,23 @@ def _cue_problem(c: dict, lengths: dict, library) -> str | None:
     if fades > c["dur"]:
         return f"fade_in + fade_out ({fades:g} s) is longer than dur ({c['dur']:g} s)"
     if a.duration_s is not None and c["src_start"] + c["dur"] > a.duration_s + 0.05:
-        return f"plays past the end of its source ({c['src_start']:g} + {c['dur']:g} s > {a.duration_s:g} s)"
+        return (f"plays past the end of its source ({c['src_start']:g} + {round(c['dur'], 3):g} s > "
+                f"{a.duration_s:g} s)"
+                + (f"; its until {c['until']['shot']}+{c['until']['at']} needs more of it than there is"
+                   if "until" in c else ""))
     return None
 
 
 def placed(sheet: dict, episode: dict, library=None) -> list[dict]:
-    """The cues of a checked ``sheet`` at absolute episode frames, in time order (the bed first on a frame); with
-    ``library``, their optional fields filled."""
+    """The cues of a checked ``sheet`` at absolute episode frames, in time order (the bed first on a frame), with
+    ``dur`` worked out from ``until`` against ``episode``; with ``library``, every optional field filled."""
     sheet = upgrade(sheet, episode)
-    cuts, _ = _cuts(episode)
-    start = {s["id"]: t for s, t in zip(episode["shots"], cuts)}
-    out = [{**(_full(c, library.resolve(c["ref"])) if library else c), "at": start[c["shot"]] + c["at"]}
-           for c in sheet["cues"]]
+    starts = _starts(episode)
+    out = []
+    for c in sheet["cues"]:
+        a = library.resolve(c["ref"]) if library else None
+        full = _full(c, a, starts, episode["fps"]) if library or "until" in c else c
+        out.append({**full, "at": _abs(c, starts)})
     return sorted(out, key=lambda c: (c["at"], c["kind"] != "bed"))
 
 

@@ -70,6 +70,9 @@ def _write_sheet(video: Path, sheet: dict) -> None:
 def _cues(args) -> int:
     video = _video(args.path)
     if args.upgrade:
+        if not (video / "sound.json").is_file():
+            print(f"{video / 'sound.json'} does not exist; draft it with `python -m cf.rbx cues <video>`")
+            return 1
         sheet = json.loads((video / "sound.json").read_text(encoding="utf-8"))
         try:
             up = sound.upgrade(sheet, episode.load(video / "episode.json"))

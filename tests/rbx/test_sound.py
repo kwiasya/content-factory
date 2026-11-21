@@ -65,7 +65,7 @@ def test_each_cue_is_normalised_to_its_kind_target_without_its_peak_passing_minu
     assert (nooo["dur"], nooo["fade_out"]) == (2.0, 0.05)
 
 
-def test_bed_spans_run_to_the_next_bed_hint_and_split_on_shot_boundaries_into_chunks_that_continue_the_song():
+def test_a_bed_span_plays_its_songs_as_continuous_runs_anchored_to_where_the_span_ends():
     lib = FakeLibrary(_asset("song", 30.0, i=-20.0, tp=-4.0), _asset("sting", 1.0, i=-24.0, tp=-6.0),
                       _asset("riser", 10.0, i=-24.0, tp=-6.0))
     ep = {"fps": 30, "shots": [
@@ -75,16 +75,97 @@ def test_bed_spans_run_to_the_next_bed_hint_and_split_on_shot_boundaries_into_ch
         _shot("s05", 30, {"kind": "bed", "at": 0, "hint": "@sfx/song again"}),
         _shot("s06", 70), _shot("s07", 70),
     ]}
-    beds = [(c["shot"], c["at"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"]]
+    beds = [(c["shot"], c["at"], c["ref"], c["src_start"], c.get("dur"), c.get("until"))
+            for c in sound.draft(ep, lib)["cues"]]
     assert beds == [
-        ("s01", 0, "@sfx/song", 0.0, 4.0),
-        ("s04", 0, "@sfx/sting", 0.0, 1.0),
-        ("s04", 30, "@sfx/riser", 0.0, 1.0),
-        ("s05", 0, "@sfx/song", 4.0, 3.333),
-        ("s07", 0, "@sfx/song", 7.333, 2.333),
+        ("s01", 0, "@sfx/song", 0.0, None, {"shot": "s04", "at": 0}),
+        ("s04", 0, "@sfx/sting", 0.0, 1.0, None),
+        ("s04", 30, "@sfx/riser", 0.0, None, {"shot": "s05", "at": 0}),
+        ("s05", 0, "@sfx/song", 4.0, None, {"shot": "s07", "at": 70}),
     ]
+    assert [round(c["dur"], 3) for c in sound.placed(sound.draft(ep, lib), ep)] == [4.0, 1.0, 1.0, 5.667]
     first = sound.draft(ep, lib)["cues"][0]
     assert (first["gain_db"], first["fade_in"], first["fade_out"]) == (-4.0, 0.02, 0.02)
+
+
+def _bed_ends(sheet, ep):
+    return [(c["at"], c["at"] + round(c["dur"] * ep["fps"])) for c in sound.placed(sheet, ep) if c["kind"] == "bed"]
+
+
+@pytest.mark.parametrize("delta", [-6, 6])
+def test_a_retime_inside_a_bed_span_moves_the_bed_end_with_its_boundary(delta):
+    lib = FakeLibrary(_asset("a", 30.0, i=-24.0, tp=-10.0), _asset("b", 30.0, i=-24.0, tp=-10.0))
+    ep = {"fps": 30, "shots": [_shot("s01", 40, {"kind": "bed", "at": 9, "hint": "@sfx/a"}), _shot("s02", 40),
+                               _shot("s03", 40, {"kind": "bed", "at": 0, "hint": "@sfx/b"})]}
+    sheet = sound.draft(ep, lib)
+    retimed = {"fps": 30, "shots": [_shot("s01", 40), _shot("s02", 40 + delta), _shot("s03", 40)]}
+    assert _bed_ends(sheet, retimed) == [(9, 80 + delta), (80 + delta, 120 + delta)]
+
+
+def test_a_bed_without_an_anchor_whose_end_drifted_off_its_boundary_is_refused(tmp_path):
+    lib = _hit_lib(tmp_path)
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 30), _shot("s03", 30)]}
+    lib.by_ref["@sfx/hit"].duration_s = 10.0
+    sheet = _sheet(_cue("@sfx/hit", 0, kind="bed", dur=2.0), _cue("@sfx/hit", 9, "s02", kind="bed", dur=1.0333))
+    assert sound.check(sheet, ep, lib) == [
+        "cues[0] @sfx/hit s01+0: this bed ends at frame 60, past the next bed at frame 39; anchor its end with "
+        "until, or shorten it",
+        "cues[1] @sfx/hit s02+9: this bed ends at frame 70, in a later shot and short of the episode end at frame "
+        "90; anchor its end with until where it should stop"]
+
+
+def test_upgrade_anchors_a_bed_that_ends_on_the_next_bed_in_a_later_shot_and_keeps_hand_trims(tmp_path):
+    ep = {"fps": 30, "shots": [_shot("s01", 30), _shot("s02", 30), _shot("s03", 30)]}
+    sheet = _sheet(_cue("@sfx/a", 9, kind="bed", dur=1.7), _cue("@sfx/b", 0, "s03", kind="bed", dur=0.5),
+                   _cue("@sfx/c", 15, "s03", kind="bed", dur=0.5))
+    up = sound.upgrade(sheet, ep)
+    assert [(c["shot"], c["at"], c.get("dur"), c.get("until")) for c in up["cues"]] == [
+        ("s01", 9, None, {"shot": "s03", "at": 0}), ("s03", 0, 0.5, None), ("s03", 15, None, {"shot": "s03", "at": 30})]
+    assert sound.upgrade(up, ep) == up
+
+
+@needs_ffmpeg
+def test_a_bed_that_continues_through_a_shot_cut_has_no_dip_at_the_cut(tmp_path):
+    import numpy as np
+
+    tone = _tone(tmp_path / "tone.wav", "sine=f=200:d=14,volume=-12dB")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/tone", path=tone, duration_s=14.0, loudness=None))
+    ep = {"fps": 30, "shots": [_shot("s01", 90, {"kind": "bed", "at": 0, "hint": "@sfx/tone"}), _shot("s02", 90),
+                               _shot("s03", 90), _shot("s04", 90)]}
+    sheet = sound.draft(ep, lib)
+    assert len(sheet["cues"]) == 1
+    sound.mix(sheet, lib, tmp_path / "mix.wav", ep)
+    with wave.open(str(tmp_path / "mix.wav")) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2)[:, 0].astype(float)
+    rms = [np.sqrt((x[c * 1600 - 480 + k * 240: c * 1600 - 480 + (k + 1) * 240] ** 2).mean())
+           for c in (90, 180, 270) for k in range(4)]
+    assert min(rms) > 0.9 * max(rms)
+
+
+@needs_ffmpeg
+def test_the_gain_boost_of_a_quiet_window_stops_at_12_db(tmp_path):
+    quiet = _tone(tmp_path / "quiet.wav", "aevalsrc=0.003*sin(2*PI*1000*t):d=4")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/quiet", path=quiet, duration_s=4.0, loudness=None))
+    ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/quiet"})]}
+    assert sound.draft(ep, lib)["cues"][0]["gain_db"] == 12.0
+
+
+def test_a_song_with_less_than_a_second_left_starts_again_at_its_onset():
+    lib = FakeLibrary(_asset("song", 2.3, i=-24.0, tp=-10.0), _asset("other", 5.0, i=-24.0, tp=-10.0))
+    ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/song"}),
+                               _shot("s02", 30, {"kind": "bed", "at": 0, "hint": "@sfx/other"}),
+                               _shot("s03", 30, {"kind": "bed", "at": 0, "hint": "@sfx/song"})]}
+    assert [(c["shot"], c["src_start"]) for c in sound.draft(ep, lib)["cues"]] == [
+        ("s01", 0.0), ("s02", 0.0), ("s03", 0.0)]
+
+
+def test_cli_cues_upgrade_without_a_sheet_says_so(tmp_path, capsys):
+    from cf.rbx import __main__ as cli
+
+    video, _ = _video(tmp_path)
+    assert cli.main(["cues", str(video), "--upgrade"]) == 1
+    assert capsys.readouterr().out.strip() == (f"{video / 'sound.json'} does not exist; draft it with "
+                                               f"`python -m cf.rbx cues <video>`")
 
 
 def test_gaps_report_the_longest_stretch_without_a_hit_and_without_a_bed_change_up_to_the_end():
@@ -201,7 +282,7 @@ def test_cues_skip_the_leading_silence_of_their_source(tmp_path):
                       SimpleNamespace(ref="@sfx/song", path=song, duration_s=9.0, loudness={"i": -24.0, "tp": -14.0}))
     ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/song"},
                                      {"kind": "hit", "at": 10, "hint": "@sfx/late"})]}
-    bed, hit = sound.draft(ep, lib)["cues"]
+    bed, hit = sound.placed(sound.draft(ep, lib), ep)
     assert hit["src_start"] == pytest.approx(0.5, abs=0.02)
     assert hit["dur"] == pytest.approx(1.0, abs=0.02)
     assert bed["src_start"] == pytest.approx(0.3, abs=0.02)
@@ -339,8 +420,8 @@ def test_a_bed_source_a_few_frames_short_of_its_chunk_starts_earlier_to_cover_it
     ep = {"fps": 30, "shots": [_shot("s01", 30, {"kind": "bed", "at": 0, "hint": "@sfx/song"}),
                                _shot("s02", 30, {"kind": "bed", "at": 0, "hint": "@sfx/other"}),
                                _shot("s03", 33, {"kind": "bed", "at": 0, "hint": "@sfx/song"})]}
-    beds = [(c["shot"], c["ref"], c["src_start"], c["dur"]) for c in sound.draft(ep, lib)["cues"]]
-    assert beds == [("s01", "@sfx/song", 0.0, 1.0), ("s02", "@sfx/other", 0.0, 1.0), ("s03", "@sfx/song", 0.9, 1.1)]
+    beds = [(c["ref"], c["src_start"], round(c["dur"], 3)) for c in sound.placed(sound.draft(ep, lib), ep)]
+    assert beds == [("@sfx/song", 0.0, 1.0), ("@sfx/other", 0.0, 1.0), ("@sfx/song", 0.9, 1.1)]
 
 
 @pytest.mark.parametrize(("cue", "message"), [
@@ -400,7 +481,7 @@ def test_cli_mix_warns_when_loudnorm_does_not_converge(tmp_path, capsys, monkeyp
 
 @needs_ffmpeg
 def test_gain_comes_from_the_window_that_plays_not_the_whole_file(tmp_path):
-    song = _tone(tmp_path / "song.wav", "aevalsrc=if(lt(t\\,3)\\,0.02\\,0.3)*sin(2*PI*1000*t):d=10")
+    song = _tone(tmp_path / "song.wav", "aevalsrc=if(lt(t\\,3)\\,0.05\\,0.3)*sin(2*PI*1000*t):d=10")
     whole = render_check.measure_loudness(song)
     lib = FakeLibrary(
         SimpleNamespace(ref="@sfx/song", path=song, duration_s=10.0,
@@ -408,10 +489,10 @@ def test_gain_comes_from_the_window_that_plays_not_the_whole_file(tmp_path):
         _asset("pop", 0.3, i=-20.0, tp=-6.0))
     ep = {"fps": 30, "shots": [_shot("s01", 60, {"kind": "bed", "at": 0, "hint": "@sfx/song"},
                                      {"kind": "hit", "at": 10, "hint": "@sfx/pop"})]}
-    bed, pop = sound.draft(ep, lib)["cues"]
+    bed, pop = sound.placed(sound.draft(ep, lib), ep)
     assert whole["input_i"] > -15.0
     assert (bed["src_start"], bed["dur"]) == (0.0, 2.0)
-    assert bed["gain_db"] == pytest.approx(-24.0 + 36.97, abs=0.3)
+    assert bed["gain_db"] == pytest.approx(-24.0 + 29.03, abs=0.3)
     assert pop["gain_db"] == 4.0
 
 
@@ -420,7 +501,7 @@ def test_a_covering_bed_never_starts_inside_its_source_leading_silence(tmp_path)
     lead = _tone(tmp_path / "lead.wav", "aevalsrc=if(gte(t\\,0.3)\\,0.3*sin(2*PI*220*t)\\,0):d=2")
     lib = FakeLibrary(SimpleNamespace(ref="@sfx/lead", path=lead, duration_s=2.0, loudness={"i": -20.0, "tp": -10.0}))
     ep = {"fps": 30, "shots": [_shot("s01", 57, {"kind": "bed", "at": 0, "hint": "@sfx/lead"})]}
-    (bed,) = sound.draft(ep, lib)["cues"]
+    (bed,) = sound.placed(sound.draft(ep, lib), ep)
     assert bed["src_start"] == pytest.approx(0.3, abs=0.02)
     assert bed["dur"] == pytest.approx(1.7, abs=0.04)
 
