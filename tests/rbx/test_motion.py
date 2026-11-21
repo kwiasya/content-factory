@@ -157,3 +157,20 @@ def test_speed_warnings_identify_only_legs_above_the_authored_speed_limit():
     assert motion.vehicle_speed_warnings(points, [10, 40, 42, 57, 72], 30, 5) == [
         "vehicle leg on frames 42-57 averages 6.00 m/s (limit 5.00 m/s)"
     ]
+
+
+@pytest.mark.parametrize("rate", [0.5, -0.5])
+def test_spin_coasts_then_slows_to_rest_during_the_final_second(rate):
+    track = motion.spin(rate, 20, 80, 30, ease_out_s=1)
+    assert track[:31] == pytest.approx(motion.spin(rate, 20, 50, 30))
+    steps = [abs(b - a) for a, b in zip(track[30:], track[31:])]
+    assert all(a > b > 0 for a, b in zip(steps, steps[1:]))
+    assert steps[-1] < steps[0] / 30
+    assert track[-1] == pytest.approx(1.5 * rate * math.tau)
+
+
+def test_spin_ease_can_cover_the_whole_shot_including_a_single_frame():
+    assert motion.spin(1, 14, 44, 30, ease_out_s=4)[-1] == pytest.approx(math.pi)
+    assert motion.spin(1, 14, 14, 30, ease_out_s=4) == [0]
+    with pytest.raises(ValueError, match="ease_out_s"):
+        motion.spin(1, 14, 44, 30, ease_out_s=-1)

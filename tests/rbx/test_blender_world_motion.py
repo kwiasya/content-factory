@@ -182,6 +182,71 @@ def _slack_pop():
     assert (plug.location - console.location).length > 0.03
 
 
+def _cable_visibility():
+    import bpy
+    from cf.rbx.blender import cable
+    from cf.rbx.blender.clock import bf
+    from cf.rbx.blender.props import fcurves
+
+    scene = bpy.context.scene
+    controller, console = bpy.data.objects["Cube"], bpy.data.objects["Light"]
+    console.location = (0.45, 0, 0)
+    shots = [(bf(3), bf(6)), (bf(7), bf(11))]
+    leads = []
+    for start, end in shots:
+        scene.frame_start, scene.frame_end = start, end
+        leads.append(cable.make(scene, controller, console, 0.5))
+    scene.frame_start, scene.frame_end = bf(0), bf(13)
+    for frame in range(scene.frame_end, scene.frame_start - 1, -1):
+        scene.frame_set(frame)
+        for lead, (start, end) in zip(leads, shots):
+            hidden = not start <= frame <= end
+            for part in (lead, *lead.children):
+                assert part.hide_render == hidden and part.hide_viewport == hidden, (part.name, frame)
+    for lead in leads:
+        plug, = lead.children
+        assert lead.data.materials[0] == bpy.data.materials["Cable rubber"]
+        assert plug.data.materials[0] == bpy.data.materials["Cable rubber"]
+        assert plug.data.materials[1] == bpy.data.materials["Plug metal"]
+        for part in (lead, *lead.children):
+            curves = {c.data_path: c for c in fcurves(part)}
+            for path in ("hide_render", "hide_viewport"):
+                assert all(k.interpolation == "CONSTANT" for k in curves[path].keyframe_points)
+
+
+def _cable_overextension():
+    import warnings
+    import bpy
+    from cf.rbx.blender import cable
+    from cf.rbx.blender.clock import bf
+
+    scene = bpy.context.scene
+    scene.frame_start, scene.frame_end = bf(20), bf(26)
+    controller, console = bpy.data.objects["Cube"], bpy.data.objects["Light"]
+    console.location = (0, 0, 0)
+    for frame, x in enumerate((0.5, 0.58, 0.5, 0.62, 0.75, 0.85, 0.91), 20):
+        controller.location.x = x
+        controller.keyframe_insert("location", frame=bf(frame))
+    for pop, expected in ((24, (21, 23)), (None, (21, 23, 24, 25, 26)), (21, ())):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            lead = cable.make(scene, controller, console, 0.5, pop_frame=pop)
+        notices = [w.message for w in caught if isinstance(w.message, cable.CableOverextensionWarning)]
+        assert [notice.frames for notice in notices] == ([expected] if expected else [])
+        if notices:
+            assert controller.name in str(notices[0]) and console.name in str(notices[0])
+            assert str(list(expected)) in str(notices[0])
+        assert lead.type == "CURVE"
+
+
+def test_cable_reports_overextension_on_connected_episode_frames(tmp_path):
+    _probe("overextension", tmp_path)
+
+
+def test_cables_and_plugs_are_visible_only_in_their_shots(tmp_path):
+    _probe("visibility", tmp_path)
+
+
 def test_slack_plug_retracts_from_its_actual_socket_position(tmp_path):
     _probe("slack", tmp_path)
 
@@ -193,6 +258,10 @@ def test_short_cable_sags_goes_taut_and_pops_on_the_cue(tmp_path):
 if __name__ == "__main__":
     if sys.argv[-2] == "truck":
         _truck_shot(Path(sys.argv[-1]))
+    elif sys.argv[-2] == "overextension":
+        _cable_overextension()
+    elif sys.argv[-2] == "visibility":
+        _cable_visibility()
     elif sys.argv[-2] == "slack":
         _slack_pop()
     else:

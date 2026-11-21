@@ -140,13 +140,26 @@ def vehicle_track(points, at, fps, wheel_radius, tow_offset=None, *, reverse=Non
     return track
 
 
-def spin(rate_rps, start, end, fps):
-    """Unwrapped local Z angles from start through end. Presets are LP_RPS and DESK_CHAIR_RPS."""
+def spin(rate_rps, start, end, fps, ease_out_s=0.0):
+    """Return unwrapped Z angles for an inclusive frame range, starting at zero.
+
+    Positive ease_out_s slows the signed rate linearly to zero over the final
+    seconds, capped at the shot duration. Zero keeps a constant rate.
+    """
     if not isfinite(rate_rps) or not isfinite(fps) or fps <= 0:
         raise ValueError("spin requires a finite rate and positive fps")
     if not (type(start) is int and type(end) is int and 0 <= start <= end):
         raise ValueError("expected an inclusive non-negative frame range")
-    return [tau * rate_rps * f / fps for f in range(end - start + 1)]
+    if not isfinite(ease_out_s) or ease_out_s < 0:
+        raise ValueError("ease_out_s must be finite and non-negative")
+    duration = end - start
+    braking = min(duration, ease_out_s * fps)
+    angles = [tau * rate_rps * f / fps for f in range(duration + 1)]
+    if braking > 0:
+        onset = duration - braking
+        for f in range(ceil(onset), duration + 1):
+            angles[f] -= (tau * rate_rps / fps) * (f - onset)**2 / (2 * braking)
+    return angles
 
 
 def ball_arc(p0, p1, apex_height, frames, bounce=False):

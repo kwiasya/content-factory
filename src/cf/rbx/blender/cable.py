@@ -1,11 +1,21 @@
 """Bake a fixed-length controller lead and its detachable console plug."""
 
-from math import isfinite
+import warnings
+from math import isclose, isfinite
 
-from .clock import bf
-from .props import fcurves
+from .clock import bf, mf
+from .props import fcurves, key_hidden
 
 _SEGMENTS = 16
+
+
+class CableOverextensionWarning(UserWarning):
+    """The connected anchors exceeded the cable length on these episode frames."""
+
+    def __init__(self, controller, port, length_m, frames):
+        self.frames = tuple(frames)
+        super().__init__(f"{controller} exceeded the {length_m:g} m cable length from {port} "
+                         f"on episode frames {list(self.frames)}")
 
 
 def _shape(a, b, length):
@@ -42,6 +52,9 @@ def _shape(a, b, length):
 def _material(name, color, metallic):
     import bpy
 
+    mat = bpy.data.materials.get(name)
+    if mat is not None:
+        return mat
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     shader = mat.node_tree.nodes.get("Principled BSDF")
@@ -80,10 +93,13 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
     """Bake over scene.frame_start..frame_end after anchor animation is staged.
 
     a_obj is the controller jack, b_obj the console port (world-space origins).
-    The console holds the tip through the last subframe before release. If the controller is staged out
-    of reach, the wire stops at full extension. At the zero-based episode
-    pop_frame the tip recoils from its socket and swings down with the controller.
-    Returns the bevelled curve, with the visible plug as its child.
+    The console holds the tip through the last subframe before release. When the
+    controller is out of reach, the wire stops at full extension. One
+    CableOverextensionWarning lists the affected zero-based episode frames in
+    its frames tuple. At pop_frame the tip recoils and follows the controller.
+    Returns the bevelled curve with the plug as its child. Both are visible
+    in renders and the viewport only from frame_start through frame_end,
+    with CONSTANT visibility keys at the shot boundaries.
     """
     import bpy
     from mathutils import Vector
@@ -98,10 +114,14 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
     lead = bpy.data.objects.new("Controller lead", data)
     scene.collection.objects.link(lead)
     plug = _plug(scene, lead)
+    key_hidden(lead, True, scene.frame_start - 1)
+    key_hidden(lead, False, scene.frame_start)
+    key_hidden(lead, True, scene.frame_end + 1)
 
     saved = scene.frame_current, scene.frame_subframe
     release = None if pop_frame is None else bf(pop_frame)
     fps = scene.render.fps / scene.render.fps_base
+    overextended = []
     try:
         if release is not None:
             scene.frame_set(release)
@@ -111,11 +131,14 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
         for f in range(scene.frame_start, scene.frame_end + 1):
             scene.frame_set(f)
             a, b = a_obj.matrix_world.translation.copy(), b_obj.matrix_world.translation.copy()
+            separation = (a - b).length
             if release is not None and f >= release:
                 elapsed = (f - release) / fps
                 drop = min(1, elapsed / 0.18)
                 b = a + recoil.lerp(hanging, drop)
-            elif (a - b).length > length_m:
+            elif separation > length_m:
+                if not isclose(separation, length_m, rel_tol=1e-6):
+                    overextended.append(mf(f))
                 a = b + (a - b).normalized() * length_m
             points = _shape(a, b, length_m)
             for control, coord in zip(spline.points, points):
@@ -127,8 +150,12 @@ def make(scene, a_obj, b_obj, length_m, pop_frame=None):
             plug.keyframe_insert("rotation_euler", frame=f)
         for owner in (data, plug):
             for curve in fcurves(owner):
+                if curve.data_path in ("hide_render", "hide_viewport"):
+                    continue
                 for key in curve.keyframe_points:
                     key.interpolation = 'CONSTANT' if release == key.co.x + 1 else 'LINEAR'
     finally:
         scene.frame_set(saved[0], subframe=saved[1])
+    if overextended:
+        warnings.warn(CableOverextensionWarning(a_obj.name, b_obj.name, length_m, overextended), stacklevel=2)
     return lead
