@@ -312,3 +312,16 @@ test("writer chapters: shot mark and dim, quote words and year, writer diagrams 
   assert.deepEqual(props.diagrams.map((d) => d.kind).sort(), ["cta", "path"]);
   assert.ok((props.events ?? []).length > 0, "the cta's events reach the props");
 });
+
+test("a flat image diagram keeps flat and its declared bottom passes the caption-band check", () => {
+  const ch: ChapterFile = {
+    schema: "gamelong-chapter/1", chapter: 10,
+    shots: [{ id: "f1", from: "c10.l01", plate: null }],
+    diagrams: [{ kind: "image", id: "ov", from: "c10.l01@Ken", until: "c10.l02$", src: "plates/diagrams/x-ov.png", x: 960, y: 540, h: 1080, w: 1920, flat: true, bottom: 820 }],
+  };
+  const { props } = buildLongProps({ ...base, chapters: [ch, { schema: "gamelong-chapter/1", chapter: 11, shots: [{ id: "f2", from: "c11.l01", plate: null }] }], strictPlates: true });
+  const d = props.diagrams[0] as { flat?: boolean; bottom?: number | null };
+  assert.equal(d.flat, true);
+  assert.equal(d.bottom, 820);
+  assert.throws(() => buildLongProps({ ...base, chapters: [{ ...ch, diagrams: [{ ...ch.diagrams![0], bottom: undefined } as never] }], strictPlates: true }), /caption band/);
+});

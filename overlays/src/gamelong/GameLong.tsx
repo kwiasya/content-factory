@@ -837,8 +837,17 @@ const DiagramView: React.FC<{
   if (d.kind === "badge") return <BadgeView t={t} d={d} lang={lang} out={out} />;
   if (d.kind === "cta") return <CtaView t={t} d={d} lang={lang} />;
   if (d.kind === "image") {
-    const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
     const w = d.w ?? d.h;
+    if (d.flat) {
+      // A registered layer: fades in place, no rise, no shadow (its anchors stay on the plate's).
+      return (
+        <Img
+          src={src(d.src)}
+          style={{ position: "absolute", left: d.x - w / 2, top: d.y - d.h / 2, width: w, height: d.h, opacity: ramp(t, d.from, N.fade_s) * out }}
+        />
+      );
+    }
+    const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
     return (
       <Img
         src={src(d.src)}

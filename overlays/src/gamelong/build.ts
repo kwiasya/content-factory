@@ -97,7 +97,7 @@ export const diagramBottom = (d: Diagram, timelineSub?: [number, number]): numbe
     for (let i = 1; i < nums.length; i += 2) m = Math.max(m, nums[i]);
     return m;
   }
-  if (d.kind === "image") return d.y + d.h / 2;
+  if (d.kind === "image") return d.bottom ?? d.y + d.h / 2;
   if (d.kind === "badge") return d.box[3];
   if (d.kind === "cta") return d.cy + 48;
   if (d.kind === "timeline") return d.ticks.some((t) => t.sub) && timelineSub ? d.y + timelineSub[0] + timelineSub[1] * 0.55 : d.y + 30;
@@ -395,7 +395,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         diagrams.push({ kind: "cta", id: d.id, from, like, sub, bell: r3(sub + 0.22), out: r3(until - C.out_s), until, cx: d.cx ?? C.cx, cy: d.cy ?? C.cy,
           text: { like: d.text?.like ?? { en: "LIKE" }, sub: d.text?.sub ?? { en: "SUBSCRIBE" }, done: d.text?.done ?? { en: "SUBSCRIBED" } } });
       } else if (d.kind === "image") {
-        diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false });
+        diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false, flat: d.flat ?? false, bottom: d.bottom ?? null });
       } else {
         throw new Error(`${w}: unknown kind ${(d as { kind: string }).kind}`);
       }

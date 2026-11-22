@@ -78,8 +78,10 @@ export type SrcDiagram =
   | { kind: "rename"; id: string; shot?: string; from: Key; swap: Key; until: Key; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; shot?: string; from: Key; strike: Key; until: Key; x: number; y: number; text: L10n }
   | { kind: "path"; id: string; shot?: string; from: Key; until: Key; d?: string; points?: [number, number][]; closed?: boolean; color?: "marker" | "white"; draw_s?: number }
-  /** A picture (Video-folder path) centred on (x, y), `h` px high, rising in at `from`. */
-  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean }
+  /** A picture (Video-folder path) centred on (x, y), `h` px high, rising in at `from`. `flat`: a registered layer (e.g. a
+   *  full-frame transparent overlay drawn to the plate's anchors): it only fades in and out, never moves, casts no shadow;
+   *  `bottom` is its drawing's lowest y (layout px) for the caption-band check, when that is above the image's edge. */
+  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean; flat?: boolean; bottom?: number }
   /** The mid-roll ask badge inside `box` [x0, y0, x1, y1]: a drawn thumbs-up writes on at `from` (over `write_s`), a red
    *  marker pill with `text` pops at `pill`; both fade over `fade_s` from `until`. Marker style, no platform logo. */
   | { kind: "badge"; id: string; shot?: string; from: Key; pill: Key; until: Key; box: [number, number, number, number]; text: L10n; write_s?: number; fade_s?: number }
@@ -152,7 +154,7 @@ export type Diagram =
   | { kind: "rename"; id: string; from: number; swap: number; until: number; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; from: number; strike: number; until: number; x: number; y: number; text: L10n }
   | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number }
-  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean }
+  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean; flat?: boolean; bottom?: number | null }
   | { kind: "badge"; id: string; from: number; pill: number; until: number; box: [number, number, number, number]; text: L10n; write_s: number; fade_s: number }
   | { kind: "cta"; id: string; from: number; like: number; sub: number; bell: number; out: number; until: number; cx: number; cy: number; text: { like: L10n; sub: L10n; done: L10n } };
 
