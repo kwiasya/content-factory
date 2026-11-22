@@ -927,3 +927,76 @@ def test_a_spinning_state_may_ease_out(long_doc):
     assert not any("set_state[0]" in p for p in found), found
     has(long_doc, "s004 set_state[1] big_door", "ease_out_s is only for a spinning state")
     has(long_doc, "s004 set_state[2] hoop_net", "ease_out_s -1 must be seconds >= 0")
+
+
+POV_1 = "POV: lil bro knows Mom is watching \U0001F480"
+POV_2 = "When the WiFi dies for 5 minutes \U0001F62D"
+
+
+def compilation(long_doc):
+    """The keep-away cut as a two-gag compilation, each gag opening on its POV card at its first frame."""
+    shots = long_doc["shots"]
+    del shots[2]["inserts"]
+    long_doc["structure"] = "compilation"
+    long_doc["chapters"] = [{"id": "g01", "pov": POV_1}, {"id": "g02", "pov": POV_2}]
+    shots[0].update(camera="wide", frames=96, inserts=[{"type": "pov_card", "at": 0, "frames": 60, "text": POV_1}])
+    shots[3].update(frames=130, inserts=[{"type": "pov_card", "at": 0, "frames": 54, "text": POV_2}])
+    for k, shot in enumerate(shots):
+        shot["chapter"] = "g01" if k < 3 else "g02"
+    return long_doc
+
+
+def test_a_compilation_opens_each_gag_on_its_pov_card_from_frame_0(long_doc):
+    f = ep.validate(compilation(long_doc))
+    assert (f.problems, f.warnings) == ([], ["median shot 3.00 s is outside 1.4-2.6 s"])
+
+
+def test_a_pov_line_is_8_words_or_fewer_after_pov_then_the_emoji(long_doc):
+    doc = compilation(long_doc)
+    doc["chapters"][0]["pov"] = "POV: big bro locks you out of the living room \U0001F480"
+    has(doc, "chapters[0] g01", "pov 'POV: big bro locks you out of the living room \U0001F480' must be 8 words or fewer")
+    doc["chapters"][0]["pov"] = "POV: you have to turn off the last light \U0001F62D"
+    doc["shots"][0]["inserts"][0]["text"] = doc["chapters"][0]["pov"]
+    assert problems(doc) == []
+    doc["chapters"][0]["pov"] = "POV: the last light"
+    has(doc, "chapters[0] g01", "must be 8 words or fewer")
+    doc["chapters"][0] = {"id": "g01", "title": "Mom Is Watching", "card": "Mom \U0001F480"}
+    has(doc, "chapters[0]", "missing field 'pov'")
+    has(doc, "chapters[0]", "unknown field 'card'")
+
+
+def test_each_gag_opens_on_one_pov_card_of_its_pov(long_doc):
+    doc = compilation(long_doc)
+    shots = doc["shots"]
+    card = shots[3]["inserts"].pop()
+    shots[4]["inserts"] = [card]
+    has(doc, "shots[4] s005 inserts[0] pov_card", "frame 0 of the chapter's first shot")
+    shots[4].pop("inserts")
+    shots[3]["inserts"] = [dict(card, at=4)]
+    has(doc, "shots[3] s004 inserts[0] pov_card", "frame 0 of the chapter's first shot")
+    shots[3]["inserts"] = [dict(card, frames=80, text=POV_1)]
+    has(doc, "s004 inserts[0] pov_card", "frames 80 must be 54-75")
+    has(doc, "s004 inserts[0] pov_card", f"must be the pov of chapter g02, {POV_2!r}")
+    shots[3]["inserts"] = []
+    has(doc, "chapter g02", "shows 0 pov_card inserts")
+    shots[3].update(frames=60, inserts=[dict(card, frames=60)])
+    has(doc, "s004 inserts[0] pov_card", "covers the whole shot")
+
+
+def test_a_compilation_takes_pov_cards_not_chapter_cards(long_doc):
+    doc = compilation(long_doc)
+    doc["shots"][1]["inserts"] = [{"type": "chapter_card", "at": 0, "frames": 36, "text": "Keep Away \U0001F480"}]
+    has(doc, "s002 inserts[0] chapter_card", "a compilation opens each chapter on a pov_card")
+    del doc["chapters"]
+    has(doc, "a compilation needs chapters")
+    doc = json.loads(KEEP_AWAY.read_text(encoding="utf-8"))
+    doc["shots"][0]["inserts"] = [{"type": "pov_card", "at": 0, "frames": 30, "text": POV_1}]
+    has(doc, "s001 inserts[0] pov_card", "only for a compilation")
+    doc["structure"] = "anthology"
+    has(doc, "structure 'anthology' is not one of chain, compilation")
+
+
+def test_pov_card_constants_are_the_long_format_tokens():
+    card = ep.format_style("roblox-family-long")["pov_card"]
+    assert (tuple(card["frames"]), card["max_words"], tuple(card["emoji"])) == (
+        ep.POV_CARD_FRAMES, ep.POV_MAX_WORDS, ep.TITLE_EMOJI)

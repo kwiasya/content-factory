@@ -6,8 +6,25 @@ function checkSpan({ at, frames }, total) {
   }
 }
 
-export function validateOverlays({ cards, inserts, total_frames }, tokens) {
-  if (!Array.isArray(cards) || !Array.isArray(inserts)) throw new Error("Expected cards and inserts arrays");
+function povWords(text) {
+  const words = isText(text) ? text.trim().split(/\s+/u) : [];
+  return words[0] === "POV:" ? words.slice(1) : words;
+}
+
+export function validateOverlays({ cards, inserts, pov_cards: povCards = [], total_frames }, tokens, povTokens) {
+  if (!Array.isArray(cards) || !Array.isArray(inserts) || !Array.isArray(povCards)) {
+    throw new Error("Expected cards, pov_cards and inserts arrays");
+  }
+  for (const card of povCards) {
+    checkSpan(card, total_frames);
+    const words = povWords(card.text);
+    const emoji = words.pop();
+    const [lo, hi] = povTokens.frames;
+    if (card.frames < lo || card.frames > hi || card.still !== card.at + card.frames || card.still >= total_frames
+      || !povTokens.emoji.includes(emoji) || words.length < 1 || words.length > povTokens.max_words) {
+      throw new Error(`Invalid pov card at frame ${card.at}: ${card.text}`);
+    }
+  }
   for (const card of cards) {
     checkSpan(card, total_frames);
     const words = isText(card.text) ? card.text.trim().split(/\s+/u) : [];

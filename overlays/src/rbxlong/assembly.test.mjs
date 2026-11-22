@@ -57,3 +57,23 @@ test("picture inserts reject unknown kinds, invalid spans and fields the insert 
       /insert|timeline/i);
   }
 });
+
+const pov = { text: "POV: lil bro knows Mom is watching 💀", at: 0, frames: 60, still: 60 };
+const povProps = { ...props, pov_cards: [pov] };
+
+test("a pov card may open on frame zero over a still of the first frame after it", () => {
+  for (const change of [{}, { text: "When the WiFi dies for 5 minutes 😭", frames: 54, still: 54 },
+    { text: "POV: you have to turn off the last light 😭", at: 20, frames: 75, still: 95 }]) {
+    validateOverlays({ ...povProps, pov_cards: [{ ...pov, ...change }] }, tokens.chapter_card, tokens.pov_card);
+  }
+  validateOverlays(props, tokens.chapter_card, tokens.pov_card);
+});
+
+test("pov cards need their token duration, a still after the card and a short pov line with the emoji", () => {
+  for (const change of [{ frames: 53, still: 53 }, { frames: 76, still: 76 }, { still: 59 }, { still: 100 },
+    { at: 50, still: 110 }, { text: "POV: big bro locks you out of the living room 💀" }, { text: "POV: lights" },
+    { text: "💀" }, { text: null }]) {
+    assert.throws(() => validateOverlays({ ...povProps, pov_cards: [{ ...pov, ...change }] },
+      tokens.chapter_card, tokens.pov_card), /pov card|timeline/i);
+  }
+});

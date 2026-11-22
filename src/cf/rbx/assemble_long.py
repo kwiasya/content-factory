@@ -39,7 +39,7 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
     if problems:
         raise ValueError("\n".join(problems))
 
-    cards, inserts, starts = [], [], {}
+    cards, pov_cards, inserts, starts = [], [], [], {}
     start = 0
     for shot in doc["shots"]:
         if "chapter" in shot:
@@ -51,6 +51,9 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
             if insert["type"] == "chapter_card":
                 cards.append(item)
                 continue
+            if insert["type"] == "pov_card":
+                pov_cards.append({**item, "still": item["at"] + item["frames"]})
+                continue
             item["type"] = insert["type"]
             if "image" in insert:
                 image = (source.parent / insert["image"]).resolve()
@@ -61,11 +64,12 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
         start += shot["frames"]
 
     frames_dir = Path(frames_dir).resolve()
-    chapters = [{"id": c["id"], "title": c["title"], "start_frame": starts[c["id"]]}
+    chapters = [{"id": c["id"], "title": c.get("pov", c.get("title")), "start_frame": starts[c["id"]]}
                 for c in doc.get("chapters", [])]
     props = {
         "frames": str(frames_dir), "frame_ext": _frame_extension(frames_dir, start),
-        "fps": doc["fps"], "total_frames": start, "chapters": chapters, "cards": cards, "inserts": inserts,
+        "fps": doc["fps"], "total_frames": start, "chapters": chapters, "cards": cards, "pov_cards": pov_cards,
+        "inserts": inserts,
         "audio": str(Path(audio).resolve()) if audio else None,
     }
     out = Path(out)

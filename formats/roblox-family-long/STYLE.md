@@ -16,6 +16,15 @@ The Family Home set, `family_home`, with rooms `living`, `lil`, `kitchen`, `hall
 - Each chapter shows its card once, as a `chapter_card` insert: at most 4 words plus 💀 or 😭, for 36 frames (`style.json` `chapter_card`) while the picture keeps running. Frame 0 stays clean, so the first chapter's card goes on a later shot.
 - The chapter `title` is the YouTube chapter name and may be longer than the card.
 
+## Compilation
+
+A compilation (`"structure": "compilation"`) is a run of separate gags, one chapter each, with no chapter cards:
+
+- Each chapter is `{id, pov}`. The `pov` is one line of at most 8 words after an optional `POV:`, then 💀 or 😭 (`style.json` `pov_card` `max_words`, `emoji`). It is also the YouTube chapter name.
+- Each gag opens on one `pov_card` insert at frame 0 of its first shot, 54–75 frames long (`pov_card` `frames`). The first card is frame 0 of the Video.
+- The card fills the frame: the `pov` in at most 2 rows (`max_rows`), white with a dark outline (`fill`, `outline`, `outline_px`), the emoji in colour, over a still of the shot's first frame after the card, dimmed (`still_dim`) and blurred (`still_blur_px`). The shot's action starts at the card's end.
+- The first shot after the card establishes who and where; frame 0 is the card, not a `face_xcu`.
+
 ## Length and pacing
 
 `style.json` `pacing`: length 290–310 s (4:50–5:10), median shot 1.4–2.6 s. No shot holds longer than 6 s (`max_hold_s`) unless its `hold` field gives the reason, as the closing hold does. `python -m cf.rbx validate` warns outside these.
@@ -34,8 +43,8 @@ The long Format keeps the Short's density (author decision): about 50 hits a min
 ## Acceptance
 
 - `python -m cf.rbx validate` reports no problems and no warnings.
-- Length 4:50–5:10 at 1920×1080; median shot 1.4–2.6 s; no unmarked hold over 6 s; frame 0 a `face_xcu` in motion.
-- No burned title. Each chapter's card shows once, for 36 frames, with at most 4 words plus 💀 or 😭.
+- Length 4:50–5:10 at 1920×1080; median shot 1.4–2.6 s; no unmarked hold over 6 s; frame 0 a `face_xcu` in motion (a compilation opens on its first POV card).
+- No burned title. Each chapter's card shows once, for 36 frames, with at most 4 words plus 💀 or 😭; in a compilation, each gag's POV card shows once, at its start.
 - The sound density rules above hold.
 - The closing hold leaves the end screen space empty.
 - The Asset manifest credits every model (CC-BY) and records the source of every sound.

@@ -7,16 +7,18 @@ import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "../rbxshort/insert
 import type { Insert } from "../rbxshort/types";
 
 type Card = { text: string; at: number; frames: number };
+type PovCardSpan = Card & { still: number };
 type Props = {
   total_frames: number;
   frame_ext: string;
   fps: number;
   cards: Card[];
+  pov_cards?: PovCardSpan[];
   inserts: Insert[];
   staged: boolean;
 };
 
-const { canvas, chapter_card: card, fonts } = style;
+const { canvas, chapter_card: card, pov_card: pov, fonts } = style;
 const cardFont = fonts[card.font as "card"];
 const emojiFont = fonts[card.emoji_font as "emoji"];
 const frameAsset = (frame: number, ext: string) => `frames/${frame}${ext}`;
@@ -37,6 +39,32 @@ const ChapterCard = ({ text }: { text: string }) => {
       {emoji ? content.slice(0, -emoji.length) : content}
       {emoji && <span style={{ fontFamily: `"${emojiFont.family}"`, WebkitTextStroke: 0 }}>{emoji}</span>}
     </div>
+  );
+};
+
+const PovCard = ({ text, still, ext, staged }: { text: string; still: number; ext: string; staged: boolean }) => {
+  const content = text.trim();
+  const emoji = pov.emoji.find((glyph) => content.endsWith(glyph));
+  const font = fonts[pov.font as "card"];
+  const emojiFamily = fonts[pov.emoji_font as "emoji"].family;
+  return (
+    <AbsoluteFill style={{ background: family.layout.background }}>
+      {staged && <Img src={staticFile(frameAsset(still, ext))} style={{
+        width: "100%", height: "100%", objectFit: "cover", filter: `blur(${pov.still_blur_px}px)`, transform: "scale(1.03)",
+      }} />}
+      <AbsoluteFill style={{ background: `rgba(0, 0, 0, ${pov.still_dim})` }} />
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+        <div style={{
+          width: pov.width, textAlign: "center", fontFamily: `"${font.family}", "${emojiFamily}", sans-serif`,
+          fontSize: pov.font_size, fontWeight: font.weight, lineHeight: pov.line_height, color: pov.fill,
+          WebkitTextStroke: `${pov.outline_px}px ${pov.outline}`, paintOrder: "stroke fill",
+          maxHeight: pov.font_size * pov.line_height * pov.max_rows, overflow: "hidden", textWrap: "balance",
+        }}>
+          {emoji ? content.slice(0, -emoji.length) : content}
+          {emoji && <span style={{ fontFamily: `"${emojiFamily}"`, WebkitTextStroke: 0 }}>{emoji}</span>}
+        </div>
+      </AbsoluteFill>
+    </AbsoluteFill>
   );
 };
 
@@ -64,7 +92,7 @@ const PictureInsert = ({ insert, frame, ext }: { insert: Insert; frame: number; 
   }
 };
 
-const RbxLong = ({ cards, inserts, frame_ext, staged }: Props) => {
+const RbxLong = ({ cards, pov_cards: povCards = [], inserts, frame_ext, staged }: Props) => {
   const frame = useCurrentFrame();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const [handle] = useState(() => delayRender("Load chapter card fonts"));
@@ -78,6 +106,7 @@ const RbxLong = ({ cards, inserts, frame_ext, staged }: Props) => {
       {staged && <Img src={staticFile(frameAsset(frame, frame_ext))} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
       {inserts.filter(visible).map((insert, i) => <PictureInsert key={i} insert={insert} frame={frame} ext={frame_ext} />)}
       {cards.filter(visible).map((c) => <ChapterCard key={c.at} text={c.text} />)}
+      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} still={c.still} ext={frame_ext} staged={staged} />)}
     </AbsoluteFill>
   );
 };

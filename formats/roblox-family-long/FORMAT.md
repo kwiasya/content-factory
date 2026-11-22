@@ -6,7 +6,7 @@
 - Source: picture first, as in `roblox-family`: wordless family sitcom gags acted by Roblox models in the Family Home set, rendered in Blender from rig code; no footage, no AI video
 - Script: `episode.json` in the Video folder, `cf-rbx-episode/2` with `"format": "roblox-family-long"`, `"aspect": "landscape"`, `"layout": "full"` and `chapters` (`docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters react in interjections from a fixed palette each
-- Rules: `STYLE.md`; tokens in `style.json` (canvas, pacing, chapter card, sound). Cast, faces, look and the house rules are those of `formats/roblox-family/STYLE.md` unless `STYLE.md` here says otherwise
+- Rules: `STYLE.md`; tokens in `style.json` (canvas, pacing, chapter card, POV card, sound). Cast, faces, look and the house rules are those of `formats/roblox-family/STYLE.md` unless `STYLE.md` here says otherwise
 - Pipeline: `/produce`, Rig episode (picture-first) chain, as `roblox-family` (`docs/agents/video-chain.md`)
 - First Video: `lbf-long-01` ("POV: GTA 6 drops and the house has one controller 💀" in the upload only)
 
@@ -21,11 +21,21 @@ One premise played as a chain of chapters. An object (the controller in `lbf-lon
 
 There is no loop tail: a long video does not replay.
 
+## Compilation
+
+The second structure (`"structure": "compilation"`, `docs/rbx-episode.md` Compilation), first used by `lbf-long-02` ("10 Things Every Little Brother Does 💀" in the upload only): about ten separate gags of about 27 s each, each one a chapter.
+
+1. **POV card**: each gag opens on its full-frame POV card (`pov_card`, 54–75 frames, 2 s in `lbf-long-02`). The card shows the gag's `pov` line over a dimmed still of the gag's first frame after the card. The first card sits on frame 0.
+2. **Gag**: an establishing shot of at least 2.5 s that shows who and where, then the set-up, the escalation and a payoff that ends on a face held at least 1.5 s.
+3. **Closing**: after the last gag, one hold, marked with `hold`, for the end screen, as in a chain.
+
+Each YouTube chapter is named by its gag's `pov` line and starts on its card.
+
 ## On screen
 
 The picture fills the whole frame (`full` layout). There is no burned title: the title lives in the upload. On screen go only:
 
-- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture;
+- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture; in a compilation, the POV cards instead, one per gag;
 - in-world screens (TV, easel canvas) set by `screens`;
 - phone screens.
 

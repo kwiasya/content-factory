@@ -37,6 +37,7 @@ def test_long_props_on_the_episode_clock(episode_dir, ext):
                      {"id": "traffic", "title": "Traffic #2 = Go", "start_frame": 172}],
         "cards": [{"text": "Keep Away 💀", "at": 86, "frames": 36},
                   {"text": "Traffic Stop 😭", "at": 174, "frames": 36}],
+        "pov_cards": [],
         "inserts": [{"type": "phone_screen", "at": 216, "frames": 8,
                      "image": str((episode_dir / "phone.png").resolve())}],
         "audio": str(audio.resolve()),
@@ -62,3 +63,31 @@ def test_long_props_refuses_partial_or_ambiguous_frames(episode_dir, bad_name, e
     with pytest.raises(ValueError, match=error):
         long_props(episode_dir, frames, None, out)
     assert not out.exists()
+
+
+def test_a_compilation_names_its_chapters_by_pov_and_stills_each_card_on_its_first_frame_after(tmp_path):
+    doc = json.loads((Path(__file__).parent / "fixtures/lbf-keep-away.json").read_text())
+    doc["shots"] = doc["shots"][:4]
+    del doc["shots"][2]["inserts"]
+    doc["structure"] = "compilation"
+    doc["chapters"] = [{"id": "g01", "pov": "POV: lil bro knows Mom is watching 💀"},
+                       {"id": "g02", "pov": "When the WiFi dies for 5 minutes 😭"}]
+    first, last = doc["shots"][0], doc["shots"][3]
+    first.update(frames=96, inserts=[{"type": "pov_card", "at": 0, "frames": 60, "text": doc["chapters"][0]["pov"]}])
+    last.update(chapter="g02", frames=80,
+                inserts=[{"type": "pov_card", "at": 0, "frames": 54, "text": doc["chapters"][1]["pov"]}])
+    for shot in doc["shots"][:3]:
+        shot["chapter"] = "g01"
+    (tmp_path / "episode.json").write_text(json.dumps(doc))
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    for i in range(312):
+        (frames / f"{i:04}.webp").touch()
+    props = json.loads(long_props(tmp_path, frames, None, tmp_path / "rbxlong.json").read_text())
+    assert props["chapters"] == [
+        {"id": "g01", "title": "POV: lil bro knows Mom is watching 💀", "start_frame": 0},
+        {"id": "g02", "title": "When the WiFi dies for 5 minutes 😭", "start_frame": 232}]
+    assert props["pov_cards"] == [
+        {"text": "POV: lil bro knows Mom is watching 💀", "at": 0, "frames": 60, "still": 60},
+        {"text": "When the WiFi dies for 5 minutes 😭", "at": 232, "frames": 54, "still": 286}]
+    assert (props["cards"], props["inserts"]) == ([], [])

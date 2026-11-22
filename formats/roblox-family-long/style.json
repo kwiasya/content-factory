@@ -1,5 +1,5 @@
 {
-  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate); sound is for the sound lane; chapter_card is for the overlay lane. canvas.fps is the default; an episode's own fps wins.",
+  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate); sound is for the sound lane; chapter_card and pov_card are for the overlay lane. canvas.fps is the default; an episode's own fps wins.",
   "id": "roblox-family-long/full",
   "status": "v1",
   "canvas": {
@@ -31,6 +31,22 @@
     "outline": "#101018",
     "outline_px": 10,
     "padding": { "x": 96, "y": 12 }
+  },
+  "pov_card": {
+    "frames": [54, 75],
+    "max_words": 8,
+    "max_rows": 2,
+    "emoji": ["💀", "😭"],
+    "font": "card",
+    "emoji_font": "emoji",
+    "still_dim": 0.55,
+    "still_blur_px": 6,
+    "width": 1640,
+    "font_size": 104,
+    "line_height": 1.14,
+    "fill": "#FFFFFF",
+    "outline": "#101018",
+    "outline_px": 12
   },
   "sound": {
     "hits_per_min": [35, 65],

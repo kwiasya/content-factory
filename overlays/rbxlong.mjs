@@ -68,9 +68,9 @@ function stageFrames(props, dir, pub) {
 }
 
 async function stageProps(props, dir, pub) {
-  const { fps, frame_ext, total_frames, cards, inserts } = props;
+  const { fps, frame_ext, total_frames, cards, inserts, pov_cards = [] } = props;
   if (![30, 60].includes(fps)) throw new Error("fps must be 30 or 60");
-  validateOverlays(props, style.chapter_card);
+  validateOverlays(props, style.chapter_card, style.pov_card);
   const staged = inserts.map((insert, i) => {
     if (!insert.image) return insert;
     const path = filePath(dir, insert.image, "insert image");
@@ -78,7 +78,7 @@ async function stageProps(props, dir, pub) {
   });
   stageFrames(props, dir, pub);
   await stageFonts(pub);
-  return { fps, frame_ext, total_frames, cards, inserts: staged, staged: true };
+  return { fps, frame_ext, total_frames, cards, pov_cards, inserts: staged, staged: true };
 }
 
 async function main() {

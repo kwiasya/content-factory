@@ -36,7 +36,7 @@ python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frame
 python -m cf.rbx screens <episode | video>
 ```
 
-- `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`). It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
+- `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`): the chapters (named by `title`, or by `pov` in a compilation) with their start frames, the `chapter_card`s as `cards`, the `pov_card`s as `pov_cards` with the episode frame of their `still`, and the other inserts, all on the episode clock. It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
 - `render` runs the Blender builder (Episode builder, below) with `CF_BLENDER`, or `/Applications/Blender.app` when that is unset.
 - `screens` draws the screen library (`cf.rbx.screens_cli`) into `<video>/screens/`. A shot's `screens` and a `phone_screen` `image` then name `screens/<id>.png`.
 - `mix` prints the Shorts' largest hit and bed gap lines only for a Short. A `roblox-family-long` mix is gated by its Format's `sound` tokens instead.
@@ -89,6 +89,7 @@ python -m cf.rbx screens <episode | video>
 | `layout` | yes | the Format's layout: `letterbox` for `roblox-family`, `full` for `roblox-family-long`. `full` gives the whole frame to the picture and burns no title |
 | `title` | `letterbox` only | as in version 1. In the `full` layout it is a problem: nothing is burned, and the upload carries the title |
 | `chapters` | no, `roblox-family-long` only (`CHAPTER_FORMATS`) | non-empty list of chapters (below), in cut order |
+| `structure` | no | `chain` (the default: one premise played as a chain of chapters) or `compilation` (separate gags, one chapter each; Compilation below) (`STRUCTURES`) |
 | `part` | no | free text saying which part of an episode this file holds (a test cut, one chapter); a part skips the total-length warning only |
 | `shots` | yes | as in version 1 |
 | `notes` | no | free text |
@@ -100,6 +101,31 @@ A chapter is `{id, title, card}`:
 - `card`: the words of its chapter card, at most 4 words followed by 💀 or 😭, e.g. `Player 1.5 😭`.
 
 When an episode has `chapters`, every shot names one, the shots run through the chapters in their listed order, every chapter has at least one shot, and each chapter shows exactly one `chapter_card` insert (Insert). Without `chapters`, a shot's `chapter` and a `chapter_card` are problems, and so are `chapters` and `chapter_card` in a Format other than `roblox-family-long`. A `chapter_card` that starts on frame 0 of the episode warns: frame 0 stays clean, so the first card goes on a later frame or shot.
+
+#### Compilation
+
+`"structure": "compilation"` makes the long video a run of separate gags (`lbf-long-02`). It is for `roblox-family-long` only and needs `chapters`, one per gag. In a compilation:
+
+- a chapter is `{id, pov}`; `title` and `card` are problems. `pov` is the gag's POV line, one line of at most 8 words (`POV_MAX_WORDS`) after an optional opening `POV:` (`POV_OPENER`), then 💀 or 😭, e.g. `POV: lil bro knows Mom is watching 💀`. The YouTube chapter takes the `pov` as its name;
+- each chapter shows exactly one `pov_card` insert (Insert), at frame 0 of its first shot. A `pov_card` on frame 0 of the episode is fine;
+- a `chapter_card` is a problem, and so is a `pov_card` outside a compilation;
+- the first shot need not be a `face_xcu`: the episode opens on the first gag's card.
+
+```json
+{
+  "schema": "cf-rbx-episode/2", "series": "roblox-family", "format": "roblox-family-long",
+  "aspect": "landscape", "fps": 30, "layout": "full", "structure": "compilation",
+  "chapters": [
+    {"id": "g01", "pov": "POV: lil bro knows Mom is watching 💀"},
+    {"id": "g02", "pov": "When the WiFi dies for 5 minutes 😭"}
+  ],
+  "shots": [
+    {"id": "g01s01", "chapter": "g01", "set": "family_home", "room": "living", "camera": "wide", "frames": 135,
+     "inserts": [{"type": "pov_card", "at": 0, "frames": 60, "text": "POV: lil bro knows Mom is watching 💀"}],
+     "cast": []}
+  ]
+}
+```
 
 The schema has no title card, cut file or flatten step: a chapter card is an overlay on a running shot, and the cut list is the shot list.
 
@@ -361,10 +387,10 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 
 | Field | Required | Value |
 |---|---|---|
-| `type` | yes | `phone_screen`, `shatter_card`, `day_night`, `time_card`, `chapter_card` (`/2`) |
+| `type` | yes | `phone_screen`, `shatter_card`, `day_night`, `time_card`, `chapter_card` (`/2`), `pov_card` (`/2`, compilation only) |
 | `at` | yes | first frame in the shot |
 | `frames` | yes | length; `at + frames` stays inside the shot, except for `day_night` (below) |
-| `text` | `time_card`, `chapter_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
+| `text` | `time_card`, `chapter_card`, `pov_card` | the card's words (e.g. `5 minutes later`); also allowed on `phone_screen`, nowhere else |
 | `image` | no | `phone_screen` only (`INSERT_IMAGE`): a picture on the phone, a path relative to the episode folder |
 | `notes` | no | free text |
 
@@ -373,6 +399,7 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 - `day_night`: clouds sweep across, and the window comes back at the other time of day. The clouds cover the window on the insert's middle frame, `at + frames // 2`, and that frame must be the cut: the insert straddles the end of its shot into the next shot, which must exist, have the other `light` and hold the rest of the insert.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 - `chapter_card`: the chapter's card, drawn over the running picture for exactly 36 frames (`CHAPTER_CARD_FRAMES`). Its `text` is its shot's chapter `card`: at most 4 words followed by 💀 or 😭.
+- `pov_card`: a compilation's gag card (Compilation), 54–75 frames (`POV_CARD_FRAMES`; `style.json` `pov_card`) from frame 0 of the gag's first shot. Its `text` is its chapter's `pov`. It fills the whole frame: the `pov` in at most 2 rows over a dimmed, blurred still of the shot's first frame after the card (`at + frames`), which must lie inside the shot. The frames under the card are rendered but never seen, so the shot's action starts at the card's end.
 
 The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.assemble` does that conversion (below).
 

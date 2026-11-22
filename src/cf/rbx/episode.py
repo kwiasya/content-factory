@@ -30,6 +30,7 @@ LAYOUTS = ("letterbox", "full")
 FORMAT_LAYOUT = {"roblox-family": "letterbox", "roblox-family-long": "full"}
 FORMAT_ASPECT = {"roblox-family": "vertical", "roblox-family-long": "landscape"}
 CHAPTER_FORMATS = ("roblox-family-long",)
+STRUCTURES = ("chain", "compilation")
 FORMATS = tuple(FORMAT_LAYOUT)
 ASPECTS = ("vertical", "landscape")
 
@@ -170,11 +171,14 @@ CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
 IMPULSES = ("shake", "snap_zoom")
 HANDS = ("right", "left")
 BODY_SPOTS = ("back_pocket", "front_pocket", "belt")
-INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card")
+INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card", "pov_card")
 INSERTS_V1 = INSERTS[:4]
-INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True}
+INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True, "pov_card": True}
 CHAPTER_CARD_FRAMES = 36
 CARD_MAX_WORDS = 4
+POV_CARD_FRAMES = (54, 75)
+POV_MAX_WORDS = 8
+POV_OPENER = "POV:"
 INSERT_IMAGE = ("phone_screen",)
 SOUND_KINDS = ("bed", "hit", "interjection", "stinger", "sfx")
 
@@ -188,8 +192,9 @@ ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 EPISODE_KEYS = ({"schema", "series", "title", "fps", "layout", "shots"}, {"notes"})
 EPISODE_KEYS_V2 = ({"schema", "series", "format", "aspect", "fps", "layout", "shots"},
-                   {"title", "chapters", "part", "notes"})
+                   {"title", "chapters", "structure", "part", "notes"})
 CHAPTER_KEYS = ({"id", "title", "card"}, set())
+POV_CHAPTER_KEYS = ({"id", "pov"}, set())
 SHOT_KEYS = (
     {"id", "set", "room", "camera", "frames", "cast"},
     {"subject", "over", "door", "camera_override", "impulse", "light", "set_state", "props", "inserts", "sound",
@@ -332,6 +337,7 @@ class _Check:
         self.f = Findings()
         self.v2 = v2
         self.fmt: str | None = None
+        self.compilation = False
 
     def bad(self, where: str, msg: str) -> None:
         self.f.problems.append(f"{where}: {msg}" if where else msg)
@@ -477,6 +483,7 @@ def validate(doc: dict) -> Findings:
     fmt = None
     if v2:
         fmt = c.fmt = _format(c, doc, layout_ok)
+        _structure(c, doc)
     if v2 and doc.get("layout") == "letterbox" and "title" not in doc:
         c.bad("", "missing field 'title' (the letterbox layout burns it)")
     if not v2 or doc.get("layout") == "letterbox":
@@ -505,7 +512,7 @@ def validate(doc: dict) -> Findings:
         except EpisodeError as e:
             c.bad("", str(e))
         else:
-            _pacing(c, shots, lengths, fps, tokens, part="part" in doc)
+            _pacing(c, shots, lengths, fps, tokens, part="part" in doc, compilation=c.compilation)
     if len(lengths) == len(shots):
         _day_night(c, shots)
     return c.f
@@ -529,6 +536,31 @@ def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
     return fmt
 
 
+def _structure(c: _Check, doc: dict) -> None:
+    """A compilation is a run of separate gags: a long episode with one chapter per gag."""
+    if not c.enum(doc, "structure", STRUCTURES, "") or doc["structure"] != "compilation":
+        return
+    c.compilation = True
+    if c.fmt is not None and c.fmt not in CHAPTER_FORMATS:
+        c.bad("", f"a compilation is only for format {_one_of(CHAPTER_FORMATS)}")
+    if "chapters" not in doc:
+        c.bad("", "a compilation needs chapters, one per gag")
+
+
+def _pov_text(c: _Check, text: Any, where: str) -> None:
+    if not isinstance(text, str) or not text.strip():
+        return
+    if "\n" in text or "\r" in text:
+        c.bad(where, "pov must be one line; the card wraps it")
+        return
+    words = text.split()
+    if words[0] == POV_OPENER:
+        words = words[1:]
+    if not words or words[-1] not in TITLE_EMOJI or not 1 <= len(words) - 1 <= POV_MAX_WORDS:
+        c.bad(where, f"pov {text!r} must be {POV_MAX_WORDS} words or fewer after an optional {POV_OPENER!r}, "
+                     f"then {' or '.join(TITLE_EMOJI)}")
+
+
 def _card_text(c: _Check, text: Any, where: str) -> None:
     if not isinstance(text, str) or not text.strip():
         return
@@ -543,23 +575,26 @@ def _chapters(c: _Check, doc: dict) -> dict[str, dict] | None:
     out: dict[str, dict] = {}
     for k, ch in enumerate(c.lst(doc, "chapters", "", nonempty=True)):
         w = f"chapters[{k}]"
-        if not c.obj(ch, w, CHAPTER_KEYS):
+        if not c.obj(ch, w, POV_CHAPTER_KEYS if c.compilation else CHAPTER_KEYS):
             continue
         if c.ident(ch, "id", w):
             if ch["id"] in out:
                 c.bad(w, f"id {ch['id']!r} is used by an earlier chapter")
             out[ch["id"]] = ch
             w = f"chapters[{k}] {ch['id']}"
-        for key in ("title", "card"):
+        for key in ("title", "card", "pov"):
             if key in ch and not (isinstance(ch[key], str) and ch[key].strip()):
                 c.bad(w, f"{key} must be a non-empty string")
         _card_text(c, ch.get("card"), w)
+        _pov_text(c, ch.get("pov"), w)
     return out
 
 
 def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
-    """Shots run through the chapters in their listed order, and each chapter shows its card once."""
+    """Shots run through the chapters in their listed order, and each chapter shows its card once: a
+    chapter_card, or in a compilation a pov_card on frame 0 of the chapter's first shot."""
     order = list(chapters)
+    kind = "pov_card" if c.compilation else "chapter_card"
     last = -1
     cards = {cid: 0 for cid in order}
     for i, shot in enumerate(shots):
@@ -569,16 +604,22 @@ def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
         if k < last:
             c.bad(f"shots[{i}] {shot.get('id')}", f"chapter {shot['chapter']!r} comes after "
                                                   f"chapter {order[last]!r}; shots keep the chapters' order")
+        opens = k > last
         last = max(last, k)
         inserts = shot.get("inserts")
-        cards[shot["chapter"]] += sum(1 for ins in (inserts if isinstance(inserts, list) else ())
-                                      if isinstance(ins, dict) and ins.get("type") == "chapter_card")
+        for j, ins in enumerate(inserts if isinstance(inserts, list) else ()):
+            if not (isinstance(ins, dict) and ins.get("type") == kind):
+                continue
+            cards[shot["chapter"]] += 1
+            if c.compilation and not (opens and ins.get("at") == 0):
+                c.bad(f"{_where(i, shot)} inserts[{j}] pov_card",
+                      "a pov_card opens its gag: frame 0 of the chapter's first shot")
     used = {s["chapter"] for s in shots if isinstance(s, dict) and isinstance(s.get("chapter"), str)}
     for cid in order:
         if cid not in used:
             c.bad(f"chapter {cid}", "has no shots")
         elif cards[cid] != 1:
-            c.bad(f"chapter {cid}", f"shows {cards[cid]} chapter_card inserts; give it exactly one")
+            c.bad(f"chapter {cid}", f"shows {cards[cid]} {kind} inserts; give it exactly one")
 
 
 def _day_night(c: _Check, shots: list) -> None:
@@ -983,6 +1024,8 @@ def _inserts(c: _Check, shot: dict, s: _Shot, chapters: dict | None) -> None:
                 c.bad(w, f"image {image!r} must be a path inside the episode folder")
         if kind == "chapter_card":
             _chapter_card(c, ins, w, shot, chapters)
+        if kind == "pov_card":
+            _pov_card(c, ins, w, shot, chapters)
         c.notes(ins, "notes", w)
         at_ok = c.frame(ins, "at", w, s.frames)
         n = ins.get("frames")
@@ -994,9 +1037,30 @@ def _inserts(c: _Check, shot: dict, s: _Shot, chapters: dict | None) -> None:
                          f"frame {s.frames}")
         elif at_ok and s.frames is not None and "frames" in ins and ins["at"] + n > s.frames:
             c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {s.frames} frames")
+        elif at_ok and s.frames is not None and "frames" in ins and kind == "pov_card" and ins["at"] + n == s.frames:
+            c.bad(w, f"at {ins['at']} + frames {n} covers the whole shot; the card shows a still of the "
+                     "shot's first frame after it")
+
+
+def _pov_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | None) -> None:
+    lo, hi = POV_CARD_FRAMES
+    if _int(ins.get("frames")) and not lo <= ins["frames"] <= hi:
+        c.bad(w, f"frames {ins['frames']!r} must be {lo}-{hi}")
+    if not c.compilation:
+        c.bad(w, "a pov_card is only for a compilation (structure 'compilation')")
+        return
+    if not chapters:
+        return
+    chapter = shot.get("chapter")
+    pov = chapters.get(chapter, {}).get("pov") if isinstance(chapter, str) else None
+    if pov is not None and ins.get("text") != pov:
+        c.bad(w, f"text {ins.get('text')!r} must be the pov of chapter {chapter}, {pov!r}")
 
 
 def _chapter_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | None) -> None:
+    if c.compilation:
+        c.bad(w, "a compilation opens each chapter on a pov_card, not a chapter_card")
+        return
     if "frames" in ins and ins["frames"] != CHAPTER_CARD_FRAMES:
         c.bad(w, f"frames {ins['frames']!r} must be {CHAPTER_CARD_FRAMES}")
     if c.fmt is not None and c.fmt not in CHAPTER_FORMATS:
@@ -1039,7 +1103,8 @@ def _sound(c: _Check, shot: dict, s: _Shot) -> None:
             c.bad(w, "hint must be a string")
 
 
-def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, *, part: bool) -> None:
+def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, *, part: bool,
+            compilation: bool = False) -> None:
     total = sum(lengths) / fps
     lo, hi = tokens["length_s"]
     if not part and not lo <= total <= hi:
@@ -1057,5 +1122,5 @@ def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, 
     for j, ins in enumerate(inserts if isinstance(inserts, list) else ()):
         if isinstance(ins, dict) and ins.get("type") == "chapter_card" and ins.get("at") == 0:
             c.warn(f"{_where(0, first)} inserts[{j}] chapter_card", "frame 0 stays clean; start the card later")
-    if first.get("camera") != OPENING_CAMERA:
+    if not compilation and first.get("camera") != OPENING_CAMERA:
         c.warn("shots[0]", f"camera {first.get('camera')!r}: frame 0 opens on {OPENING_CAMERA} in motion")
