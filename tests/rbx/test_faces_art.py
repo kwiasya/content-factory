@@ -21,7 +21,7 @@ def test_manifest_covers_frozen_episode_keys(library):
     entries = manifest["faces"]
     base_keys = tuple(e["key"] for e in entries if "variant_of" not in e)
     assert base_keys[:len(FACE_KEYS_EP1)] == FACE_KEYS_EP1
-    assert {"pain", "dizzy", "confused", "proud"} <= set(base_keys) <= set(FACE_KEYS)
+    assert {"pain", "dizzy", "confused", "proud", "sleeping", "laugh", "smirk"} <= set(base_keys) <= set(FACE_KEYS)
     assert len({e["key"] for e in entries}) == len(entries)
     for entry in entries:
         assert entry["file"] == f'{entry["key"]}.png'
@@ -83,3 +83,30 @@ def test_contact_sheets_show_each_decal_at_128_pixels(library):
                 expected = Image.new("RGBA", (128, 128), "#ffd544")
                 expected.alpha_composite(decal.resize((128, 128), Image.Resampling.LANCZOS))
             assert heads.crop(tile).tobytes() == expected.convert("RGB").tobytes()
+
+
+def test_new_faces_read_as_their_expression(library):
+    output, manifest = library
+    entries = {e["key"]: e for e in manifest["faces"]}
+    assert entries["sleeping"]["mouth"] == "closed"
+    assert entries["laugh"]["mouth"] == "open"
+    assert entries["smirk"]["mouth"] == "closed"
+
+    def left_eye_height(key):
+        with Image.open(output / entries[key]["file"]) as decal:
+            top, bottom = decal.getchannel("A").crop((150, 150, 250, 260)).getbbox()[1::2]
+            return bottom - top
+
+    assert left_eye_height("sleeping") < 0.75 * left_eye_height("neutral")
+    with Image.open(output / "sleeping.png") as sleeping:
+        assert sleeping.convert("RGB").getbbox()
+        colours = {c for _, c in sleeping.convert("RGBA").getcolors(1 << 20) if c[3] == 255}
+    assert (0x71, 0xd6, 0xff, 255) in colours
+    with Image.open(output / "laugh.png") as laugh:
+        laugh_colours = {c for _, c in laugh.convert("RGBA").getcolors(1 << 20) if c[3] == 255}
+    assert (0xf0, 0x87, 0x92, 255) in laugh_colours
+    with Image.open(output / "smirk.png") as smirk:
+        alpha = smirk.getchannel("A")
+        left = sum(alpha.crop((128, 280, 256, 380)).histogram()[200:])
+        right = sum(alpha.crop((256, 280, 384, 380)).histogram()[200:])
+    assert right > 1.3 * left

@@ -456,6 +456,39 @@ def _proud(d: _Decal) -> None:
         d.line((x + 6, y), (x + 9, y - 4), width=2.3, fill=FLUSH)
 
 
+def _sleeping(d: _Decal) -> None:
+    d.curve((36, 54), (40, 61, 53, 61, 57, 54), width=4.4)
+    d.curve((71, 54), (75, 61, 88, 61, 92, 54), width=4.4)
+    d.oval(60, 88, 4.4, 3.6)
+    d.oval(77, 76, 9.5, 9.5, fill=TEAR, width=2.3)
+    d.oval(74, 72, 2.8, 2.8, fill=TEAR_LIGHT)
+
+
+def _laugh(d: _Decal) -> None:
+    d.curve((36, 57), (40, 45, 53, 45, 57, 57), width=4.4)
+    d.curve((71, 57), (75, 45, 88, 45, 92, 57), width=4.4)
+    d.curve((34, 40), (40, 35, 50, 35, 56, 38), width=3)
+    d.curve((72, 38), (78, 35, 88, 35, 94, 40), width=3)
+    d.shape(
+        (38, 70), (52, 73, 76, 73, 90, 70), (90, 90, 78, 104, 64, 104),
+        (50, 104, 38, 90, 38, 70),
+    )
+    d.shape((43, 73), (55, 75, 73, 75, 85, 73), (83, 79, 45, 79, 43, 73), fill=WHITE)
+    d.shape((50, 97), (56, 89, 72, 89, 78, 97), (72, 102, 56, 102, 50, 97), fill=TONGUE)
+    _drop(d, 30, 66, size=0.7)
+    _drop(d, 98, 66, size=0.7)
+
+
+def _smirk(d: _Decal) -> None:
+    d.curve((35, 44), (40, 43, 50, 43, 56, 45), width=3.3)
+    d.curve((71, 39), (77, 31, 87, 31, 93, 37), width=3.3)
+    d.shape((38, 54), (43, 50, 52, 50, 56, 54), (53, 60, 41, 60, 38, 54), fill=WHITE, width=3)
+    d.oval(49, 55.5, 3, 3.4)
+    d.oval(80, 53, 4.4, 6.6)
+    d.curve((53, 82), (60, 83, 70, 82, 76, 79), (81, 77, 85, 73, 88, 69), width=4)
+    d.curve((86, 66), (89, 67, 91, 70, 91, 74), width=2.6)
+
+
 @dataclass(frozen=True)
 class _Face:
     draw: Callable[[_Decal], None]
@@ -499,6 +532,9 @@ _LONG_FACES = {
     "dizzy": _Face(_dizzy, "closed", ("disoriented", "spiral-eyes")),
     "confused": _Face(_confused, "open", ("puzzled", "raised-brow")),
     "proud": _Face(_proud, "closed", ("pleased", "eyes-closed")),
+    "sleeping": _Face(_sleeping, "closed", ("asleep", "snot-bubble")),
+    "laugh": _Face(_laugh, "open", ("laughing", "tears-of-joy")),
+    "smirk": _Face(_smirk, "closed", ("smug", "one-sided-smile")),
 }
 
 
