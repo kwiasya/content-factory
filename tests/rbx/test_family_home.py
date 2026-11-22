@@ -182,6 +182,29 @@ for set_id, rooms in [('family_home', load_set('family_home')['rooms']), ('house
             for spec in entry[table].values():
                 obj = scene.objects[spec['object']]
                 assert obj.type == 'EMPTY' and (obj.matrix_world.translation - Vector(spec['location'])).length < 1e-4
+        for name, group in entry['objects'].items():
+            if set_id != 'family_home' or not group['door']:
+                continue
+            (part,) = group['parts']
+            pivot = scene.objects[part['object']]
+            rest = part['transforms'][group['states'][0]]['rotation_deg']
+            assert [round(math.degrees(a), 3) for a in pivot.rotation_euler] == [float(a) for a in rest], (room, name)
+            aperture = entry['doors'][name]['aperture']
+            normal, centre = Vector(aperture['normal']), Vector(aperture['centre'])
+            along = Vector((-normal.y, normal.x, 0))
+            meshes = [obj for obj in pivot.children_recursive if obj.type == 'MESH']
+            for state in group['states']:
+                pivot.rotation_euler = [math.radians(a) for a in part['transforms'][state]['rotation_deg']]
+                bpy.context.view_layer.update()
+                points = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
+                depth = max(p.dot(normal) for p in points) - min(p.dot(normal) for p in points)
+                middle = sum(points, Vector()) / len(points)
+                if state == 'closed':
+                    assert depth < .2 and abs((middle - centre).dot(along)) < aperture['width'] / 2, (room, name, state)
+                else:
+                    assert depth > .6, (room, name, state, depth)
+            pivot.rotation_euler = [math.radians(a) for a in rest]
+            bpy.context.view_layer.update()
         for group in entry['objects'].values():
             for part in group['parts']:
                 pivot = scene.objects[part['object']]

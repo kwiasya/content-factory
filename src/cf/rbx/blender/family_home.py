@@ -442,16 +442,19 @@ class FamilyHome(house.HouseBuilder):
         }
 
     def movable(self, name, position, states, rotations, children):
-        """Retain each child's world transform when parenting it to the pivot at its rest angle."""
+        """Parent each child, as modelled, to the pivot at angle zero, then turn the pivot to the rest state.
+
+        The children are modelled at the pose of rotation [0, 0, 0], so a state's rotation is relative to it.
+        """
         pos = self.local(position)
         pivot = new_empty(self.furnishings, f"{self.name}.movable.{name}", pos)
-        self.bpy.context.view_layer.update()
-        pivot.rotation_euler = [math.radians(a) for a in rotations[0]]
         self.bpy.context.view_layer.update()
         for child in children:
             world = child.matrix_world.copy()
             child.parent = pivot
             child.matrix_world = world
+        pivot.rotation_euler = [math.radians(a) for a in rotations[0]]
+        self.bpy.context.view_layer.update()
         transforms = {s: {"location": pos, "rotation_deg": rotation} for s, rotation in zip(states, rotations)}
         self.spec["objects"][name] = {
             "door": name in self.door_data,

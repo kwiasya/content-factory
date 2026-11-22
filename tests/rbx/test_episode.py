@@ -1086,3 +1086,5 @@ def test_nothing_starts_under_a_pov_card_but_the_idle_at_frame_0(long_doc):
     assert warnings(doc) == clean
     first["cast"][0]["clip"][1]["at"] = 59
     assert any("clip[1] 'run' at 59" in w for w in warnings(doc)), warnings(doc)
+    first["cast"][0]["clip"] = [{"clip": "run"}, {"clip": "idle", "at": 60}]
+    assert any("clip[0] 'run' at 0" in w for w in warnings(doc)), warnings(doc)

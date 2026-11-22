@@ -655,9 +655,9 @@ def _under_cards(c: _Check, shots: list) -> None:
             if isinstance(clip, str) and not _idle(clip):
                 c.warn(w, f"clip {clip!r} plays from frame 0, {span}")
             for j, item in enumerate(clip if isinstance(clip, list) else ()):
-                if isinstance(item, dict) and _int(item.get("at")) and item["at"] < end and not (
-                        item["at"] == 0 and _idle(item.get("clip"))):
-                    c.warn(w, f"clip[{j}] {item.get('clip')!r} at {item['at']} {span}")
+                at = item.get("at", 0) if isinstance(item, dict) else None
+                if _int(at) and at < end and not (at == 0 and _idle(item.get("clip"))):
+                    c.warn(w, f"clip[{j}] {item.get('clip')!r} at {at} {span}")
             for j, face in enumerate(entry.get("faces") if isinstance(entry.get("faces"), list) else ()):
                 if isinstance(face, dict) and early(face.get("at")):
                     c.warn(w, f"faces[{j}] at {face['at']} {span}")
