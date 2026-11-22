@@ -287,3 +287,28 @@ test("a plate slowed under a part card blends the next frame in instead of repea
   }
   assert.equal(plateBlendAt({ ...sh, plate: { ...sh.plate, frames: 12 } }, 60), null);
 });
+
+test("writer chapters: shot mark and dim, quote words and year, writer diagrams and end reach the props", async () => {
+  const { fromWriter } = await import("./writer.ts");
+  const c10 = fromWriter({
+    schema: "duke-build-long/cues-v2", chapter: 10, dip_in: null,
+    shots: [
+      { id: "w1", from: "c10.l01", to: "c10.l02$", plate: null, mark: "real" },
+      { id: "w2", from: "c10.l03", to: "c10.l03$", plate: null, mark: null, dim: 0.5 },
+    ],
+    quotes: [{ line: "c10.q01", name: { en: "Ken Silverman" }, photo: null, waveform: false, words: false, year: 1996 }],
+    cues: [],
+    diagrams: [{ kind: "cta", id: "cta", shot: "w1", from: "c10.l02", like: "c10.l02@shortened", sub: "c10.l02@Build", until: "c10.l02$+1.6" }],
+  }, [{ schema: "gamelong-overlay/1", chapter: 10, owner: "MG", shots: { w2: { dim: 0.6 } }, diagrams: [{ kind: "path", id: "p", from: "c10.l03", until: "c10.l03$", points: [[100, 100], [200, 200]] }] }], false);
+  const c11 = fromWriter({ schema: "duke-build-long/cues-v2", chapter: 11, dip_in: null, shots: [{ id: "w3", from: "c11.l01", to: "c11.l01$", plate: null, mark: "render" }], quotes: [], cues: [], end: "c11.l02$+0.8" }, [], true);
+  assert.deepEqual(c10.shots.map((s) => [s.id, s.mark, s.dim]), [["w1", "real", undefined], ["w2", null, 0.6]]);
+  assert.deepEqual(c10.diagrams!.map((d) => d.id), ["cta", "p"]);
+  assert.equal(c11.end, "c11.l02$+0.8");
+  const { props } = buildLongProps({ ...base, chapters: [c10, c11] });
+  assert.deepEqual(props.shots.map((s) => s.mark), ["real", null, "render"]);
+  const q = props.quotes[0];
+  assert.equal(q.words, false);
+  assert.equal(q.year, 1996);
+  assert.deepEqual(props.diagrams.map((d) => d.kind).sort(), ["cta", "path"]);
+  assert.ok((props.events ?? []).length > 0, "the cta's events reach the props");
+});

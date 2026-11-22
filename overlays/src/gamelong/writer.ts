@@ -7,7 +7,14 @@
 import type { L10n, NoteKind } from "../gameshort/types.ts";
 import type { ChapterFile, Key, SrcCard, SrcCue, SrcDiagram, SrcPart, SrcQuote, SrcShot, SrcTag } from "./types.ts";
 
-export type WriterShot = { id: string; from: Key; to: Key; plate: string | null; anchors?: string | null; render?: string; [k: string]: unknown };
+export type WriterShot = {
+  id: string; from: Key; to: Key; plate: string | null; anchors?: string | null; render?: string;
+  /** The honesty icon (real | render | null), passed through to the shot. */
+  mark?: "real" | "render" | null;
+  /** Darken the plate (0..1), passed through. */
+  dim?: number;
+  [k: string]: unknown;
+};
 export type WriterCue = { id: string; shot: string | null; kind: string; anchor: string | null; at: Key; until: Key; color: "red" | "white" | "marker"; label?: L10n; [k: string]: unknown };
 export type WriterQuote = SrcQuote & { [k: string]: unknown };
 
@@ -22,6 +29,10 @@ export type WriterChapter = {
   shots: WriterShot[];
   quotes: WriterQuote[];
   cues: WriterCue[];
+  /** Diagrams the writer places itself (e.g. the mid-roll `cta`); overlays add theirs after these. */
+  diagrams?: SrcDiagram[];
+  /** The last chapter only: the video's end key (an overlay's `end` wins). */
+  end?: Key;
 };
 
 export type CuePatch = Partial<Omit<SrcCue, "id">> & { drop?: boolean };
@@ -68,7 +79,11 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
   }
   const shots: SrcShot[] = w.shots.map((s) => {
     const patch = Object.assign({}, ...overlays.map((o) => o.shots?.[s.id] ?? {})) as Partial<SrcShot>;
-    return { id: s.id, from: s.from, plate: s.plate, ...patch };
+    // The writer's honesty icon and dim carry through; an overlay may still change either.
+    const own: Partial<SrcShot> = {};
+    if (s.mark !== undefined) own.mark = s.mark;
+    if (typeof s.dim === "number") own.dim = s.dim;
+    return { id: s.id, from: s.from, plate: s.plate, ...own, ...patch };
   });
   const cues: SrcCue[] = [];
   const flashes: NonNullable<ChapterFile["flashes"]> = [];
@@ -104,7 +119,11 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
   const quotes: SrcQuote[] = w.quotes.map((q) => {
     const patch = Object.assign({}, ...overlays.map((o) => o.quotes?.[q.line] ?? {})) as Partial<SrcQuote>;
     // `text` is the source's verbatim wording (the card shows it; the voice may read it differently).
-    return { line: q.line, name: q.name, photo: q.photo ?? null, waveform: q.waveform ?? null, from: q.from, to: q.to, text: (q.text as string | undefined) ?? null, ...patch };
+    // `words` (false: a no-text card) and `year` (under the name) carry through when the writer gives them.
+    const own: Partial<SrcQuote> = {};
+    if (q.words !== undefined) own.words = q.words;
+    if (q.year !== undefined) own.year = q.year;
+    return { line: q.line, name: q.name, photo: q.photo ?? null, waveform: q.waveform ?? null, from: q.from, to: q.to, text: (q.text as string | undefined) ?? null, ...own, ...patch };
   });
   return {
     schema: "gamelong-chapter/1",
@@ -112,7 +131,7 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
     shots,
     cues,
     quotes,
-    diagrams: overlays.flatMap((o) => o.diagrams ?? []),
+    diagrams: [...(w.diagrams ?? []), ...overlays.flatMap((o) => o.diagrams ?? [])],
     noCaption: overlays.flatMap((o) => o.noCaption ?? []),
     flashes,
     plateDrawn,
@@ -120,6 +139,6 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
     part: w.part ?? null,
     card: w.card ? { text: w.card.text, title: w.card.title ?? null, from: w.card.from, until: w.card.until, pin: w.card.pin ?? null } : null,
     corner_tag: w.corner_tag ? { text: w.corner_tag.text, from: w.corner_tag.from, until: w.corner_tag.until } : null,
-    ...(last && w.shots.length ? { end: overlays.map((o) => o.end).filter((e) => e !== undefined).pop() ?? w.shots[w.shots.length - 1].to } : {}),
+    ...(last && w.shots.length ? { end: overlays.map((o) => o.end).filter((e) => e !== undefined).pop() ?? w.end ?? w.shots[w.shots.length - 1].to } : {}),
   };
 };
