@@ -195,14 +195,14 @@ Doors (`DOORS`, the objects a `doorway` camera may frame): `kitchen_door`, `livi
 
 ### Set `family_home`
 
-The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.json`). Every room is frozen.
+The Lil Bro Files house. Its source is the read-only furniture library `channels/roblox-family/sets/family-home/` (`Family Home.blend`, `layout.json`); `src/cf/rbx/blender/family_home.py` builds from it the set the episode builder uses, `channels/roblox-family/sets/family_home/` (`family_home.blend`, `manifest.json`, previews). Change the set only through that builder, never in the source folder. Every room is frozen.
 
 | Room | Marks | Slots | Objects: states (rest state first) | Screens |
 |---|---|---|---|---|
 | `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening` | `tv_cabinet_top` | `lounge_passage`: `open`, `closed` | `tv` |
 | `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening` | `desk_top` | `lil_door`: `open`, `closed` | |
 | `kitchen` | `kitchen_door`, `sink`, `seat_big`, `seat_lil`, `seat_mom`, `seat_dad` | `place_big`, `place_lil`, `place_mom`, `place_dad`, `table_center`, `sink_counter`, `counter_top` | `kitchen_door`: `open`, `closed` | |
-| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door` | | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`: `open`, `closed` | |
+| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`, `bath_door` | | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`, `bath_door`: `open`, `closed` | |
 | `mom` | `mom_door`, `easel`, `window`, `center` | `drawing_table_top` | `mom_door`: `open`, `closed` | `canvas` |
 | `big` | `big_door`, `desk_chair`, `hoop`, `center` | `desk_top`, `hoop_rim` | `big_door`: `open`, `closed`; `desk_chair`: `rest`, `spin`; `hoop_net`: `still`, `swish` | |
 | `dad` | `dad_door`, `turntable`, `deck_side`, `center` | `listening_desk_top`, `lp` | `dad_door`: `open`, `closed`; `lp`: `stopped`, `spinning` | |
@@ -221,7 +221,7 @@ The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.jso
   - `lp`: the record itself. The `lp` slot turns with the `lp` object, so a prop placed there rides the spin.
 
   A prop that sits on another prop, such as the cloche on a plate or the controller in the paint tray, uses `on` (Prop), not a slot.
-- **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`) and `tv_room_opening` (`living`, `lil`). A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
+- **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`), `tv_room_opening` (`living`, `lil`) and `bath_door` (`hall` only). `bath_door` is the door at the far end of the hall, in the middle of the hall's `wide`; the bath behind it is no room of the set, only a backdrop the builder furnishes so that the open door shows it, and its mark `bath_door` is the floor spot in the doorway, facing into the hall (180; give `facing: 0` to stand knocking). A character goes into the bath by a path to the mark and on with `pos` points past it. A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
 - **Objects.** `desk_chair` `spin` turns the desk chair about its yaw, `lp` `spinning` turns the record, and `hoop_net` `swish` plays the net's swish.
 - **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
   - **Default.** Each surface's default picture is `screens.<surface>.default` in the room's entry of the set manifest (a path relative to the manifest), which the set lane provides. A shot shows the default on a surface until its first `screens` entry for it, and all shot long when it has none.
@@ -240,7 +240,7 @@ The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.jso
 
 ## Room manifest
 
-The house lane publishes the rooms in `~/Movies/content-factory/channels/roblox-family/sets/manifest.json`, schema `cf-rbx-house/1`, next to `house.blend`. The `family_home` set gets its own manifest of the same shape, `sets/family-home/manifest.json`, next to `Family Home.blend` (`cf.rbx.timing.SET_MANIFESTS`). The episode builder reads the room's names from this file; `episode.py` freezes the names, and the manifest carries the geometry. Coordinates and angles follow the Conventions above.
+The house lane publishes the rooms in `~/Movies/content-factory/channels/roblox-family/sets/manifest.json`, schema `cf-rbx-house/1`, next to `house.blend`. The `family_home` set gets its own manifest of the same shape, `sets/family_home/manifest.json`, next to `family_home.blend` (`cf.rbx.timing.SET_MANIFESTS`), both written by `src/cf/rbx/blender/family_home.py` from the read-only source in `sets/family-home/`. The episode builder reads the room's names from this file; `episode.py` freezes the names, and the manifest carries the geometry. Coordinates and angles follow the Conventions above.
 
 Top level: `schema` (`"cf-rbx-house/1"`), `set` (`"house"`), `blend` (the .blend file, relative to the manifest), `coordinates` (a plain-words statement of the conventions), `scale` (`character_height_m` and the stud size), `picture_size` (`[1080, 1290]`), `sources` (licence and URL of every asset source), and `rooms`.
 

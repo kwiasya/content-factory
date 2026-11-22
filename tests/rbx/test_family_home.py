@@ -127,6 +127,8 @@ def test_door_apertures_face_into_each_room(manifest):
                 mark = entry["floor_marks"][name]["location"]
                 assert mark == pytest.approx([x + 0.2 * nx, y + 0.2 * ny, 0], abs=1e-6)
                 other = next(r for r in door["rooms"] if r != room)
+                if other not in rooms:
+                    continue
                 reverse = rooms[other]["doors"][name]["aperture"]
                 assert reverse["normal"] == [-nx, -ny, 0]
                 world = [a + b for a, b in zip(aperture["centre"], entry["plan_origin"])]
@@ -250,3 +252,15 @@ def test_append_each_room_and_move_record_slot(manifest, tmp_path):
         timeout=180,
     )
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-3000:]
+
+
+def test_the_hall_ends_on_the_bath_door(manifest):
+    hall = manifest["rooms"]["hall"]
+    door = hall["doors"]["bath_door"]
+    assert door["rooms"] == ["bath", "hall"] and door["marks"] == {"hall": "bath_door"}
+    assert door["aperture"]["normal"] == [0, -1, 0]
+    assert hall["objects"]["bath_door"]["states"] == ["open", "closed"]
+    x, y, _ = hall["floor_marks"]["bath_door"]["location"]
+    assert hall["floor_marks"]["bath_door"]["facing_deg"] == 180
+    assert abs(x) < 0.1 and y > 6
+    assert hall["cameras"][hall["doorways"]["bath_door"]]["door"] == "bath_door"

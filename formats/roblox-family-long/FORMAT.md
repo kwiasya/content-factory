@@ -49,4 +49,4 @@ There is no title card, no captions, no stickers and no end card; the YouTube en
 
 ## Files per Video
 
-As in `roblox-family`: `brief.md`, `beats.md`, `episode.json`, `video.json`, the Asset manifest and `renders/` in `~/Movies/content-factory/videos/<slug>/`, plus `chapters.ffmeta` for YouTube chapters. Series assets live once in `~/Movies/content-factory/channels/roblox-family/` (the Family Home set in `sets/family-home/`).
+As in `roblox-family`: `brief.md`, `beats.md`, `episode.json`, `video.json`, the Asset manifest and `renders/` in `~/Movies/content-factory/videos/<slug>/`, plus `chapters.ffmeta` for YouTube chapters. Series assets live once in `~/Movies/content-factory/channels/roblox-family/` (the Family Home set the builder renders in `sets/family_home/`, built from the read-only source in `sets/family-home/`).

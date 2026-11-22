@@ -37,7 +37,9 @@ DOOR_IDS = {
     "Dad": "dad_door",
     "TV room opening": "tv_room_opening",
     "Front door": "front_door",
+    "Bath": "bath_door",
 }
+BACKDROPS = ("bath",)
 
 MARKS = {
     "living": {
@@ -83,6 +85,7 @@ PAINT = {
     "mom": ("D66548", "EDBA91"),
     "big": ("2E6B9F", "B0C5C9"),
     "dad": ("367E71", "CAB88F"),
+    "bath": ("8FC3C9", "E4EEEE"),
 }
 FOOTPRINTS = {
     "living": ("Lounge sofa", "Corner plant", "Media cabinet"),
@@ -190,13 +193,13 @@ class FamilyHome(house.HouseBuilder):
         self.picture = landscape_picture()
         self.layout = json.loads((source / "layout.json").read_text(encoding="utf-8"))
         with self.bpy.data.libraries.load(str(source / "Family Home.blend"), link=False) as (_, data):
-            data.collections = [r.title() for r in ROOMS] + ["Doors", "Structure"]
+            data.collections = [r.title() for r in ROOMS + BACKDROPS] + ["Doors", "Structure"]
         self.source = {c.name: c for c in data.collections}
         for c in self.source.values():
             self.empty_scene.collection.children.link(c)
         self.bpy.context.view_layer.update()
         self.centres = {}
-        for room in ROOMS:
+        for room in ROOMS + BACKDROPS:
             x0, y0, x1, y1 = self.layout["rooms"][room.title()]
             self.centres[room] = self.Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
         self.specs = {}
@@ -355,9 +358,9 @@ class FamilyHome(house.HouseBuilder):
                 )
         if room not in ("living", "hall"):
             return
-        centre = self.Vector(self.local((-3.90, -2.09, 1.91) if room == "living" else (5, 8.50, 1.91)))
-        right = self.Vector((0, -1, 0) if room == "living" else (1, 0, 0))
-        normal = self.Vector((1, 0, 0) if room == "living" else (0, -1, 0))
+        centre = self.Vector(self.local((-3.90, -2.09, 1.91) if room == "living" else (5.90, 3.37, 1.91)))
+        right = self.Vector((0, -1, 0))
+        normal = self.Vector((1, 0, 0) if room == "living" else (-1, 0, 0))
         up = self.Vector((0, 0, 1))
         scale = 1.24 if room == "living" else 0.83
 
@@ -626,6 +629,22 @@ class FamilyHome(house.HouseBuilder):
                 angles = (0, closed - opened)
             self.movable(name, src.matrix_world.translation, states, [[0, 0, a] for a in angles], [leaf])
 
+    def backdrop(self, room):
+        """Build an interior that is no episode room, only seen through a door from the rooms: the bath behind
+        the hall's bath_door. It has walls, floor, ceiling and the source furniture, and no marks or cameras."""
+        self.room_id = room
+        self.name = f"family_home.{room}"
+        interior = self.interiors[room] = self.bpy.data.collections.new(self.name + ".interior")
+        self.architecture = self.collection(self.name + ".architecture", interior)
+        self.furnishings = self.collection(self.name + ".furnishings", interior)
+        bounds = self.layout["rooms"][room.title()]
+        doors = {name: d for name, d in self.door_data.items() if room.title() in d["rooms"]}
+        self.shell(room, bounds, doors)
+        for src in self.source[room.title()].objects:
+            if src.parent or src.type == "LIGHT" or src.name.endswith(" floor"):
+                continue
+            self.duplicate(src, self.furnishings)
+
     def build_room(self, room):
         """Build a room in daylight with key, fill, saturation, exposure and bloom from the look preset."""
         self.room_id = room
@@ -689,10 +708,7 @@ class FamilyHome(house.HouseBuilder):
         scene.world = self.bpy.data.worlds.new(self.name + ".world")
         self.spec["world"] = scene.world.name
         scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.26, 0.31, 0.38, 1)
-        if hasattr(look, "preset"):
-            look.apply_look(scene, aspect="landscape", practicals=practicals)
-        else:
-            look.apply_look(scene, practicals=practicals)
+        look.apply_look(scene, "day", None, aspect="landscape", practicals=practicals)
         scene.render.resolution_x, scene.render.resolution_y = self.picture["resolution"]
         scene.render.image_settings.file_format = "PNG"
         light_collection = self.collection(self.spec["preview_lighting"], scene.collection)
@@ -708,9 +724,11 @@ class FamilyHome(house.HouseBuilder):
         """
         for room in ROOMS:
             self.build_room(room)
+        for room in BACKDROPS:
+            self.backdrop(room)
         for room in ROOMS:
             adjacent = self.collection(f"family_home.{room}.surroundings", self.roots[room])
-            for other in ROOMS:
+            for other in ROOMS + BACKDROPS:
                 if other == room:
                     continue
                 obj = new_empty(adjacent, f"{room}.view_into.{other}", self.centres[other] - self.centres[room])

@@ -8,7 +8,7 @@ Rules of the long Format. Values live in `style.json`; a number quoted here name
 
 ## Set
 
-The Family Home set, `family_home`, with rooms `living`, `lil`, `kitchen`, `hall`, `mom`, `big` and `dad` (Bath is not used). Its marks, doors, objects and screens are frozen in `docs/rbx-episode.md` (Set `family_home`).
+The Family Home set, `family_home`, with rooms `living`, `lil`, `kitchen`, `hall`, `mom`, `big` and `dad` (the bath is no room: only its door, `bath_door`, at the end of the hall, with the bath seen through it). Its marks, doors, objects and screens are frozen in `docs/rbx-episode.md` (Set `family_home`).
 
 ## Chapters
 

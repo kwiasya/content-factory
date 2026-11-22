@@ -613,7 +613,7 @@ def test_family_home_objects_have_their_states():
     assert ep.SET_OBJECTS["family_home"]["big"]["hoop_net"] == ("still", "swish")
     assert ep.SET_OBJECTS["family_home"]["dad"]["lp"] == ("stopped", "spinning")
     assert set(ep.SET_DOORS["family_home"]["hall"]) == {"lounge_passage", "lil_door", "big_door", "mom_door",
-                                                          "dad_door", "kitchen_door"}
+                                                          "dad_door", "kitchen_door", "bath_door"}
     for door, rooms in ep.FAMILY_HOME_DOORS.items():
         for room in rooms:
             assert (door in ep.FAMILY_HOME_OBJECTS[room]) == (door not in ep.FAMILY_HOME_OPENINGS), (door, room)
@@ -1007,3 +1007,15 @@ def test_dark_is_a_version_2_light(long_doc, doc):
     assert problems(long_doc) == []
     doc["shots"][0]["light"] = "dark"
     has(doc, "s01", "light 'dark' is not one of day, night")
+
+
+def test_the_bath_door_is_a_hall_door_with_its_mark(long_doc):
+    shot = long_doc["shots"][2]
+    shot.update(room="hall", camera="doorway", door="bath_door",
+                set_state=[{"object": "bath_door", "state": "closed", "at": 0},
+                           {"object": "bath_door", "state": "open", "at": 40}])
+    shot["cast"] = [dict(shot["cast"][0], mark="bath_door", facing=0)]
+    shot.pop("props", None)
+    shot.pop("screens", None)
+    assert problems(long_doc) == []
+    assert ep.SET_DOORS["family_home"]["hall"][-1] == "bath_door"

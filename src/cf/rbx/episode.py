@@ -122,13 +122,14 @@ FAMILY_HOME_DOORS = {
     "dad_door": ("hall", "dad"),
     "kitchen_door": ("kitchen", "hall"),
     "tv_room_opening": ("living", "lil"),
+    "bath_door": ("hall",),
 }
 FAMILY_HOME_OPENINGS = ("tv_room_opening",)
 FAMILY_HOME_MARKS = {
     "living": ("keepaway", "sofa_arm", "sofa", "rug", "lounge_passage", "tv_room_opening"),
     "lil": ("desk", "arrives", "lil_door", "tv_room_opening"),
     "kitchen": ("kitchen_door", "sink", "seat_big", "seat_lil", "seat_mom", "seat_dad"),
-    "hall": ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door", "dad_door"),
+    "hall": ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door", "dad_door", "bath_door"),
     "mom": ("mom_door", "easel", "window", "center"),
     "big": ("big_door", "desk_chair", "hoop", "center"),
     "dad": ("dad_door", "turntable", "deck_side", "center"),
@@ -138,7 +139,7 @@ FAMILY_HOME_OBJECTS = {
     "lil": {"lil_door": DOOR_STATES},
     "kitchen": {"kitchen_door": DOOR_STATES},
     "hall": {door: DOOR_STATES for door in ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door",
-                                            "dad_door")},
+                                            "dad_door", "bath_door")},
     "mom": {"mom_door": DOOR_STATES},
     "big": {"big_door": DOOR_STATES, "desk_chair": ("rest", "spin"), "hoop_net": ("still", "swish")},
     "dad": {"dad_door": DOOR_STATES, "lp": ("stopped", "spinning")},
