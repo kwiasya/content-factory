@@ -369,3 +369,52 @@ def test_a_listed_prop_hides_the_sets_own_copy_for_the_shot(tmp_path):
     r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
     assert r == {"family_home.living.DualSense": [True, True], "family_home.living.PS5": [False, False]}
     assert "WARN set_copy s9: family_home.lil.Lime RC truck is not in the set" in run.stdout
+
+
+FLIP_SCRIPT = """
+import json
+import bpy
+from mathutils import Matrix, Vector
+from cf.rbx.blender.clock import bf
+from cf.rbx.blender.props import stage_prop
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+tray = bpy.data.objects.new("prop.tray", None)
+scene.collection.objects.link(tray)
+tray.location = (1.0, 2.0, 0.5)
+pad = bpy.data.objects.new("prop.pad", None)
+scene.collection.objects.link(pad)
+bpy.ops.mesh.primitive_cube_add(size=1, location=(4.0, 4.0, 2.03), scale=(0.2, 0.1, 0.06))
+body = bpy.context.object
+bpy.context.view_layer.update()
+pad.location = (5.0, 5.0, 3.0)
+world = Matrix.Translation((-4.0, -4.0, -2.0)) @ body.matrix_world
+body.parent = pad
+body.matrix_parent_inverse = Matrix.Identity(4)
+body.matrix_basis = world
+stage_prop(pad, {"id": "pad", "states": [{"at": 0, "on": "tray", "visible": False},
+                                         {"at": 29, "on": "tray", "rotation_deg": [180, 0, 0]}]},
+           {}, {}, {}, start=0, carriers={"tray": (tray, (0.0, 0.0, 0.02))})
+scene.frame_set(bf(34))
+corners = [body.matrix_world @ Vector(c) for c in body.bound_box]
+lo = [min(c[i] for c in corners) for i in range(3)]
+hi = [max(c[i] for c in corners) for i in range(3)]
+up = pad.matrix_world.to_quaternion() @ Vector((0, 0, 1))
+print("RESULT" + json.dumps({"lo": lo, "hi": hi, "up_z": up.z, "shown": not body.hide_render}))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_a_carried_prop_turned_face_down_rests_on_the_carry_point(tmp_path):
+    script = tmp_path / "flip.py"
+    script.write_text(FLIP_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert r["shown"] and r["up_z"] == pytest.approx(-1.0, abs=1e-3)
+    assert r["lo"][2] == pytest.approx(0.52, abs=1e-3) and r["hi"][2] == pytest.approx(0.58, abs=1e-3)
+    assert (r["lo"][0] + r["hi"][0]) / 2 == pytest.approx(1.0, abs=1e-3)
+    assert (r["lo"][1] + r["hi"][1]) / 2 == pytest.approx(2.0, abs=1e-3)

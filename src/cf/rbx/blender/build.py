@@ -287,7 +287,8 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
         placement = plan.room_camera(room["cameras"][preset], tuple(picture_size))
         if shot["camera"] == "wide" and rigs:
             width, height = picture_size
-            points = cast_points(scene, rigs, start, shot["frames"], props=objects.values()) + exit_points(shot, room)
+            fitted = [obj for prop_id, obj in objects.items() if prop_id in plan.wide_props(shot)]
+            points = cast_points(scene, rigs, start, shot["frames"], props=fitted) + exit_points(shot, room)
             placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
                                    sights=sampled["sights"])
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()

@@ -168,3 +168,16 @@ def test_spin_keys_turn_a_spinning_object_each_frame_and_hold_where_it_stops():
     assert lp[1] == pytest.approx(math.tau * LP_RPS / 30)
     assert lp[39] - lp[38] < 0.1 * lp[1]
     assert plan.spin_keys({"frames": 10}, 30) == {}
+
+
+def test_a_wide_fits_props_the_cast_holds_wears_or_carries_and_props_on_a_path_not_parked_ones():
+    shot = {"props": [
+        {"id": "dualsense", "held_by": "big_bro", "hand": "both"},
+        {"id": "ps5", "slot": "tv_cabinet_top"},
+        {"id": "rc_truck", "mark": "lounge_passage", "facing": 90},
+        {"id": "transmitter", "states": [{"at": 0, "mark": "rug"}, {"at": 9, "worn_by": "dad", "spot": "belt"}]},
+        {"id": "toy", "pos": [0, 0], "vehicle": True, "path": [{"pos": [1, 0], "at": 5}]},
+        {"id": "cup", "states": [{"at": 0, "on": "toy"}]},
+        {"id": "plate", "on": "ps5"},
+    ]}
+    assert plan.wide_props(shot) == {"dualsense", "transmitter", "toy", "cup"}

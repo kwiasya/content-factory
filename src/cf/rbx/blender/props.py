@@ -161,6 +161,27 @@ def _two_hands(obj, rigs, hands, hand_grips):
     return pair
 
 
+def _turned_rest(obj, carry, turn):
+    """Where a carried prop's root goes so that, turned by turn (XYZ radians), the model turns
+    about its bounding-box centre and its new bottom centre rests on carry; carry itself for a
+    root without meshes."""
+    from mathutils import Euler, Vector
+
+    corners = []
+    for part in obj.children_recursive:
+        if part.type != "MESH":
+            continue
+        local, up = part.matrix_parent_inverse @ part.matrix_basis, part.parent
+        while up is not obj:
+            local, up = up.matrix_parent_inverse @ up.matrix_basis @ local, up.parent
+        corners += [local @ Vector(c) for c in part.bound_box]
+    if not corners:
+        return tuple(carry)
+    turned = [Euler(turn, "XYZ").to_matrix() @ c for c in corners]
+    middle = [(min(c[i] for c in turned) + max(c[i] for c in turned)) / 2 for i in range(2)]
+    return (carry[0] - middle[0], carry[1] - middle[1], carry[2] - min(c.z for c in turned))
+
+
 def _rotation(degrees) -> tuple[float, float, float]:
     return tuple(math.radians(a) for a in degrees)
 
@@ -196,7 +217,7 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
     zero when the prop is not held. Two hands (hand both, or with) copy the first
     hand's grip and sit halfway to the second's. Carriers map prop ids to (root,
     carry point in the root's space): an on state rides there, turned by its
-    rotation_deg. Spots map (handle, spot) to an offset in the wearer's Hips bone
+    rotation_deg about the model's bounding-box centre with its new bottom on the carry point. Spots map (handle, spot) to an offset in the wearer's Hips bone
     space (spot_offset). A floor prop with facing turns to it, its nose nose_deg (a heading,
     as facing) from the model's +Y; with a path, the root
     is keyed on each of the shot's frames, and a vehicle faces the leg it drives
@@ -246,6 +267,8 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
         elif link and link[0] == "on":
             offset = carriers[state["on"]][1] or (0.0, 0.0, 0.0)
             turn = _rotation(state.get("rotation_deg", (0, 0, 0)))
+            if "rotation_deg" in state:
+                offset = _turned_rest(obj, offset, turn)
         elif link and link[0] == "worn":
             offset = spots[(state["worn_by"], state["spot"])]
         elif link:
