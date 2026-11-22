@@ -1000,3 +1000,10 @@ def test_pov_card_constants_are_the_long_format_tokens():
     card = ep.format_style("roblox-family-long")["pov_card"]
     assert (tuple(card["frames"]), card["max_words"], tuple(card["emoji"])) == (
         ep.POV_CARD_FRAMES, ep.POV_MAX_WORDS, ep.TITLE_EMOJI)
+
+
+def test_dark_is_a_version_2_light(long_doc, doc):
+    long_doc["shots"][0]["light"] = "dark"
+    assert problems(long_doc) == []
+    doc["shots"][0]["light"] = "dark"
+    has(doc, "s01", "light 'dark' is not one of day, night")

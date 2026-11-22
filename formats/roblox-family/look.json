@@ -26,6 +26,22 @@
     "face_fill": { "kind": "area", "power_watts": 20, "size_m": 0.5, "lift_m": 0.25 },
     "world_strength": 0.65,
     "shadows": "soft",
+    "dark": {
+      "key_strength_ratio": 0.08,
+      "key_tint": "#5878FF",
+      "fill_strength_ratio": 0.17,
+      "fill_tint": "#5070F5",
+      "world_strength": 0.08,
+      "lamps_on": false,
+      "emission_ratio": 0.05,
+      "window": {
+        "strength": 0.9,
+        "tint": "#2C4290"
+      },
+      "saturation_ratio": 0.6,
+      "face_fill_watts": 9,
+      "hands_fill_watts": 18
+    },
     "night": {
       "key_strength_ratio": 0.18,
       "world_strength": 0.15,

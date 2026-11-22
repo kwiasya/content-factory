@@ -15,6 +15,7 @@ _LIGHT_TAG = "cf_rbx_look_light"
 
 WINDOW_MATERIAL = "window_exterior"
 WINDOW_TINT = "cf_window_tint"
+_EMISSION_TAG = "cf_rbx_emission"
 
 
 def load_preset(path: Path | str = LOOK_PATH) -> dict:
@@ -48,7 +49,7 @@ def hex_rgb(value: str) -> tuple[float, float, float]:
 
 
 def light_rig(lighting: dict, light: str = "day") -> dict:
-    """Resolve key, fill, practical and world settings for a shot's day or night light."""
+    """Resolve key, fill, practical and world settings for a shot's day, night or dark light."""
     if light not in LIGHTS:
         raise ValueError(f"unknown Roblox family light: {light!r}")
     fill = lighting["fill"]
@@ -59,9 +60,10 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         "lamps_on": False,
         "window": {"strength": 1.0, "tint": (1.0, 1.0, 1.0)},
         "saturation_ratio": 1.0,
+        "emission_ratio": 1.0,
     }
-    if light == "night":
-        night = lighting["night"]
+    if light in ("night", "dark"):
+        night = lighting[light]
         rig["key"] = {"energy": rig["key"]["energy"] * night["key_strength_ratio"], "color": hex_rgb(night["key_tint"])}
         rig["fill"] = {"energy": rig["fill"]["energy"] * night["fill_strength_ratio"],
                        "color": hex_rgb(night["fill_tint"])}
@@ -69,12 +71,15 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         rig["lamps_on"] = night["lamps_on"]
         rig["window"] = {"strength": night["window"]["strength"], "tint": hex_rgb(night["window"]["tint"])}
         rig["saturation_ratio"] = night["saturation_ratio"]
+        rig["emission_ratio"] = night.get("emission_ratio", 1.0)
     return rig
 
 
 def fill_power(lighting: dict, light: str = "day", *, hands: bool = False) -> float:
-    """Watts of the camera fill: the face fill, dimmed by the night fill ratio at night,
-    where a pov_hands shot takes the night hands fill instead."""
+    """Watts of the camera fill: the face fill, dimmed by the night fill ratio at night and set by the
+    dark face fill in the dark, where a pov_hands shot takes the hands fill of that light instead."""
+    if light == "dark":
+        return lighting["dark"]["hands_fill_watts" if hands else "face_fill_watts"]
     if light != "night":
         return lighting["face_fill"]["power_watts"]
     if hands:
@@ -103,6 +108,28 @@ def _window(window: dict) -> None:
             links.new(tint.outputs["Vector"], color)
         tint.inputs[1].default_value = window["tint"]
         emission.inputs["Strength"].default_value = window["strength"]
+
+
+def _emission(ratio: float) -> None:
+    """Scale the set's self-lit paint (a Principled BSDF's emission: ceiling panels, wall glow) by the light's
+    emission ratio, from the strength it was built with; window views and screens keep their own emission."""
+    import bpy
+
+    for material in bpy.data.materials:
+        if material.node_tree is None or WINDOW_MATERIAL in material.name:
+            continue
+        for node in material.node_tree.nodes:
+            if node.type != "BSDF_PRINCIPLED":
+                continue
+            strength = node.inputs["Emission Strength"]
+            if strength.is_linked:
+                continue
+            key = f"{_EMISSION_TAG}.{node.name}"
+            if key not in material:
+                if not strength.default_value:
+                    continue
+                material[key] = strength.default_value
+            strength.default_value = material[key] * ratio
 
 
 def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False):
@@ -138,11 +165,12 @@ def apply_look(scene, light: str, fps: int | None, aspect: str = "vertical", *,
     WebP quality 100 selects Blender's lossless encoder. Preview renders use a
     quarter of each picture dimension. Origin is the active room's floor centre
     in world metres. Call again after switching rooms to move the lights,
-    and before each shot with its light, day or night. At night the key and fill
+    and before each shot with its light: day, night or dark. At night the key and fill
     dim and turn a greyish blue, the picture loses saturation by the night
     saturation_ratio, the window views darken to the night tint, and the warm
     practical lamp plus the given practicals
-    (the room's own lamp lights) render; by day they are hidden.
+    (the room's own lamp lights) render; by day they are hidden. In the dark every lamp stays hidden, the key
+    and fill turn a weak moonlit blue and the set's self-lit paint dims by the dark emission_ratio.
     Existing scene effects are kept in the stack. A custom world shader controls
     its own brightness unless a Background feeds the active World Output directly.
     """
@@ -182,6 +210,7 @@ def apply_look(scene, light: str, fps: int | None, aspect: str = "vertical", *,
     rig = light_rig(look["lighting"], light)
     _lighting(scene, look["lighting"], origin, rig, practicals)
     _window(rig["window"])
+    _emission(rig["emission_ratio"])
     _compositor(scene, look["saturation"] * rig["saturation_ratio"], look["bloom"])
     return scene
 

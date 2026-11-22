@@ -467,3 +467,24 @@ def test_wide_spread_leaves_out_points_behind_the_camera():
     plan = {"location": (0.0, 0.0, 1.0), "target": (0.0, 1.0, 1.0), "lens": 18.0}
     assert wide_spread(plan, [(0.5, 2.0, 1.0), (0.0, -1.0, 1.0)], 1.0) == pytest.approx((0.25, 0.25, 0.0, 0.0))
     assert all(math.isinf(v) for v in wide_spread(plan, [(0.0, -1.0, 1.0)], 1.0))
+
+
+def test_dark_turns_every_lamp_off_and_lights_the_room_by_moonlight():
+    lighting = load_preset()["lighting"]
+    night, dark = light_rig(lighting, "night"), light_rig(lighting, "dark")
+    assert not dark["lamps_on"]
+    assert dark["key"]["energy"] < night["key"]["energy"]
+    assert dark["world_strength"] <= night["world_strength"]
+    for role in ("key", "fill"):
+        r, g, b = dark[role]["color"]
+        assert b > g > r
+    assert dark["saturation_ratio"] < 1.0
+    assert dark["window"]["tint"][2] > dark["window"]["tint"][0]
+    assert light_rig(lighting)["emission_ratio"] == night["emission_ratio"] == 1.0
+    assert dark["emission_ratio"] < 0.2
+
+
+def test_faces_stay_readable_in_the_dark():
+    lighting = load_preset()["lighting"]
+    assert fill_power(lighting, "dark") >= fill_power(lighting, "night")
+    assert fill_power(lighting, "dark", hands=True) >= fill_power(lighting, "dark")

@@ -164,7 +164,8 @@ SET_DOORS = {
 SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS}
 SET_STATE_TWEEN_S = 0.2
 POS_FACING_DEG = 180
-LIGHTS = ("day", "night")
+LIGHTS = ("day", "night", "dark")
+LIGHTS_V1 = LIGHTS[:2]
 
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
 CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
@@ -671,7 +672,7 @@ def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -
     sets = tuple(SETS) if c.v2 else ("house",)
     if c.enum(shot, "set", sets, where) and c.enum(shot, "room", SETS[shot["set"]], where):
         room = shot["room"]
-    c.enum(shot, "light", LIGHTS, where)
+    c.enum(shot, "light", LIGHTS if c.v2 else LIGHTS_V1, where)
     c.notes(shot, "notes", where)
     if "hold" in shot and not (isinstance(shot["hold"], str) and shot["hold"].strip()):
         c.bad(where, "hold must give the reason for the long hold")
