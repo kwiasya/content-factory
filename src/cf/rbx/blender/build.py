@@ -59,7 +59,7 @@ from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
 from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
-from cf.rbx.blender.sets import append_room
+from cf.rbx.blender.sets import append_room, practical_objects
 from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, make_camera,
                                   plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import episode_path as episode_file, load, screen_image, validate
@@ -328,7 +328,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     fps = episode["fps"]
     aspect = episode.get("aspect", "vertical")
     room = append_room(scene, shot["set"], shot["room"])
-    apply_look(scene, fps=fps, light=shot.get("light", "day"), aspect=aspect, practicals=room.get("practicals", ()))
+    apply_look(scene, fps=fps, light=shot.get("light", "day"), aspect=aspect, practicals=practical_objects(room))
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
     rigs, characters, switches = {}, {}, []
     for entry in shot["cast"]:
