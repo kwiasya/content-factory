@@ -47,8 +47,9 @@ MARKS = {
         "sofa_arm": (-2.48, -2.94, 45),
         "sofa": (-2.72, -2.04, 270),
         "rug": (-0.63, -1.76, 315),
+        "living_switch": (3.50, -1.70, 270),
     },
-    "lil": {"desk": (1.19, 2.12, 0), "arrives": (1.48, 1.34, 180)},
+    "lil": {"desk": (1.19, 2.12, 0), "arrives": (1.48, 1.34, 180), "lil_switch": (3.50, 2.05, 270)},
     "hall": {},
     "kitchen": {
         "sink": (-1.24, 7.06, 0),
@@ -64,6 +65,7 @@ MARKS = {
 SLOTS = {
     "living": {"tv_cabinet_top": (-1.46, -0.37, 0.514)},
     "lil": {"desk_top": (1.47, 2.76, 0.80)},
+    "hall": {"shoe_bench_top": (4.48, -0.47, 0.664)},
     "kitchen": {
         "place_big": (-0.22, 5.27, 0.77),
         "place_lil": (0.92, 5.27, 0.77),
@@ -87,6 +89,7 @@ PAINT = {
     "dad": ("367E71", "CAB88F"),
     "bath": ("8FC3C9", "E4EEEE"),
 }
+SWITCHES = {"lil": {"lil_switch": (3.924, 2.05, 0.82)}, "living": {"living_switch": (3.924, -1.70, 0.82)}}
 FOOTPRINTS = {
     "living": ("Lounge sofa", "Corner plant", "Media cabinet"),
     "lil": ("Bed", "Bookcase", "Desk top", "Desk chair", "Lil wardrobe"),
@@ -404,6 +407,17 @@ class FamilyHome(house.HouseBuilder):
             self.material("print_foreground", "E3995C"),
         )
 
+    def switches(self, room):
+        """Hang a light switch plate on the wall beside the door, at Lil's reach, for each switch mark."""
+        toggle = self.material("switch_toggle", "D9CFC0")
+        for mark, (x, y, z) in SWITCHES.get(room, {}).items():
+            centre = self.local((x, y, z))
+            self.box("switch", centre, (0.012, 0.08, 0.12), self.ivory, collection=self.architecture,
+                     name=f"{self.name}.switch.{mark}")
+            self.box("toggle", self.local((x - 0.012, y, z)), (0.014, 0.022, 0.04), toggle,
+                     collection=self.architecture, name=f"{self.name}.switch.{mark}.toggle")
+            self.spec["switches"][mark] = {"object": f"{self.name}.switch.{mark}", "centre": centre}
+
     def screen(self, name, bottom_left, width, height):
         x, y, z = self.local(bottom_left)
         mat = self.material(self.room_id + "_" + name + "_screen", "101010")
@@ -626,7 +640,7 @@ class FamilyHome(house.HouseBuilder):
                 angles = (0, -90)
             else:
                 states = FAMILY_HOME_OBJECTS[room][name]
-                angles = (0, closed - opened)
+                angles = tuple(0 if state == "open" else closed - opened for state in states)
             self.movable(name, src.matrix_world.translation, states, [[0, 0, a] for a in angles], [leaf])
 
     def backdrop(self, room):
@@ -673,6 +687,7 @@ class FamilyHome(house.HouseBuilder):
             "slots": {},
             "footprints": {},
             "screens": {},
+            "switches": {},
             "doors": {},
             "doorways": {},
             "objects": {},
@@ -695,6 +710,7 @@ class FamilyHome(house.HouseBuilder):
             }
         self.shell(room, bounds, doors)
         self.house_finishes(room)
+        self.switches(room)
         self.furnish(room)
         self.anchors(room, doors)
         self.door_leaves(room, doors)

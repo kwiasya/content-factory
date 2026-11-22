@@ -740,6 +740,7 @@ def test_family_home_slots(long_doc):
     assert ep.FAMILY_HOME_SLOTS == {
         "living": ("tv_cabinet_top",),
         "lil": ("desk_top",),
+        "hall": ("shoe_bench_top",),
         "kitchen": ("place_big", "place_lil", "place_mom", "place_dad", "table_center", "sink_counter",
                     "counter_top"),
         "mom": ("drawing_table_top",),
@@ -943,6 +944,10 @@ def compilation(long_doc):
     shots[3].update(frames=130, inserts=[{"type": "pov_card", "at": 0, "frames": 54, "text": POV_2}])
     for k, shot in enumerate(shots):
         shot["chapter"] = "g01" if k < 3 else "g02"
+    for shot in (shots[0], shots[3]):
+        for entry in shot["cast"]:
+            entry.pop("pose", None)
+            entry.update(clip="idle", faces=entry["faces"][:1])
     return long_doc
 
 
@@ -1019,3 +1024,65 @@ def test_the_bath_door_is_a_hall_door_with_its_mark(long_doc):
     shot.pop("screens", None)
     assert problems(long_doc) == []
     assert ep.SET_DOORS["family_home"]["hall"][-1] == "bath_door"
+    assert ep.FAMILY_HOME_OBJECTS["hall"]["bath_door"] == ("closed", "open")
+    assert all(states == ("open", "closed") for room in ep.FAMILY_HOME_OBJECTS.values()
+               for door, states in room.items() if door in ep.FAMILY_HOME_DOORS and door != "bath_door")
+
+
+def test_a_prop_sits_on_the_shoe_bench(long_doc):
+    shot = long_doc["shots"][2]
+    shot.update(room="hall", camera="wide", props=[{"id": "router", "slot": "shoe_bench_top"}])
+    shot["cast"] = [dict(shot["cast"][0], mark="bath_door")]
+    shot.pop("screens", None)
+    assert problems(long_doc) == []
+
+
+def test_lil_stands_at_the_light_switches(long_doc):
+    living = long_doc["shots"][2]
+    living.pop("props", None)
+    living["cast"] = [dict(living["cast"][0], role="lil_bro", mark="living_switch")]
+    lil = long_doc["shots"][3]
+    lil.update(room="lil", camera="wide")
+    lil["cast"] = [dict(lil["cast"][0], role="lil_bro", mark="lil_switch")]
+    lil.pop("props", None)
+    lil.pop("screens", None)
+    assert problems(long_doc) == []
+
+
+def warnings(d):
+    return ep.validate(d).warnings
+
+
+def test_nothing_starts_under_a_pov_card_but_the_idle_at_frame_0(long_doc):
+    doc = compilation(long_doc)
+    first = doc["shots"][0]
+    first.pop("props", None)
+    first.pop("screens", None)
+    first["cast"] = [dict(first["cast"][0], clip="idle", faces=[{"key": "neutral", "at": 0}])]
+    clean = warnings(doc)
+    assert not any("pov_card" in w for w in clean), clean
+    first["cast"][0]["clip"] = "sit_idle"
+    assert warnings(doc) == clean
+    del first["cast"][0]["clip"]
+    first["cast"][0]["pose"] = "idle"
+    assert warnings(doc) == clean
+    del first["cast"][0]["pose"]
+    first["cast"][0]["clip"] = "run"
+    first["cast"][0]["faces"].append({"key": "shocked", "at": 30})
+    first["impulse"] = {"kind": "shake", "at": 59}
+    first["set_state"] = [{"object": "lounge_passage", "state": "closed", "at": 0},
+                          {"object": "lounge_passage", "state": "open", "at": 12}]
+    first["inserts"].append({"type": "time_card", "at": 10, "frames": 20, "text": "later"})
+    found = [w for w in warnings(doc) if w not in clean]
+    for fragment in ("cast[0] lil_bro: clip 'run' plays from frame 0", "cast[0] lil_bro: faces[1] at 30",
+                     "impulse at 59", "set_state[1] at 12", "inserts[1] at 10"):
+        assert any(fragment in w and "under the pov_card (frames 0-59)" in w for w in found), (fragment, found)
+    assert len(found) == 5, found
+    first["cast"][0]["clip"] = [{"clip": "idle", "at": 0}, {"clip": "run", "at": 60}]
+    first["cast"][0]["faces"][1]["at"] = 60
+    first["impulse"]["at"] = 60
+    first["set_state"][1]["at"] = 60
+    first["inserts"][1]["at"] = 60
+    assert warnings(doc) == clean
+    first["cast"][0]["clip"][1]["at"] = 59
+    assert any("clip[1] 'run' at 59" in w for w in warnings(doc)), warnings(doc)

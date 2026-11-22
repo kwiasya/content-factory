@@ -110,6 +110,7 @@ When an episode has `chapters`, every shot names one, the shots run through the 
 - each chapter shows exactly one `pov_card` insert (Insert), at frame 0 of its first shot. A `pov_card` on frame 0 of the episode is fine;
 - a `chapter_card` is a problem, and so is a `pov_card` outside a compilation;
 - the first shot need not be a `face_xcu`: the episode opens on the first gag's card.
+- nothing starts under a card: in a shot with a `pov_card`, a face key, a clip, a `set_state`, another insert or the impulse that starts before the card's last frame is over warns. Only frame 0 may hold the starting faces and set states, and a cast entry plays an idle clip (`idle` or a clip ending in `_idle`) or a `pose` from frame 0; the action starts on the card's end.
 
 ```json
 {
@@ -199,17 +200,18 @@ The Lil Bro Files house. Its source is the read-only furniture library `channels
 
 | Room | Marks | Slots | Objects: states (rest state first) | Screens |
 |---|---|---|---|---|
-| `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening` | `tv_cabinet_top` | `lounge_passage`: `open`, `closed` | `tv` |
-| `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening` | `desk_top` | `lil_door`: `open`, `closed` | |
+| `living` | `keepaway`, `sofa_arm`, `sofa`, `rug`, `lounge_passage`, `tv_room_opening`, `living_switch` | `tv_cabinet_top` | `lounge_passage`: `open`, `closed` | `tv` |
+| `lil` | `desk`, `arrives`, `lil_door`, `tv_room_opening`, `lil_switch` | `desk_top` | `lil_door`: `open`, `closed` | |
 | `kitchen` | `kitchen_door`, `sink`, `seat_big`, `seat_lil`, `seat_mom`, `seat_dad` | `place_big`, `place_lil`, `place_mom`, `place_dad`, `table_center`, `sink_counter`, `counter_top` | `kitchen_door`: `open`, `closed` | |
-| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`, `bath_door` | | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`, `bath_door`: `open`, `closed` | |
+| `hall` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`, `bath_door` | `shoe_bench_top` | `lounge_passage`, `lil_door`, `kitchen_door`, `mom_door`, `big_door`, `dad_door`: `open`, `closed`; `bath_door`: `closed`, `open` | |
 | `mom` | `mom_door`, `easel`, `window`, `center` | `drawing_table_top` | `mom_door`: `open`, `closed` | `canvas` |
 | `big` | `big_door`, `desk_chair`, `hoop`, `center` | `desk_top`, `hoop_rim` | `big_door`: `open`, `closed`; `desk_chair`: `rest`, `spin`; `hoop_net`: `still`, `swish` | |
 | `dad` | `dad_door`, `turntable`, `deck_side`, `center` | `listening_desk_top`, `lp` | `dad_door`: `open`, `closed`; `lp`: `stopped`, `spinning` | |
 
-- **Marks.** A mark named like a door (`lil_door`, `tv_room_opening`) is the floor spot in that doorway, on the side of the room that lists it. `keepaway` is `layout.json`'s `Big.keepaway`, `arrives` its `Lil.arrives`, `desk` the floor in front of `Desk.ps5`, `turntable` the floor in front of `Listening.desk`, `easel` the floor in front of `Drawing.table`, and the four `seat_*` marks are the dining chairs. `window` in `mom` is the posing spot by the window, and `deck_side` in `dad` is the side of the listening desk.
-- **Slots** (`FAMILY_HOME_SLOTS`), for the props on furniture in `lbf-long-01`:
+- **Marks.** A mark named like a door (`lil_door`, `tv_room_opening`) is the floor spot in that doorway, on the side of the room that lists it. `keepaway` is `layout.json`'s `Big.keepaway`, `arrives` its `Lil.arrives`, `desk` the floor in front of `Desk.ps5`, `turntable` the floor in front of `Listening.desk`, `easel` the floor in front of `Drawing.table`, `lil_switch` and `living_switch` the spots in front of the light switch plates (`lil`: on the wall beside `lil_door`; `living`: on the wall beside `lounge_passage`), facing the plate (270) at a reach for Lil's `interact`, and the four `seat_*` marks are the dining chairs. `window` in `mom` is the posing spot by the window, and `deck_side` in `dad` is the side of the listening desk.
+- **Slots** (`FAMILY_HOME_SLOTS`), for the props on furniture in `lbf-long-01` and `lbf-long-02`:
   - `tv_cabinet_top`: the media cabinet, where the console and the game case sit;
+  - `shoe_bench_top`: the seat of the hall's shoe bench, where the router sits;
   - `desk_top`: in `lil`, Lil's desk with the RC truck and the transmitter; in `big`, Big's desk;
   - `place_big`, `place_lil`, `place_mom`, `place_dad`: the dining table's place settings, where the plates go;
   - `table_center`: the middle of the dining table;
@@ -221,7 +223,7 @@ The Lil Bro Files house. Its source is the read-only furniture library `channels
   - `lp`: the record itself. The `lp` slot turns with the `lp` object, so a prop placed there rides the spin.
 
   A prop that sits on another prop, such as the cloche on a plate or the controller in the paint tray, uses `on` (Prop), not a slot.
-- **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`), `tv_room_opening` (`living`, `lil`) and `bath_door` (`hall` only). `bath_door` is the door at the far end of the hall, in the middle of the hall's `wide`; the bath behind it is no room of the set, only a backdrop the builder furnishes so that the open door shows it, and its mark `bath_door` is the floor spot in the doorway, facing into the hall (180; give `facing: 0` to stand knocking). A character goes into the bath by a path to the mark and on with `pos` points past it. A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
+- **Doors** (`FAMILY_HOME_DOORS`) and the two rooms each one joins: `lounge_passage` (`living`, `hall`), `lil_door` (`lil`, `hall`), `big_door` (`hall`, `big`), `mom_door` (`hall`, `mom`), `dad_door` (`hall`, `dad`), `kitchen_door` (`kitchen`, `hall`), `tv_room_opening` (`living`, `lil`) and `bath_door` (`hall` only). `bath_door` is the door at the far end of the hall, in the middle of the hall's `wide`; the bath behind it is no room of the set, only a backdrop the builder furnishes so that the open door shows it, and its mark `bath_door` is the floor spot in the doorway, facing into the hall (180; give `facing: 0` to stand knocking). Its leaf rests `closed`, unlike every other door: a shot that shows it open says so with a `set_state` entry. A character goes into the bath by a path to the mark and on with `pos` points past it. A `doorway` camera may frame any door of its room. Every door has a leaf that is an object of both rooms, with states `open` and `closed` (`DOOR_STATES`), and the leaves are built open. The exception is `tv_room_opening` (`FAMILY_HOME_OPENINGS`), which has no leaf and so is no object.
 - **Objects.** `desk_chair` `spin` turns the desk chair about its yaw, `lp` `spinning` turns the record, and `hoop_net` `swish` plays the net's swish.
 - **Screens** (`FAMILY_HOME_SCREENS`) are the surfaces that a shot's `screens` field sets: the living room `tv` and Mom's easel `canvas`.
   - **Default.** Each surface's default picture is `screens.<surface>.default` in the room's entry of the set manifest (a path relative to the manifest), which the set lane provides. A shot shows the default on a surface until its first `screens` entry for it, and all shot long when it has none.

@@ -259,8 +259,29 @@ def test_the_hall_ends_on_the_bath_door(manifest):
     door = hall["doors"]["bath_door"]
     assert door["rooms"] == ["bath", "hall"] and door["marks"] == {"hall": "bath_door"}
     assert door["aperture"]["normal"] == [0, -1, 0]
-    assert hall["objects"]["bath_door"]["states"] == ["open", "closed"]
+    bath = hall["objects"]["bath_door"]
+    assert bath["states"] == ["closed", "open"]
+    (part,) = bath["parts"]
+    assert part["transforms"]["open"]["rotation_deg"] == [0, 0, 0]
+    assert part["transforms"]["closed"]["rotation_deg"] == [0, 0, -90]
     x, y, _ = hall["floor_marks"]["bath_door"]["location"]
     assert hall["floor_marks"]["bath_door"]["facing_deg"] == 180
     assert abs(x) < 0.1 and y > 6
     assert hall["cameras"][hall["doorways"]["bath_door"]]["door"] == "bath_door"
+
+
+def test_lil_can_reach_a_light_switch_by_the_lil_and_living_doors(manifest):
+    for room, mark in (("lil", "lil_switch"), ("living", "living_switch")):
+        entry = manifest["rooms"][room]
+        x, y, _ = entry["floor_marks"][mark]["location"]
+        assert entry["floor_marks"][mark]["facing_deg"] == 270
+        plate = entry["switches"][mark]
+        px, py, pz = plate["centre"]
+        assert px > x and abs(py - y) < 0.05 and 0.4 < px - x < 0.6
+        assert 0.75 <= pz <= 0.9
+        assert abs(px - entry["bounds"][2]) < 0.1
+
+
+def test_the_shoe_bench_slot_is_its_seat(manifest):
+    slot = manifest["rooms"]["hall"]["slots"]["shoe_bench_top"]
+    assert slot["location"][2] == pytest.approx(0.664, abs=0.003)

@@ -126,8 +126,8 @@ FAMILY_HOME_DOORS = {
 }
 FAMILY_HOME_OPENINGS = ("tv_room_opening",)
 FAMILY_HOME_MARKS = {
-    "living": ("keepaway", "sofa_arm", "sofa", "rug", "lounge_passage", "tv_room_opening"),
-    "lil": ("desk", "arrives", "lil_door", "tv_room_opening"),
+    "living": ("keepaway", "sofa_arm", "sofa", "rug", "lounge_passage", "tv_room_opening", "living_switch"),
+    "lil": ("desk", "arrives", "lil_door", "tv_room_opening", "lil_switch"),
     "kitchen": ("kitchen_door", "sink", "seat_big", "seat_lil", "seat_mom", "seat_dad"),
     "hall": ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door", "dad_door", "bath_door"),
     "mom": ("mom_door", "easel", "window", "center"),
@@ -138,8 +138,8 @@ FAMILY_HOME_OBJECTS = {
     "living": {"lounge_passage": DOOR_STATES},
     "lil": {"lil_door": DOOR_STATES},
     "kitchen": {"kitchen_door": DOOR_STATES},
-    "hall": {door: DOOR_STATES for door in ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door",
-                                            "dad_door", "bath_door")},
+    "hall": {**{door: DOOR_STATES for door in ("lounge_passage", "lil_door", "kitchen_door", "mom_door", "big_door",
+                                               "dad_door")}, "bath_door": DOOR_STATES[::-1]},
     "mom": {"mom_door": DOOR_STATES},
     "big": {"big_door": DOOR_STATES, "desk_chair": ("rest", "spin"), "hoop_net": ("still", "swish")},
     "dad": {"dad_door": DOOR_STATES, "lp": ("stopped", "spinning")},
@@ -148,6 +148,7 @@ SPIN_STATES = {"desk_chair": "spin", "lp": "spinning"}
 FAMILY_HOME_SLOTS = {
     "living": ("tv_cabinet_top",),
     "lil": ("desk_top",),
+    "hall": ("shoe_bench_top",),
     "kitchen": ("place_big", "place_lil", "place_mom", "place_dad", "table_center", "sink_counter", "counter_top"),
     "mom": ("drawing_table_top",),
     "big": ("desk_top", "hoop_rim"),
@@ -517,6 +518,8 @@ def validate(doc: dict) -> Findings:
             _pacing(c, shots, lengths, fps, tokens, part="part" in doc, compilation=c.compilation)
     if len(lengths) == len(shots):
         _day_night(c, shots)
+    if c.compilation:
+        _under_cards(c, shots)
     return c.f
 
 
@@ -622,6 +625,51 @@ def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
             c.bad(f"chapter {cid}", "has no shots")
         elif cards[cid] != 1:
             c.bad(f"chapter {cid}", f"shows {cards[cid]} {kind} inserts; give it exactly one")
+
+
+def _idle(clip: Any) -> bool:
+    return clip == "idle" or (isinstance(clip, str) and clip.endswith("_idle"))
+
+
+def _under_cards(c: _Check, shots: list) -> None:
+    """A pov_card hides the first frames of its shot, so nothing starts there: faces, clips, set states, inserts
+    and the impulse wait for the card's end. Only an idle clip, a pose and the frame-0 keys hold under it."""
+    for i, shot in enumerate(shots):
+        inserts = shot.get("inserts") if isinstance(shot.get("inserts"), list) else []
+        cards = [ins for ins in inserts if isinstance(ins, dict) and ins.get("type") == "pov_card"
+                 and _int(ins.get("at")) and _int(ins.get("frames"))]
+        if not cards:
+            continue
+        lo, end = cards[0]["at"], cards[0]["at"] + cards[0]["frames"]
+        span = f"under the pov_card (frames {lo}-{end - 1}); start it at frame {end} or later"
+        where = _where(i, shot)
+
+        def early(at: Any) -> bool:
+            return _int(at) and 0 < at < end
+
+        for k, entry in enumerate(shot.get("cast") if isinstance(shot.get("cast"), list) else ()):
+            if not isinstance(entry, dict):
+                continue
+            w = f"{where} cast[{k}] {entry.get('id', entry.get('role'))}"
+            clip = entry.get("clip")
+            if isinstance(clip, str) and not _idle(clip):
+                c.warn(w, f"clip {clip!r} plays from frame 0, {span}")
+            for j, item in enumerate(clip if isinstance(clip, list) else ()):
+                if isinstance(item, dict) and _int(item.get("at")) and item["at"] < end and not (
+                        item["at"] == 0 and _idle(item.get("clip"))):
+                    c.warn(w, f"clip[{j}] {item.get('clip')!r} at {item['at']} {span}")
+            for j, face in enumerate(entry.get("faces") if isinstance(entry.get("faces"), list) else ()):
+                if isinstance(face, dict) and early(face.get("at")):
+                    c.warn(w, f"faces[{j}] at {face['at']} {span}")
+        impulse = shot.get("impulse")
+        if isinstance(impulse, dict) and _int(impulse.get("at")) and impulse["at"] < end:
+            c.warn(where, f"impulse at {impulse['at']} {span}")
+        for j, st in enumerate(shot.get("set_state") if isinstance(shot.get("set_state"), list) else ()):
+            if isinstance(st, dict) and early(st.get("at")):
+                c.warn(where, f"set_state[{j}] at {st['at']} {span}")
+        for j, ins in enumerate(inserts):
+            if isinstance(ins, dict) and ins is not cards[0] and _int(ins.get("at")) and ins["at"] < end:
+                c.warn(where, f"inserts[{j}] at {ins['at']} {span}")
 
 
 def _day_night(c: _Check, shots: list) -> None:
