@@ -158,7 +158,8 @@ def test_story_models_have_credit_at_both_detail_levels_and_a_textured_cover(tmp
     props = load_props(manifest)
     assert {"burger", "ps5", "dualsense", "iphone", "rc_truck", "game_case", "transmitter", "paintbrush",
             "paint_tray", "plate", "cloche", "sponge", "basketball", "dishes", "cable_plug", "short_cable",
-            "tea_towel", "plate_2", "plate_3", "plate_4"} <= props.keys()
+            "tea_towel", "plate_2", "plate_3", "plate_4", "iphone_2", "tv_remote", "tv_remote_2", "router",
+            "hot_sauce"} <= props.keys()
     for prop in props.values():
         assert glb_credit(prop.file) == {key: getattr(prop, key) for key in ("title", "author", "licence", "source")}
         assert set(prop.grip) == {"left", "right"}
@@ -418,3 +419,87 @@ def test_a_carried_prop_turned_face_down_rests_on_the_carry_point(tmp_path):
     assert r["lo"][2] == pytest.approx(0.52, abs=1e-3) and r["hi"][2] == pytest.approx(0.58, abs=1e-3)
     assert (r["lo"][0] + r["hi"][0]) / 2 == pytest.approx(1.0, abs=1e-3)
     assert (r["lo"][1] + r["hi"][1]) / 2 == pytest.approx(2.0, abs=1e-3)
+
+
+NEW_PROPS_SCRIPT = """
+import json, sys
+from pathlib import Path
+import bpy
+from mathutils import Vector
+from cf.rbx.blender import prop_library as lib
+from cf.rbx.blender.build import prop_object
+from cf.rbx.props import CATALOGUE, load_props
+
+base, iphone = map(Path, sys.argv[-2:])
+wanted = ("iphone", "iphone_2", "tv_remote", "tv_remote_2", "router", "hot_sauce")
+lib.CATALOGUE = {key: CATALOGUE[key] for key in wanted}
+manifest = lib.build([iphone], base / "props")
+dims = {}
+for prop_id, spec in load_props(manifest).items():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    root = prop_object(bpy.context.scene, prop_id, spec)
+    bpy.context.view_layer.update()
+    corners = [o.matrix_world @ Vector(c) for o in root.children for c in o.bound_box]
+    dims[prop_id] = [max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)]
+print("RESULT" + json.dumps({"manifest": str(manifest), "dims": dims}))
+"""
+
+
+def _glb_json(path):
+    import struct
+
+    data = Path(path).read_bytes()
+    return json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
+
+
+def test_new_original_props_are_credited_blocky_models_at_their_size(tmp_path):
+    from cf.rbx import series_root
+    from cf.rbx.props import glb_credit, load_props
+
+    iphone = series_root() / "props/iphone"
+    if not BLENDER.is_file() or not iphone.is_dir() or not (series_root() / "cast/cast.blend").is_file():
+        pytest.skip("needs Blender, the installed iPhone and the family cast")
+    script = tmp_path / "new_props.py"
+    script.write_text(NEW_PROPS_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script), "--", str(tmp_path), str(iphone)], text=True,
+                         capture_output=True, timeout=300, env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, (run.stdout + run.stderr)[-4000:]
+    result = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    props = load_props(Path(result["manifest"]))
+    dims = result["dims"]
+
+    assert props["iphone_2"].file == props["iphone"].file
+    assert props["iphone_2"].grip == props["iphone"].grip
+    for prop_id in ("tv_remote", "tv_remote_2", "router", "hot_sauce"):
+        prop = props[prop_id]
+        assert glb_credit(prop.file)["licence"] == "original"
+        assert glb_credit(prop.file)["author"] == "Content Factory"
+        assert set(prop.grip) == {"left", "right"}
+        assert max(dims[prop_id]) == pytest.approx(prop.size_m, rel=1e-3)
+
+    for remote in ("tv_remote", "tv_remote_2"):
+        length, width, height = sorted(dims[remote], reverse=True)
+        assert 0.24 <= length <= 0.32 and width < 0.35 * length and height < 0.2 * length
+
+    def body_colour(prop_id):
+        doc = _glb_json(props[prop_id].file)
+        return next(m["pbrMetallicRoughness"]["baseColorFactor"][:3]
+                    for m in doc["materials"] if m["name"].startswith("Remote casing"))
+
+    first, second = body_colour("tv_remote"), body_colour("tv_remote_2")
+    assert abs(sum(first) - sum(second)) > 0.9
+
+    router = _glb_json(props["router"].file)
+    assert sum(node["name"].startswith("Antenna") for node in router["nodes"]) == 3
+    leds = [m for m in router["materials"] if m["name"].startswith("Status LED")]
+    assert leds and all(max(m.get("emissiveFactor", [0, 0, 0])) > 0.5 for m in leds)
+    assert dims["router"][2] < max(dims["router"][:2])
+
+    sauce = _glb_json(props["hot_sauce"].file)
+    red = next(m["pbrMetallicRoughness"]["baseColorFactor"] for m in sauce["materials"]
+               if m["name"].startswith("Hot sauce"))
+    assert red[0] > 0.5 and red[1] < 0.15 and red[2] < 0.15
+    assert any(node["name"].startswith("Chili") for node in sauce["nodes"])
+    assert dims["hot_sauce"][2] > 2 * max(dims["hot_sauce"][:2])
+    assert 0.2 <= dims["hot_sauce"][2] <= 0.34

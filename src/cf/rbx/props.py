@@ -51,6 +51,11 @@ CATALOGUE = {
     "plate_2": (None, .48),
     "plate_3": (None, .48),
     "plate_4": (None, .48),
+    "iphone_2": ("iphone-17-pro.glb", .26),
+    "tv_remote": (None, .28),
+    "tv_remote_2": (None, .28),
+    "router": (None, .38),
+    "hot_sauce": (None, .30),
 }
 _FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
 

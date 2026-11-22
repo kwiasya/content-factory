@@ -56,6 +56,10 @@ HAND_CONTACT = {
     "tea_towel": (.075, .158, .018),
     "short_cable": (.209, .144, .012),
     "cable_plug": (.032, .153, .013),
+    "tv_remote": (.035, .110, .024),
+    "tv_remote_2": (.035, .110, .024),
+    "router": (.10, .160, .030),
+    "hot_sauce": (.000, .120, .120),
 }
 
 
@@ -101,17 +105,20 @@ VEHICLES = {
         [part + (f".{i:03d}" if i else "") for part in TRUCK_WHEEL_PARTS]
         + [f"Rim bolt.{b:03d}" if b else "Rim bolt" for b in range(6 * i, 6 * i + 6)] for i in range(4)]},
 }
-PLATE_COPIES = ("plate_2", "plate_3", "plate_4")
+COPIES = {"plate_2": "plate", "plate_3": "plate", "plate_4": "plate", "iphone_2": "iphone"}
 TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
 
 
-def _material(name, rgb, *, metal=0., roughness=.48):
+def _material(name, rgb, *, metal=0., roughness=.48, glow=None):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*rgb, 1.)
-    shader = mat.node_tree.nodes.get("Principled BSDF")
+    shader = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     shader.inputs["Base Color"].default_value = mat.diffuse_color
     shader.inputs["Metallic"].default_value = metal
     shader.inputs["Roughness"].default_value = roughness
+    if glow:
+        shader.inputs["Emission Color"].default_value = (*glow, 1.)
+        shader.inputs["Emission Strength"].default_value = 1.
     return mat
 
 
@@ -182,6 +189,55 @@ def _plug(x, direction, housing, metal, core, *, usb_a=False):
     _box("Grip", (.033, w + .009, .023), (x + direction * .02, 0, .012), housing)
     _box("Connector shell", (.017, w, h), (x + direction * .045, 0, .012), metal, .002)
     _box("Contact insert", (.002, w * .76, h * .48), (x + direction * .053, 0, .012), core, .0005)
+
+
+def _remote(second, graphite, white, red, teal):
+    """A TV remote lying flat, IR window towards +Y; the second has a light body and teal keys."""
+    body = _material("Remote casing", (.80, .82, .84) if second else (.035, .038, .045), roughness=.4)
+    keys = teal if second else white
+    _box("Remote casing", (.052, .18, .022), (0, 0, .011), body, .008)
+    _box("IR window", (.034, .006, .010), (0, .091, .013), graphite, .002)
+    _box("Power button", (.012, .012, .006), (.014, .07, .024), red, .002)
+    for dx, dy, w, h in ((0, .035, .026, .009), (0, .035, .009, .026)):
+        _box("Direction pad", (w, h, .005), (dx, dy, .024), keys, .002)
+    _box("OK button", (.008, .008, .007), (0, .035, .025), graphite if second else red, .002)
+    for row in range(4):
+        for col in range(3):
+            _box("Number key", (.010, .008, .005), ((col - 1) * .015, -.008 - row * .014, .024), keys, .0015)
+    _box("Channel rocker", (.010, .026, .006), (.016, -.068, .024), keys, .002)
+    _box("Volume rocker", (.010, .026, .006), (-.016, -.068, .024), keys, .002)
+
+
+def _router(graphite, white):
+    """A WiFi router: flat case, three antennae up at the back, status LEDs and a power port."""
+    case = _material("Router case", (.06, .065, .075), roughness=.35)
+    led = _material("Status LED", (.10, .95, .35), glow=(.10, .95, .35))
+    _box("Router case", (.24, .16, .04), (0, 0, .02), case, .008)
+    _box("Router top panel", (.22, .14, .004), (0, 0, .041), graphite, .002)
+    for i, x in enumerate((-.08, 0, .08)):
+        antenna = _box("Antenna", (.014, .010, .16), (x, .072, .118), case, .004)
+        antenna.name = "Antenna" + (f".{i:03d}" if i else "")
+        _box("Hinge", (.022, .016, .018), (x, .072, .045), graphite, .003)
+    for i in range(4):
+        _box("Status LED", (.012, .004, .006), (-.06 + i * .03, -.081, .028), led, .001)
+    _box("Power port", (.016, .004, .012), (.095, .081, .018), white, .001)
+
+
+def _hot_sauce(white):
+    """A blocky red hot-sauce bottle with a cream label and a chili on its front."""
+    sauce = _material("Hot sauce", (.78, .04, .03), roughness=.25)
+    cap = _material("Bottle cap", (.08, .30, .10))
+    chili = _material("Chili red", (.92, .10, .03))
+    stem = _material("Chili stem", (.20, .62, .12))
+    _box("Hot sauce bottle", (.055, .055, .12), (0, 0, .06), sauce, .010)
+    _box("Bottle shoulder", (.040, .040, .02), (0, 0, .13), sauce, .008)
+    _box("Bottle neck", (.022, .022, .035), (0, 0, .157), sauce, .004)
+    _box("Bottle cap", (.028, .028, .022), (0, 0, .185), cap, .005)
+    _box("Label", (.058, .058, .060), (0, 0, .065), white, .006)
+    for i, (x, z) in enumerate(((-.012, .076), (-.004, .068), (.005, .062), (.013, .058))):
+        piece = _box("Chili", (.010, .004, .011 - i * .0015), (x, -.0305, z), chili, .002)
+        piece.name = "Chili" + (f".{i:03d}" if i else "")
+    _box("Chili stem", (.006, .004, .008), (-.017, -.0305, .083), stem, .001)
 
 
 def _original_model(prop_id):
@@ -259,6 +315,12 @@ def _original_model(prop_id):
         _plug(end, 1, graphite, silver, teal, usb_a=True)
         if long:
             _plug(-end, -1, graphite, silver, teal)
+    elif prop_id in {"tv_remote", "tv_remote_2"}:
+        _remote(prop_id == "tv_remote_2", graphite, white, red, teal)
+    elif prop_id == "router":
+        _router(graphite, white)
+    elif prop_id == "hot_sauce":
+        _hot_sauce(white)
     else:
         raise ValueError(f"No original model defined for {prop_id!r}")
 
@@ -378,7 +440,7 @@ def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = N
     """Append eight-field manifest rows, searching source directories in their supplied order.
 
     Stage optional fields in extras.json before publishing new rows. Readers ignore sidecar
-    entries until their manifest row appears. Plate aliases use the same mesh and carry point.
+    entries until their manifest row appears. Copies (plates, the second iPhone) reuse their base row's mesh, grip and carry point.
     """
     folders = [downloads] if isinstance(downloads, Path) else list(downloads)
     cover = cover if cover is not None else props_path().parents[1] / "screens/cover_gti_vi.png"
@@ -403,9 +465,9 @@ def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = N
             for prop_id, (name, size) in CATALOGUE.items():
                 if prop_id not in missing:
                     continue
-                if prop_id in PLATE_COPIES:
-                    row = {**rows["plate"], "id": prop_id}
-                    options = extras.get("plate", {})
+                if prop_id in COPIES:
+                    row = {**rows[COPIES[prop_id]], "id": prop_id}
+                    options = extras.get(COPIES[prop_id], {})
                 else:
                     row, options = _entry(prop_id, name, size, folders, stage, cover)
                 if options:
