@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -372,18 +373,26 @@ def test_pov_framing_relaxes_in_order_to_see_a_prop_under_furniture_and_says_so(
     assert len(result["log"]) == 1 and result["log"][0].startswith("WARN pov_framing s99: relaxed ")
 
 
-def _face_xcu(pitch):
+def _face_xcu(pitch, facing=60.0):
     from cf.rbx.blender.shots import plan_camera
 
     shot = {"id": "s01", "camera": "face_xcu", "subject": "big_bro", "frames": 10,
             "cast": [{"role": "big_bro", "mark": "center"}]}
-    return plan_camera(shot, heads={"big_bro": (0.0, 0.0, 1.2)}, facings={"big_bro": 60.0},
+    return plan_camera(shot, heads={"big_bro": (0.0, 0.0, 1.2)}, facings={"big_bro": facing},
                        bodies={"big_bro": 0.0}, faces={"big_bro": (0.0, 0.0, 1.5)}, pitches={"big_bro": pitch})
 
 
 def test_face_xcu_stays_in_front_of_the_body_when_the_head_turns_aside():
     x, y, _ = _face_xcu(0.0)["location"]
     assert x == pytest.approx(0.0, abs=1e-6) and y > 1.0
+
+
+@pytest.mark.parametrize("facing", [150.0, 210.0])
+def test_face_xcu_follows_the_look_line_when_the_head_looks_back_over_the_shoulder(facing):
+    x, y, _ = _face_xcu(0.0, facing)["location"]
+    look = math.radians(facing)
+    assert x == pytest.approx(-math.sin(look) * 1.35, abs=0.05)
+    assert y == pytest.approx(math.cos(look) * 1.35, abs=0.05)
 
 
 def test_face_xcu_follows_the_look_line_when_the_face_pitches_hard_down():
@@ -428,3 +437,35 @@ def test_an_exit_without_an_aperture_frames_the_mark_and_the_door_pivot():
     assert sorted(points) == sorted([(-2.0, 1.0, 0.0), (-2.0, 1.0, DOOR_HEIGHT_M),
                                      (-2.2, 1.4, 0.0), (-2.2, 1.4, DOOR_HEIGHT_M)])
     assert exit_points(_exit_shot("rug"), EXIT_ROOM) == []
+
+
+BODY_SCRIPT = """
+import json, math
+import bpy
+from cf.rbx.blender.shots import rig_heads
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+root = bpy.data.objects.new("kid.root", None)
+scene.collection.objects.link(root)
+data = bpy.data.armatures.new("rig")
+rig = bpy.data.objects.new("rig", data)
+scene.collection.objects.link(rig)
+rig.parent = root
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for name, head, tail in (("mixamorig:Head", (0, 1.2, 0), (0, 1.4, 0)),
+                         ("mixamorig:LeftHand", (0.3, 0.8, 0), (0.3, 0.7, 0)),
+                         ("mixamorig:RightHand", (-0.3, 0.8, 0), (-0.3, 0.7, 0))):
+    bone = data.edit_bones.new(name)
+    bone.head, bone.tail = head, tail
+bpy.ops.object.mode_set(mode="OBJECT")
+rig.rotation_euler = (math.radians(90), 0, 0)
+root.rotation_euler = (0, 0, math.radians(90))
+print("RESULT" + json.dumps({"body": rig_heads(scene, {"a": rig}, 0, 4)["bodies"]["a"]}))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_rig_heads_reads_the_body_heading_from_the_cast_root_not_the_rig_axes(tmp_path):
+    assert _run(tmp_path, BODY_SCRIPT)["body"] == pytest.approx(90.0, abs=1e-3)

@@ -42,6 +42,7 @@ HEAD_SAMPLE_STEP = 3
 LEVEL_LOOK = 0.35
 DOWN_PITCH = -0.35
 LOWEST_PITCH = -0.75
+BODY_TURN_DEG = 90.0
 FACE_SWING_DEG = (10, -10, 15, -15)
 POV_MARGIN = 0.84
 POV_DROP_STEP_M = 0.1
@@ -152,7 +153,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     camera frames its head and faces it, scaled by ROLE_SCALE, never lower than
     MIN_CAMERA_Z above origin; face_xcu aims at the face centre from straight in front
     of the body (bodies: the root heading in degrees), so a head turned aside still reads
-    frontal, and takes the head's look line only when the face pitches below DOWN_PITCH;
+    frontal, and takes the head's look line when the face pitches below DOWN_PITCH or the
+    head looks more than BODY_TURN_DEG away from the body, back over the shoulder;
     it only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
     so a face looking down hard is still seen from the front. Without
     one it frames target with bearing and distance_scale.
@@ -176,7 +178,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     if subject is not None:
         head = heads[subject]
         bearing = facings[subject] + 180.0
-        if preset == "face_xcu" and bodies and not (pitches and pitches.get(subject, 0.0) < DOWN_PITCH):
+        if (preset == "face_xcu" and bodies and not (pitches and pitches.get(subject, 0.0) < DOWN_PITCH)
+                and abs((facings[subject] - bodies[subject] + 180.0) % 360.0 - 180.0) <= BODY_TURN_DEG):
             bearing = bodies[subject] + 180.0
         distance_scale = ROLE_SCALE[roles[subject]]
         if preset == "face_xcu":
@@ -461,8 +464,8 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
     Heads are the mean world Head bone head; facings the heading (degrees) the face looks
     along, from the Head bone, so a clip that turns the head away from the body still
     gets the camera in front of the face (a face that mostly looks up or down, lying on
-    the floor, takes the rig's heading instead); bodies the rig's heading on the shot's
-    last sampled frame; hands the mean point between the hands;
+    the floor, takes the rig's heading instead); bodies the cast root's heading (the rig's parent) on
+    the shot's last sampled frame; hands the mean point between the hands;
     faces the mean face centre, FACE_LIFT_M up the tilted head; pitches the mean sine of
     the look above level. Rigs map cast handles to armatures whose rest pose faces +Y.
     """
@@ -490,7 +493,8 @@ def rig_heads(scene, rigs, start: int, frames: int) -> dict:
             sums["looks"][handle] += Vector((look.x, look.y, 0.0))
             pitch[handle] += look.z
     bodies = {handle: math.degrees(math.atan2(-axis.x, axis.y)) % 360.0
-              for handle, axis in ((h, r.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))) for h, r in rigs.items())}
+              for handle, axis in ((h, (r.parent or r).matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0)))
+                                   for h, r in rigs.items())}
     facings = {}
     for handle, look in sums["looks"].items():
         if look.length < LEVEL_LOOK * len(sampled):
