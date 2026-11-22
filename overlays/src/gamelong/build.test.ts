@@ -261,3 +261,29 @@ test("cta: the ask's clicks resolve on their words, bell after subscribe, out be
   ch[2].diagrams = [{ kind: "cta", id: "bad", from: "c07.l01@mirror", like: "c07.l01@number", sub: "c07.l01@mirror", until: "c07.l02-0.3" }];
   assert.throws(() => b3({ chapters: ch }), /needs from/);
 });
+
+test("build: a shot's honesty mark and its framed inset resolve to frames inside the shot", () => {
+  const chapters = fixtureChapters.map((c, i) => (i ? c : { ...c, shots: c.shots.map((s, j) => (j === 1 ? { ...s, mark: "render" as const, inset: { src: "plates/real/x.mp4", box: [960, 440, 1160] as [number, number, number], from: "c10.l03", in_s: 0.5 } } : s)) }));
+  const { props } = buildLongProps({ ...base, chapters });
+  const sh = props.shots[1];
+  assert.equal(sh.mark, "render");
+  assert.equal(props.shots[0].mark, null);
+  assert.deepEqual(sh.inset, { src: "plates/real/x.mp4", box: [960, 440, 1160, 653], from_f: sh.from_f, to_f: sh.to_f, in_f: 15, frames: null, push: 1.06, mark: "real" });
+  const bad = fixtureChapters.map((c, i) => (i ? c : { ...c, shots: c.shots.map((s, j) => (j === 1 ? { ...s, inset: { src: "x.mp4", box: [960, 440, 1160] as [number, number, number], from: "c10.l01" } } : s)) }));
+  assert.throws(() => buildLongProps({ ...base, chapters: bad }), /inset frames .* lie outside the shot/);
+});
+
+test("a plate slowed under a part card blends the next frame in instead of repeating one", async () => {
+  const { plateFrameAt, plateBlendAt } = await import("./geom.ts");
+  const sh = { from_f: 0, plate: { src: "p.mp4", kind: "video" as const, frames: 100, rate: 1 }, slow: { from_f: 10, k: 0.25 } };
+  assert.equal(plateBlendAt(sh, 5), null);
+  const seen = new Set<string>();
+  for (let f = 10; f < 30; f++) {
+    const a = plateFrameAt(sh, f), b = plateBlendAt(sh, f);
+    const key = `${a}:${b ? b.w : 0}`;
+    assert.ok(!seen.has(key), `frame ${f} repeats ${key}`);
+    seen.add(key);
+    if (b) { assert.equal(b.next, a + 1); assert.ok(b.w > 0 && b.w < 1); }
+  }
+  assert.equal(plateBlendAt({ ...sh, plate: { ...sh.plate, frames: 12 } }, 60), null);
+});

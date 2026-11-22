@@ -19,6 +19,8 @@ export const gl = {
   card: L.card,
   cta: L.cta,
   corner_tag: L.corner_tag,
+  mark: L.mark,
+  inset: L.inset,
   tail: L.tail,
   plate: L.plate,
   section: L.section,

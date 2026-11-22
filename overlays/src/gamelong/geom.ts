@@ -47,11 +47,23 @@ export const chapterRanges = (chapters: Chapter[], total: number): { n: number; 
 /** The plate frame a video shot shows on video frame f: floor((f − from) × rate), and under a part card (`slow`)
  * the plate goes on from where it was at the card's start at `k` × that rate. Clamped to the plate. The composition
  * and the anchor keying both use this, so notes stay on their points through the slowed frames. */
-export const plateFrameAt = (sh: Pick<Shot, "from_f" | "plate" | "slow">, f: number): number => {
-  const p = sh.plate;
-  const n = p?.frames ?? 1;
-  const r = p?.rate ?? 1;
+const platePos = (sh: Pick<Shot, "from_f" | "plate" | "slow">, f: number): number => {
+  const r = sh.plate?.rate ?? 1;
   const s = sh.slow;
-  const v = s && f >= s.from_f ? (s.from_f - sh.from_f) * r + (f - s.from_f) * r * s.k : (f - sh.from_f) * r;
-  return Math.min(n - 1, Math.max(0, Math.floor(v + 1e-9)));
+  return s && f >= s.from_f ? (s.from_f - sh.from_f) * r + (f - s.from_f) * r * s.k : (f - sh.from_f) * r;
+};
+export const plateFrameAt = (sh: Pick<Shot, "from_f" | "plate" | "slow">, f: number): number => {
+  const n = sh.plate?.frames ?? 1;
+  return Math.min(n - 1, Math.max(0, Math.floor(platePos(sh, f) + 1e-9)));
+};
+
+/** Under a part card (`slow`) a plate advances less than a frame per video frame; floor() alone would repeat each
+ * plate frame 1/k times (a stutter). The composition blends the next plate frame in by the fraction instead:
+ * null when nothing blends (not slowed, an exact frame, or the plate's last frame). */
+export const plateBlendAt = (sh: Pick<Shot, "from_f" | "plate" | "slow">, f: number): { next: number; w: number } | null => {
+  if (!sh.slow || f < sh.slow.from_f) return null;
+  const n = sh.plate?.frames ?? 1;
+  const v = platePos(sh, f), a = Math.floor(v + 1e-9), w = v - a;
+  if (w < 1e-3 || a + 1 > n - 1 || a < 0) return null;
+  return { next: a + 1, w: Math.round(w * 1000) / 1000 };
 };

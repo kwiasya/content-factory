@@ -9,7 +9,7 @@ import { cueFrames, keepOutFrom, mergeSwaps, withCaptionTimes } from "../gamesho
 import type { Anchor, Cue, KeepOut, Lang, QuoteCard, Vo } from "../gameshort/types.ts";
 import { moveAt, onScreen, plateFrameAt } from "./geom.ts";
 import { indexVo, resolveKey, type VoIndex } from "./keys.ts";
-import type { Card, CardMap, Chapter, ChapterFile, Diagram, GameLongProps, Key, Part, PlateRef, Shot, SrcShot, Tag } from "./types.ts";
+import type { Card, CardMap, Chapter, ChapterFile, Diagram, GameLongProps, Inset, Key, Part, PlateRef, Shot, SrcShot, Tag } from "./types.ts";
 
 export type PlateInfo = { src: string; kind: "video" | "image"; frames: number | null };
 
@@ -197,7 +197,15 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         });
         move.sort((a, b) => a[0] - b[0]);
       }
-      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null });
+      let inset: Inset | null = null;
+      if (s.inset) {
+        const k = s.inset;
+        const a = k.from === undefined ? from_f : F(at(k.from, `shot ${s.id} inset from`));
+        const b = k.until === undefined ? to_f : F(at(k.until, `shot ${s.id} inset until`));
+        if (!(a >= from_f && b <= to_f && b > a)) throw new Error(`gamelong: shot ${s.id} inset frames ${a}–${b} lie outside the shot ${from_f}–${to_f}`);
+        inset = { src: k.src, box: [k.box[0], k.box[1], k.box[2], Math.round((k.box[2] * 9) / 16)], from_f: a, to_f: b, in_f: Math.round((k.in_s ?? 0) * fps), frames: null, push: k.push ?? 1.06, mark: k.mark ?? "real" };
+      }
+      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null, mark: s.mark ?? null, inset });
     });
   }
   const shotOf = (f: number) => shots.find((s) => f >= s.from_f && f < s.to_f);
