@@ -108,3 +108,25 @@ def test_render_space_covers_the_frames_and_a_floor(tmp_path, monkeypatch):
         render.check_render_space(tmp_path, 1000)
     monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": need})())
     render.check_render_space(tmp_path, 1000)
+
+
+def test_props_kind_long_names_a_float_wav(long_video, capsys):
+    import subprocess as sp
+
+    video, frames, _ = long_video
+    audio = video / "mix.wav"
+    doc = json.loads((video / "episode.json").read_text(encoding="utf-8"))
+    seconds = sum(s["frames"] for s in doc["shots"]) / doc["fps"]
+    sp.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={seconds}",
+            "-c:a", "pcm_f32le", str(audio)], check=True)
+    assert cli.main(["props", str(video), "--kind", "long", "--frames", str(frames), "--audio", str(audio),
+                     "--out", str(video / "rbxlong.json")]) == 1
+    assert "float WAV; mix as s16le" in capsys.readouterr().out
+
+
+def test_render_refuses_audio_for_a_long_episode_and_names_props_kind_long(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    (tmp_path / "episode.json").write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    assert cli.main(["render", str(tmp_path), "--out", str(tmp_path / "r"), "--audio", "mix.wav"]) == 2
+    assert calls == [] and "cf.rbx props <episode> --kind long" in capsys.readouterr().out

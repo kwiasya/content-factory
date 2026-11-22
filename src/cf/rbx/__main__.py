@@ -38,6 +38,8 @@ def check_mix_length(audio: Path, doc: dict) -> None:
         with wave.open(str(audio), "rb") as w:
             seconds = w.getnframes() / w.getframerate()
     except (wave.Error, EOFError) as e:
+        if str(e) == "unknown format: 3":
+            raise ValueError(f"{audio}: float WAV; mix as s16le (16-bit PCM)") from None
         raise ValueError(f"{audio}: not a WAV ({e})") from None
     fps = doc["fps"]
     frames = sum(shot["frames"] for shot in doc["shots"])
@@ -180,6 +182,11 @@ def _screens(args) -> int:
 
 def _render(args) -> int:
     path = episode.episode_path(args.path)
+    if args.audio and episode.load(path).get("layout") == "full":
+        print("render --audio writes rbxshort.json for a letterbox Short; for a long episode render without it, "
+              "then run python -m cf.rbx props <episode> --kind long --frames <out>/frames --audio <mix.wav> "
+              "--out <rbxlong.json>")
+        return 2
     blender = os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
     cmd = [blender, "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code", "1",
            "--python", str(BUILDER), "--", str(path), "--out", str(Path(args.out).expanduser())]

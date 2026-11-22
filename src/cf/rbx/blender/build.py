@@ -71,6 +71,11 @@ SERIES = series_root()
 FACES_MANIFEST = SERIES / "faces" / "manifest.json"
 PLACEHOLDER_SIZE_M = 0.3
 PLACEHOLDER_COLOR = (0.95, 0.55, 0.12, 1.0)
+SET_PROP_COPIES = {
+    "family_home.living.DualSense": "dualsense",
+    "family_home.living.PS5": "ps5",
+    "family_home.lil.Lime RC truck": "rc_truck",
+}
 BODY_SPOTS = {"back_pocket": POCKET, "front_pocket": (POCKET[0], 0.16, POCKET[2]), "belt": (0.0, 0.18, 0.9)}
 
 
@@ -176,6 +181,17 @@ def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
                 obj.rotation_euler = tuple(math.radians(a) for a in transform["rotation_deg"])
                 obj.keyframe_insert("location", frame=bf(start + f))
                 obj.keyframe_insert("rotation_euler", frame=bf(start + f))
+
+
+def hide_set_copies(shot: dict) -> None:
+    """Hide, for the whole shot, each set furnishing (SET_PROP_COPIES) whose library prop the shot lists,
+    so the prop is not shown twice; a shot that does not list it keeps the set's copy."""
+    listed = {prop["id"] for prop in shot.get("props", ())}
+    for name, prop_id in SET_PROP_COPIES.items():
+        obj = bpy.data.objects.get(name)
+        if obj is not None and prop_id in listed:
+            for part in (obj, *obj.children_recursive):
+                part.hide_render = part.hide_viewport = True
 
 
 def prop_object(scene, prop_id: str, spec: PropSpec | None):
@@ -329,6 +345,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     marks, slots = room_anchors(room)
     objects = {prop["id"]: prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
     hide_unlisted(objects, shot, start=start)
+    hide_set_copies(shot)
     carriers = {}
     for prop_id, obj in objects.items():
         spec = props.get(prop_id)
@@ -394,10 +411,14 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
         wanted = [f for f in range(start, end) if frames is None or f in frames]
         rendered += render_frames(scene, wanted, out / "frames")
-    try:
-        write_props(episode, episode_file(episode_path).parent, out / "frames", audio, out / "rbxshort.json")
-    except ValueError as e:
-        print(f"rbxshort.json not written: {e}")
+    if episode.get("layout") == "full":
+        print("long episode: write rbxlong.json with python -m cf.rbx props <episode> --kind long "
+              f"--frames {out / 'frames'} [--audio mix.wav] --out <rbxlong.json>")
+    else:
+        try:
+            write_props(episode, episode_file(episode_path).parent, out / "frames", audio, out / "rbxshort.json")
+        except ValueError as e:
+            print(f"rbxshort.json not written: {e}")
     if rendered:
         step = max(1, len(rendered) // 12)
         contact_sheet(rendered[::step], out / "contact-sheet.png", columns=4)

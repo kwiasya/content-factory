@@ -30,7 +30,7 @@ from cf.rbx.blender.actions import bind_action
 from cf.rbx.blender.build import prop_object
 from cf.rbx.blender.cast import append_character
 from cf.rbx.blender.props import HAND_BONES
-from cf.rbx.props import CATALOGUE, SCHEMA, glb_credit, load_props, props_path
+from cf.rbx.props import CATALOGUE, EXTRAS_SCHEMA, SCHEMA, glb_credit, load_props, props_path
 
 GRIP_ROLE = "big_bro"
 GRIP_CLIP = "idle"
@@ -393,6 +393,7 @@ def build(downloads: Path | Sequence[Path], out: Path, *, cover: Path | None = N
             doc = json.loads(manifest.read_text(encoding="utf-8"))
         sidecar = out / "extras.json"
         extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
+        extras["schema"] = EXTRAS_SCHEMA
         rows = {row["id"]: row for row in doc["props"]}
         missing = CATALOGUE.keys() - rows.keys()
         if not missing:

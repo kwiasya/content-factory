@@ -336,3 +336,35 @@ def test_a_vehicle_drives_nose_first_a_cable_reports_overextension_and_a_record_
     assert "episode frames [100, 101" in r["printed"][0]
     turn = math.radians(30) + math.tau * (100 / 3) / 60 * 10 / 30
     assert r["lp"] == pytest.approx([0.0, 0.0, turn, 1.0, 2.0, 0.8], abs=1e-3)
+
+
+COPIES_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender.build import SET_PROP_COPIES, hide_set_copies
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+for name in SET_PROP_COPIES:
+    root = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(root)
+    bpy.ops.mesh.primitive_cube_add(size=0.1)
+    bpy.context.object.name = name + " mesh"
+    bpy.context.object.parent = root
+hide_set_copies({"props": [{"id": "dualsense", "held_by": "big_bro"}, {"id": "burger", "mark": "rug"}]})
+print("RESULT" + json.dumps({name: [o.hide_render for o in (bpy.data.objects[name], *bpy.data.objects[name].children)]
+                             for name in SET_PROP_COPIES}))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_a_listed_prop_hides_the_sets_own_copy_for_the_shot(tmp_path):
+    script = tmp_path / "copies.py"
+    script.write_text(COPIES_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert r == {"family_home.living.DualSense": [True, True], "family_home.living.PS5": [False, False],
+                 "family_home.lil.Lime RC truck": [False, False]}

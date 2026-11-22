@@ -143,7 +143,7 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
 - it faces where the subject's face looks on average (the Head bone), so a clip that turns the head away from the body still gets the face; a face that mostly looks up or down (lying) takes the body's heading;
-- `face_xcu` aims at the face centre from straight in front of the body, and from in front of the face only when the face pitches hard down; it only lowers the camera, when the head pitches well down, and never turns it sideways; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
+- `face_xcu` aims at the face centre from straight in front of the body, and from in front of the face only when the face pitches hard down or the head looks more than `BODY_TURN_DEG` (90°) away from the body, back over the shoulder; it only lowers the camera, when the head pitches well down, and never turns it sideways; a soft face fill from the look (`lighting.face_fill`) rides just above the camera;
 - when a wall or furniture stands between the subject and the camera, or near the edge of the view, the camera moves in and widens its lens to keep the framing; when that would lose more than half the distance it swings round the subject by the smallest angle that clears, at most 90° (at most 15° for `face_xcu`, which otherwise just moves in);
 - it never goes below 12 cm above the floor;
 - `ots` moves out and up from the `over` shoulder until the line to the subject clears the `over` head, so a shorter subject stays in view;
@@ -333,14 +333,16 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 |---|---|---|
 | `id` | yes | prop id from the house or cast library, unique in the shot |
 | `mark` / `slot` / `pos` / `held_by` / `on` / `worn_by` | exactly one, unless `states` is given | shorthand for a placement that holds the whole shot; `on` and `worn_by` are `/2` only |
-| `hand` | no | with `held_by`: `right` (default) or `left` |
+| `hand` | no | with `held_by`: `right` (default) or `left`; in `/2` also `both`, the prop between the holder's two hands (below) |
+| `with` | no, `/2` | with `held_by`: `{held_by, hand}`, the second hand that holds the prop, which may be another member's (Two hands, below); `hand` is then `right` or `left` |
+| `rotation_deg` | no, `/2` | with `on`: `[x, y, z]` XYZ Euler degrees in the carry point's space (below) |
 | `on` | no, `/2` | the id of another prop in the same shot that carries this one (below) |
 | `worn_by` | no, `/2` | handle of the cast member who wears the prop on the body, at `spot` (below) |
 | `spot` | with `worn_by` | where on the body: `back_pocket`, `front_pocket` or `belt` (`BODY_SPOTS`) |
 | `facing` | no, `/2` | the prop's heading in degrees `[0, 360)`, as a cast entry's `facing` (Conventions). It is for a prop on the floor or on furniture, not with a shorthand `held_by`, `on` or `worn_by`. A vehicle faces where it travels while its path moves it, then turns to `facing`. Left out, the prop keeps its model's rest heading |
 | `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
-| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on / worn_by, hand?, spot?, visible?}`; the first one is at frame 0 |
-| `path` | no, `/2` | as a cast entry's `path`: a list of `{mark or pos, at}` with `at > 0`, from the prop's single `mark` or `pos` (not with `states`); the prop moves in straight legs at an even speed |
+| `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on / worn_by, hand?, spot?, with?, rotation_deg?, visible?}`; the first one is at frame 0 |
+| `path` | no, `/2` | as a cast entry's `path`: a list of `{mark or pos, at, reverse?}` with `at > 0` (`reverse` for a `vehicle` only, below), from the prop's single `mark` or `pos` (not with `states`); the prop moves in straight legs at an even speed |
 | `vehicle` | no, `/2` | `true` marks the prop as a vehicle, such as the RC truck, that faces where it travels on its path, as a walking character does. Leave it out for any other prop; `false` is a problem |
 | `notes` | no | free text |
 
@@ -481,6 +483,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
 - **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
+- **Set copies.** The set bakes its own copies of some library props (`build.SET_PROP_COPIES`: the living room's DualSense and PS5, Lil's lime RC truck). A shot that lists that prop hides the set's copy for the whole shot, so it is never shown twice; a shot that does not list it keeps the set's copy (the console stays under the TV).
 - **Vehicles.** A prop with `vehicle: true` and a `path` whose library entry has a `vehicle` (Prop library) drives nose first along its path (`motion.vehicle_track`, `vehicles.animate`, keyed on episode frames through `Clock.at`): it eases off and in, steers round corners, backs into a `reverse` point and rolls its wheels by the distance over `wheel_radius_m`. After the last point it turns to its `facing`. The `facing` of any prop with a library `vehicle` is the heading of its nose. A vehicle without a library `vehicle` slides along its path, and the build log prints a `WARN vehicle` line.
 - **Cables.** Each `cables` entry is baked once over the shot's frames (`cable.make`) from the origin (bottom centre) of `prop` to that of `port_prop`. Stretched past `length_m`, the lead stops at full length and the build log prints `WARN cable <shot>:` with the episode frames.
 - **Night.** At `light: night` the key and fill dim to greyish blue tints, the picture keeps the look's night `saturation_ratio` of its saturation (so the carpet reads dark blue-grey), the window views darken to the night window tint, and a `pov_hands` shot gets the night hands fill (`hands_fill_watts`) in place of the dimmed face fill.
@@ -500,7 +503,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 | `grip` | per hand (`right`, `left`): `offset` in metres and `rotation_deg` (XYZ Euler) in the hand bone's space |
 | `title`, `author`, `licence`, `source` | the credit line |
 
-A sidecar `extras.json` next to the manifest maps prop ids to optional fields, so the manifest rows keep their fields:
+A sidecar `extras.json` next to the manifest, with `"schema": "cf-rbx-prop-extras/1"`, maps prop ids to optional fields, so the manifest rows keep their fields. A sidecar without that `schema` is ignored; another schema is an error:
 
 | Field | Value |
 |---|---|
