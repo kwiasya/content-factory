@@ -1,10 +1,15 @@
-"""Original in-world stills for the family home's TV, phone, easel and game case."""
+"""Original in-world stills for the family home's TV, phone, easel and game case.
+
+The lbf-long-02 stills (grades, WiFi, Mom's ETA, Dad's video, fishing, cartoons, credits) use icons
+and numbers only: no words.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cache
 import json
+from math import cos, sin, tau
 import random
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
@@ -562,6 +567,307 @@ def _cover():
     return im
 
 
+SKIN = "#efbf8e"
+SCREEN_INK = "#130f11"
+RED = "#e8333a"
+GREEN = "#2fd17a"
+_PEOPLE = {
+    "lil": {"shirt": "#ffd21f", "hair": "#cc5017", "shade": "#65210c"},
+    "big": {"shirt": "#1c1f26", "hair": "#604129", "shade": "#25180f"},
+    "mom": {"shirt": "#2fbf71", "hair": "#d8452a", "shade": "#8a2414"},
+}
+
+
+def _avatar(d, cx, cy, r, who):
+    """A round profile icon: shirt-coloured disc, blocky skin head, the role's hair and a plain smile."""
+    look = _PEOPLE[who]
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=look["shirt"], outline=WHITE, width=max(3, r // 14))
+    h = r * 0.56
+    top = cy - h * 0.95
+    d.rounded_rectangle((cx - h, top, cx + h, top + 2 * h), radius=h * 0.28, fill=SKIN)
+    if who == "mom":
+        d.ellipse((cx - h * 0.45, top - h * 0.85, cx + h * 0.45, top + h * 0.05), fill=look["hair"])
+        d.ellipse((cx - h * 0.2, top - h * 0.6, cx + h * 0.05, top - h * 0.35), fill=look["shade"])
+        d.rounded_rectangle((cx - h * 1.08, top - h * 0.18, cx + h * 1.08, top + h * 0.42),
+                            radius=h * 0.3, fill=look["hair"])
+        d.rectangle((cx - h * 1.08, top + h * 0.2, cx - h * 0.82, top + h * 1.15), fill=look["hair"])
+        d.rectangle((cx + h * 0.82, top + h * 0.2, cx + h * 1.08, top + h * 1.15), fill=look["hair"])
+    elif who == "big":
+        d.rounded_rectangle((cx - h * 1.1, top - h * 0.25, cx + h * 1.1, top + h * 0.35),
+                            radius=h * 0.25, fill=look["hair"])
+        d.polygon([(cx - h * 1.1, top + h * 0.2), (cx + h * 0.5, top + h * 0.2), (cx - h * 0.2, top + h * 0.62),
+                   (cx - h * 1.1, top + h * 0.75)], fill=look["hair"])
+        for i in range(4):
+            x = cx - h * 0.8 + i * h * 0.5
+            d.line((x, top - h * 0.15, x + h * 0.25, top + h * 0.3), fill=look["shade"], width=max(2, r // 20))
+    else:
+        d.rounded_rectangle((cx - h * 1.12, top - h * 0.32, cx + h * 1.12, top + h * 0.3),
+                            radius=h * 0.2, fill=look["hair"])
+        for i in range(7):
+            x = cx - h * 1.12 + i * h * 0.37
+            d.polygon([(x, top + h * 0.2), (x + h * 0.37, top + h * 0.2), (x + h * 0.18, top + h * 0.62)],
+                      fill=look["hair"])
+            d.line((x + h * 0.1, top - h * 0.25, x + h * 0.2, top + h * 0.35), fill=look["shade"],
+                   width=max(2, r // 22))
+    for ex in (-0.38, 0.38):
+        d.ellipse((cx + (ex - 0.09) * h, cy - 0.1 * h, cx + (ex + 0.09) * h, cy + 0.2 * h), fill=SCREEN_INK)
+    d.arc((cx - 0.38 * h, cy - 0.05 * h, cx + 0.38 * h, cy + 0.6 * h), 25, 155, fill=SCREEN_INK,
+          width=max(3, r // 18))
+
+
+def _status_bar(d, light=False):
+    ink = SCREEN_INK if light else WHITE
+    d.rounded_rectangle((235, 22, 395, 66), radius=22, fill=SCREEN_INK)
+    for i in range(4):
+        d.rectangle((44 + i * 14, 52 - i * 7, 53 + i * 14, 58), fill=ink)
+    d.rounded_rectangle((520, 36, 572, 58), radius=6, outline=ink, width=3)
+    d.rectangle((526, 42, 560, 52), fill=ink)
+    d.rectangle((574, 42, 578, 52), fill=ink)
+
+
+def _wifi(d, cx, cy, size, fill, rings=4, faded=None):
+    """A WiFi fan whose dot sits at (cx, cy); ``rings`` of the arcs are drawn in ``fill``, the rest faded."""
+    d.ellipse((cx - size * 0.11, cy - size * 0.11, cx + size * 0.11, cy + size * 0.11), fill=fill)
+    for i in range(1, 4):
+        r = size * (0.12 + i * 0.29)
+        colour = fill if i < rings else (faded or fill)
+        d.arc((cx - r, cy - r, cx + r, cy + r), 225, 315, fill=colour, width=round(size * 0.15))
+
+
+def _grade(who):
+    im = _gradient(PHONE, "#eef3ff", "#cfdcf5")
+    d = ImageDraw.Draw(im)
+    _status_bar(d, light=True)
+    d.rounded_rectangle((60, 150, 570, 270), radius=34, fill=WHITE)
+    d.rounded_rectangle((84, 170, 164, 250), radius=20, fill=NAVY)
+    d.polygon([(124, 182), (156, 198), (124, 214), (92, 198)], fill=GOLD)
+    d.rectangle((108, 205, 140, 226), fill=GOLD)
+    d.line((150, 200, 150, 226), fill=GOLD, width=5)
+    d.ellipse((520, 164, 556, 200), fill=RED)
+    for i, w in enumerate((300, 220)):
+        d.rounded_rectangle((190, 186 + i * 36, 190 + w, 204 + i * 36), radius=9, fill="#c3cde0")
+    d.rounded_rectangle((60, 320, 570, 1200), radius=48, fill=WHITE)
+    _avatar(d, 315, 470, 110, who)
+    d.ellipse((165, 640, 465, 940), fill="#ffe3e3", outline=RED, width=18)
+    _text(d, (315, 795), "F", 250, RED, "mm")
+    for i in range(3):
+        d.rounded_rectangle((150, 1000 + i * 52, 480 - i * 60, 1026 + i * 52), radius=13, fill="#dde3ee")
+    return im
+
+
+def _video_dim():
+    im = _gradient(PHONE, "#1b2433", "#0b0f16")
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((40, 330, 590, 650), radius=24, fill="#202b3c")
+    d.rectangle((70, 1180, 560, 1192), fill="#3d4a5e")
+    d.rectangle((70, 1180, 210, 1192), fill=RED)
+    d.ellipse((198, 1172, 222, 1196), fill=WHITE)
+    return im, d
+
+
+def _spinner():
+    im, d = _video_dim()
+    _status_bar(d)
+    _wifi(d, 120, 58, 34, "#5b667a")
+    cx, cy, r = 315, 490, 92
+    for i in range(12):
+        a = i * tau / 12
+        shade = round(70 + 185 * i / 11)
+        d.line((cx + r * 0.55 * cos(a), cy + r * 0.55 * sin(a), cx + r * cos(a), cy + r * sin(a)),
+               fill=(shade, shade, shade), width=18)
+    return im
+
+
+def _no_wifi():
+    im = _gradient(PHONE, "#2a2f3a", "#14171d")
+    d = ImageDraw.Draw(im)
+    _status_bar(d)
+    _wifi(d, 315, 760, 400, "#8a93a3")
+    d.line((140, 420, 490, 800), fill=RED, width=44)
+    d.ellipse((118, 398, 162, 442), fill=RED)
+    d.ellipse((468, 778, 512, 822), fill=RED)
+    d.ellipse((255, 900, 375, 1020), fill=RED)
+    d.rounded_rectangle((304, 922, 326, 975), radius=10, fill=WHITE)
+    d.ellipse((303, 982, 327, 1006), fill=WHITE)
+    return im
+
+
+def _wifi_full():
+    im = _gradient(PHONE, "#13c36b", "#0a7f4c")
+    d = ImageDraw.Draw(im)
+    _status_bar(d)
+    for r, alpha in ((360, "#2bd986"), (290, "#45e399")):
+        d.ellipse((315 - r, 640 - r, 315 + r, 640 + r), fill=alpha)
+    _wifi(d, 315, 800, 400, WHITE)
+    d.ellipse((380, 860, 520, 1000), fill=WHITE)
+    d.line([(410, 930), (440, 962), (492, 892)], fill=GREEN, width=20, joint="curve")
+    for x, y in ((120, 300), (510, 260), (90, 1000), (560, 1120), (220, 1180)):
+        d.polygon([(x, y - 26), (x + 8, y - 8), (x + 26, y), (x + 8, y + 8), (x, y + 26), (x - 8, y + 8),
+                   (x - 26, y), (x - 8, y - 8)], fill="#e6ffe9")
+    return im
+
+
+def _car_icon(d, x, y, s, paint):
+    d.rounded_rectangle((x - 60 * s, y - 34 * s, x + 60 * s, y + 4 * s), radius=12 * s, fill=paint)
+    d.polygon([(x - 34 * s, y - 34 * s), (x - 20 * s, y - 62 * s), (x + 24 * s, y - 62 * s), (x + 40 * s, y - 34 * s)],
+              fill=paint)
+    d.polygon([(x - 26 * s, y - 36 * s), (x - 16 * s, y - 55 * s), (x + 1 * s, y - 55 * s), (x + 1 * s, y - 36 * s)],
+              fill=ICE)
+    d.polygon([(x + 7 * s, y - 36 * s), (x + 7 * s, y - 55 * s), (x + 21 * s, y - 55 * s), (x + 32 * s, y - 36 * s)],
+              fill=ICE)
+    for wx in (-34, 34):
+        d.ellipse((x + (wx - 16) * s, y - 14 * s, x + (wx + 16) * s, y + 18 * s), fill=SCREEN_INK)
+        d.ellipse((x + (wx - 7) * s, y - 5 * s, x + (wx + 7) * s, y + 9 * s), fill="#b9c3cf")
+    d.rectangle((x + 52 * s, y - 26 * s, x + 60 * s, y - 16 * s), fill="#fff2b0")
+
+
+def _eta(value, urgent):
+    im = Image.new("RGB", PHONE, "#e9efe4")
+    d = ImageDraw.Draw(im)
+    for x in range(-40, 700, 150):
+        d.line((x, 0, x + 120, 1368), fill="#ffffff", width=30)
+    for y in range(60, 1368, 170):
+        d.line((0, y, 630, y - 60), fill="#ffffff", width=26)
+    d.rounded_rectangle((420, 120, 590, 300), radius=20, fill="#bfe0b0")
+    d.rounded_rectangle((30, 700, 200, 900), radius=20, fill="#bfe0b0")
+    route = [(110, 1130), (190, 980), (300, 900), (360, 720), (470, 560), (500, 420)]
+    d.line(route, fill="#3f7fe8", width=26, joint="curve")
+    hx, hy = 500, 380
+    d.polygon([(hx - 46, hy), (hx, hy - 44), (hx + 46, hy)], fill=CORAL)
+    d.rectangle((hx - 36, hy, hx + 36, hy + 52), fill=WHITE, outline=CORAL, width=6)
+    d.rectangle((hx - 10, hy + 20, hx + 10, hy + 52), fill=CORAL)
+    cx, cy = route[3] if urgent else route[1]
+    _car_icon(d, cx, cy + 20, 1.1, "#3f7fe8")
+    _status_bar(d, light=True)
+    d.rounded_rectangle((40, 1060, 590, 1300), radius=46, fill=SCREEN_INK)
+    _avatar(d, 140, 1180, 82, "mom")
+    d.ellipse((168, 1200, 252, 1284), fill=WHITE)
+    _car_icon(d, 210, 1252, 0.5, "#3f7fe8")
+    _text(d, (566, 1180), value, 118, RED if urgent else GOLD, "rm")
+    return im
+
+
+def _rec_ui(d):
+    for x, y, sx, sy in [(60, 160, 1, 1), (570, 160, -1, 1), (60, 1100, 1, -1), (570, 1100, -1, -1)]:
+        d.line([(x + sx * 60, y), (x, y), (x, y + sy * 60)], fill=WHITE, width=7)
+    d.ellipse((66, 84, 104, 122), fill=RED)
+    d.ellipse((266, 1197, 364, 1295), outline=WHITE, width=6)
+    d.rounded_rectangle((293, 1224, 337, 1268), radius=8, fill=RED)
+
+
+def _dad_video():
+    """Dad's phone filming Lil flopped on the living-room floor, alone, fake-crying."""
+    im = _gradient(PHONE, "#f2d2a8", "#e3b98c")
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 630, 560), fill="#9ec7c9")
+    d.rectangle((0, 540, 630, 580), fill="#f4ead8")
+    d.rounded_rectangle((30, 300, 600, 560), radius=30, fill="#5470a8")
+    d.rounded_rectangle((70, 250, 560, 420), radius=34, fill="#6a87c2")
+    d.polygon([(0, 580), (630, 580), (630, 1368), (0, 1368)], fill="#c98e5a")
+    for y in (640, 720, 830, 980, 1170):
+        d.line((0, y, 630, y), fill="#b47a49", width=5)
+    look = _PEOPLE["lil"]
+    y = 860
+    d.rounded_rectangle((150, y - 40, 400, y + 40), radius=12, fill=look["shirt"])
+    d.rectangle((395, y - 36, 560, y - 6), fill="#e8c22a")
+    d.rectangle((395, y + 6, 560, y + 36), fill="#e8c22a")
+    d.rounded_rectangle((548, y - 40, 590, y - 2), radius=8, fill="#f0a23a")
+    d.rounded_rectangle((548, y + 2, 590, y + 40), radius=8, fill="#f0a23a")
+    d.rectangle((190, y - 92, 240, y - 40), fill=SKIN)
+    d.rectangle((300, y + 40, 350, y + 96), fill=SKIN)
+    d.rounded_rectangle((40, y - 62, 160, y + 62), radius=26, fill=SKIN)
+    d.rounded_rectangle((22, y - 72, 70, y + 72), radius=16, fill=look["hair"])
+    for i in range(5):
+        d.line((22, y - 60 + i * 28, 62, y - 50 + i * 28), fill=look["shade"], width=5)
+    d.arc((92, y - 30, 140, y + 30), 120, 240, fill=SCREEN_INK, width=7)
+    for ex in (-28, 28):
+        d.line((118, y + ex - 12, 128, y + ex + 12), fill=SCREEN_INK, width=7)
+        d.ellipse((96, y + ex - 4, 112, y + ex + 30), fill="#71d6ff")
+    d.ellipse((60, y + 80, 200, y + 110), fill="#71d6ff")
+    _rec_ui(d)
+    return im
+
+
+def _fishing():
+    im = _gradient(TV, "#8fd3ff", "#e9f6ff")
+    d = ImageDraw.Draw(im)
+    d.polygon([(0, 330), (220, 240), (420, 320), (640, 210), (900, 310), (1100, 250), (1280, 320), (1280, 380),
+               (0, 380)], fill="#5a8f6a")
+    d.polygon([(0, 360), (300, 300), (700, 350), (1000, 300), (1280, 350), (1280, 390), (0, 390)], fill="#3f7350")
+    d.rectangle((0, 380, 1280, 720), fill="#2c74b8")
+    for y in range(400, 720, 34):
+        for x in range((y * 7) % 90, 1280, 180):
+            d.line((x, y, x + 60, y), fill="#4f94d0", width=4)
+    d.polygon([(360, 520), (780, 520), (730, 590), (410, 590)], fill="#8a4b2a")
+    d.rectangle((360, 508, 780, 524), fill="#b26a3d")
+    d.rectangle((520, 410, 590, 510), fill="#3d6b3d")
+    d.rounded_rectangle((515, 340, 595, 415), radius=10, fill=SKIN)
+    d.rectangle((500, 330, 610, 350), fill="#f0a23a")
+    d.rectangle((525, 300, 585, 335), fill="#f0a23a")
+    d.line((590, 440, 900, 230), fill="#3a2a1a", width=8)
+    d.line((900, 230, 980, 560), fill="#f5f5f5", width=2)
+    d.ellipse((968, 548, 992, 572), fill=RED)
+    d.arc((1010, 420, 1170, 560), 200, 340, fill="#d8e3ea", width=4)
+    d.polygon([(1080, 450), (1140, 430), (1170, 455), (1140, 478), (1080, 470), (1060, 485), (1062, 440)],
+              fill="#b9c8d2")
+    d.ellipse((1146, 446, 1156, 456), fill=SCREEN_INK)
+    for x, y in ((1050, 560), (1180, 548), (1110, 575)):
+        d.ellipse((x - 14, y - 8, x + 14, y + 8), fill="#d6efff")
+    d.ellipse((1110, 30, 1250, 110), fill=SCREEN_INK)
+    d.polygon([(1140, 70), (1185, 48), (1215, 70), (1185, 92)], fill="#71d6ff")
+    d.polygon([(1140, 70), (1122, 54), (1122, 86)], fill="#71d6ff")
+    return im
+
+
+def _cartoons():
+    im = _gradient(TV, "#59c3ff", "#bdf0ff")
+    d = ImageDraw.Draw(im)
+    for i, colour in enumerate(("#ff4d5e", "#ff9f1c", "#ffe14d", "#46d36b", "#3f8cff", "#9b5cff")):
+        r = 520 - i * 34
+        d.arc((640 - r, 640 - r, 640 + r, 640 + r), 180, 360, fill=colour, width=36)
+    d.ellipse((-200, 520, 700, 980), fill="#5fd35a")
+    d.ellipse((520, 560, 1500, 1000), fill="#45b84a")
+    d.ellipse((60, 60, 220, 220), fill="#ffd93b")
+    for i in range(10):
+        a = i * tau / 10
+        d.line((140 + 100 * cos(a), 140 + 100 * sin(a), 140 + 130 * cos(a), 140 + 130 * sin(a)),
+               fill="#ffd93b", width=12)
+    for ex in (112, 168):
+        d.ellipse((ex - 10, 112, ex + 10, 136), fill=SCREEN_INK)
+    d.arc((100, 120, 180, 190), 20, 160, fill=SCREEN_INK, width=7)
+    bx, by = 760, 470
+    d.ellipse((bx - 120, by - 130, bx + 120, by + 110), fill="#ff6fb5")
+    for ex in (-48, 48):
+        d.ellipse((bx + ex - 38, by - 80, bx + ex + 38, by), fill=WHITE)
+        d.ellipse((bx + ex - 14, by - 56, bx + ex + 16, by - 18), fill=SCREEN_INK)
+    d.chord((bx - 60, by - 20, bx + 60, by + 70), 0, 180, fill="#7a1840")
+    d.rectangle((bx - 70, by + 100, bx - 30, by + 150), fill="#ff6fb5")
+    d.rectangle((bx + 30, by + 100, bx + 70, by + 150), fill="#ff6fb5")
+    for x, y in ((420, 330), (1080, 260), (980, 120), (300, 420)):
+        d.polygon([(x, y - 30), (x + 10, y - 10), (x + 30, y), (x + 10, y + 10), (x, y + 30), (x - 10, y + 10),
+                   (x - 30, y), (x - 10, y - 10)], fill=WHITE)
+    return im
+
+
+def _credits():
+    im = Image.new("RGB", TV, "#06070a")
+    d = ImageDraw.Draw(im)
+    rng = random.Random(11)
+    y = 70
+    while y < 650:
+        if rng.random() < 0.16:
+            y += 34
+            continue
+        left, right = rng.randrange(90, 260), rng.randrange(110, 300)
+        d.rounded_rectangle((620 - left, y, 620, y + 12), radius=6, fill="#8a8f99")
+        d.rounded_rectangle((660, y, 660 + right, y + 12), radius=6, fill="#e6e8ec")
+        y += 30
+    fade = _gradient((1280, 720), "#000000", "#000000")
+    mask = Image.new("L", (1, 6))
+    mask.putdata([255, 0, 0, 0, 0, 255])
+    return Image.composite(fade, im, mask.resize(TV, Image.Resampling.BILINEAR))
+
+
 SCREEN_SIZES = {
     **dict.fromkeys(
         (
@@ -579,6 +885,9 @@ SCREEN_SIZES = {
     **dict.fromkeys((f"tv_race_{n:02d}" for n in range(1, len(_RACE) + 1)), TV),
     **dict.fromkeys(("tv_score_1_1", "tv_score_2_1_win"), TV),
     **dict.fromkeys(("phone_cam_ui", "phone_hall", "phone_eye"), PHONE),
+    **dict.fromkeys(("phone_grade_f_lil", "phone_grade_f_big", "phone_wifi_spinner", "phone_no_wifi",
+                     "phone_wifi_full", "phone_mom_eta_5_00", "phone_mom_eta_0_30", "phone_dad_video"), PHONE),
+    **dict.fromkeys(("tv_fishing", "tv_cartoons", "tv_credits"), TV),
     **dict.fromkeys((f"easel_{n}" for n in range(1, 5)), EASEL),
     "cover_gti_vi": COVER,
 }
@@ -599,6 +908,11 @@ def draw_screen(screen_id: str) -> Image.Image:
         return im
     if screen_id.startswith("tv_score_"):
         return _score(screen_id == "tv_score_2_1_win")
+    if screen_id.startswith("phone_grade_f_"):
+        return _grade(screen_id.removeprefix("phone_grade_f_"))
+    if screen_id.startswith("phone_mom_eta_"):
+        urgent = screen_id == "phone_mom_eta_0_30"
+        return _eta("0:30" if urgent else "5:00", urgent)
     if screen_id.startswith("easel_"):
         return _easel(int(screen_id[-1]))
     return {
@@ -608,4 +922,11 @@ def draw_screen(screen_id: str) -> Image.Image:
         "phone_cam_ui": _phone_ui,
         "phone_hall": _hall,
         "cover_gti_vi": _cover,
+        "phone_wifi_spinner": _spinner,
+        "phone_no_wifi": _no_wifi,
+        "phone_wifi_full": _wifi_full,
+        "phone_dad_video": _dad_video,
+        "tv_fishing": _fishing,
+        "tv_cartoons": _cartoons,
+        "tv_credits": _credits,
     }[screen_id]()
