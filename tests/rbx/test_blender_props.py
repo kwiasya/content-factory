@@ -345,15 +345,16 @@ from cf.rbx.blender.build import SET_PROP_COPIES, hide_set_copies
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-for name in SET_PROP_COPIES:
+for name in list(SET_PROP_COPIES)[:2]:
     root = bpy.data.objects.new(name, None)
     scene.collection.objects.link(root)
     bpy.ops.mesh.primitive_cube_add(size=0.1)
     bpy.context.object.name = name + " mesh"
     bpy.context.object.parent = root
-hide_set_copies({"props": [{"id": "dualsense", "held_by": "big_bro"}, {"id": "burger", "mark": "rug"}]})
+hide_set_copies({"id": "s9", "props": [{"id": "dualsense", "held_by": "big_bro"}, {"id": "burger", "mark": "rug"},
+                                       {"id": "rc_truck", "mark": "rug"}]})
 print("RESULT" + json.dumps({name: [o.hide_render for o in (bpy.data.objects[name], *bpy.data.objects[name].children)]
-                             for name in SET_PROP_COPIES}))
+                             for name in list(SET_PROP_COPIES)[:2]}))
 """
 
 
@@ -366,5 +367,5 @@ def test_a_listed_prop_hides_the_sets_own_copy_for_the_shot(tmp_path):
                          env={**os.environ, "PYTHONPATH": str(SRC)})
     assert run.returncode == 0, run.stderr[-2000:]
     r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
-    assert r == {"family_home.living.DualSense": [True, True], "family_home.living.PS5": [False, False],
-                 "family_home.lil.Lime RC truck": [False, False]}
+    assert r == {"family_home.living.DualSense": [True, True], "family_home.living.PS5": [False, False]}
+    assert "WARN set_copy s9: family_home.lil.Lime RC truck is not in the set" in run.stdout

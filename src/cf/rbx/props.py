@@ -7,7 +7,7 @@ space) and its credit (title, author, licence, source). A model's origin is its
 bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
 ``CATALOGUE``: downloads and original models with credit in glTF ``asset.extras``.
 An optional sibling ``extras.json`` (``"schema": "cf-rbx-prop-extras/1"``; a file without it
-is ignored) maps prop IDs to ``carry``, ``lod_file`` and ``vehicle``.
+is read the same, another schema is refused) maps prop IDs to ``carry``, ``lod_file`` and ``vehicle``.
 A carrier may define its local ``carry`` point in metres. Pass ``prefer_lod=True``
 to load the optional decimated model at the same size and grip. A ``vehicle`` gives
 the model's ``nose`` axis (``+X``, ``-X``, ``+Y`` or ``-Y``), its horizontal ``axle``
@@ -166,9 +166,7 @@ def load_props(path: Path | str | None = None, *, prefer_lod: bool = False) -> d
     extras = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
     if not isinstance(extras, dict):
         raise ValueError(f"{sidecar}: expected an object keyed by prop id")
-    if "schema" not in extras:
-        extras = {}
-    elif extras.pop("schema") != EXTRAS_SCHEMA:
+    if extras.pop("schema", EXTRAS_SCHEMA) != EXTRAS_SCHEMA:
         raise ValueError(f"{sidecar}: expected schema {EXTRAS_SCHEMA}")
     props = {}
     for raw in doc["props"]:

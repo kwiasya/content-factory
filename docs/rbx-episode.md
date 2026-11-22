@@ -503,7 +503,7 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 | `grip` | per hand (`right`, `left`): `offset` in metres and `rotation_deg` (XYZ Euler) in the hand bone's space |
 | `title`, `author`, `licence`, `source` | the credit line |
 
-A sidecar `extras.json` next to the manifest, with `"schema": "cf-rbx-prop-extras/1"`, maps prop ids to optional fields, so the manifest rows keep their fields. A sidecar without that `schema` is ignored; another schema is an error:
+A sidecar `extras.json` next to the manifest, with `"schema": "cf-rbx-prop-extras/1"`, maps prop ids to optional fields, so the manifest rows keep their fields. A sidecar without `schema` is read the same; another schema is an error:
 
 | Field | Value |
 |---|---|

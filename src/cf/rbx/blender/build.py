@@ -185,13 +185,18 @@ def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
 
 def hide_set_copies(shot: dict) -> None:
     """Hide, for the whole shot, each set furnishing (SET_PROP_COPIES) whose library prop the shot lists,
-    so the prop is not shown twice; a shot that does not list it keeps the set's copy."""
+    so the prop is not shown twice; a shot that does not list it keeps the set's copy. A copy missing
+    from the set prints a WARN set_copy line."""
     listed = {prop["id"] for prop in shot.get("props", ())}
     for name, prop_id in SET_PROP_COPIES.items():
+        if prop_id not in listed:
+            continue
         obj = bpy.data.objects.get(name)
-        if obj is not None and prop_id in listed:
-            for part in (obj, *obj.children_recursive):
-                part.hide_render = part.hide_viewport = True
+        if obj is None:
+            print(f"WARN set_copy {shot.get('id', '?')}: {name} is not in the set, so nothing hides for {prop_id}")
+            continue
+        for part in (obj, *obj.children_recursive):
+            part.hide_render = part.hide_viewport = True
 
 
 def prop_object(scene, prop_id: str, spec: PropSpec | None):

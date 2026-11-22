@@ -132,12 +132,12 @@ def test_library_refuses_unusable_embedded_licence(tmp_path, licence):
         glb_credit(path)
 
 
-def test_a_sidecar_without_the_extras_schema_is_ignored(tmp_path):
+def test_a_sidecar_without_the_extras_schema_is_read_and_a_wrong_one_refused(tmp_path):
     path = _write(tmp_path, BURGER)
     sidecar = tmp_path / "extras.json"
     sidecar.write_text(json.dumps({"burger": {"carry": [0, 0, 1]}}))
     assert EXTRAS_SCHEMA == "cf-rbx-prop-extras/1"
-    assert load_props(path)["burger"].carry is None
+    assert load_props(path)["burger"].carry == (0, 0, 1)
     sidecar.write_text(json.dumps({"schema": "cf-rbx-prop-extras/9", "burger": {"carry": [0, 0, 1]}}))
     with pytest.raises(ValueError, match="cf-rbx-prop-extras/1"):
         load_props(path)
