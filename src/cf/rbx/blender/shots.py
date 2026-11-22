@@ -239,8 +239,10 @@ def _view_axes(location, target):
 
 
 def wide_spread(plan: dict, points, aspect: float):
-    """The points' bounds in a plan's picture as (left, right, bottom, top), where the
-    frame edges are -1 and 1; a point behind the camera makes the bounds infinite."""
+    """The bounds of the points in front of a plan's camera in its picture as (left, right,
+    bottom, top), where the frame edges are -1 and 1; points behind the camera (_behind), such
+    as the cast walking out past it, are left out, and with none in front the bounds are
+    infinite."""
     ahead, side, up = _view_axes(plan["location"], plan["target"])
     tan_h = HALF_SENSOR_MM / plan["lens"]
     tan_w = tan_h * aspect
@@ -249,10 +251,17 @@ def wide_spread(plan: dict, points, aspect: float):
         rel = _sub(point, plan["location"])
         depth = sum(a * b for a, b in zip(rel, ahead))
         if depth <= 1e-6:
-            return (-math.inf, math.inf, -math.inf, math.inf)
+            continue
         xs.append(sum(a * b for a, b in zip(rel, side)) / depth / tan_w)
         ys.append(sum(a * b for a, b in zip(rel, up)) / depth / tan_h)
+    if not xs:
+        return (-math.inf, math.inf, -math.inf, math.inf)
     return min(xs), max(xs), min(ys), max(ys)
+
+
+def _behind(plan, points) -> int:
+    ahead, _, _ = _view_axes(plan["location"], plan["target"])
+    return sum(1 for point in points if sum(a * b for a, b in zip(_sub(point, plan["location"]), ahead)) <= 1e-6)
 
 
 def _overflow(plan, points, aspect):
@@ -289,8 +298,8 @@ def best_wide(candidates, points, aspect, blocked=lambda plan: False) -> dict:
     """The candidate plan that keeps every point inside WIDE_MARGIN of the frame, else
     inside the frame, with the cast biggest (lens over distance to the points' centre),
     a plan that blocked says cannot see the whole cast, or that stands nearer than
-    WIDE_NEAR_M to a point, ranking after one that can; when none keeps the points
-    in, the one that crops least."""
+    WIDE_NEAR_M to a point, ranking after one that can, and among those the one with
+    fewer points behind it first; when none keeps the points in, the one that crops least."""
     centre = tuple((min(p[i] for p in points) + max(p[i] for p in points)) / 2 for i in range(3))
 
     def rank(plan):
@@ -299,11 +308,12 @@ def best_wide(candidates, points, aspect, blocked=lambda plan: False) -> dict:
         ahead, _, _ = _view_axes(plan["location"], plan["target"])
         nearest = min(sum(a * b for a, b in zip(_sub(point, plan["location"]), ahead)) for point in points)
         hidden = 1 if nearest < WIDE_NEAR_M or blocked(plan) else 0
+        behind = _behind(plan, points)
         if overflow <= WIDE_MARGIN + 1e-6:
-            return (hidden, 0, -size)
+            return (hidden, behind, 0, -size)
         if overflow <= 1.0:
-            return (hidden, 1, -size)
-        return (hidden, 2, overflow)
+            return (hidden, behind, 1, -size)
+        return (hidden, behind, 2, overflow)
 
     return min(candidates, key=rank)
 
@@ -334,7 +344,7 @@ def wide_framing(room: dict, points, aspect: float) -> dict:
     while True:
         plan = aim_at_spread({"location": _add(centre, _mul(ahead, -distance)), "target": centre, "lens": lens},
                              points, aspect)
-        if _overflow(plan, points, aspect) <= WIDE_MARGIN:
+        if _overflow(plan, points, aspect) <= WIDE_MARGIN and not _behind(plan, points):
             return plan
         if distance >= farthest:
             break
@@ -389,8 +399,10 @@ def frame_wide(scene, room: dict, points, aspect: float, solid, name: str = "", 
     current = scene.frame_current
     plan = best_wide(wide_candidates(room, cleared, points, aspect), points, aspect, blocked)
     overflow = _overflow(plan, points, aspect)
-    if overflow > 1.0 or blocked(plan):
+    behind = _behind(plan, points)
+    if overflow > 1.0 or behind or blocked(plan):
         print(f"WARN frame_wide {name}: the cast reaches {overflow:.2f} of the half frame"
+              + (f", {behind} of its points stand behind the camera" if behind else "")
               + (" and the room hides a face from the camera" if blocked(plan) else ""))
     scene.frame_set(current)
     return plan

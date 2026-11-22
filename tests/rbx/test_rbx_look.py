@@ -20,6 +20,8 @@ from cf.rbx.blender.shots import (
     WIDE_MIN_SPAN_M,
     best_wide,
     fit_lens,
+    wide_candidates,
+    wide_spread,
     frame_wide,
     plan_camera,
     wide_framing,
@@ -446,3 +448,22 @@ def test_best_wide_ranks_a_camera_that_cannot_see_the_cast_last():
     far = fit_lens({"location": (0.0, -4.0, 1.0), "target": (0.0, 0.0, 0.65), "lens": 20.9}, cast, _ASPECT, 12.0, 30.0)
     assert best_wide([near, far], cast, _ASPECT) == near
     assert best_wide([near, far], cast, _ASPECT, blocked=lambda plan: plan is near) == far
+
+
+def test_a_wide_whose_exit_door_stands_behind_the_room_camera_still_fits_the_cast_it_can_see():
+    room = {"location": (-1.0, -2.0, 1.61), "target": (0.06, 0.43, 0.89), "lens": 37.0}
+    aspect = 1920 / 1080
+    cast = _body(-1.28, 0.97) + _body(-2.3, -0.75) + _body(0.5, 0.55, 1.9) + _body(0.9, 0.3, 1.3)
+    door = [(-2.5, -0.75 + side * 0.575, 1.24 + up * 1.24) for side in (-1, 1) for up in (-1, 1)]
+    points = cast + door
+    plan = best_wide(wide_candidates(room, wide_framing(room, points, aspect), points, aspect), points, aspect)
+    bounds = wide_spread(plan, points, aspect)
+    assert all(math.isfinite(v) for v in bounds)
+    assert all(_seen(plan, p)[2] > 0 for p in cast)
+    assert max(abs(v) for v in bounds) < 1.5
+
+
+def test_wide_spread_leaves_out_points_behind_the_camera():
+    plan = {"location": (0.0, 0.0, 1.0), "target": (0.0, 1.0, 1.0), "lens": 18.0}
+    assert wide_spread(plan, [(0.5, 2.0, 1.0), (0.0, -1.0, 1.0)], 1.0) == pytest.approx((0.25, 0.25, 0.0, 0.0))
+    assert all(math.isinf(v) for v in wide_spread(plan, [(0.0, -1.0, 1.0)], 1.0))
