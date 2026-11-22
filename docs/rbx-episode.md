@@ -126,6 +126,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `chapter` | `/2` with `chapters` | the id of the chapter the shot belongs to |
 | `screens` | no, `/2` | list of `{surface, image, at}`: from frame `at`, the room's screen `surface` (Set `family_home`) shows `image`, a path relative to the episode folder; `at` is strictly increasing for each surface. Screens below |
 | `hold` | no, `/2` | the reason a shot is held longer than the Format's `max_hold_s` (Warnings), e.g. `"end screen space"` |
+| `cables` | no, `/2` | list of `{prop, port_prop, length_m, pop_frame?}`: a lead `length_m` metres long (> 0) from `prop` (the controller) to `port_prop` (the console), both listed in the shot's `props` and different. With `pop_frame`, a frame of the shot, the plug pops out of the port on that frame and hangs from the controller. Cables below (Episode builder) |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
 Camera presets (the look lane owns the framing; a shot only names the preset):
@@ -204,10 +205,11 @@ The Lil Bro Files house (`channels/roblox-family/sets/family-home/`, `layout.jso
 
 ### Set state
 
-`set_state` is a list of `{object, state, at}`. The object must belong to the shot's room, and `at` is strictly increasing for each object.
+`set_state` is a list of `{object, state, at}`, and in `/2` an optional `ease_out_s`. The object must belong to the shot's room, and `at` is strictly increasing for each object.
 
 - Each shot starts with every object in its rest state, the first state listed above. A shot that opens with the fridge already open says so with an entry at frame 0.
 - At `at`, the episode builder starts tweening the object from its current state to the new one over `SET_STATE_TWEEN_S` (0.2 s). An entry at frame 0 is set at once, without a tween.
+- Spinning states (`SPIN_STATES`: `desk_chair` `spin`, `lp` `spinning`) do not tween. From `at` the object turns about its yaw on every frame, the desk chair at `DESK_CHAIR_RPS` (0.5 turns a second) and the record at `LP_RPS` (33⅓ rpm), through its next change or the shot's last frame, then stops where it is (`plan.spin_keys`, `motion.spin`). `ease_out_s` (seconds ≥ 0, spinning states only) slows it to a stop over its last seconds.
 - The house lane builds every object as one or more separate named parts, each with a pivot, and lists each part's transform per state in the room manifest (below). The episode builder reads those transforms and does the tweening.
 
 ## Room manifest
@@ -475,10 +477,12 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Disk.** Before the first frame, the builder needs 1.19 MiB a frame plus 10 GiB free under `--out` (`render.check_render_space`), and stops with the numbers when that is not free.
 - **Seats.** The seated clips (tagged `sit`: `sit_sofa`, `sit_idle`, `sit_enter`, `sit_chair_idle`, `pocket_out_seated`) put the hips 0.42 m up. On a seat mark (`plan.SEAT_HEIGHT_M`: `family_home` `sofa` 0.469 m, kitchen `seat_*` 0.459 m), where the entry stands or its path ends, the root rises by the seat height minus 0.42 m. The rise eases in and out with the seated clip's weight. The sofa poses fit the dining chairs. A lying clip (tagged `fall` or `floor`: `faceplant`, `lie_floor`) whose body lands on a seat mark, or inside a seat footprint (`plan.SEAT_FOOTPRINT_M`: the `Lounge sofa`) at the path's end plus the clip's `root_offset`, rests on the seat top (0.469 m), so the 1.06 faceplant lands in the cushions.
 - **Screens.** Each screen of the room (`screens.<surface>` in the set manifest) shows `episode.screen_image` from the shot's first frame and switches on each of the shot's `screens` entries (`cf.rbx.blender.screens.set_image`), lit as an emissive surface.
-- **Cameras.** `face_xcu` stands in front of the subject's body. It takes the head's look line only when the face pitches hard down, so a head turned aside still reads frontal. A `wide` whose cast walks out through a door keeps that door in frame: the door's `aperture` from the set manifest, or its mark and leaf pivot from the floor to 2.1 m (`shots.exit_points`). A `doorway` camera takes the room's camera for its door (`room["cameras"][room["doorways"][door]]`).
+- **Cameras.** `face_xcu` stands in front of the subject's body. It takes the head's look line only when the face pitches hard down or the head looks more than `BODY_TURN_DEG` (90°) away from the body, back over the shoulder, so a head turned aside still reads frontal and a look over the shoulder is not seen from behind. A `wide` whose cast walks out through a door keeps that door in frame: the door's `aperture` from the set manifest, or its mark and leaf pivot from the floor to 2.1 m (`shots.exit_points`). A `doorway` camera takes the room's camera for its door (`room["cameras"][room["doorways"][door]]`).
 - **Speed.** A locomotion clip records `travel_mps`, the speed at role scale 1.0 at which the feet do not slide. A locomotion clip without its own `speed` on a moving root plays at the speed that matches its path: the path speed over `travel_mps` × the role scale (`cf.rbx.timing.derive_speeds`). A clip given a `speed` keeps it.
 - **look_at.** The head turns toward the named member's head on every frame, up to the head turn limit, over whatever the clips do.
 - **Props.** A prop's model sits on its bottom centre, so it rests on its slot or mark. Every prop key is constant: a state switches on its frame.
+- **Vehicles.** A prop with `vehicle: true` and a `path` whose library entry has a `vehicle` (Prop library) drives nose first along its path (`motion.vehicle_track`, `vehicles.animate`, keyed on episode frames through `Clock.at`): it eases off and in, steers round corners, backs into a `reverse` point and rolls its wheels by the distance over `wheel_radius_m`. After the last point it turns to its `facing`. The `facing` of any prop with a library `vehicle` is the heading of its nose. A vehicle without a library `vehicle` slides along its path, and the build log prints a `WARN vehicle` line.
+- **Cables.** Each `cables` entry is baked once over the shot's frames (`cable.make`) from the origin (bottom centre) of `prop` to that of `port_prop`. Stretched past `length_m`, the lead stops at full length and the build log prints `WARN cable <shot>:` with the episode frames.
 - **Night.** At `light: night` the key and fill dim to greyish blue tints, the picture keeps the look's night `saturation_ratio` of its saturation (so the carpet reads dark blue-grey), the window views darken to the night window tint, and a `pov_hands` shot gets the night hands fill (`hands_fill_watts`) in place of the dimmed face fill.
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
 - **Not built yet:** guest roles (the cast lane builds the family roles only). Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
@@ -502,6 +506,7 @@ A sidecar `extras.json` next to the manifest maps prop ids to optional fields, s
 |---|---|
 | `carry` | `[x, y, z]` metres in the prop's space from its bottom centre: where a prop `on` it sits (the truck's bed, a plate's top, the tray's paint well). A carrier without `carry` carries on its top centre |
 | `lod_file` | a decimated model at the same size and grip, relative to the manifest (`load_props(prefer_lod=True)`) |
+| `vehicle` | `{nose, axle, wheel_radius_m, wheels}`: the model's nose axis (`+X`, `-X`, `+Y` or `-Y`), its axle axis across the nose (`X` or `Y`), the wheel radius in metres at `size_m`, and `wheels`, one list of model object names per wheel, the parts that roll together. The RC truck: nose `+X`, axle `Y`, radius 0.098 m, four wheels of tyre, sidewall, beadlock ring, hub, rim and six bolts (`prop_library.VEHICLES`) |
 
 A prop id an episode names that the library lacks renders as a placeholder box.
 

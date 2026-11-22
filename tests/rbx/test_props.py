@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from cf.rbx.props import SCHEMA, glb_credit, load_props
+from cf.rbx.props import SCHEMA, Vehicle, glb_credit, load_props
 
 BURGER = {
     "id": "burger", "file": "burger/burger.glb", "size_m": 0.36,
@@ -90,6 +90,36 @@ def test_optional_carry_and_lod_keep_the_default_model(tmp_path):
 def test_rejects_invalid_sidecar_fields(tmp_path, extra, error):
     path = _write(tmp_path, BURGER)
     (tmp_path / "extras.json").write_text(json.dumps({"burger": extra}))
+    with pytest.raises(ValueError, match=error):
+        load_props(path)
+
+
+VEHICLE = {"nose": "+X", "axle": "Y", "wheel_radius_m": 0.098,
+           "wheels": [["Tyre", "Bolt"], ["Tyre.001"], ["Tyre.002"], ["Tyre.003"]]}
+
+
+def test_optional_vehicle_reads_nose_axle_wheels_and_radius(tmp_path):
+    path = _write(tmp_path, BURGER)
+    assert load_props(path)["burger"].vehicle is None
+    (tmp_path / "extras.json").write_text(json.dumps({"burger": {"vehicle": VEHICLE}}))
+    assert load_props(path)["burger"].vehicle == Vehicle(
+        "+X", "Y", 0.098, (("Tyre", "Bolt"), ("Tyre.001",), ("Tyre.002",), ("Tyre.003",)))
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ({"nose": "X"}, "nose"),
+    ({"axle": "X"}, "axle"),
+    ({"axle": "Z"}, "axle"),
+    ({"wheel_radius_m": 0}, "wheel_radius_m"),
+    ({"wheel_radius_m": True}, "wheel_radius_m"),
+    ({"wheels": []}, "wheels"),
+    ({"wheels": [["Tyre"], []]}, "wheels"),
+    ({"wheels": [["Tyre"], ["Tyre"]]}, "twice"),
+    ({"spin": 1}, "vehicle needs exactly"),
+])
+def test_rejects_invalid_vehicles(tmp_path, change, error):
+    path = _write(tmp_path, BURGER)
+    (tmp_path / "extras.json").write_text(json.dumps({"burger": {"vehicle": {**VEHICLE, **change}}}))
     with pytest.raises(ValueError, match=error):
         load_props(path)
 

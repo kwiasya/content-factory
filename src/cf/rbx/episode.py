@@ -9,6 +9,7 @@ inserts, sound): a lane reads them from here and never keeps its own copy. ``che
 from __future__ import annotations
 
 import json
+import math
 import re
 import statistics
 from dataclasses import dataclass, field
@@ -141,6 +142,7 @@ FAMILY_HOME_OBJECTS = {
     "big": {"big_door": DOOR_STATES, "desk_chair": ("rest", "spin"), "hoop_net": ("still", "swish")},
     "dad": {"dad_door": DOOR_STATES, "lp": ("stopped", "spinning")},
 }
+SPIN_STATES = {"desk_chair": "spin", "lp": "spinning"}
 FAMILY_HOME_SLOTS = {
     "living": ("tv_cabinet_top",),
     "lil": ("desk_top",),
@@ -193,7 +195,8 @@ SHOT_KEYS = (
     {"subject", "over", "door", "camera_override", "impulse", "light", "set_state", "props", "inserts", "sound",
      "notes"},
 )
-SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold"})
+SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables"})
+CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
     {"role"},
@@ -206,6 +209,7 @@ FACE_ENTRY_KEYS = ({"key", "at"}, set())
 IMPULSE_KEYS = ({"kind", "at"}, set())
 OVERRIDE_KEYS = ({"pos", "rot", "lens"}, set())
 SET_STATE_KEYS = ({"object", "state", "at"}, set())
+SET_STATE_KEYS_V2 = (SET_STATE_KEYS[0], {"ease_out_s"})
 PROP_KEYS = ({"id"}, {"mark", "slot", "pos", "held_by", "hand", "visible", "states", "notes"})
 PROP_KEYS_V2 = (PROP_KEYS[0], PROP_KEYS[1] | {"path", "vehicle", "on", "worn_by", "spot", "facing", "with",
                                               "rotation_deg"})
@@ -647,9 +651,27 @@ def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -
     _set_state(c, shot, s)
     _props(c, shot, s)
     _screens(c, shot, s)
+    _cables(c, shot, s)
     _inserts(c, shot, s, chapters)
     _sound(c, shot, s)
     return frames
+
+
+def _cables(c: _Check, shot: dict, s: _Shot) -> None:
+    ids = {p["id"] for p in shot.get("props", ()) if isinstance(p, dict) and isinstance(p.get("id"), str)}
+    for j, item in enumerate(c.lst(shot, "cables", s.where)):
+        w = f"{s.where} cables[{j}]"
+        if not c.obj(item, w, CABLE_KEYS):
+            continue
+        for key in ("prop", "port_prop"):
+            if c.ident(item, key, w) and item[key] not in ids:
+                c.bad(w, f"{key} {item[key]!r} is not a prop of this shot")
+        if item.get("prop") is not None and item.get("prop") == item.get("port_prop"):
+            c.bad(w, f"the cable joins the {item['prop']} to itself")
+        if "length_m" in item and not (_num(item["length_m"]) and math.isfinite(item["length_m"])
+                                       and item["length_m"] > 0):
+            c.bad(w, f"length_m {item['length_m']!r} must be metres > 0")
+        c.frame(item, "pop_frame", w, s.frames)
 
 
 def _screens(c: _Check, shot: dict, s: _Shot) -> None:
@@ -836,7 +858,7 @@ def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
     per_object: dict[str, list] = {}
     for j, item in enumerate(items):
         w = f"{s.where} set_state[{j}]"
-        if not c.obj(item, w, SET_STATE_KEYS):
+        if not c.obj(item, w, SET_STATE_KEYS_V2 if c.v2 else SET_STATE_KEYS):
             continue
         obj = item.get("object")
         if s.room is None or "object" not in item:
@@ -846,6 +868,11 @@ def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
             continue
         w = f"{s.where} set_state[{j}] {obj}"
         c.enum(item, "state", objects[obj], w)
+        if "ease_out_s" in item:
+            if not (_num(item["ease_out_s"]) and math.isfinite(item["ease_out_s"]) and item["ease_out_s"] >= 0):
+                c.bad(w, f"ease_out_s {item['ease_out_s']!r} must be seconds >= 0")
+            elif item.get("state") != SPIN_STATES.get(obj):
+                c.bad(w, "ease_out_s is only for a spinning state (desk_chair spin, lp spinning)")
         per_object.setdefault(obj, []).append(item)
     for obj, entries in per_object.items():
         c.keyed(entries, f"{s.where} set_state {obj}", s.frames, first_zero=False, label="state change")

@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import math
 
-from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S
+from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S, SPIN_STATES
+from cf.rbx.motion import DESK_CHAIR_RPS, LP_RPS, spin
 
 BLEND_FRAMES = 3
 TURN_FRAMES = 6
@@ -214,6 +215,37 @@ def set_state_keys(shot: dict, objects: dict, fps: int) -> dict:
         previous = track[-1][1]
         track.append((change["at"], previous))
         track.append((change["at"] + tween_frames(fps), change["state"]))
+    return keys
+
+
+SPIN_RPS = {"desk_chair": DESK_CHAIR_RPS, "lp": LP_RPS}
+
+
+def spin_keys(shot: dict, fps: int) -> dict:
+    """Yaw keys in radians per spinning object: ``{object: [(frame, angle), ...]}``.
+
+    An object whose ``set_state`` reaches its SPIN_STATES state turns at SPIN_RPS on
+    every frame from that change through its next change or the shot's last frame,
+    slowing to a stop over the change's ``ease_out_s`` (``motion.spin``). It starts at
+    0 on frame 0 and holds its angle where it stops, so a later spin carries on from it.
+    """
+    keys = {}
+    changes = {}
+    for change in shot.get("set_state", ()):
+        changes.setdefault(change["object"], []).append(change)
+    for name, entries in changes.items():
+        if name not in SPIN_STATES or not any(e["state"] == SPIN_STATES[name] for e in entries):
+            continue
+        angle, track = 0.0, [(0, 0.0)]
+        for k, change in enumerate(entries):
+            if change["state"] != SPIN_STATES[name]:
+                continue
+            end = entries[k + 1]["at"] if k + 1 < len(entries) else shot["frames"] - 1
+            turns = spin(SPIN_RPS[name], change["at"], end, fps, change.get("ease_out_s", 0.0))
+            track = [key for key in track if key[0] < change["at"]]
+            track += [(change["at"] + f, angle + a) for f, a in enumerate(turns)]
+            angle += turns[-1]
+        keys[name] = track
     return keys
 
 

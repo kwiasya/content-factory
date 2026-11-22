@@ -6,9 +6,12 @@ its model file (relative to the manifest), its size across in metres at role sca
 space) and its credit (title, author, licence, source). A model's origin is its
 bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
 ``CATALOGUE``: downloads and original models with credit in glTF ``asset.extras``.
-An optional sibling ``extras.json`` maps prop IDs to ``carry`` and ``lod_file``.
+An optional sibling ``extras.json`` maps prop IDs to ``carry``, ``lod_file`` and ``vehicle``.
 A carrier may define its local ``carry`` point in metres. Pass ``prefer_lod=True``
-to load the optional decimated model at the same size and grip.
+to load the optional decimated model at the same size and grip. A ``vehicle`` gives
+the model's ``nose`` axis (``+X``, ``-X``, ``+Y`` or ``-Y``), its horizontal ``axle``
+axis across the nose (``X`` or ``Y``), ``wheel_radius_m`` at size_m and ``wheels``:
+one list of model object names per wheel, the parts that roll together.
 """
 
 from __future__ import annotations
@@ -57,6 +60,14 @@ class Grip:
 
 
 @dataclass(frozen=True)
+class Vehicle:
+    nose: str
+    axle: str
+    wheel_radius_m: float
+    wheels: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
 class PropSpec:
     id: str
     file: Path
@@ -68,6 +79,7 @@ class PropSpec:
     source: str
     carry: tuple[float, float, float] | None = None
     lod_file: Path | None = None
+    vehicle: Vehicle | None = None
 
 
 def props_path() -> Path:
@@ -79,6 +91,31 @@ def _vector(value, where: str) -> tuple[float, float, float]:
             and all(type(v) in (int, float) and math.isfinite(v) for v in value)):
         raise ValueError(f"{where} must be [x, y, z]")
     return tuple(float(v) for v in value)
+
+
+VEHICLE_FIELDS = {"nose", "axle", "wheel_radius_m", "wheels"}
+NOSE_HEADING = {"+Y": 0.0, "-X": 90.0, "-Y": 180.0, "+X": 270.0}
+NOSES = ("+X", "-X", "+Y", "-Y")
+
+
+def _vehicle(raw, where: str) -> Vehicle:
+    if not isinstance(raw, dict) or raw.keys() != VEHICLE_FIELDS:
+        raise ValueError(f"{where}: vehicle needs exactly {sorted(VEHICLE_FIELDS)}")
+    if raw["nose"] not in NOSES:
+        raise ValueError(f"{where}: vehicle nose must be one of {list(NOSES)}")
+    if raw["axle"] not in ("X", "Y") or raw["axle"] == raw["nose"][1]:
+        raise ValueError(f"{where}: vehicle axle must be the horizontal axis across the nose")
+    radius = raw["wheel_radius_m"]
+    if type(radius) not in (int, float) or not (math.isfinite(radius) and radius > 0):
+        raise ValueError(f"{where}: vehicle wheel_radius_m must be a positive number of metres")
+    wheels = raw["wheels"]
+    if not (isinstance(wheels, list) and wheels and all(
+            isinstance(w, list) and w and all(isinstance(n, str) and n for n in w) for w in wheels)):
+        raise ValueError(f"{where}: vehicle wheels must be non-empty lists of object names")
+    names = [n for w in wheels for n in w]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{where}: vehicle wheels name an object twice")
+    return Vehicle(raw["nose"], raw["axle"], float(radius), tuple(tuple(w) for w in wheels))
 
 
 def _model_path(raw, directory: Path, where: str) -> Path:
@@ -96,8 +133,9 @@ def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
         raise ValueError(f"{where}: invalid id")
     file = _model_path(raw["file"], directory, f"{where}: file")
     options = extras.get(raw["id"], {})
-    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file"}:
-        raise ValueError(f"{where}: extras accepts only carry and lod_file")
+    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file", "vehicle"}:
+        raise ValueError(f"{where}: extras accepts only carry, lod_file and vehicle")
+    vehicle = _vehicle(options["vehicle"], where) if "vehicle" in options else None
     lod = _model_path(options["lod_file"], directory, f"{where}: lod_file") if "lod_file" in options else None
     carry = _vector(options["carry"], f"{where}: carry") if "carry" in options else None
     if type(raw["size_m"]) not in (int, float) or raw["size_m"] <= 0:
@@ -114,7 +152,7 @@ def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
         if not (isinstance(raw[field], str) and raw[field].strip()):
             raise ValueError(f"{where}: {field} must be non-empty text")
     return PropSpec(raw["id"], lod if prefer_lod and lod else file, float(raw["size_m"]), grip,
-                    raw["title"], raw["author"], raw["licence"], raw["source"], carry, lod)
+                    raw["title"], raw["author"], raw["licence"], raw["source"], carry, lod, vehicle)
 
 
 def load_props(path: Path | str | None = None, *, prefer_lod: bool = False) -> dict[str, PropSpec]:

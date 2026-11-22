@@ -4,6 +4,40 @@ from .clock import bf
 from .props import fcurves
 
 
+def wheel_pivots(obj, wheels, nose_rad):
+    """Hang each wheel's parts on a new empty at the wheel's centre and return the empties' names.
+
+    Wheels list the model object names under obj that roll together. Each empty sits
+    at the centre of its parts' bounds in obj's space, turned nose_rad about Z, so its
+    X is the axle that animate rolls about when the nose heads nose_rad from +Y.
+    """
+    import bpy
+    from mathutils import Matrix, Vector
+
+    bpy.context.view_layer.update()
+    parts = {part.name: part for part in obj.children_recursive}
+    to_obj = obj.matrix_world.inverted()
+    names = []
+    for i, group in enumerate(wheels):
+        members = [parts[name] for name in group]
+        corners = [to_obj @ part.matrix_world @ Vector(c) for part in members for c in part.bound_box]
+        centre = [(min(c[k] for c in corners) + max(c[k] for c in corners)) / 2 for k in range(3)]
+        pivot = bpy.data.objects.new(f"{obj.name}.wheel.{i}", None)
+        for collection in obj.users_collection:
+            collection.objects.link(pivot)
+        pivot.parent = obj
+        pivot.matrix_parent_inverse = Matrix.Identity(4)
+        pivot.location, pivot.rotation_euler = centre, (0.0, 0.0, nose_rad)
+        bpy.context.view_layer.update()
+        for part in members:
+            world = part.matrix_world.copy()
+            part.parent = pivot
+            part.matrix_parent_inverse = Matrix.Identity(4)
+            part.matrix_world = world
+        names.append(pivot.name)
+    return names
+
+
 def animate(obj, track, wheel_names):
     """Apply zero-based VehicleFrames to a root and named descendant wheel pivots.
 

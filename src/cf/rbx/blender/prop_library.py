@@ -95,6 +95,12 @@ CARRY = {
     "plate": (0, 0, .016),
     "cloche": (0, 0, .226),
 }
+TRUCK_WHEEL_PARTS = ("Chevrons", "Sidewall", "Beadlock ring", "Hex hub", "Wheel rim")
+VEHICLES = {
+    "rc_truck": {"nose": "+X", "axle": "Y", "wheel_radius_m": .098, "wheels": [
+        [part + (f".{i:03d}" if i else "") for part in TRUCK_WHEEL_PARTS]
+        + [f"Rim bolt.{b:03d}" if b else "Rim bolt" for b in range(6 * i, 6 * i + 6)] for i in range(4)]},
+}
 PLATE_COPIES = ("plate_2", "plate_3", "plate_4")
 TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
 
@@ -362,6 +368,8 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
                 options["lod_file"] = lod.as_posix()
     if prop_id in CARRY:
         options["carry"] = list(CARRY[prop_id])
+    if prop_id in VEHICLES:
+        options["vehicle"] = VEHICLES[prop_id]
     return {"id": prop_id, "file": relative.as_posix(), "size_m": size_m,
             "grip": grips(model_height(target, size_m), prop_id), **glb_credit(target)}, options
 

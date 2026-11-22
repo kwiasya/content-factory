@@ -13,7 +13,9 @@ props from ``props/manifest.json``. The episode must validate.
 Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
 time (``from``, ``speed``, loop wrap or hold; a locomotion clip without ``speed`` matches
 its path, ``cf.rbx.timing``) and cross-fade on a switch; ``look_at`` turns the head;
-face decals switch on their frames; furniture tweens through ``set_state``; props are
+face decals switch on their frames; furniture tweens through ``set_state`` and a spinning
+object turns every frame (``plan.spin_keys``); a vehicle prop drives its path nose first
+(``drive_vehicle``); ``cables`` bake once per shot (``key_cables``); props are
 staged with ``props.stage_prop`` at their library grip (held props scale with the
 holder); the camera is the room's manifest camera unless the shot names a subject, a
 door or a ``camera_override``; a ``wide`` with a cast moves in to frame it
@@ -32,9 +34,11 @@ Not built yet: guest roles (the cast lane builds family roles only) and sound hi
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import sys
+import warnings
 from pathlib import Path
 
 import bpy
@@ -43,15 +47,16 @@ from mathutils import Matrix, Vector
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from cf.rbx import plan, series_root
+from cf.rbx import motion, plan, series_root
 from cf.rbx.assemble import write_props
 from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action
+from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.gestures import POCKET
 from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill
-from cf.rbx.blender.props import hide_unlisted, room_anchors, spot_offset, stage_prop
+from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room
@@ -59,7 +64,7 @@ from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_
                                   plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import episode_path as episode_file, load, screen_image, validate
 from cf.rbx.cast import HEAD_BONE
-from cf.rbx.props import PropSpec, load_props
+from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
 from cf.rbx.timing import SET_MANIFESTS, derive_speeds
 
 SERIES = series_root()
@@ -148,7 +153,21 @@ def key_look_at(scene, shot: dict, characters: dict, start: int) -> None:
 
 
 def key_set_state(shot: dict, room: dict, start: int, fps: int) -> None:
+    """Tween furniture through its set_state; a spinning object (plan.spin_keys) turns about Z
+    from its rest rotation on every frame instead."""
+    spins = plan.spin_keys(shot, fps)
+    for name, keys in spins.items():
+        for part in room["objects"][name]["parts"]:
+            obj = bpy.data.objects[part["object"]]
+            rest = part["transforms"][room["objects"][name]["states"][0]]
+            x, y, z = (math.radians(a) for a in rest["rotation_deg"])
+            obj.location = rest["location"]
+            for f, angle in keys:
+                obj.rotation_euler = (x, y, z + angle)
+                obj.keyframe_insert("rotation_euler", frame=bf(start + f))
     for name, keys in plan.set_state_keys(shot, room["objects"], fps).items():
+        if name in spins:
+            continue
         for part in room["objects"][name]["parts"]:
             obj = bpy.data.objects[part["object"]]
             for f, state in keys:
@@ -191,6 +210,39 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
         obj.matrix_basis = world
     root["cf_height_m"] = (hi.z - lo.z) * scale
     return root
+
+
+def drive_vehicle(obj, prop: dict, vehicle: Vehicle, marks, at, fps: int, floor_z: float = 0.0) -> None:
+    """Drive a vehicle prop along its path nose first (motion.vehicle_track, vehicles.animate).
+
+    at maps a shot frame to its episode frame (Clock.at). The vehicle's wheels roll on
+    pivots at their centres; a path point with reverse backs into it. Frames after the
+    last point keep stage_prop's keys, which turn the vehicle to its facing.
+    """
+    nose = math.radians(NOSE_HEADING[vehicle.nose])
+    points = [prop_anchor(place, marks, floor_z=floor_z) for place in (prop, *prop["path"])]
+    frames = [at(0), *(at(point["at"]) for point in prop["path"])]
+    track = motion.vehicle_track(points, frames, fps, vehicle.wheel_radius_m,
+                                 reverse=[point.get("reverse", False) for point in prop["path"]])
+    vehicles.animate(obj, [dataclasses.replace(key, yaw=key.yaw - nose) for key in track],
+                     vehicles.wheel_pivots(obj, vehicle.wheels, nose))
+
+
+def key_cables(scene, shot: dict, objects: dict, start: int) -> list[str]:
+    """Bake each of the shot's cables over the scene's frame range (cable.make) from its prop's
+    origin to its port_prop's, popping out on pop_frame; return and print a WARN line for each
+    cable stretched past its length, with the episode frames."""
+    lines = []
+    for entry in shot.get("cables", ()):
+        pop = start + entry["pop_frame"] if "pop_frame" in entry else None
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", cable.CableOverextensionWarning)
+            cable.make(scene, objects[entry["prop"]], objects[entry["port_prop"]], entry["length_m"], pop)
+        lines += [f"WARN cable {shot['id']}: {w.message}" for w in caught
+                  if issubclass(w.category, cable.CableOverextensionWarning)]
+    for line in lines:
+        print(line)
+    return lines
 
 
 def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: dict, characters: dict,
@@ -284,12 +336,23 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     spots = {(state["worn_by"], state["spot"]): spot_offset(bpy.data.objects[characters[state["worn_by"]].root],
                                                             rigs[state["worn_by"]], BODY_SPOTS[state["spot"]])
              for prop in shot.get("props", ()) for state in prop.get("states", [prop]) if "worn_by" in state}
+    clock = Clock(episode)
     for prop in shot.get("props", ()):
         spec = props.get(prop["id"])
         grips = {hand: (grip.offset, tuple(math.radians(a) for a in grip.rotation_deg))
                  for hand, grip in spec.grip.items()} if spec else None
+        vehicle = spec.vehicle if spec else None
         stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips,
-                   carriers=carriers, spots=spots, frames=shot["frames"])
+                   carriers=carriers, spots=spots, frames=shot["frames"],
+                   nose_deg=NOSE_HEADING[vehicle.nose] if vehicle else 0.0)
+        if prop.get("vehicle") and "path" in prop:
+            if vehicle is None:
+                print(f"WARN vehicle {shot['id']}: {prop['id']} has no vehicle entry in extras.json, "
+                      "so it slides along its path without rolling its wheels")
+            else:
+                drive_vehicle(objects[prop["id"]], prop, vehicle, marks,
+                              lambda f: clock.at(shot["id"], f), fps)
+    key_cables(scene, shot, objects, start)
     shot_camera(scene, shot, room, PICTURE_SIZE[aspect], start, rigs, characters, objects, shot.get("light", "day"),
                 aspect)
 

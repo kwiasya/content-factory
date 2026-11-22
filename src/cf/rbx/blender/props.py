@@ -165,8 +165,9 @@ def _rotation(degrees) -> tuple[float, float, float]:
     return tuple(math.radians(a) for a in degrees)
 
 
-def _key_path(obj, prop: dict, marks, frames: int, start: int, floor_z: float) -> None:
-    """Key the root on every frame of a floor prop's path; a vehicle faces its leg, then turns to facing."""
+def _key_path(obj, prop: dict, marks, frames: int, start: int, floor_z: float, nose_deg: float = 0.0) -> None:
+    """Key the root on every frame of a floor prop's path; a vehicle faces its leg, then turns to facing,
+    its nose nose_deg from the model's +Y."""
     from cf.rbx.plan import root_track
 
     track = root_track({k: prop[k] for k in ("mark", "pos", "path", "facing") if k in prop},
@@ -177,13 +178,13 @@ def _key_path(obj, prop: dict, marks, frames: int, start: int, floor_z: float) -
         obj.location = (x, y, z)
         obj.keyframe_insert(data_path="location", frame=bf(start + f))
         if prop.get("vehicle"):
-            obj.rotation_euler = (0.0, 0.0, math.radians(facing))
+            obj.rotation_euler = (0.0, 0.0, math.radians(facing - nose_deg))
             obj.keyframe_insert(data_path="rotation_euler", frame=bf(start + f))
 
 
 def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: float = 0.0,
                grip_offset=(0.0, 0.0, 0.0), rotation=None, hand_grips=None, carriers=None, spots=None,
-               frames: int | None = None):
+               frames: int | None = None, nose_deg: float = 0.0):
     """Key a prop root through a shot's states, starting at episode frame start.
 
     Marks and slots map names to world XYZ (XY marks sit on floor_z); convert
@@ -196,7 +197,8 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
     hand's grip and sit halfway to the second's. Carriers map prop ids to (root,
     carry point in the root's space): an on state rides there, turned by its
     rotation_deg. Spots map (handle, spot) to an offset in the wearer's Hips bone
-    space (spot_offset). A floor prop with facing turns to it; with a path, the root
+    space (spot_offset). A floor prop with facing turns to it, its nose nose_deg (a heading,
+    as facing) from the model's +Y; with a path, the root
     is keyed on each of the shot's frames, and a vehicle faces the leg it drives
     (plan.root_track). The prop root is its bottom centre. Every key, Child Of
     influence included, is made CONSTANT, so each state switches on its frame.
@@ -250,7 +252,7 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
             offset = (0.0, 0.0, 0.0)
         else:
             offset = prop_anchor(state, marks, slots, floor_z=floor_z)
-            turn = (0.0, 0.0, math.radians(prop["facing"])) if "facing" in prop else turn
+            turn = (0.0, 0.0, math.radians(prop["facing"] - nose_deg)) if "facing" in prop else turn
         if hand_grips is not None or link is None or link[0] != "hand":
             if turn is not None and not (pathed and link is None and prop.get("vehicle")):
                 obj.rotation_mode = "XYZ"
@@ -261,7 +263,7 @@ def stage_prop(obj, prop: dict, marks, slots, rigs, *, start: int = 0, floor_z: 
             obj.keyframe_insert(data_path="location", frame=frame)
         key_hidden(obj, not state["visible"], frame)
     if pathed:
-        _key_path(obj, prop, marks, frames, start, floor_z)
+        _key_path(obj, prop, marks, frames, start, floor_z, nose_deg)
     hold_keys(obj)
     return obj
 

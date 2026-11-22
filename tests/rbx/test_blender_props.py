@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import subprocess
 from pathlib import Path
@@ -51,6 +52,7 @@ def test_prop_states_switch_on_their_frame_in_blender(tmp_path):
 
 HIDE_SCRIPT = """
 import json
+import math
 import bpy
 from cf.rbx.blender.clock import bf
 from cf.rbx.blender.props import hide_unlisted, stage_prop
@@ -256,3 +258,81 @@ def test_props_ride_two_hands_a_carrier_a_body_spot_and_a_path_in_blender(tmp_pa
     assert r["pad_up"] == pytest.approx([0.0, 0.0, -1.0], abs=1e-3)
     assert r["tx"] == pytest.approx([1.0 + 0.33 * 0.5, 0.3 * 0.5, 0.37], abs=1e-3)
     assert r["box"] == [0.0, 3.0, 0.0] and r["box_yaw"] == pytest.approx(90.0)
+
+
+DRIVE_SCRIPT = """
+import json, math, warnings
+import bpy
+from cf.rbx.blender.build import drive_vehicle, key_cables, key_set_state
+from cf.rbx.blender.clock import bf
+from cf.rbx.blender.props import stage_prop
+from cf.rbx.props import NOSE_HEADING, Vehicle
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.fps = 30
+
+def empty(name, parent=None, location=(0, 0, 0)):
+    obj = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(obj)
+    obj.parent, obj.location = parent, location
+    return obj
+
+truck = empty("prop.truck")
+nose = empty("Nose", truck, (0.4, 0.0, 0.1))
+bpy.ops.mesh.primitive_cylinder_add(radius=0.1, depth=0.05, location=(0.25, -0.2, 0.1), rotation=(math.pi / 2, 0, 0))
+tyre = bpy.context.object
+tyre.name, tyre.parent = "Tyre", truck
+bolt = empty("Bolt", truck, (0.25, -0.2, 0.15))
+vehicle = Vehicle("+X", "Y", 0.1, (("Tyre", "Bolt"),))
+prop = {"id": "truck", "vehicle": True, "pos": [0.0, 0.0], "path": [{"pos": [0.0, 1.0], "at": 10}]}
+stage_prop(truck, prop, {}, {}, {}, start=100, frames=20, nose_deg=NOSE_HEADING["+X"])
+drive_vehicle(truck, prop, vehicle, {}, lambda f: 100 + f, 30)
+parked = empty("prop.parked")
+empty("Hood", parked, (0.4, 0.0, 0.1))
+stage_prop(parked, {"id": "parked", "pos": [3.0, 0.0], "facing": 90}, {}, {}, {}, start=100,
+           nose_deg=NOSE_HEADING["+X"])
+
+def at(obj, f):
+    scene.frame_set(bf(f))
+    return [round(v, 4) for v in obj.matrix_world.translation]
+
+out = {"nose": at(nose, 110), "bolt": at(bolt, 110), "tyre": at(tyre, 110), "hood": at(bpy.data.objects["Hood"], 100)}
+scene.frame_start, scene.frame_end = bf(100), bf(119)
+port = empty("prop.port", None, (5.0, 0.0, 0.0))
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    printed = key_cables(scene, {"id": "s9", "cables": [{"prop": "truck", "port_prop": "port", "length_m": 0.5}]},
+                         {"truck": truck, "port": port}, 100)
+out["cable"] = [o.name for o in bpy.data.objects if o.name.startswith("Controller lead")]
+out["printed"] = printed
+record = empty("lp pivot")
+room = {"objects": {"lp": {"states": ["stopped", "spinning"], "parts": [{"object": "lp pivot", "transforms": {
+    "stopped": {"location": [1.0, 2.0, 0.8], "rotation_deg": [0, 0, 30]},
+    "spinning": {"location": [1.0, 2.0, 0.8], "rotation_deg": [0, 0, 390]}}}]}}}
+key_set_state({"frames": 20, "set_state": [{"object": "lp", "state": "spinning", "at": 5}]}, room, 100, 30)
+scene.frame_set(bf(115))
+out["lp"] = [round(v, 4) for v in record.rotation_euler] + [round(v, 4) for v in record.location]
+print("RESULT" + json.dumps(out))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_a_vehicle_drives_nose_first_a_cable_reports_overextension_and_a_record_spins(tmp_path):
+    script = tmp_path / "drive.py"
+    script.write_text(DRIVE_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    r = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert r["nose"] == pytest.approx([0.0, 1.4, 0.1], abs=1e-3)
+    assert r["tyre"] == pytest.approx([0.2, 1.25, 0.1], abs=1e-3)
+    angle = 1.0 / 0.1
+    assert r["bolt"] == pytest.approx([0.2, 1.25 + 0.05 * math.sin(angle), 0.1 + 0.05 * math.cos(angle)], abs=1e-3)
+    assert r["hood"] == pytest.approx([2.6, 0.0, 0.1], abs=1e-3)
+    assert r["cable"] == ["Controller lead"]
+    assert len(r["printed"]) == 1 and r["printed"][0].startswith("WARN cable s9: prop.truck exceeded the 0.5 m")
+    assert "episode frames [100, 101" in r["printed"][0]
+    turn = math.radians(30) + math.tau * (100 / 3) / 60 * 10 / 30
+    assert r["lp"] == pytest.approx([0.0, 0.0, turn, 1.0, 2.0, 0.8], abs=1e-3)

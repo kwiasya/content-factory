@@ -144,3 +144,27 @@ def test_a_body_that_lands_lying_on_the_sofa_rests_on_its_cushions():
     assert plan.seat_lift(short, "family_home", library, 12, room)[11] == 0.0
     buried = {"role": "lil_bro", "pos": [-3.0, 0.1], "pose": "lie_floor"}
     assert plan.seat_lift(buried, "family_home", library, 2, room) == pytest.approx([cushion] * 2)
+
+
+def test_spin_keys_turn_a_spinning_object_each_frame_and_hold_where_it_stops():
+    import math
+
+    from cf.rbx.motion import DESK_CHAIR_RPS, LP_RPS
+
+    shot = {"frames": 40, "set_state": [
+        {"object": "desk_chair", "state": "spin", "at": 10},
+        {"object": "desk_chair", "state": "rest", "at": 20},
+        {"object": "lp", "state": "spinning", "at": 0, "ease_out_s": 0.5},
+        {"object": "big_door", "state": "open", "at": 5}]}
+    keys = plan.spin_keys(shot, 30)
+    assert set(keys) == {"desk_chair", "lp"}
+    chair = dict(keys["desk_chair"])
+    assert chair[0] == 0.0 and chair[10] == 0.0
+    assert chair[11] == pytest.approx(math.tau * DESK_CHAIR_RPS / 30)
+    assert chair[20] == pytest.approx(math.tau * DESK_CHAIR_RPS * 10 / 30)
+    assert max(chair) == 20
+    lp = dict(keys["lp"])
+    assert sorted(lp) == list(range(40))
+    assert lp[1] == pytest.approx(math.tau * LP_RPS / 30)
+    assert lp[39] - lp[38] < 0.1 * lp[1]
+    assert plan.spin_keys({"frames": 10}, 30) == {}

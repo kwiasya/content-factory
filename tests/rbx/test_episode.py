@@ -891,3 +891,39 @@ def test_a_carried_prop_may_turn_on_its_carrier(long_doc):
     assert not any(f"props[{k}]" in p for k in (0, 1) for p in found), found
     has(long_doc, "s004 props[2]", "rotation_deg must be [x, y, z] degrees")
     has(long_doc, "s004 props[3]", "rotation_deg is only for on")
+
+
+def test_cables_join_two_listed_props_with_a_length_and_an_optional_pop(long_doc):
+    shot = long_doc["shots"][2]
+    shot["cables"] = [{"prop": "controller", "port_prop": "ps5", "length_m": 1.5, "pop_frame": 40}]
+    assert problems(long_doc) == []
+    shot["cables"] = [
+        {"prop": "controller", "port_prop": "tv", "length_m": 1.5},
+        {"prop": "controller", "port_prop": "controller", "length_m": 1.5},
+        {"prop": "controller", "port_prop": "ps5", "length_m": 0},
+        {"prop": "controller", "port_prop": "ps5", "length_m": 1.5, "pop_frame": 86},
+        {"prop": "controller", "port_prop": "ps5", "length_m": 1.5, "plug": True},
+    ]
+    has(long_doc, "s003 cables[0]", "port_prop 'tv' is not a prop of this shot")
+    has(long_doc, "s003 cables[1]", "joins the controller to itself")
+    has(long_doc, "s003 cables[2]", "length_m 0 must be metres > 0")
+    has(long_doc, "s003 cables[3]", "pop_frame 86 is outside the shot's 86 frames")
+    has(long_doc, "s003 cables[4]", "unknown field 'plug'")
+
+
+def test_cables_are_schema_2_only(doc):
+    doc["shots"][0]["cables"] = []
+    has(doc, "unknown field 'cables'")
+
+
+def test_a_spinning_state_may_ease_out(long_doc):
+    shot = long_doc["shots"][3]
+    shot["room"] = "big"
+    shot["cast"] = []
+    shot["set_state"] = [{"object": "desk_chair", "state": "spin", "at": 0, "ease_out_s": 0.8},
+                         {"object": "big_door", "state": "open", "at": 4, "ease_out_s": 1},
+                         {"object": "hoop_net", "state": "swish", "at": 4, "ease_out_s": -1}]
+    found = problems(long_doc)
+    assert not any("set_state[0]" in p for p in found), found
+    has(long_doc, "s004 set_state[1] big_door", "ease_out_s is only for a spinning state")
+    has(long_doc, "s004 set_state[2] hoop_net", "ease_out_s -1 must be seconds >= 0")
