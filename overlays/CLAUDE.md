@@ -41,6 +41,37 @@ Fonts for `Overlay` and the Toon engine stay on `@remotion/google-fonts` / `src/
 | HyperFrames brief or port | `/hyperframes` (and siblings above) |
 | Walk Reel assembly in Resolve | `/reel` / `/build-reel` — not this kit’s freeform path |
 
+## HyperFrames
+
+**Version.** CLI `hyperframes` 0.9.86, exact pin. The 7 HyperFrames skills are vendored from upstream tag `v0.9.86` into `.agents/skills/` (one copy; `.claude/skills/` symlinks to it). To update, do all three: bump the package, `rsync -a --delete` the 7 skill folders from the same tag's `skills/`, and recompute their v1 `computedHash` in `skills-lock.json`. `npx skills update` rewrites the remotion entries too and `npx hyperframes skills` installs globally, so the refresh stays manual.
+
+**Telemetry is off**: `HYPERFRAMES_NO_TELEMETRY=1` in `.claude/settings.json`, plus `telemetry disable` once per Mac (`docs/shared-setup.md` N3a). Skip the skills' usage note and `npx hyperframes feedback`.
+
+**Projects** live in `overlays/hyperframes/<project>/` without a `package.json`, so run the CLI from `overlays/` and `npx` resolves `overlays/node_modules/.bin`.
+- `init` writes CLAUDE.md, AGENTS.md and package.json: run it in scratch (`--non-interactive --skip-skills`) and copy only `index.html`, `hyperframes.json`, `meta.json`.
+- Pin `hyperframes.json#registry` to `https://raw.githubusercontent.com/heygen-com/hyperframes/v0.9.86/registry`; unpinned, `add` pulls from `main`.
+- Media stays out of the repo: always pass `-o`, to the Video's `renders/` or to `overlays/out/` for tests.
+- GSAP loads from a CDN at render time, so a render needs the network.
+- `.js`/`.mjs` referenced from outside the project are left out unless `--include-outside-files`.
+
+**Alpha overlays for Remotion.**
+- `--format mov` is ProRes 4444 `yuva444p10le` (the default `--prores-profile`; `hq`, `422`, `lt`, `proxy` drop alpha).
+- `--format webm` is VP9 alpha: ffprobe shows `yuv420p`, so check the `alpha_mode=1` tag and decode with `-c:v libvpx-vp9`.
+- `html`, `body` and the root element stay unpainted.
+- Place the file with `<OffthreadVideo transparent>`.
+- For a GameLong 4K master, author at 1920x1080 and render `--resolution landscape-4k`.
+
+**Long renders.**
+- `HF_SEGMENTED_CAPTURE=true` captures in segments (MP4/MOV only; `HF_SEGMENT_FRAMES`, default 3000); `--resume` and `--keep-segments` need it and the same project path and settings.
+- `--start`/`--end` take seconds: MP4 only, 24/25/30/60 fps, SDR.
+- `--resolution landscape-1440p | landscape-4k` upscales by an integer factor only (1080 → 1440p is refused).
+- `--gpu` encodes with VideoToolbox H.264/HEVC, never with `--chroma-subsampling 444`.
+- A heavy render takes a `heavy-N` slot in `<video>/build/locks/` like `gamelong.mjs`: `mkdir` it, wait while both are held, remove it when the render ends, failed or not.
+
+**Mix reference.** `media-use` `carve.mjs` at its default strength 0.8 ducks up to 19.2 dB, sets the bed 15.6 dB under the voice, attack 0.05 s, release 2.4 s: a reference point for our music-under-VO mixes, not a rule.
+
+**Ours, not HyperFrames.** SRT comes from the script text plus ElevenLabs alignment, not `hyperframes transcribe`. HyperFrames writes one audio track; dubs are muxed with ffmpeg.
+
 ## Done when
 
 - The composition preview runs in Remotion Studio (`npm run dev`) or the HyperFrames preview the skill names.

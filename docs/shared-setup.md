@@ -155,13 +155,15 @@ A10. Commit the repo changes (the Pack config root) when the author asks. Nothin
 
 ## Nastya's Mac (N)
 
-First run 2026-10-20 against the author's Mac. One-off steps of that run: N4 and N7, and the store and `secrets.env` parts of N3. How a Mac connects to the server today: N1, N2, the install part of N3, N5, N5a, N6 and N8, after the server-side ACLs of S6. Nastya's switch: S7.
+First run 2026-10-20 against the author's Mac. One-off steps of that run: N4 and N7, and the store and `secrets.env` parts of N3. How a Mac connects to the server today: N1, N2, the install part of N3, N3a, N5, N5a, N6 and N8, after the server-side ACLs of S6. Nastya's switch: S7.
 
 N1. **[Nastya]** Finder → Connect to Server → `smb://Konstantins-MacBook-Pro.local/Shared` with her server login (not guest); it mounts at `/Volumes/Shared` (if `/Volumes/Shared-1` appears, eject the other volume first); add it to Login Items.
 
 N2. `ln -sfhn /Volumes/Shared/content-factory /Users/Shared/content-factory`; `ls -l /Users/Shared/content-factory` must point at `/Volumes/Shared/content-factory`.
 
 N3. `git pull` (the checkout must have store V10), `uv pip install --python .venv/bin/python -e '.[desk,research]'`, `npm --prefix web install && npm --prefix web run build`; `.env` gets `CF_PERSON` only if she wants a name other than her macOS user; **[Nastya]** adds her four `INSTAGRAM_*` lines to `/Users/Shared/content-factory/secrets.env` and deletes them from her `.env` (the server-side ACLs of S6 give her the file; its 600 mode names only `madvil2`).
+
+N3a. HyperFrames telemetry, once per Mac (the author's too): run `npx hyperframes telemetry disable` from `overlays/` (writes `~/.hyperframes/config.json`; covers Orca/Codex workers and shells outside Claude Code). Claude Code sessions also get `HYPERFRAMES_NO_TELEMETRY=1` from `.claude/settings.json`.
 
 N4. Copy her References to the share once (no name clash with the author's Watchlists): `rsync -a ~/Movies/content-factory/references/ /Users/Shared/content-factory/references/`. Her `library/` cache is not copied; `index` rebuilds it after N7. Then `python -m cf.research references relativize` (as in A7) rewrites the `/Users/anastasiiahlushchenko/...` paths in her Reference JSON files.
 
