@@ -492,3 +492,16 @@ test("an image or pulse diagram with an anchor rides the plate's per-frame point
   ch[1].diagrams = [{ kind: "image", id: "bad", from: "c11.l01", until: "c11.l01$", src: "i.png", x: 0, y: 0, h: 60, anchor: "NOPE" }];
   assert.throws(() => buildLongProps({ ...base, chapters: ch, plate: () => ({ src: "x.mp4", kind: "video", frames: L }), anchorRows: () => rows }), /NOPE/);
 });
+
+test("an image diagram carries pop and drift through to the props (scale-in on enter, a slow slide over its life)", () => {
+  const ch = ch3();
+  ch[2].diagrams = [
+    { kind: "image", id: "card", from: "c07.l02", until: "c07.l02$", src: "c.png", x: 960, y: 500, w: 660, h: 470, pop: true, drift: [24, -12] },
+    { kind: "image", id: "plain", from: "c07.l02", until: "c07.l02$", src: "c.png", x: 960, y: 500, h: 100 },
+  ];
+  const ds = b3({ chapters: ch }).props.diagrams;
+  const c = ds.find((d) => d.id === "card")!;
+  assert.ok(c.kind === "image" && c.pop === true && c.drift?.[0] === 24 && c.drift?.[1] === -12);
+  const p = ds.find((d) => d.id === "plain")!;
+  assert.ok(p.kind === "image" && !p.pop && !p.drift);
+});

@@ -891,6 +891,9 @@ const DiagramView: React.FC<{
       );
     }
     const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
+    // drift: a slow linear slide over the layer's life; pop: scales in from 0.9 with the rise
+    const life = Math.min(1, Math.max(0, (t - d.from) / Math.max(0.01, d.until - d.from)));
+    const [dx, dy] = d.drift ? [d.drift[0] * life, d.drift[1] * life] : [0, 0];
     return (
       <Img
         src={src(d.src)}
@@ -903,8 +906,9 @@ const DiagramView: React.FC<{
           objectFit: "cover",
           ...(d.pixelated ? { imageRendering: "pixelated" as const } : {}),
           opacity: rise * out,
-          translate: `0px ${(1 - rise) * gl.quote.photo_rise_px}px`,
-          boxShadow: gl.quote.photo_shadow,
+          translate: `${dx}px ${dy + (1 - rise) * gl.quote.photo_rise_px}px`,
+          ...(d.pop ? { scale: String(0.9 + 0.1 * rise) } : {}),
+          boxShadow: d.pop ? "none" : gl.quote.photo_shadow,
         }}
       />
     );

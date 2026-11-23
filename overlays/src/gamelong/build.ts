@@ -409,7 +409,8 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         diagrams.push({ kind: "cta", id: d.id, from, like, sub, bell: r3(sub + 0.22), out: r3(until - C.out_s), until, cx: d.cx ?? C.cx, cy: d.cy ?? C.cy,
           text: { like: d.text?.like ?? { en: "LIKE" }, sub: d.text?.sub ?? { en: "SUBSCRIBE" }, done: d.text?.done ?? { en: "SUBSCRIBED" } } });
       } else if (d.kind === "image") {
-        diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false, flat: d.flat ?? false, bottom: d.bottom ?? null });
+        diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false, flat: d.flat ?? false, bottom: d.bottom ?? null,
+          ...(d.pop ? { pop: true } : {}), ...(d.drift ? { drift: d.drift } : {}) });
       } else if (d.kind === "bars") {
         if (!d.bars.length || d.bars.some((b) => !(b.value >= 0))) throw new Error(`${w}: bar values must be numbers >= 0 (and at least one bar)`);
         const bars = d.bars.map((b, j) => ({ at: at(b.at, `${w} bar ${j}`), value: b.value, label: b.label ?? null, color: b.color ?? "marker" }));

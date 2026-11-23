@@ -90,7 +90,7 @@ export type SrcDiagram = SrcDiagramBase & (
    *  full-frame transparent overlay drawn to the plate's anchors): it only fades in and out, never moves, casts no shadow;
    *  `bottom` is its drawing's lowest y (layout px) for the caption-band check, when that is above the image's edge. */
   /** `anchor`: a point of its shot (the shot's own anchors or its plate's anchor rows); then x, y are the offset from it and the image rides it frame by frame. */
-  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean; flat?: boolean; bottom?: number; anchor?: string }
+  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean; flat?: boolean; bottom?: number; anchor?: string; pop?: boolean; drift?: [number, number] }
   /** The mid-roll ask badge inside `box` [x0, y0, x1, y1]: a drawn thumbs-up writes on at `from` (over `write_s`), a red
    *  marker pill with `text` pops at `pill`; both fade over `fade_s` from `until`. Marker style, no platform logo. */
   | { kind: "badge"; id: string; shot?: string; from: Key; pill: Key; until: Key; box: [number, number, number, number]; text: L10n; write_s?: number; fade_s?: number }
@@ -176,7 +176,7 @@ export type Diagram = { shot?: string | null; fixed?: boolean } & (
   | { kind: "rename"; id: string; from: number; swap: number; until: number; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; from: number; strike: number; until: number; x: number; y: number; text: L10n }
   | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number; stagger_s?: number }
-  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean; flat?: boolean; bottom?: number | null; anchor?: string }
+  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean; flat?: boolean; bottom?: number | null; anchor?: string; pop?: boolean; drift?: [number, number] }
   | { kind: "badge"; id: string; from: number; pill: number; until: number; box: [number, number, number, number]; text: L10n; write_s: number; fade_s: number }
   | { kind: "cta"; id: string; from: number; like: number; sub: number; bell: number; out: number; until: number; cx: number; cy: number; text: { like: L10n; sub: L10n; done: L10n } }
   | { kind: "bars"; id: string; from: number; until: number; x: number; y: number; w: number; h: number; bars: Bar[]; max: number; grow_s: number }
