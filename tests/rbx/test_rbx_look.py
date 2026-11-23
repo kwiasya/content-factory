@@ -505,3 +505,40 @@ def test_dark_wides_get_a_face_fill_as_strong_on_the_face_as_a_close_one_and_oth
         assert face_fill_share(camera, "night", distance=3.0) is None and face_fill_share(camera, "day") is None
     assert face_fill_share("face_xcu", "dark", distance=5.0) == face_fill_share("face_xcu", "night") == 1.0
     assert face_fill_share("medium", "dark", distance=5.0) == face_fill_share("medium", "day") == 0.45
+
+
+def _lit_hue_and_saturation(albedo: str, light) -> tuple[float, float]:
+    import colorsys
+
+    lit = [a * c for a, c in zip(hex_rgb(albedo), light)]
+    peak = max(lit)
+    srgb = [12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055 for v in (x / peak for x in lit)]
+    hue, saturation, _ = colorsys.rgb_to_hsv(*srgb)
+    return hue * 360, saturation
+
+
+@pytest.mark.parametrize("albedo, day_hue", [("#cc5017", 19.1), ("#f5d800", 52.9)])
+def test_the_dark_face_fill_keeps_lil_hair_orange_and_his_shirt_yellow(albedo, day_hue):
+    lighting = load_preset()["lighting"]
+    hue, saturation = _lit_hue_and_saturation(albedo, light_rig(lighting, "dark")["face_fill"]["color"])
+    assert abs(hue - day_hue) <= 6
+    assert saturation >= 0.85
+
+
+def test_the_dark_room_stays_moonlit_blue_while_only_the_face_fill_turns_neutral():
+    lighting = load_preset()["lighting"]
+    dark = light_rig(lighting, "dark")
+    r, g, b = dark["fill"]["color"]
+    assert b > 2 * r
+    for light in ("day", "night"):
+        assert light_rig(lighting, light)["face_fill"]["color"] == light_rig(lighting, light)["fill"]["color"]
+
+
+def test_in_the_dark_the_face_fill_lights_only_the_cast_so_the_room_stays_moonlit():
+    from cf.rbx.blender.look import cast_only_fill
+
+    for camera in ("face_xcu", "medium", "two_shot", "wide", "doorway"):
+        assert cast_only_fill(camera, "dark")
+    assert not cast_only_fill("pov_hands", "dark")
+    for light in ("day", "night"):
+        assert not cast_only_fill("face_xcu", light) and not cast_only_fill("medium", light)

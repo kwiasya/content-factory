@@ -57,7 +57,7 @@ from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import PICTURE_SIZE, apply_look, face_fill, face_fill_share
+from cf.rbx.blender.look import PICTURE_SIZE, apply_look, cast_only_fill, face_fill, face_fill_share
 from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
@@ -343,8 +343,8 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     nearest = min(math.dist(camera.location, head) for head in heads) if heads else None
     share = face_fill_share(shot["camera"], light, nearest)
     if share is not None:
-        receivers = None if plan.face_fill_scale(shot["camera"]) is not None else [
-            bpy.data.objects[name] for character in characters.values() for name in character.meshes]
+        receivers = [bpy.data.objects[name] for character in characters.values()
+                     for name in character.meshes] if cast_only_fill(shot["camera"], light) else None
         face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands", receivers=receivers).data.energy *= share
     scene.camera = camera
     return camera

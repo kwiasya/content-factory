@@ -72,6 +72,8 @@ def light_rig(lighting: dict, light: str = "day") -> dict:
         rig["window"] = {"strength": night["window"]["strength"], "tint": hex_rgb(night["window"]["tint"])}
         rig["saturation_ratio"] = night["saturation_ratio"]
         rig["emission_ratio"] = night.get("emission_ratio", 1.0)
+    tint = lighting.get(light, {}).get("face_fill_tint")
+    rig["face_fill"] = {"color": hex_rgb(tint) if tint else rig["fill"]["color"]}
     return rig
 
 
@@ -148,6 +150,14 @@ def face_fill_share(camera: str, light: str, distance: float | None = None) -> f
     return share
 
 
+def cast_only_fill(camera: str, light: str) -> bool:
+    """Whether a shot's face fill lights only the cast: a camera without a face fill of its own (a dark wide), and
+    in the dark every camera but pov_hands, whose fill must also light the props, so the room stays moonlit."""
+    from cf.rbx.plan import face_fill_scale
+
+    return face_fill_scale(camera) is None or (light == "dark" and camera != "pov_hands")
+
+
 def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False,
               receivers=None):
     """Add the look's face fill: a soft area light just above the camera, aimed along it.
@@ -164,7 +174,7 @@ def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, 
     data = bpy.data.lights.new("RBX Face Fill", "AREA")
     data.size = spec["size_m"]
     data.energy = fill_power(lighting, light, hands=hands)
-    data.color = light_rig(lighting, light)["fill"]["color"]
+    data.color = light_rig(lighting, light)["face_fill"]["color"]
     data.use_shadow = False
     fill = bpy.data.objects.new("RBX Face Fill", data)
     scene.collection.objects.link(fill)
