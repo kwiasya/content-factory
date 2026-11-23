@@ -403,7 +403,7 @@ def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None 
 
     A seated clip (tagged ``sit``) puts the hips at SEATED_HIPS_M times the role's ``ROLE_SCALE``; on a seat mark of the set
     (SEAT_HEIGHT_M), where the entry stands or its path ends, the root rises by the seat height
-    minus that. A lying clip (tagged ``fall`` or ``floor``) lies at floor height; when the body lands
+    minus that, never sinking below the floor. A lying clip (tagged ``fall`` or ``floor``) lies at floor height; when the body lands
     on the seat mark, or (with the room) inside a seat footprint (SEAT_FOOTPRINT_M) at the end point
     plus the clip's ``root_offset``, the root rises to the seat top. Each lift follows its clip's
     weight in the settled clip stack (``settled_segments``), so it eases in and out with the body's crossfade.
@@ -418,7 +418,7 @@ def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None 
         kind = _pose_kind(spec.tags)
         lift = 0.0
         if kind == "sit" and seat is not None:
-            lift = seat - SEATED_HIPS_M * ROLE_SCALE.get(entry.get("role"), 1.0)
+            lift = max(0.0, seat - SEATED_HIPS_M * ROLE_SCALE.get(entry.get("role"), 1.0))
         elif kind == "lie":
             lift = seat or 0.0
             if room and set_id in SEAT_FOOTPRINT_M and ("mark" not in end or end["mark"] in marks):

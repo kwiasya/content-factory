@@ -479,7 +479,9 @@ def test_a_scaled_body_sits_with_its_own_hips_on_the_seat():
     seat = plan.SEAT_HEIGHT_M["family_home"]["sofa"]
     for role in ("big_bro", "dad", "lil_bro"):
         z = plan.seat_lift({"role": role, "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 2)
-        assert z == pytest.approx([seat - plan.SEATED_HIPS_M * ROLE_SCALE[role]] * 2), role
+        assert z == pytest.approx([max(0.0, seat - plan.SEATED_HIPS_M * ROLE_SCALE[role])] * 2), role
+    assert seat < plan.SEATED_HIPS_M * ROLE_SCALE["dad"]
+    assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 2) == [0.0, 0.0]
 
 
 def test_a_calm_stretch_under_a_second_and_a_bit_never_blinks():
