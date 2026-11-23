@@ -975,10 +975,10 @@ def rise_db(samples: np.ndarray, rate: int, times_s: list[float]) -> list[float]
         return [0.0 for _ in times_s]
     frames = np.lib.stride_tricks.sliding_window_view(x, n)[::hop]
     db = 10 * np.log10((frames ** 2).mean(1) + 1e-10)
-    after, before = round(RISE_AFTER_S / RISE_HOP_S), round(RISE_BEFORE_S / RISE_HOP_S)
+    after, before = round(RISE_AFTER_S * rate / hop), round(RISE_BEFORE_S * rate / hop)
     out = []
     for t in times_s:
-        i = min(int(round(t / RISE_HOP_S)), len(db) - 1)
+        i = min(int(round(t * rate / hop)), len(db) - 1)
         base = db[max(0, i - before):i] if i > 0 else db[:1]
         out.append(round(float(db[i:i + after].max() - np.median(base)), 2))
     return out

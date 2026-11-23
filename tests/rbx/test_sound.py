@@ -1321,3 +1321,14 @@ def test_a_cue_buried_under_the_bed_warns_after_the_mix(tmp_path, sound_format):
     warning, = report["warnings"]
     assert "1 of 2 cues" in warning and "s01+30 @sfx/tick" in warning and "s01+75" not in warning
     assert "3 dB" in warning
+
+
+def test_a_cue_late_in_a_long_mix_at_22050_hz_is_measured_at_its_own_time():
+    import numpy as np
+
+    rate = 22050
+    x = (np.random.default_rng(1).standard_normal(200 * rate) * 0.05).astype(np.float32)
+    start = 190 * rate
+    x[start:start + rate // 10] *= 3.2
+    late, = sound.rise_db(x, rate, [190.0])
+    assert late == pytest.approx(10.1, abs=1.5)
