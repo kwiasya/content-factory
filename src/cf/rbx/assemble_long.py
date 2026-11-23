@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 
 from cf.rbx import episode
-from cf.rbx.blender.shots import insert_motion
+from cf.rbx.blender.shots import INSERT_CANVAS, insert_motion
+
+PHONE_SCREEN = (622, 1124)
 
 
 def _frame_extension(frames_dir: Path, total: int) -> str:
@@ -40,6 +42,8 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
     if problems:
         raise ValueError("\n".join(problems))
 
+    picture = episode.format_style("roblox-family")["layout"]["picture"]
+    screen = tuple(side * INSERT_CANVAS[1] / picture["h"] for side in PHONE_SCREEN)
     cards, pov_cards, inserts, starts = [], [], [], {}
     start = 0
     for shot in doc["shots"]:
@@ -57,7 +61,8 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
                 continue
             item["type"] = insert["type"]
             if insert["type"] == "phone_screen":
-                item["motion"] = [list(m) for m in insert_motion(shot, insert["at"], insert["frames"], doc["fps"])]
+                item["motion"] = [list(m) for m in insert_motion(shot, insert["at"], insert["frames"], doc["fps"],
+                                                                 screen=screen)]
             if "image" in insert:
                 image = (source.parent / insert["image"]).resolve()
                 if not image.is_file():
