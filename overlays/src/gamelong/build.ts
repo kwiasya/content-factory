@@ -8,7 +8,7 @@ import { checkCues } from "../gameshort/cues.ts";
 import { cueFrames, keepOutFrom, mergeSwaps, withCaptionTimes } from "../gameshort/props.ts";
 import type { Anchor, Cue, KeepOut, Lang, QuoteCard, Vo } from "../gameshort/types.ts";
 import { moveAt, onScreen, plateFrameAt } from "./geom.ts";
-import { staticSpans, stillsWithoutMove } from "./lint.ts";
+import { staticSpans } from "./lint.ts";
 import { indexVo, resolveKey, type VoIndex } from "./keys.ts";
 import type { Card, CardMap, Chapter, ChapterFile, Diagram, GameLongProps, Inset, Key, Part, PlateRef, Shot, SrcShot, Tag } from "./types.ts";
 
@@ -575,8 +575,8 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     provisional: x.provisional,
     clock: x.clock,
   };
-  // Static lint (author v2 note: no picture held over ~3-5 s): stills without a move, and spans with no change.
-  for (const sh of stillsWithoutMove(props)) warnings.push(`static: shot ${sh.id} is a still without a move (${((sh.to_f - sh.from_f) / fps).toFixed(1)} s)`);
+  // Static lint (author v2 note: no picture held over ~3-5 s): spans with no change. A still alone is not a warning:
+  // liveliness comes from content on it (draw-ons, pulses, counters), never from moving a flat picture (author 11-23).
   for (const sp of staticSpans(props, { gapS: x.tokens.staticMax ?? 3.5 }))
     warnings.push(`static: no change for ${((sp.to_f - sp.from_f) / fps).toFixed(1)} s, frames ${sp.from_f}–${sp.to_f - 1} (${sp.shots.join(", ")})`);
   return { props, warnings };

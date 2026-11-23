@@ -59,12 +59,6 @@ const moving = (sh: Shot): [number, number][] => {
   return out;
 };
 
-/** Stills (image plates) whose camera never moves, the end screen (the last shot) excepted. */
-export const stillsWithoutMove = (p: GameLongProps): Shot[] => {
-  const last = p.shots[p.shots.length - 1];
-  return p.shots.filter((s) => s !== last && s.plate?.kind === "image" && !moving(s).length);
-};
-
 /** Spans longer than `gapS` with no change on any frame (see the header), before the black tail. */
 export const staticSpans = (p: GameLongProps, o: { gapS: number }): StaticSpan[] => {
   const fps = 30;

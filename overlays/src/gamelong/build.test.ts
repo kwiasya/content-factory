@@ -438,7 +438,7 @@ test("bars, counter and pulse diagrams resolve their keys; bars scale to the lar
   assert.throws(() => b3({ chapters: ch }), /bar values/);
 });
 
-test("static lint: a still without a move and a span with no change over 3.5 s are reported; quotes and the end screen are exempt", () => {
+test("static lint: a span with no change over 3.5 s is reported (a still without a move is not: liveliness comes from content, author 11-23); quotes and the end screen are exempt", () => {
   const vo = estVo([
     { id: "c01.l01", text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen", gap: 0 },
     { id: "c01.l02", text: "a b c d e f g h i j k l m n o p q", gap: 0.2 },
@@ -451,8 +451,7 @@ test("static lint: a still without a move and a span with no change over 3.5 s a
   const r = buildLongProps({ lang: "en", fps: 30, vo, clock: "t", provisional: true, chapters: chs, anchorRows: () => null, tokens: fixtureTokens, strictPlates: false,
     plate: (s) => (s.plate!.endsWith(".png") ? { src: s.plate!, kind: "image", frames: null } : { src: s.plate!, kind: "video", frames: 0 }) });
   const st = r.warnings.filter((w) => w.startsWith("static:"));
-  assert.ok(st.some((w) => /still without a move/.test(w) && /\bstill\b/.test(w)));
-  assert.ok(!st.some((w) => /still without a move/.test(w) && /shot end\b/.test(w)), "the end screen is exempt");
+  assert.ok(!st.some((w) => /without a move/.test(w)), "a still is not a warning by itself");
   assert.ok(st.some((w) => /no change for/.test(w)));
   const spans = staticSpans(r.props, { gapS: 3.5 });
   assert.ok(spans.length >= 1);
