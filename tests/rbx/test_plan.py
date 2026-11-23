@@ -80,10 +80,10 @@ def test_set_state_starts_at_rest_and_tweens_later_changes():
     shot = {"set_state": [{"object": "fridge_door", "state": "open", "at": 12},
                           {"object": "kitchen_door", "state": "open", "at": 0}]}
     assert set_state_keys(shot, objects, 30) == {
-        "fridge_door": [(0, "closed"), (12, "closed"), (18, "open")],
+        "fridge_door": [(0, "closed"), (12, "closed"), (22, "open")],
         "kitchen_door": [(0, "open")],
     }
-    assert set_state_keys(shot, objects, 60)["fridge_door"][-1] == (24, "open")
+    assert set_state_keys(shot, objects, 60)["fridge_door"][-1] == (32, "open")
 
 
 def test_room_camera_keeps_the_horizontal_field_of_view_on_a_vertical_sensor():

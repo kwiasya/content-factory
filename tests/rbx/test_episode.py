@@ -516,9 +516,11 @@ EP01 = Path.home() / "Movies" / "content-factory" / "videos" / "rbx-ep01-last-bu
 
 
 @pytest.mark.skipif(not EP01.is_file(), reason="episode 1 is not on this Mac")
-def test_episode1_v06_is_still_clean():
+def test_episode1_v06_is_clean_but_for_its_cabinet_swing_running_past_s16():
     f = ep.validate(ep.load(EP01))
-    assert (f.problems, f.warnings) == ([], [])
+    assert (f.problems, f.warnings) == ([], [
+        "shots[15] s16 set_state[1] tv_cabinet_doors: its 10-frame swing from 40 ends at 50, past the shot's last "
+        "frame 47; start it at 37 or earlier"])
 
 
 def test_version1_rejects_every_version2_name(doc):
@@ -1331,3 +1333,19 @@ def test_a_faces_manifest_that_does_not_load_leaves_a_warning_instead_of_face_ch
     found = ep.check_path(path, library=_library(), faces_manifest=missing)
     assert not any("drawn decal" in p for p in found.problems)
     assert any(w.startswith(f"faces manifest {missing} could not be read") for w in found.warnings)
+
+
+def test_a_set_state_swing_that_runs_past_the_shot_end_warns(long_doc):
+    shot = long_doc["shots"][1]
+    where = f"{_where_of(shot)} set_state[0] lounge_passage"
+    shot["set_state"] = [{"object": "lounge_passage", "state": "closed", "at": 45}]
+    found = ep.validate(long_doc)
+    assert found.problems == []
+    assert (f"{where}: its 10-frame swing from 45 ends at 55, past the shot's last frame 49; start it at 39 or "
+            f"earlier") in found.warnings
+    shot["set_state"][0]["at"] = 39
+    assert not any("swing" in w for w in ep.validate(long_doc).warnings)
+    long_doc["fps"] = 60
+    shot["frames"] = 100
+    shot["set_state"][0]["at"] = 85
+    assert any(w.startswith(f"{where}: its 20-frame swing from 85 ends at 105") for w in ep.validate(long_doc).warnings)

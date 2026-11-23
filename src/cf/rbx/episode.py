@@ -164,7 +164,7 @@ SET_DOORS = {
                     for room in SETS["family_home"]},
 }
 SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS}
-SET_STATE_TWEEN_S = 0.2
+SET_STATE_TWEEN_S = 1 / 3
 POS_FACING_DEG = 180
 LIGHTS = ("day", "night", "dark")
 LIGHTS_V1 = LIGHTS[:2]
@@ -1097,6 +1097,12 @@ def _set_state(c: _Check, shot: dict, s: _Shot) -> None:
             elif item.get("state") != SPIN_STATES.get(obj):
                 c.bad(w, "ease_out_s is only for a spinning state (desk_chair spin, lp spinning)")
         per_object.setdefault(obj, []).append(item)
+        at = item.get("at")
+        if obj not in SPIN_STATES and _int(at) and 0 < at < s.frames:
+            swing = round(SET_STATE_TWEEN_S * (c.fps or FPS[0]))
+            if at + swing > s.frames - 1:
+                c.warn(w, f"its {swing}-frame swing from {at} ends at {at + swing}, past the shot's last frame "
+                          f"{s.frames - 1}; start it at {s.frames - 1 - swing} or earlier")
     for obj, entries in per_object.items():
         c.keyed(entries, f"{s.where} set_state {obj}", s.frames, first_zero=False, label="state change")
 
