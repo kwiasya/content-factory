@@ -195,46 +195,75 @@ def _library(**clips):
 
 
 SETTLE_LIBRARY = _library(
-    idle=(44, True, ("standing",)), sit_idle=(40, True, ("sit", "sofa")),
-    sit_chair_idle=(40, True, ("sit", "chair")), point=(25, False, ("accuse", "point")),
+    idle=(44, True, ("standing",)), sit_idle=(40, True, ("sit", "sofa"), {"root_offset": (0.002, -0.216)}),
+    sit_chair_idle=(40, True, ("sit", "chair"), {"root_offset": (0.002, -0.216)}), point=(25, False, ("accuse", "point")),
     pocket_out_seated=(26, False, ("pocket", "sit", "sofa"), {"root_offset": (0.002, -0.216)}),
     sit_enter=(24, False, ("sit", "chair"), {"root_offset": (0.002, -0.216)}),
     faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),
     kneel_down=(30, False, ("kneel", "beg")), flex=(14, False, ("flex",), {"settle": False}),
     walk_in=(32, True, ("locomotion", "walk")), floor_sit=(22, False, ("sit", "floor", "rug")),
-    sit_lean_left=(26, False, ("sit", "floor", "lean")), floor_fidget=(36, True, ("sit", "floor", "fidget")))
+    sit_lean_left=(26, False, ("sit", "floor", "lean")), floor_fidget=(36, True, ("sit", "floor", "fidget")),
+    shock_jump_back=(18, False, ("shock", "jump", "reaction"), {"root_offset": (0.0, -0.396)}))
 
 
-def test_a_one_shot_settles_into_the_idle_of_its_posture_after_it_ends():
-    settle = plan.SETTLE_F
-    assert settle == 8
+def test_a_one_shot_settles_into_the_idle_of_its_posture_right_at_its_end_over_a_crossfade():
+    assert plan.SETTLE_F == 0 and plan.SETTLE_BLEND_F == 6
+    blend = plan.SETTLE_BLEND_F
     assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 30, 60) == [
         {"clip": "point", "at": 0, "from": 0, "speed": 1.0},
-        {"clip": "idle", "at": 25 + settle, "from": 0, "speed": 1.0}]
+        {"clip": "idle", "at": 25, "from": 0, "speed": 1.0, "blend": blend}]
     later = {"clip": [{"clip": "walk_in", "at": 0}, {"clip": "point", "at": 10, "speed": 1.25}]}
-    assert plan.settled_segments(later, SETTLE_LIBRARY, 30, 60)[-1] == {
-        "clip": "idle", "at": 10 + 20 + settle, "from": 0, "speed": 1.0}
-    assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 60, 120)[-1]["at"] == 50 + 2 * settle
+    assert plan.settled_segments(later, SETTLE_LIBRARY, 30, 60)[-1]["at"] == 10 + 20
+    assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 60, 120)[-1]["at"] == 50
     assert plan.settled_segments({"clip": "pocket_out_seated"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_idle"
     assert plan.settled_segments({"clip": "sit_enter"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_chair_idle"
-    assert plan.settled_segments({"clip": "floor_sit"}, SETTLE_LIBRARY, 30, 60)[-1] == {
-        "clip": "floor_fidget", "at": 22 + settle, "from": 0, "speed": 1.0}
+    assert plan.settled_segments({"clip": "floor_sit"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "floor_fidget"
     assert plan.settled_segments({"clip": "sit_lean_left"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "floor_fidget"
+    assert plan.settled_segments({"clip": "shock_jump_back"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "idle"
+    segments = plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 30, 60)
+    ramp = [clip_influence(segments, 1, f) for f in range(24, 33)]
+    assert ramp[0] == 0.0 and 0 < ramp[1] < ramp[3] < 1 and ramp[1 + blend] == 1.0
+
+
+def test_any_clip_after_a_one_shot_crossfades_in_over_the_settle_blend():
+    entry = {"clip": [{"clip": "point", "at": 0}, {"clip": "walk_in", "at": 30}]}
+    segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, 80)
+    assert [s["clip"] for s in segments] == ["point", "idle", "walk_in"]
+    assert segments[2]["blend"] == plan.SETTLE_BLEND_F
+    loops = plan.settled_segments({"clip": [{"clip": "walk_in", "at": 0}, {"clip": "idle", "at": 20}]},
+                                  SETTLE_LIBRARY, 30, 40)
+    assert "blend" not in loops[1] and clip_influence(loops, 1, 20 + BLEND_FRAMES) == 1.0
 
 
 def test_a_one_shot_holds_when_the_next_clip_comes_first_or_when_it_ends_off_its_feet():
     def held(entry, frames=80):
-        return plan.settled_segments(entry, SETTLE_LIBRARY, 30, frames) == clip_segments(entry)
+        clips = [(s["clip"], s["at"]) for s in plan.settled_segments(entry, SETTLE_LIBRARY, 30, frames)]
+        return clips == [(s["clip"], s["at"]) for s in clip_segments(entry)]
 
-    assert held({"clip": [{"clip": "point", "at": 0}, {"clip": "walk_in", "at": 30}]})
-    assert held({"clip": "point"}, frames=25 + plan.SETTLE_F)
+    assert held({"clip": [{"clip": "point", "at": 0}, {"clip": "walk_in", "at": 25}]})
+    assert held({"clip": "point"}, frames=25)
     assert held({"clip": "point", "hold": True})
     assert held({"clip": [{"clip": "point", "at": 0, "hold": True}]})
     assert held({"clip": "faceplant"})
     assert held({"clip": "kneel_down"})
     assert held({"clip": "flex"})
     assert held({"clip": "idle"})
-    assert held({"pose": "freeze"})
+    assert plan.settled_segments({"pose": "freeze"}, SETTLE_LIBRARY, 30, 80) == clip_segments({"pose": "freeze"})
+
+
+def test_the_root_carries_a_clip_s_off_root_end_into_the_next_clip_so_the_body_stays_put():
+    entry = {"clip": "shock_jump_back"}
+    segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, 40)
+    carry = plan.root_carry(segments, SETTLE_LIBRARY, 40)
+    assert carry[17] == (0.0, 0.0)
+    assert carry[18 + plan.SETTLE_BLEND_F] == pytest.approx((0.0, -0.396))
+    weight = clip_influence(segments, 1, 20)
+    assert carry[20] == pytest.approx((0.0, -0.396 * weight))
+    seated = plan.settled_segments({"clip": "pocket_out_seated"}, SETTLE_LIBRARY, 30, 60)
+    assert set(plan.root_carry(seated, SETTLE_LIBRARY, 60)) == {(0.0, 0.0)}
+    track = [(1.0, 2.0, 90.0)] * 3
+    moved = plan.carried_track(track, [(0.0, 0.0), (0.0, -0.5), (0.2, 0.0)])
+    assert [pytest.approx(p) for p in [(1.0, 2.0, 90.0), (1.5, 2.0, 90.0), (1.0, 2.2, 90.0)]] == moved
 
 
 def test_calm_faces_blink_every_two_to_four_seconds_and_switches_stay_clean():
@@ -317,3 +346,31 @@ def test_mediums_and_two_shots_get_a_softer_face_fill_than_a_close_up():
 def test_other_calm_faces_blink_with_their_own_closed_eye_decal():
     track = plan.blink_faces([{"key": "smirk", "at": 0}], 70, 30, seed=2)
     assert [k["key"] for k in track if k["key"] not in ("smirk",)] == ["smirk_blink"]
+
+
+def test_a_held_end_pose_still_breathes_and_sways_without_glancing():
+    entry = {"clip": "flex"}
+    segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, 90)
+    layer = plan.idle_layer(entry, segments, 90, 30, seed=5, camera="medium", library=SETTLE_LIBRARY)
+    assert _moving(layer, 90) == list(range(2, 90))
+    assert max(abs(x[2]) for x in layer["Spine"][20:]) > 1.5
+    assert max(abs(x[1]) for x in layer["Head"]) == 0.0
+
+
+def test_every_calm_stretch_long_enough_gets_a_blink():
+    for seed in range(30):
+        faces = [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 40}]
+        track = plan.blink_faces(faces, 45, 30, seed=seed)
+        assert any(k["key"] == "blink" for k in track), seed
+
+
+def test_the_idle_layer_never_stalls_and_never_snaps_when_a_one_shot_ends():
+    for entry, frames in (({"clip": "point"}, 60), ({"clip": "flex"}, 60), ({"clip": "shock_jump_back"}, 44)):
+        segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, frames)
+        for seed in range(12):
+            layer = plan.idle_layer(entry, segments, frames, 30, seed=seed, camera="medium", library=SETTLE_LIBRARY)
+            def speed(f, axes):
+                return sum(abs(layer[bone][f][k] - layer[bone][f - 1][k]) for bone in layer for k in axes)
+
+            assert min(speed(f, (0, 1, 2)) for f in range(1, frames)) >= 0.15, (entry, seed)
+            assert max(speed(f, (0, 2)) for f in range(1, frames)) <= 0.9, (entry, seed)

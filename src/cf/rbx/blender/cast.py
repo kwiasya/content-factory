@@ -35,7 +35,9 @@ from cf.rbx.cast import (
     BODY_HEIGHT_M,
     CLOTHING_SIZE,
     CLOTHING_UV,
+    FACE_CENTER_Z,
     FACE_SIZE,
+    FACE_SPAN,
     FACE_UV,
     HEAD_BONE,
     LEFT,
@@ -44,6 +46,7 @@ from cf.rbx.cast import (
     CastError,
     asset_path,
     default_cast_root,
+    lift_fringe,
     load_character,
     outfit_textures,
 )
@@ -153,8 +156,8 @@ def _face_projection(mesh, skin_slot):
     uv = mesh.uv_layers.new(name=FACE_UV, do_init=False)
     lo, hi = _bounds([v.co for v in mesh.vertices])
     center_x = (lo.x + hi.x) / 2
-    center_z = lo.z + .46 * (hi.z - lo.z)
-    span = 1.04 * (hi.x - lo.x)
+    center_z = lo.z + FACE_CENTER_Z * (hi.z - lo.z)
+    span = FACE_SPAN * (hi.x - lo.x)
     for poly in mesh.polygons:
         if poly.normal.y <= .35:
             poly.material_index = skin_slot
@@ -395,6 +398,10 @@ def build_character(role: str, *, outfit: str | None = None, cast_root: Path | s
         if hair and hair["mount"] == "skinned_base":
             obj = parts["hair"]
             obj.data.materials[0] = _bacon_hair(collection.name, obj, doc["colors"]["hair_ramp"])
+            lo, hi = _bounds([v.co for v in head.data.vertices])
+            lifted = lift_fringe([tuple(v.co) for v in obj.data.vertices], tuple(lo), tuple(hi))
+            for vertex, co in zip(obj.data.vertices, lifted):
+                vertex.co = co
         else:
             parts.pop("hair")
             if hair:

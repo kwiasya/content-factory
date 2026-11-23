@@ -64,7 +64,7 @@ from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
 from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, make_camera,
                                   plan_camera, pov_framing, rig_heads)
-from cf.rbx.episode import episode_path as episode_file, load, screen_image, validate
+from cf.rbx.episode import ROLE_SCALE, episode_path as episode_file, load, screen_image, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
 from cf.rbx.timing import SET_MANIFESTS, derive_speeds
@@ -367,13 +367,17 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
         handle = entry.get("id", entry["role"])
         rigs[handle] = bpy.data.objects[character.armature]
         characters[handle] = character
-        key_root(character, plan.root_track(entry, room["floor_marks"], shot["frames"]), start,
-                 plan.seat_lift(entry, shot["set"], library, shot["frames"], room))
+        track = plan.root_track(entry, room["floor_marks"], shot["frames"])
+        lift = plan.seat_lift(entry, shot["set"], library, shot["frames"], room)
         entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
+        segments = plan.settled_segments(entry, library, fps, shot["frames"])
+        scale = ROLE_SCALE[entry["role"]]
+        carry = [(x * scale, y * scale) for x, y in plan.root_carry(segments, library, shot["frames"])]
+        key_root(character, plan.carried_track(track, carry), start, lift)
         play_clips(character, entry, library, start, shot["frames"], fps)
         seed = cast_seed(shot, handle)
-        key_idle_layer(character, plan.idle_layer(entry, plan.settled_segments(entry, library, fps, shot["frames"]),
-                                                  shot["frames"], fps, seed, shot["camera"]), start)
+        key_idle_layer(character, plan.idle_layer(entry, segments, shot["frames"], fps, seed, shot["camera"],
+                                                  library), start)
         if "faces" in entry:
             switches.append((character, plan.blink_faces(entry["faces"], shot["frames"], fps, seed)))
     key_look_at(scene, shot, characters, start)

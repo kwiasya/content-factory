@@ -238,3 +238,17 @@ def test_scale_is_not_a_manifest_field(root):
     path, doc = root
     with pytest.raises(CastError, match="unknown"):
         validate_character(dict(doc, scale=0.72), path)
+
+
+def test_the_fringe_is_lifted_clear_of_the_eyes_and_the_rest_of_the_hair_stays():
+    from cf.rbx.cast import FACE_EYES_TOP_V, FRINGE_CLEAR_V, face_v, lift_fringe
+
+    lo, hi = (-0.186, -0.207, 1.285), (0.19, 0.169, 1.656)
+    lock = [(-0.004, 0.276, 1.523), (-0.042, 0.233, 1.523), (-0.07, 0.261, 1.538), (-0.03, 0.25, 1.6)]
+    kept = [(-0.18, 0.18, 1.47), (0.0, -0.3, 1.45), (0.0, 0.25, 1.7), (0.25, 0.1, 1.5)]
+    moved = lift_fringe(lock + kept, lo, hi)
+    assert FRINGE_CLEAR_V > FACE_EYES_TOP_V
+    assert all(face_v(z, lo, hi) >= FRINGE_CLEAR_V - 1e-9 for _, _, z in moved[:3])
+    assert [p[:2] for p in moved] == [p[:2] for p in lock + kept]
+    assert moved[0][2] <= moved[2][2] < moved[3][2]
+    assert moved[4:] == kept

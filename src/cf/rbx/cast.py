@@ -56,6 +56,14 @@ PALETTES = {
 }
 
 BASE_MESH = "bases/bacon/roblox-bacon-hair.glb"
+FACE_CENTER_Z = .46
+FACE_SPAN = 1.04
+FACE_EYES_TOP_V = 1 - 150 / FACE_SIZE[1]
+FRINGE_CLEAR_V = .84
+FRINGE_TOP_V = .95
+FRINGE_HALF_U = .33
+FRINGE_EDGE_U = .04
+FRINGE_EDGE_M = .04
 BASE_SHA256 = "5683e05eaf1e8d2a91d1a82915e6ea5a0098033ec201454d3509b9a4b0e30e0b"
 
 
@@ -395,3 +403,40 @@ if __name__ == "__main__":
     for written in (write_clothing(role) for role in sys.argv[1:] or PALETTES):
         for path in written:
             print(path)
+
+
+def _face_frame(lo, hi):
+    return (lo[0] + hi[0]) / 2, lo[2] + FACE_CENTER_Z * (hi[2] - lo[2]), FACE_SPAN * (hi[0] - lo[0])
+
+
+def face_v(z: float, lo, hi) -> float:
+    """The face decal's v (0 the chin side, 1 the top) at height ``z`` on a head with bounds ``lo``, ``hi``."""
+    _, center_z, span = _face_frame(lo, hi)
+    return .5 + (z - center_z) / span
+
+
+def _step(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def lift_fringe(points: list, lo, hi) -> list:
+    """Hair vertices ``(x, y, z)`` in the head's rest frame (+Y the face) with the locks hanging in front of
+    the eyes squeezed up towards ``FRINGE_TOP_V`` until the lowest clears ``FRINGE_CLEAR_V`` on the face
+    decal; hair beside or behind the face, and above the top, stays."""
+    center_x, center_z, span = _face_frame(lo, hi)
+    top, clear = (center_z + (v - .5) * span for v in (FRINGE_TOP_V, FRINGE_CLEAR_V))
+
+    def weight(x, y):
+        across = FRINGE_HALF_U + FRINGE_EDGE_U - abs(x - center_x) / span
+        return _step(across / FRINGE_EDGE_U) * _step((y - hi[1] + FRINGE_EDGE_M) / FRINGE_EDGE_M)
+
+    low = min((z for x, y, z in points if weight(x, y) > 0 and z < top), default=top)
+    if low >= clear:
+        return list(points)
+    squeeze = (top - clear) / (top - low)
+    out = []
+    for x, y, z in points:
+        w = weight(x, y) if z < top else 0.0
+        out.append((x, y, z + w * ((top - (top - z) * squeeze) - z)) if w else (x, y, z))
+    return out
