@@ -171,9 +171,13 @@ test("v3: a card slows the shot under it; plate frames and anchors follow the sl
   assert.equal(props.cards!.length, 1);
   // ch12-a is the trick map itself (its anchors carry PIN_6): the card skips the small map
   assert.equal(props.cards![0].pin, null);
+  // ...and lights the plate's own pin itself (diagrams fade under a card)
+  assert.deepEqual(props.cards![0].pinAt, { x: 900, y: 400 });
   const ch2 = ch3();
   ch2[1].shots[0].anchors = {};
-  assert.equal(b3({ chapters: ch2, cardMap: { src: "m.png", size: [1920, 1080], pins: { PIN_6: [900, 400] } } }).props.cards![0].pin, "PIN_6");
+  const c2 = b3({ chapters: ch2, cardMap: { src: "m.png", size: [1920, 1080], pins: { PIN_6: [900, 400] } } }).props.cards![0];
+  assert.equal(c2.pin, "PIN_6");
+  assert.equal(c2.pinAt, null);
   assert.equal(props.tags![0].until, resolveKey("c07.l01+3.6", ix3));
   assert.throws(() => b3({ cardMap: { src: "m.png", size: [1, 1], pins: {} } }), /no pin PIN_6/);
 });

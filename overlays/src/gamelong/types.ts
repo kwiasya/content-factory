@@ -141,7 +141,8 @@ export type Shot = {
  * frame shown at `from_f`, the clip's frame count, the push-in zoom at its end and its icon. */
 export type Inset = { src: string; box: [number, number, number, number]; from_f: number; to_f: number; in_f: number; frames: number | null; push: number; mark: "real" | "render" };
 
-export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null };
+/** `pinAt`: a card over the trick map itself lights the plate's own pin there (layout px); `pin` is then null. */
+export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null; pinAt?: { x: number; y: number } | null };
 export type Tag = { id: string; chapter: number; text: L10n; from: number; until: number };
 export type Part = { key: string; title: string; order: number | null; files: number[]; from_f: number; card_f: number | null };
 /** The small trick map inside the cards: a still (public path), its size in px, and its pins in its own px. */

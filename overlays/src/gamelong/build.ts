@@ -229,7 +229,9 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       // A card over the trick map itself (the shot's anchors carry the card's pin) needs no small map: the plate's own pin is lit.
       const src = srcShots.get(sh.id);
       const own = ch.card.pin && src ? (src.anchors?.[ch.card.pin] ?? x.anchorRows(src)?.[0]?.points?.[ch.card.pin] ?? null) : null;
-      cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: own ? null : (ch.card.pin ?? null) });
+      const pt = own as { x?: number; y?: number } | null;
+      const pinAt = pt && typeof pt.x === "number" && typeof pt.y === "number" ? { x: pt.x, y: pt.y } : null;
+      cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: own ? null : (ch.card.pin ?? null), pinAt });
       if (ch.card.pin && x.cardMap && !x.cardMap.pins[ch.card.pin]) throw new Error(`${w}: the card map has no pin ${ch.card.pin}`);
     }
     if (ch.corner_tag) {

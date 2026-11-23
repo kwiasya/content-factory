@@ -411,6 +411,34 @@ const CardMapView: React.FC<{ t: number; c: Card; m: CardMap }> = ({ t, c, m }) 
   );
 };
 
+/** A card over the trick map plate: the plate's own pin for this part, lit red above the card's dim. */
+const OwnPin: React.FC<{ t: number; c: Card; at: { x: number; y: number } }> = ({ t, c, at }) => {
+  const K = gl.card;
+  const pop = ramp(t, c.from + 0.15, K.pin_pop_s);
+  if (pop <= 0) return null;
+  const ring = loopPoints(at, K.pin_lit_r * 1.6, K.pin_lit_r * 1.45, 0, 11);
+  return (
+    <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>
+      <circle cx={at.x} cy={at.y} r={K.pin_r * 1.6 * (1 + 0.6 * easeOut(pop))} fill={gl.color.marker} stroke={gl.color.marker_halo} strokeWidth={4} />
+      <Pen d={smoothPath(ring)} prog={easeInOut(pop)} color="marker" />
+    </svg>
+  );
+};
+
+/** The small map-pin glyph before a card's "N/6". */
+const PinIcon: React.FC<{ t: number; c: Card; x: number; y: number; size: number }> = ({ t, c, x, y, size }) => {
+  const s = size * 0.42;
+  const pop = easeOut(ramp(t, c.from, gl.card.write_s));
+  if (pop <= 0) return null;
+  const d = `M${x} ${y + s} C${x - s * 0.9} ${y + s * 0.1} ${x - s * 0.75} ${y - s} ${x} ${y - s} C${x + s * 0.75} ${y - s} ${x + s * 0.9} ${y + s * 0.1} ${x} ${y + s} Z`;
+  return (
+    <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, opacity: pop }}>
+      <path d={d} fill={gl.color.marker} stroke={gl.color.marker_halo} strokeWidth={4} />
+      <circle cx={x} cy={y - s * 0.3} r={s * 0.28} fill={gl.color.marker_white} />
+    </svg>
+  );
+};
+
 /** A part card: "lie N/6" small, the title big, the trick map with the pin; handwritten, no panel. */
 const CardView: React.FC<{ t: number; c: Card; p: GameLongProps; texts: Layout["texts"] }> = ({ t, c, p, texts }) => {
   const K = gl.card;
@@ -430,6 +458,8 @@ const CardView: React.FC<{ t: number; c: Card; p: GameLongProps; texts: Layout["
         <Hand text={top} x={W / 2} y={K.title_y} w={texts[`card:${top}`]} size={K.title_size} p={ramp(t, c.from, K.write_s * 1.4)} tilt={-2} />
       )}
       {p.cardMap && c.pin ? <CardMapView t={t} c={c} m={p.cardMap} /> : null}
+      {c.pinAt ? <OwnPin t={t} c={c} at={c.pinAt} /> : null}
+      {title ? <PinIcon t={t} c={c} x={W / 2 - (texts[`card:${top}`] ?? 0) / 2 - K.top_size * 0.45} y={K.top_y} size={K.top_size} /> : null}
     </AbsoluteFill>
   );
 };
