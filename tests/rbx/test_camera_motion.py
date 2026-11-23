@@ -106,3 +106,26 @@ def test_a_two_shot_frames_both_heads_from_the_side_they_face_else_from_the_room
         assert _in_picture(plan, head, 16 / 9) < 0.8
         assert _in_picture(plan, (head[0], head[1], head[2] + 0.3), 16 / 9) < 0.95
     assert plan["location"][1] > 0.5
+
+
+PUNCH = 1.35
+
+
+def test_a_medium_keeps_the_whole_head_with_headroom_under_a_punch_in():
+    from cf.rbx.blender.shots import plan_camera
+
+    shot = {"id": "s01", "camera": "medium", "subject": "big_bro", "frames": 30, "cast": [{"role": "big_bro"}]}
+    medium = plan_camera(shot, heads={"big_bro": (0.0, 0.0, 1.5)}, facings={"big_bro": 0.0})
+    assert _in_picture(medium, (0.0, 0.0, 1.5 + 0.65), 16 / 9) * PUNCH < 0.9
+    assert _in_picture(medium, (0.0, 0.0, 1.5 - 0.7), 16 / 9) < 1.0
+
+
+def test_a_two_shot_keeps_both_heads_with_headroom_under_a_punch_in():
+    from cf.rbx.blender.shots import plan_camera
+
+    heads = {"big_bro": (-0.6, 0.0, 1.5), "lil_bro": (0.6, 0.2, 1.1)}
+    shot = {"id": "s01", "camera": "two_shot", "subject": "big_bro", "partner": "lil_bro", "frames": 30,
+            "cast": [{"role": "big_bro"}, {"role": "lil_bro"}]}
+    plan = plan_camera(shot, heads=heads, facings={"big_bro": 0.0, "lil_bro": 0.0}, aspect=16 / 9)
+    for x, y, z in heads.values():
+        assert _in_picture(plan, (x, y, z + 0.65), 16 / 9) * PUNCH < 0.95

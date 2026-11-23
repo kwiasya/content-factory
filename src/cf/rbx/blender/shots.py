@@ -25,11 +25,11 @@ CAMERA_FRAMING = {
     "doorway": ((0.38, -3.25, 0.12), 42),
     "medium": ((0.5, -2.1, 0.05), 40),
 }
-MEDIUM_DROP_M = 0.05
+MEDIUM_LIFT_M = 0.2
 TWO_SHOT_LENS = 32
 TWO_SHOT_MARGIN = 0.7
 TWO_SHOT_BODY_M = 0.35
-TWO_SHOT_ABOVE_M = 0.45
+TWO_SHOT_ABOVE_M = 0.8
 TWO_SHOT_BELOW_M = 0.6
 
 FACE_LIFT_M = 0.3
@@ -245,8 +245,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     frontal, and takes the head's look line when the face pitches below DOWN_PITCH or the
     head looks more than BODY_TURN_DEG away from the body, back over the shoulder;
     it only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
-    so a face looking down hard is still seen from the front; medium aims MEDIUM_DROP_M below
-    the head; two_shot frames the subject and the partner (_two_shot), aspect being the
+    so a face looking down hard is still seen from the front; medium aims MEDIUM_LIFT_M above
+    the head bone, so a punch_in keeps the whole head; two_shot frames the subject and the partner (_two_shot), aspect being the
     picture width over height. Without
     one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
@@ -279,7 +279,7 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
         if preset == "face_xcu":
             target = faces[subject] if faces else face_point(head, distance_scale)
         elif preset == "medium":
-            target = (head[0], head[1], head[2] - MEDIUM_DROP_M * distance_scale)
+            target = (head[0], head[1], head[2] + MEDIUM_LIFT_M * distance_scale)
         else:
             target = (head[0], head[1], origin[2] + (head[2] - origin[2]) * BODY_AIM)
     if target is None:

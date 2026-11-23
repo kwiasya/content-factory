@@ -488,7 +488,9 @@ class _Check:
 
 def validate(doc: dict, library=None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
-    last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where no cast member moves."""
+    last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
+    one-shot playing or settling, no loop outside plan.CALM_CLIPS, no strong-face take pop, no impulse and no
+    camera push (a drift does not count). A shot without cast but with an insert, set_state or impulse passes."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
     if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
@@ -648,10 +650,6 @@ def _chapter_order(c: _Check, shots: list, chapters: dict[str, dict]) -> None:
             c.bad(f"chapter {cid}", "has no shots")
         elif cards[cid] != 1:
             c.bad(f"chapter {cid}", f"shows {cards[cid]} {kind} inserts; give it exactly one")
-
-
-def _idle(clip: Any) -> bool:
-    return clip == "idle" or (isinstance(clip, str) and clip.endswith("_idle"))
 
 
 def _under_cards(c: _Check, shot_list: list) -> None:
@@ -956,15 +954,31 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
 
 
 def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
-    from cf.rbx.plan import SETTLE_F, clip_segments, settle_clip
+    from cf.rbx.blender.shots import camera_track
+    from cf.rbx.plan import CALM_CLIPS, POP, SETTLE_F, STRONG_FACES, clip_segments, settle_clip
 
     frames = shot["frames"]
     settle = round(SETTLE_F * fps / FPS[0])
     moving = [False] * frames
+    if not shot["cast"] and (shot.get("inserts") or shot.get("set_state") or shot.get("impulses")
+                             or "impulse" in shot):
+        return
+    camera = dict(shot, camera_move=shot.get("camera_move") if shot.get("camera_move") == "push" else "none")
+    track = camera_track(camera, fps, lens=35.0, aspect=16 / 9)
+    for f in range(1, frames):
+        if track and track[f] != track[f - 1]:
+            moving[f - 1] = moving[f] = True
+    pop = round(len(POP) * fps / FPS[0])
     for k, entry in enumerate(shot["cast"]):
         path = entry.get("path")
         for f in range(path[-1]["at"] if path else 0):
             moving[f] = True
+        last = None
+        for face in entry.get("faces", ()):
+            if face["at"] > 0 and face["key"] in STRONG_FACES and face["key"] != last:
+                for f in range(face["at"], min(frames, face["at"] + pop)):
+                    moving[f] = True
+            last = face["key"]
         if "pose" in entry:
             continue
         items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
@@ -974,7 +988,7 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
             end = segments[j + 1]["at"] if j + 1 < len(segments) else frames
             spec = library.entries.get(segment["clip"])
             if spec is None or spec.loop:
-                for f in range(start, end if spec is None or not _idle(segment["clip"]) else start):
+                for f in range(start, end if spec is None or segment["clip"] not in CALM_CLIPS else start):
                     moving[f] = True
                 continue
             length = (spec.frame_range[1] - spec.frame_range[0]) * fps / FPS[0]

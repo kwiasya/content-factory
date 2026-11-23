@@ -1212,3 +1212,43 @@ def test_a_cast_member_may_switch_its_idle_layer_off(long_doc):
         assert problems(long_doc) == []
     entry["idle"] = "off"
     has(long_doc, "s002 cast[0] big_bro", "idle must be true or false")
+
+
+def test_a_reaction_with_a_strong_face_and_a_punch_in_counts_as_motion(long_doc):
+    library = _library()
+    doc, _ = _still_shot(long_doc, "idle")
+    shot = doc["shots"][1]
+    shot["frames"] = 22
+    shot.pop("sound", None)
+    shot["cast"][0]["faces"] = [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 2}]
+    shot["impulses"] = [{"kind": "punch_in", "at": 2}]
+    assert problems(doc) == []
+    assert motion_warnings(doc, library) == []
+    del shot["impulses"]
+    shot["frames"] = 30
+    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 24 frames (6-29)"]
+
+
+def test_a_push_counts_as_motion_but_a_drift_does_not(long_doc):
+    library = _library()
+    doc, _ = _still_shot(long_doc, "idle")
+    shot = doc["shots"][1]
+    shot["camera_move"] = "push"
+    assert motion_warnings(doc, library) == []
+    shot["camera"] = "wide"
+    shot.pop("subject", None)
+    shot["camera_move"] = "drift"
+    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 50 frames (0-49)"]
+
+
+def test_a_shot_without_cast_warns_only_when_nothing_happens_in_it(long_doc):
+    library = _library()
+    shot = long_doc["shots"][1]
+    shot.update(camera="wide", cast=[])
+    shot.pop("subject", None)
+    shot.pop("sound", None)
+    shot.pop("props", None)
+    assert problems(long_doc) == []
+    assert motion_warnings(long_doc, library) == [f"{_where_of(shot)}: no cast member moves for 50 frames (0-49)"]
+    shot["set_state"] = [{"object": "lounge_passage", "state": "open", "at": 10}]
+    assert motion_warnings(long_doc, library) == []
