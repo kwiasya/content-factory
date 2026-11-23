@@ -497,14 +497,16 @@ def long_doc():
 
 
 @pytest.fixture
-def v05_pacing(monkeypatch):
-    """The long Format's pacing before v06, which the keep-away fixture was cut to."""
-    tokens = {"length_s": (290, 310), "median_shot_s": (1.4, 2.6), "max_hold_s": 6}
-    pacing = ep.pacing
-    monkeypatch.setattr(ep, "pacing", lambda fmt: tokens if fmt == "roblox-family-long" else pacing(fmt))
+def pacing_tokens(monkeypatch):
+    """The long Format's style with fixed pacing tokens (the pre-v06 ones the keep-away fixture was cut to), so
+    these tests do not follow the live style.json."""
+    live = ep.format_style
+    tokens = {"length_s": [290, 310], "median_shot_s": [1.4, 2.6], "max_hold_s": 6}
+    monkeypatch.setattr(ep, "format_style", lambda fmt: dict(live(fmt), pacing=tokens)
+                        if fmt == "roblox-family-long" else live(fmt))
 
 
-def test_keep_away_fixture_is_clean(long_doc, v05_pacing):
+def test_keep_away_fixture_is_clean(long_doc, pacing_tokens):
     f = ep.validate(long_doc)
     assert f.problems == []
     assert f.warnings == []
@@ -685,7 +687,7 @@ def five_minutes(long_doc):
     return long_doc
 
 
-def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc, v05_pacing):
+def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc, pacing_tokens):
     doc = five_minutes(long_doc)
     total = sum(s["frames"] for s in doc["shots"])
     assert 290 * 30 <= total <= 310 * 30
@@ -695,7 +697,7 @@ def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc, v05
     assert ep.validate(doc).warnings == ["shots[142] c01: holds 11.00 s, over 6 s; give hold its reason"]
 
 
-def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch, v05_pacing):
+def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch, pacing_tokens):
     monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
     assert cli.main(["validate", str(KEEP_AWAY)]) == 0
     assert "0 problems, 1 warnings" in capsys.readouterr().out
@@ -799,14 +801,14 @@ def test_chapter_card_constants_are_the_long_format_tokens():
         ep.CHAPTER_CARD_FRAMES, ep.CARD_MAX_WORDS, ep.TITLE_EMOJI)
 
 
-def test_hold_and_day_night_warnings_name_a_shot_without_id(long_doc):
+def test_hold_and_day_night_warnings_name_a_shot_without_id(long_doc, pacing_tokens):
     del long_doc["part"]
     shot = long_doc["shots"][5]
     shot["frames"] = 200
     del shot["id"]
     f = ep.validate(long_doc)
     assert any(p.startswith("shots[5]: missing field 'id'") for p in f.problems), f.problems
-    assert "shots[5]: holds 6.67 s, over 3 s; give hold its reason" in f.warnings
+    assert "shots[5]: holds 6.67 s, over 6 s; give hold its reason" in f.warnings
 
 
 def test_day_night_names_shots_without_ids(doc):
@@ -831,7 +833,7 @@ def test_chapters_belong_to_the_long_format(doc):
     has(doc, "s02 inserts[0] chapter_card", "only for format roblox-family-long")
 
 
-def test_a_chapter_card_on_frame_0_warns(long_doc, v05_pacing):
+def test_a_chapter_card_on_frame_0_warns(long_doc, pacing_tokens):
     card = long_doc["shots"][2].pop("inserts")
     long_doc["shots"][0]["inserts"] = card
     f = ep.validate(long_doc)
@@ -960,7 +962,7 @@ def compilation(long_doc):
     return long_doc
 
 
-def test_a_compilation_opens_each_gag_on_its_pov_card_from_frame_0(long_doc, v05_pacing):
+def test_a_compilation_opens_each_gag_on_its_pov_card_from_frame_0(long_doc, pacing_tokens):
     f = ep.validate(compilation(long_doc))
     assert (f.problems, f.warnings) == ([], ["median shot 3.00 s is outside 1.4-2.6 s"])
 
@@ -1201,3 +1203,12 @@ def test_a_shot_where_no_cast_member_moves_over_15_frames_warns(long_doc):
     doc["shots"][1]["cast"][0]["path"] = [{"pos": [0.5, 0.5], "at": 35}]
     assert motion_warnings(doc, library) == []
     assert ep.validate(doc).warnings == ep.validate(doc, library=None).warnings
+
+
+def test_a_cast_member_may_switch_its_idle_layer_off(long_doc):
+    entry = long_doc["shots"][1]["cast"][0]
+    for value in (False, True):
+        entry["idle"] = value
+        assert problems(long_doc) == []
+    entry["idle"] = "off"
+    has(long_doc, "s002 cast[0] big_bro", "idle must be true or false")

@@ -213,8 +213,8 @@ CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
     {"role"},
-    {"id", "outfit", "clip", "from", "speed", "hold", "pose", "faces", "mark", "pos", "path", "facing", "look_at",
-     "notes"},
+    {"id", "outfit", "clip", "from", "speed", "hold", "idle", "pose", "faces", "mark", "pos", "path", "facing",
+     "look_at", "notes"},
 )
 CLIP_KEYS = ({"clip", "at"}, {"from", "speed", "hold"})
 FROZEN_MAX_F = 12
@@ -931,6 +931,8 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
     if "look_at" in entry and c.handle(entry, "look_at", w, s) and entry["look_at"] == handle:
         c.bad(w, "look_at names the character itself")
     c.notes(entry, "notes", w)
+    if "idle" in entry and not isinstance(entry["idle"], bool):
+        c.bad(w, "idle must be true or false")
     if "faces" in entry:
         _faces(c, entry["faces"], w, s.frames)
     elif entry.get("role") in FAMILY_ROLES:
