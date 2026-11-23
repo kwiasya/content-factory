@@ -40,7 +40,7 @@
       },
       "saturation_ratio": 0.6,
       "face_fill_watts": 18,
-   "face_fill_tint": "#F0F2FF",
+      "face_fill_tint": "#F0F2FF",
       "hands_fill_watts": 18
     },
     "night": {

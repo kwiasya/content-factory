@@ -542,3 +542,16 @@ def test_in_the_dark_the_face_fill_lights_only_the_cast_so_the_room_stays_moonli
     assert not cast_only_fill("pov_hands", "dark")
     for light in ("day", "night"):
         assert not cast_only_fill("face_xcu", light) and not cast_only_fill("medium", light)
+
+
+def test_a_prop_held_by_the_cast_at_any_frame_shares_the_cast_face_fill():
+    from cf.rbx.blender.props import held_props
+
+    shot = {"props": [
+        {"id": "dualsense", "held_by": "lil_bro", "hand": "left"},
+        {"id": "phone", "states": [{"at": 0, "slot": "table"}, {"at": 30, "held_by": "mom"}]},
+        {"id": "couch", "mark": "sofa"},
+        {"id": "hat", "worn_by": "dad", "spot": "head"},
+    ]}
+    assert held_props(shot) == {"dualsense", "phone"}
+    assert held_props({"id": "s"}) == set()
