@@ -93,13 +93,15 @@ SETTLE_HOLD_TAGS = {"floor", "fall", "kneel", "crouch", "lie"}
 def settle_clip(spec) -> str | None:
     """The idle loop a one-shot settles into, by the posture it ends in; None when it holds its end.
 
-    A seated clip settles into the seated idle, which shares its root; a standing clip that ends with
+    A seated clip settles into the seated idle, which shares its root (floor_fidget on the floor); a standing clip that ends with
     the body off its root (``root_offset``) holds, since the idle would pull the body back onto it."""
     tags = set(spec.tags)
-    if spec.loop or not getattr(spec, "settle", True) or tags & SETTLE_HOLD_TAGS:
+    if spec.loop or not getattr(spec, "settle", True):
         return None
     if "sit" in tags:
-        return "sit_chair_idle" if "chair" in tags else "sit_idle"
+        return "floor_fidget" if "floor" in tags else "sit_chair_idle" if "chair" in tags else "sit_idle"
+    if tags & SETTLE_HOLD_TAGS:
+        return None
     return "idle" if spec.root_offset is None else None
 
 

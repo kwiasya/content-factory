@@ -93,6 +93,14 @@ def _seated(frame, lean=0.0):
                  **{**SIT, "Spine": (6, 20 * lean, 0), "Spine2": (0, 8 * lean, 0), "Head": (-4, -8 * lean, 0)})
 
 
+def _floor(frame, lean, look, lift):
+    shift = -0.12 * lean
+    right, left = SIT_HANDS["right"], SIT_HANDS["left"]
+    return _beat(frame, right=(right[0] + shift, right[1], right[2] + lift),
+                 left=(left[0] + shift, left[1], left[2] + lift),
+                 **{**SIT, "Spine": (6, 20 * lean, 0), "Spine2": (0, 8 * lean, 0), "Head": (-4, -8 * lean, 14 * look)})
+
+
 def _lean(sign):
     return Gesture((_seated(0), _seated(5, sign), _seated(18, sign), _seated(26)),
                    ("sit", "floor", "lean"), (_marker("lean", 5),),
@@ -320,6 +328,12 @@ GESTURES = {
         _beat(9, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
     ), ("standing", "excited", "cheer"), (_marker("bounce", 0, "Hips"),), True,
         "Both fists up, the knees bob the body down and up once a loop (12 f); bounce is the low point."),
+    "floor_fidget": Gesture((_floor(0, 0, 0, 0), _floor(9, 0.15, 1, 0.05), _floor(18, 0, 0, 0.05),
+                             _floor(27, -0.15, -1, 0)),
+                            ("sit", "floor", "fidget", "background"), (_marker("seat", 0, "Hips"),), True,
+                            "Plays from the last frame of floor_sit with the same root (floor_sit settles into "
+                            "it): cross-legged on the floor, the body rocks side to side, the head looks left "
+                            "and right and the hands bob the controller over the lap (36 f)."),
     "sit_fidget": Gesture((_swing(0, 0, 1, 1), _swing(8, 1, 0, 0), _swing(16, 0, -1, -1), _swing(24, -1, 0, 0)),
                           ("sit", "sofa", "fidget"), (_marker("seat", 0, "Hips"),), True,
                           "Seated on the sit_idle base (same root): the hands rest on the seat beside the hips, "

@@ -201,7 +201,8 @@ SETTLE_LIBRARY = _library(
     sit_enter=(24, False, ("sit", "chair"), {"root_offset": (0.002, -0.216)}),
     faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),
     kneel_down=(30, False, ("kneel", "beg")), flex=(14, False, ("flex",), {"settle": False}),
-    walk_in=(32, True, ("locomotion", "walk")))
+    walk_in=(32, True, ("locomotion", "walk")), floor_sit=(22, False, ("sit", "floor", "rug")),
+    sit_lean_left=(26, False, ("sit", "floor", "lean")), floor_fidget=(36, True, ("sit", "floor", "fidget")))
 
 
 def test_a_one_shot_settles_into_the_idle_of_its_posture_after_it_ends():
@@ -216,6 +217,9 @@ def test_a_one_shot_settles_into_the_idle_of_its_posture_after_it_ends():
     assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 60, 120)[-1]["at"] == 50 + 2 * settle
     assert plan.settled_segments({"clip": "pocket_out_seated"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_idle"
     assert plan.settled_segments({"clip": "sit_enter"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_chair_idle"
+    assert plan.settled_segments({"clip": "floor_sit"}, SETTLE_LIBRARY, 30, 60)[-1] == {
+        "clip": "floor_fidget", "at": 22 + settle, "from": 0, "speed": 1.0}
+    assert plan.settled_segments({"clip": "sit_lean_left"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "floor_fidget"
 
 
 def test_a_one_shot_holds_when_the_next_clip_comes_first_or_when_it_ends_off_its_feet():

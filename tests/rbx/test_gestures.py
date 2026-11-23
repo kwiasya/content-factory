@@ -13,10 +13,11 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 IDS = {"palm_stop", "traffic_cop", "hand_it_over", "pocket_in", "pocket_out", "periscope", "flex",
        "lunge", "paint_strokes", "dj_scratch", "scrub_dish", "dry_stack", "floor_sit", "sit_lean_left",
        "sit_lean_right", "shrug", "waiter_bow", "walk_backward", "freeze_run", "head_tick",
-       "faceplant", "pocket_out_seated", "idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget"}
-LIVELY = {"idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget"}
+       "faceplant", "pocket_out_seated", "idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget",
+       "floor_fidget"}
+LIVELY = {"idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget", "floor_fidget"}
 
-ON_SIT_IDLE = {"pocket_out_seated", "sit_fidget"}
+ON_SIT_IDLE = {"pocket_out_seated", "sit_fidget", "floor_fidget"}
 POCKETING = {"pocket_in", "pocket_out", "pocket_out_seated"}
 
 PROBE = """
@@ -452,3 +453,18 @@ def test_sit_fidget_stays_seated_and_swings_the_legs_while_looking_around(built)
     assert max(hips) < 0.55 and max(hips) - min(hips) < 0.02
     assert _spread(built, "sit_fidget", "RightFoot", 1) > 0.04
     assert _head_swing(built, "sit_fidget") > 10
+
+
+def test_floor_fidget_starts_on_the_floor_sit_end_and_stays_seated_while_looking_around(built):
+    spec = built[0].entries["floor_fidget"]
+    assert {"sit", "floor", "fidget", "background"} <= set(spec.tags) and spec.loop
+    assert 32 <= spec.frame_range[1] <= 40
+    assert spec.root_offset is None or math.hypot(*spec.root_offset) < 0.2
+    seated = frames(built, "floor_sit")[built[0].entries["floor_sit"].frame_range[1]]["joints"]
+    start = frames(built, "floor_fidget")[0]["joints"]
+    for name in ("Hips", "RightFoot", "LeftFoot", "RightLeg", "LeftLeg"):
+        assert start[name] == pytest.approx(seated[name], abs=0.03), name
+    hips = [f["joints"]["Hips"][2] for f in frames(built, "floor_fidget").values()]
+    assert max(hips) < 0.35 and max(hips) - min(hips) < 0.03
+    assert _head_swing(built, "floor_fidget") > 10
+    assert _spread(built, "floor_fidget", "RightHand", 2) > 0.03
