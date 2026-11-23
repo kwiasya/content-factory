@@ -150,7 +150,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `light` | no | `day` (default) or `night`; in `/2` also `dark`, night with every lamp off (Night, Episode builder) |
 | `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
 | `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens snaps to ×1.35 in 3 frames and holds to the cut, with no ease out), `whip` (6° out and back over 4 frames) or `push` (the lens ×1.1 from its frame to the cut) |
-| `impulses` | no | in place of `impulse`, never with it: a list of 1–3 impulses (`MAX_IMPULSES`) of the same `{kind, at}`, each at least 8 frames (`IMPULSE_GAP_F`, at 30 fps) after the one before |
+| `impulses` | no | in place of `impulse`, never with it: a list of 1–3 impulses (`MAX_IMPULSES`) of the same `{kind, at}`, each at least 8 frames (`IMPULSE_GAP_F`, at 30 fps) after the one before; at most one of them a `punch_in` (a second is a problem) |
 | `set_state` | no | furniture changes (below) |
 | `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
 | `inserts` | no | list of 2D inserts |
@@ -171,8 +171,8 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
-| `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens, aimed 0.2 m above the head bone so a ×1.35 `punch_in` keeps the hair in frame (`/2`) |
-| `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame, with 0.8 m over the taller head so a ×1.35 `punch_in` keeps the hair in frame (`/2`) |
+| `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens, aimed 0.05 m below the head bone; in a shot that zooms in (a `punch_in` or `push` impulse, or `camera_move` `push`: `shots.zooms_in`) it aims 0.2 m above the head bone, so the zoom keeps the hair in frame (`/2`) |
+| `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame, with 0.45 m over the taller head; in a shot that zooms in (`shots.zooms_in`) it leaves 0.8 m, so the zoom keeps the hair in frame (`/2`) |
 
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
@@ -607,7 +607,7 @@ The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `me
 When the series action library loads (`validate(doc, library)`; `check_path` loads it), two motion warnings follow:
 
 - a one-shot clip that freezes on its end pose for more than 12 frames (`FROZEN_MAX_F`);
-- a run of more than 15 frames (`STILL_MAX_F`) in which nothing moves. Motion is a cast member on a path leg, a one-shot playing or settling, any loop outside `plan.CALM_CLIPS`, the active frames of an impulse (a `punch_in` from its frame to the cut), a `camera_move` `push` (a `drift` does not count), and the 4-frame take pop of a strong-face switch. A shot with no cast but an insert, a `set_state` or an impulse does not warn.
+- a run of more than 15 frames (`STILL_MAX_F`) in which nothing moves. Motion is a cast member on a path leg, a one-shot playing or settling, any loop outside `plan.CALM_CLIPS`, the active frames of an impulse (a `punch_in` for its 3-frame snap and 12 frames of its hold, `PUNCH_F` + `FROZEN_MAX_F`, 15 frames at 30 fps), a `camera_move` `push` (a `drift` does not count), and the 4-frame take pop of a strong-face switch. A shot with no cast but an insert, a `set_state` or an impulse does not warn.
 
 ### Timing warnings
 
