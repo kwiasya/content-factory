@@ -1,6 +1,8 @@
 """YouTube upload set tools for one Video folder (``docs/youtube.md``).
 
     python -m cf.youtube srt <video_dir> [--lang en] [--clock REL] [--spec publish.json] [--out PATH] [--force]
+    python -m cf.youtube chapters <video_dir> [--spec publish.json]
+    python -m cf.youtube check <video_dir> [--spec publish.json]
 """
 from __future__ import annotations
 
@@ -10,16 +12,9 @@ import os
 import sys
 from pathlib import Path
 
-from cf.youtube import srt
-
-
-def _video(video_dir: Path) -> dict:
-    p = video_dir / "video.json"
-    return json.loads(p.read_text()) if p.exists() else {}
-
-
-def _spec_path(video_dir: Path, spec: Path | None) -> Path:
-    return spec.expanduser() if spec else video_dir / "publish.json"
+from cf import publish as pub
+from cf.youtube import chapters, check, srt
+from cf.youtube import spec as sp
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -31,12 +26,12 @@ def _write_atomic(path: Path, text: str) -> None:
 
 def cmd_srt(a: argparse.Namespace) -> int:
     video_dir = a.video_dir.expanduser().resolve()
-    video = _video(video_dir)
+    video = sp.video_json(video_dir)
     rel = a.clock or ((video.get("paths") or {}).get("vo") or {}).get(a.lang)
     if not rel:
         print(f"no clock: pass --clock or set paths.vo.{a.lang} in video.json", file=sys.stderr)
         return 1
-    spec_path = _spec_path(video_dir, a.spec)
+    spec_path = sp.spec_path(video_dir, a.spec)
     if a.spec and not spec_path.exists():
         print(f"no spec at {spec_path}", file=sys.stderr)
         return 1
@@ -56,6 +51,54 @@ def cmd_srt(a: argparse.Namespace) -> int:
     return 0
 
 
+def _load(a: argparse.Namespace) -> tuple[Path, dict]:
+    video_dir = a.video_dir.expanduser().resolve()
+    try:
+        return video_dir, sp.load(sp.spec_path(video_dir, a.spec))
+    except sp.SpecError as e:
+        raise SystemExit(str(e)) from e
+
+
+def _print_problems(problems: list) -> int:
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
+def cmd_chapters(a: argparse.Namespace) -> int:
+    video_dir, spec = _load(a)
+    found = sp.problems(spec)
+    if found:
+        return _print_problems(found)
+    fps = float(sp.video_json(video_dir).get("fps") or 30)
+    chs = chapters.from_spec(video_dir, spec, fps)
+    if not chs:
+        print("no chapters (a Short)")
+        return 0
+    video = sp.resolve(video_dir, spec["video"])
+    found = chapters.problems(chs, pub._duration_s(video) if video.is_file() else None)
+    blocks = []
+    for lang, block in spec["languages"].items():
+        titles = block.get("chapters") or {}
+        missing = [k for _, k in chs if k not in titles]
+        if missing:
+            found.append(sp.Problem(f"languages.{lang}", f"no chapter title for {', '.join(missing)}"))
+            continue
+        blocks.append("\n".join([lang.upper(), *chapters.lines(chs, titles)]))
+    if found:
+        return _print_problems(found)
+    print("\n\n".join(blocks))
+    return 0
+
+
+def cmd_check(a: argparse.Namespace) -> int:
+    video_dir, spec = _load(a)
+    found = check.check(video_dir, spec)
+    if not found:
+        print("ok")
+    return _print_problems(found)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cf.youtube", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -67,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, help="default: <video_dir>/subtitles/<slug>-<lang>.srt")
     s.add_argument("--force", action="store_true", help="overwrite an existing SRT")
     s.set_defaults(fn=cmd_srt)
+    for name, fn, text in (("chapters", cmd_chapters, "print the chapter lines of every language"),
+                           ("check", cmd_check, "check publish.json against the Video's files; ok or one problem a line")):
+        s = sub.add_parser(name, help=text)
+        s.add_argument("video_dir", type=Path)
+        s.add_argument("--spec", type=Path, help="default: <video_dir>/publish.json")
+        s.set_defaults(fn=fn)
     a = ap.parse_args(argv)
     return a.fn(a)
 

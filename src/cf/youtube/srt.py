@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import pairwise
 
 INF = float("inf")
 WINDOW_WORDS = 30
@@ -104,7 +105,7 @@ def cues(clock: dict, names: dict[str, str], *, width: int = 42, max_lines: int 
             raise SrtError(f"{lid}: does not fit {max_lines} lines of {width} characters")
         for ws, lines in chunks:
             out.append(Cue(start=ws[0]["s"], end=ws[-1]["e"] + tail_s, lines=lines, line_id=lid))
-    for a, b in zip(out, out[1:]):
+    for a, b in pairwise(out):
         a.end = min(a.end, b.start - gap_s)
     bad = next((c for c in out if c.end <= c.start), None)
     if bad is not None:
@@ -125,3 +126,23 @@ def srt_text(cues: list[Cue]) -> str:
     """Numbered cues, a blank line between them, LF, a trailing newline (write it as UTF-8 without a BOM)."""
     return "\n".join(f"{k}\n{timestamp(c.start)} --> {timestamp(c.end)}\n" + "\n".join(c.lines) + "\n"
                      for k, c in enumerate(cues, 1))
+
+
+def _seconds(ts: str) -> float:
+    m = re.fullmatch(r"(\d+):(\d\d):(\d\d),(\d{3})", ts.strip())
+    if not m:
+        raise SrtError(f"bad timestamp {ts!r}")
+    h, mi, s, ms = (int(x) for x in m.groups())
+    return h * 3600 + mi * 60 + s + ms / 1000
+
+
+def parse(text: str) -> list[Cue]:
+    """The cues of an SRT file; raises ``SrtError`` on a block without a number, a time line or text."""
+    out: list[Cue] = []
+    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").lstrip("\ufeff").strip()):
+        rows = block.split("\n")
+        if len(rows) < 3 or not rows[0].strip().isdigit() or " --> " not in rows[1]:
+            raise SrtError(f"cue {rows[0][:20]!r}: needs a number, a time line and text")
+        a, b = rows[1].split(" --> ", 1)
+        out.append(Cue(start=_seconds(a), end=_seconds(b), lines=rows[2:], line_id=rows[0].strip()))
+    return out
