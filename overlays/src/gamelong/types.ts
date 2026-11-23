@@ -27,6 +27,9 @@ export type SrcShot = {
   fit?: "rate" | "trim";
   /** Darken the plate (0..1), e.g. under a diagram or a quote. */
   dim?: number;
+  /** A gentle grade inside the shot: from `at` the plate's dim eases in-out from `dim` to `to` over `over_s` (default
+   * 1 s) and holds to the shot's end (e.g. under the end screen's tiles). */
+  dim_ramp?: { at: Key; to: number; over_s?: number };
   /** A still's camera: centre (layout px of the 1920×1080 image) and zoom at keys, eased between them. Values not
    * given are carried from the key before (first key defaults: 960, 540, 1). */
   move?: SrcMoveKey[];
@@ -145,6 +148,8 @@ export type Shot = {
   to_f: number;
   plate: PlateRef | null;
   dim: number;
+  /** The dim eases in-out from `dim` to `to` over frames `from_f`..`to_f` and holds after (motion.ts dimAt). */
+  dimRamp?: { from_f: number; to_f: number; to: number } | null;
   /** A still's camera per key: [frame, x, y, zoom] (eased in-out between keys, held past the ends). */
   move: [number, number, number, number][] | null;
   /** Under a part card: from `from_f` on, the plate advances at `k` × its fitted rate (its last frames slowed). */

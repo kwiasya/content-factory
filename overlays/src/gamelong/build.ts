@@ -214,7 +214,14 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         inset = { src: k.src, box: [k.box[0], k.box[1], k.box[2], Math.round((k.box[2] * 9) / 16)], from_f: a, to_f: b, in_f: Math.round((k.in_s ?? 0) * fps), frames: null, push: k.push ?? 1.06, mark: k.mark ?? "real" };
       }
       if (inset && x.showMarks === false) inset.mark = null;
-      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null, mark: x.showMarks === false ? null : (s.mark ?? null), inset });
+      let dimRamp: Shot["dimRamp"] = null;
+      if (s.dim_ramp) {
+        const r = s.dim_ramp, a = F(at(r.at, `shot ${s.id} dim_ramp`)), b = a + Math.max(1, Math.round((r.over_s ?? 1) * fps));
+        if (!(a >= from_f && a < to_f)) throw new Error(`gamelong: shot ${s.id} dim_ramp starts at frame ${a}, outside the shot ${from_f}–${to_f}`);
+        if (!(r.to >= 0 && r.to <= 1)) throw new Error(`gamelong: shot ${s.id} dim_ramp to ${r.to} is outside 0..1`);
+        dimRamp = { from_f: a, to_f: b, to: r.to };
+      }
+      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, dimRamp, move, slow: null, mark: x.showMarks === false ? null : (s.mark ?? null), inset });
     });
   }
   const shotOf = (f: number) => shots.find((s) => f >= s.from_f && f < s.to_f);

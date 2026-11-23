@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { buildLongProps } from "./build.ts";
 import { fixtureChapters, fixtureTokens, fixtureVo } from "./fixture.ts";
 import { blackAt, chapterRanges, moveAt, onScreen, plateFrameAt } from "./geom.ts";
-import { camCss, countAt, diagramCam, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion.ts";
+import { camCss, countAt, diagramCam, dimAt, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion.ts";
 import { staticSpans } from "./lint.ts";
 import { estVo } from "./fixture.ts";
 import type { ChapterFile } from "./types.ts";
@@ -503,4 +503,20 @@ test("an image diagram carries pop and drift through to the props (scale-in on e
   assert.ok(c.kind === "image" && c.pop === true && c.drift?.[0] === 24 && c.drift?.[1] === -12);
   const p = ds.find((d) => d.id === "plain")!;
   assert.ok(p.kind === "image" && !p.pop && !p.drift);
+});
+
+test("a shot's dim_ramp eases its dim in-out from the key and holds; a ramp outside the shot throws", () => {
+  const ch = (r: { at: string; to: number; over_s?: number }): ChapterFile => ({
+    schema: "gamelong-chapter/1", chapter: 10, shots: [{ id: "e1", from: "c10.l01", plate: null, dim: 0.1, dim_ramp: r }],
+  });
+  const tail: ChapterFile = { schema: "gamelong-chapter/1", chapter: 11, shots: [{ id: "e2", from: "c11.l01", plate: null }] };
+  const { props } = buildLongProps({ ...base, chapters: [ch({ at: "c10.l02", to: 0.35 }), tail] });
+  const sh = props.shots[0], r = sh.dimRamp!;
+  assert.equal(r.to_f - r.from_f, 30);
+  assert.equal(dimAt(sh, r.from_f - 5), 0.1);
+  assert.ok(Math.abs(dimAt(sh, r.from_f + 15) - 0.225) < 1e-9, "half way at the ramp's middle");
+  assert.ok(dimAt(sh, r.from_f + 1) - 0.1 < 0.002, "eases in: no visible step on the first frame");
+  assert.equal(dimAt(sh, r.to_f + 40), 0.35);
+  assert.equal(dimAt({ dim: 0.2, dimRamp: null }, 99), 0.2);
+  assert.throws(() => buildLongProps({ ...base, chapters: [ch({ at: "c11.l01", to: 0.35 }), tail] }), /dim_ramp starts/);
 });

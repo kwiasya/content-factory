@@ -49,7 +49,7 @@ import {
   type Vo,
 } from "../gameshort/types";
 import { blackAt, clamp01, easeInOut, moveAt, plateBlendAt, plateFrameAt } from "./geom";
-import { camCss, countAt, diagramCam, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion";
+import { camCss, countAt, diagramCam, dimAt, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion";
 import { gl } from "./tokens";
 import type { Card, CardMap, Diagram, GameLongProps, Shot, Tag } from "./types";
 
@@ -514,7 +514,7 @@ const Plate: React.FC<{ sh: Shot }> = ({ sh }) => {
     ...moved,
   };
   const ib = insetBg(sh, f);
-  const dim = 1 - (1 - sh.dim) * (1 - gl.inset.bg_dim * ib);
+  const dim = 1 - (1 - dimAt(sh, f)) * (1 - gl.inset.bg_dim * ib);
   return (
     <AbsoluteFill>
       <AbsoluteFill style={ib > 0 ? { filter: `blur(${(gl.inset.bg_blur_px * ib).toFixed(2)}px)` } : undefined}>

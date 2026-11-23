@@ -48,3 +48,10 @@ export const camCss = (c: Cam, W = 1920, H = 1080): { transformOrigin: string; t
   translate: `${W / 2 - c.x * c.zoom}px ${H / 2 - c.y * c.zoom}px`,
   scale: String(c.zoom),
 });
+
+/** The plate's dim at frame f: `dim`, eased in-out to `dimRamp.to` over the ramp's frames and held after it. */
+export const dimAt = (sh: Pick<Shot, "dim" | "dimRamp">, f: number): number => {
+  const r = sh.dimRamp;
+  if (!r) return sh.dim;
+  return sh.dim + (r.to - sh.dim) * easeInOut((f - r.from_f) / Math.max(1, r.to_f - r.from_f));
+};
