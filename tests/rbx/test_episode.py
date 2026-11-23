@@ -1148,9 +1148,9 @@ def test_a_medium_frames_its_subject_and_a_two_shot_its_subject_with_a_partner(l
 def _library(**clips):
     from cf.rbx.actions import ActionLibrary, ActionSpec
 
-    def spec(clip_id, length, loop):
+    def spec(clip_id, length, loop, tags=()):
         return ActionSpec(id=clip_id, kind="clip", action=clip_id, source_file="", source_action=None, licence="",
-                          frame_range=(0, length), loop=loop, markers=(), tags=(), preview="")
+                          frame_range=(0, length), loop=loop, markers=(), tags=tags, preview="")
 
     entries = {"idle": spec("idle", 60, True), **{k: spec(k, *v) for k, v in clips.items()}}
     return ActionLibrary(Path("library.json"), entries)
@@ -1196,7 +1196,7 @@ def test_a_shot_where_no_cast_member_moves_over_15_frames_warns(long_doc):
     where = _where_of(doc["shots"][1])
     assert motion_warnings(doc, library) == [f"{where}: no cast member moves for 50 frames (0-49)"]
     doc["shots"][1]["cast"][0]["clip"] = "wave"
-    assert motion_warnings(doc, library) == [f"{where}: no cast member moves for 22 frames (28-49)"]
+    assert motion_warnings(doc, library) == [f"{where}: no cast member moves for 24 frames (26-49)"]
     doc["shots"][1]["cast"][0]["clip"] = [{"clip": "wave", "at": 0}, {"clip": "dance", "at": 34}]
     assert motion_warnings(doc, library) == []
     doc["shots"][1]["cast"][0]["clip"] = "idle"
@@ -1252,3 +1252,13 @@ def test_a_shot_without_cast_warns_only_when_nothing_happens_in_it(long_doc):
     assert motion_warnings(long_doc, library) == [f"{_where_of(shot)}: no cast member moves for 50 frames (0-49)"]
     shot["set_state"] = [{"object": "lounge_passage", "state": "open", "at": 10}]
     assert motion_warnings(long_doc, library) == []
+
+
+def test_a_one_shot_that_settles_into_a_lively_loop_moves_for_the_rest_of_the_shot(long_doc):
+    library = _library(floor_sit=(20, False, ("sit", "floor")), floor_fidget=(36, True))
+    doc, _ = _still_shot(long_doc, "floor_sit")
+    assert motion_warnings(doc, library) == []
+    doc["shots"][1]["cast"][0]["hold"] = True
+    assert motion_warnings(doc, library) == [
+        "shots[1] s002 cast[0] big_bro: clip 'floor_sit' freezes on its last frame for 30 frames (20-49)",
+        "shots[1] s002: no cast member moves for 30 frames (20-49)"]

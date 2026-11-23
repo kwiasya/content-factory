@@ -489,7 +489,8 @@ class _Check:
 def validate(doc: dict, library=None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
     last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
-    one-shot playing or settling, no loop outside plan.CALM_CLIPS, no strong-face take pop, no impulse and no
+    one-shot playing, no blend into a later clip or settle loop (plan.settled_segments), no loop outside
+    plan.CALM_CLIPS, no strong-face take pop, no impulse and no
     camera push (a drift does not count). A shot without cast but with an insert, set_state or impulse passes."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
@@ -955,10 +956,10 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
 
 def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
     from cf.rbx.blender.shots import camera_track
-    from cf.rbx.plan import CALM_CLIPS, POP, SETTLE_F, STRONG_FACES, clip_segments, settle_clip
+    from cf.rbx.plan import (BLEND_FRAMES, CALM_CLIPS, POP, STRONG_FACES, clip_segments, settle_clip,
+                             settled_segments)
 
     frames = shot["frames"]
-    settle = round(SETTLE_F * fps / FPS[0])
     moving = [False] * frames
     if not shot["cast"] and (shot.get("inserts") or shot.get("set_state") or shot.get("impulses")
                              or "impulse" in shot):
@@ -986,19 +987,29 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
         if "pose" in entry:
             continue
         items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
-        segments = clip_segments(entry)
-        for j, (segment, item) in enumerate(zip(segments, items)):
+        originals = clip_segments(entry)
+        if any(segment["clip"] not in library.entries for segment in originals):
+            moving = [True] * frames
+            continue
+        segments, j, item = settled_segments(entry, library, fps, frames), -1, entry
+        for i, segment in enumerate(segments):
+            if j + 1 < len(originals) and (segment["clip"], segment["at"]) == (originals[j + 1]["clip"],
+                                                                                originals[j + 1]["at"]):
+                j, item = j + 1, items[j + 1]
             start = segment["at"]
-            end = segments[j + 1]["at"] if j + 1 < len(segments) else frames
-            spec = library.entries.get(segment["clip"])
-            if spec is None or spec.loop:
-                for f in range(start, end if spec is None or segment["clip"] not in CALM_CLIPS else start):
+            end = segments[i + 1]["at"] if i + 1 < len(segments) else frames
+            if i:
+                for f in range(start, min(end, start + segment.get("blend", BLEND_FRAMES))):
+                    moving[f] = True
+            spec = library.entries[segment["clip"]]
+            if spec.loop:
+                for f in range(start, end if segment["clip"] not in CALM_CLIPS else start):
                     moving[f] = True
                 continue
             length = (spec.frame_range[1] - spec.frame_range[0]) * fps / FPS[0]
             stop = min(end, start + math.ceil((length - segment["from"]) / segment["speed"]))
             held = item.get("hold") is True or settle_clip(spec) is None
-            for f in range(start, stop if held else min(end, stop + settle)):
+            for f in range(start, stop if held else end):
                 moving[f] = True
             if held and end - stop > FROZEN_MAX_F:
                 name = "clip" if item is entry else f"clip[{j}]"
