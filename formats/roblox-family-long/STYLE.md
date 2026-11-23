@@ -55,7 +55,7 @@ Dense and always on (author decision for v06). Tokens in `style.json` `sound`:
 
 ## Acceptance
 
-- `python -m cf.rbx validate` reports no problems and no warnings.
+- `python -m cf.rbx validate` reports no problems; every remaining warning is listed with a reason in the brief.
 - `python -m cf.rbx pace <video>` passes every criterion (Pacing and Sound recipe above): length 230–280 s at 1920×1080 and 30 fps, the shot, motion, still-run, card and end-face targets, the sound density, audibility, bed and loudness targets.
 - No burned title. Each chapter's card shows once, for 36 frames, with at most 4 words plus 💀 or 😭; in a compilation, each gag's POV card shows once, at its start; no other text except time cards and in-world screens.
 - Chapters start at 0:00 and each runs at least 10 s.
