@@ -540,7 +540,7 @@ How the sound is measured, on the mix (or the MP4's audio) decoded to 22.05 kHz 
 - **From the signal,** against the 95th percentile of 25 ms frames of 1024 samples: `dead_air_runs`, runs of at least `dead_air_s` (0.3 s) of 100 ms blocks more than 40 dB under it that no `silence` range covers, and `dead_air_share` for reading; `bed_present`, the share of 0.5 s windows whose 10th-percentile frame is within 25 dB of it; `bed_level_db`, the median over 0.5 s windows of the 10th percentile of 20 ms RMS, against the 95th percentile of those.
 - `lufs` and `true_peak_db`, from a loudnorm measurement of the mix.
 
-On `lbf-long-02` v05 it reports a still share of 0.263, a median shot of 1.80 s, motion 0.665, a longest still run of 3.33 s, 64% of the cues audible (33 a minute), 6.6 interjections a minute and 1.4% dead air.
+On `lbf-long-02` v05 it reports a still share of 0.263, a median shot of 1.80 s, motion 0.665, a longest still run of 3.33 s, 94% of the cues audible (48 a minute), 6.6 interjections a minute and 1.4% dead air.
 
 ## Episode builder
 
