@@ -1349,3 +1349,25 @@ def test_a_set_state_swing_that_runs_past_the_shot_end_warns(long_doc):
     shot["frames"] = 100
     shot["set_state"][0]["at"] = 85
     assert any(w.startswith(f"{where}: its 20-frame swing from 85 ends at 105") for w in ep.validate(long_doc).warnings)
+
+
+def test_a_pose_played_as_a_clip_or_a_clip_held_as_a_pose_is_a_problem(long_doc):
+    from dataclasses import replace
+
+    library = _library(beg_kneel=(30, False))
+    lie = replace(library.entries["idle"], id="lie_floor", kind="pose", action="lie_floor", frame_range=(0, 0),
+                  loop=False)
+    library = replace(library, entries={**library.entries, "lie_floor": lie})
+    doc, who = _still_shot(long_doc, [{"clip": "idle", "at": 0}, {"clip": "lie_floor", "at": 20}])
+    assert ep.validate(doc, library=library).problems == [
+        f"{who} clip[1]: 'lie_floor' is a pose, not a clip; give it as pose"]
+    doc["shots"][1]["cast"][0]["clip"] = "lie_floor"
+    assert ep.validate(doc, library=library).problems == [f"{who}: 'lie_floor' is a pose, not a clip; give it as pose"]
+    del doc["shots"][1]["cast"][0]["clip"]
+    doc["shots"][1]["cast"][0]["pose"] = "beg_kneel"
+    assert ep.validate(doc, library=library).problems == [
+        f"{who}: 'beg_kneel' is a clip, not a pose; give it as clip"]
+    doc["shots"][1]["cast"][0]["pose"] = "lie_floor"
+    assert ep.validate(doc, library=library).problems == []
+    doc["shots"][1]["cast"][0]["pose"] = "beg_kneel"
+    assert ep.validate(doc).problems == []

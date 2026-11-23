@@ -563,6 +563,9 @@ def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
         _under_cards(c, shots)
     if library is not None and not c.f.problems:
         for i, shot in enumerate(shots):
+            _action_kinds(c, shot, _where(i, shot), library)
+    if library is not None and not c.f.problems:
+        for i, shot in enumerate(shots):
             _motion(c, shot, _where(i, shot), library, fps)
     return c.f
 
@@ -974,6 +977,22 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
                 elif d.get("vehicle") is not True:
                     c.bad(wk, "reverse is only for a vehicle")
     c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
+
+
+def _action_kinds(c: _Check, shot: dict, where: str, library) -> None:
+    for k, entry in enumerate(shot["cast"]):
+        who = f"{where} cast[{k}] {entry.get('id', entry['role'])}"
+        clip = entry.get("clip")
+        if "pose" in entry:
+            uses = [(who, "pose", entry["pose"])]
+        elif isinstance(clip, str):
+            uses = [(who, "clip", clip)]
+        else:
+            uses = [(f"{who} clip[{j}]", "clip", item["clip"]) for j, item in enumerate(clip or ())]
+        for w, kind, action_id in uses:
+            spec = library.entries.get(action_id)
+            if spec is not None and spec.kind != kind:
+                c.bad(w, f"{action_id!r} is a {spec.kind}, not a {kind}; give it as {spec.kind}")
 
 
 def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
