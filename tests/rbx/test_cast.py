@@ -326,3 +326,21 @@ def test_a_face_that_covers_half_the_moustache_takes_all_of_it_away():
     assert clipped[470, 256, 3] == groom[470, 256, 3]
     blank = cast.clip_groom(groom, np.zeros_like(groom))
     assert np.array_equal(blank, groom)
+
+
+def test_a_blink_leaves_dad_s_groom_exactly_as_its_open_eyed_face_has_it(tmp_path):
+    import numpy as np
+
+    from cf.rbx import faces_art, plan
+
+    faces_art.write_library(tmp_path)
+    groom = _rgba(cast.paint_groom("dad"))
+
+    def under(key):
+        pair = [plan.blink_pair(key)] if plan.blink_pair(key) else []
+        return cast.clip_groom(groom, *[_rgba(Image.open(tmp_path / f"{k}.png")) for k in [key, *pair]])
+
+    assert plan.blink_pair("angry") is None
+    for face, blink in plan.BLINKS.items():
+        assert plan.blink_pair(face) == blink and plan.blink_pair(blink) == face
+        assert np.array_equal(under(face), under(blink)), face

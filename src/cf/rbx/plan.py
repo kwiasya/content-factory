@@ -190,6 +190,7 @@ STRONG_FACES = {"shocked", "scream", "scream_open", "scream_closed", "angry", "a
 BLINKS = {"neutral": "blink", **{face: f"{face}_blink" for face in (
     "smirk", "grin_smug", "nervous_sweat", "side_eye", "suspicious", "confused", "evil_grin", "begging")}}
 BLINK_F = 3
+_BLINK_PAIRS = {**BLINKS, **{blink: face for face, blink in BLINKS.items()}}
 BLINK_GAP_F = (60, 120)
 BLINK_FIRST_F = 60
 BLINK_CLEAR_F = 6
@@ -213,6 +214,11 @@ FACE_FILL_SCALE = {"face_xcu": 1.0, "pov_hands": 1.0, "medium": 0.45, "two_shot"
 def face_fill_scale(camera: str) -> float | None:
     """The share of the look's face fill power a camera preset gets, or None for no face fill."""
     return FACE_FILL_SCALE.get(camera)
+
+
+def blink_pair(key: str) -> str | None:
+    """The other face of ``key``'s blink pair (``BLINKS``, either way round), or None."""
+    return _BLINK_PAIRS.get(key)
 
 
 def blink_faces(faces: list[dict], frames: int, fps: int, seed: int, quiet=()) -> list[dict]:

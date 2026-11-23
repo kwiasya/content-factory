@@ -40,9 +40,11 @@ def _chains(out):
         groom.image.pixels.foreach_get(pixels)
         return int((pixels[3::4] > .99).sum())
 
+    from cf.rbx.plan import blink_pair
+
     shown = {}
-    for key in ("neutral", "scream_open", None, "neutral"):
-        set_face(dad, faces[key] if key else None)
+    for key in ("neutral", "scream_open", None, "neutral", "begging", "begging_blink"):
+        set_face(dad, faces[key] if key else None, faces.get(blink_pair(key)) if key else None)
         shown[str(key)] = moustache()
     chains["shown"] = shown
     chains["images"] = len([i for i in bpy.data.images if i.name.startswith(groom.image.name.split("|")[0])])
@@ -67,7 +69,8 @@ def test_dad_s_face_decals_draw_over_his_groom_and_the_brothers_have_none(tmp_pa
     assert chains["big_bro"] == {"under": None}
     shown = chains["shown"]
     assert shown["scream_open"] == 0 < shown["neutral"] == shown["None"]
-    assert chains["images"] == 4
+    assert shown["begging"] == shown["begging_blink"] == 0
+    assert chains["images"] == 5
 
 
 if __name__ == "__main__":

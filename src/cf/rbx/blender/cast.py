@@ -476,14 +476,16 @@ def look_at(character: Character, target: Character | Vector) -> None:
     bpy.context.view_layer.update()
 
 
-def set_face(character: Character, png_path: Path | str | None) -> None:
-    """Assign a 512×512 face image, and on a head with a groom layer, that groom cleared around the face's ink
-    (``clip_groom``, one cached copy per groom and face). Call on the desired frame before rendering."""
+def set_face(character: Character, png_path: Path | str | None, pair: Path | str | None = None) -> None:
+    """Assign a 512×512 face image, and on a head with a groom layer, that groom cleared around the ink of the
+    face and of its blink ``pair`` (``clip_groom``, one cached copy per groom and faces), so a blink leaves the
+    groom as it was. Call on the desired frame before rendering."""
     symbols = bpy.data.objects[character.head].data.materials[0].node_tree.nodes
     face = _load_image(png_path, FACE_SIZE) if png_path is not None else symbols[BLANK_NODE].image
     symbols[FACE_NODE].image = face
     if UNDER_NODE in symbols:
-        symbols[UNDER_NODE].image = _groom_around(symbols[UNDER_NODE].image, face)
+        faces = sorted([face] + ([_load_image(pair, FACE_SIZE)] if pair is not None else []), key=lambda i: i.name)
+        symbols[UNDER_NODE].image = _groom_around(symbols[UNDER_NODE].image, faces)
 
 
 def _pixels(image):
@@ -494,12 +496,12 @@ def _pixels(image):
     return pixels.reshape(image.size[1], image.size[0], 4)
 
 
-def _groom_around(groom, face):
+def _groom_around(groom, faces):
     source = bpy.data.images[groom[GROOM_SOURCE]] if GROOM_SOURCE in groom else groom
-    name = f"{source.name}|{face.name}"
+    name = "|".join([source.name] + [face.name for face in faces])
     clipped = bpy.data.images.get(name)
     if clipped is None:
-        pixels = clip_groom(_pixels(source), _pixels(face))
+        pixels = clip_groom(_pixels(source), *[_pixels(face) for face in faces])
         clipped = bpy.data.images.new(name, source.size[0], source.size[1], alpha=True)
         clipped.colorspace_settings.name = source.colorspace_settings.name
         clipped.alpha_mode = source.alpha_mode

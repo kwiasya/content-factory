@@ -430,7 +430,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     def apply_faces(scene, *_):
         local = mf(scene.frame_current) - start
         for character, keys in switches:
-            set_face(character, faces[plan.keyed(keys, max(0, local), "key")])
+            key = plan.keyed(keys, max(0, local), "key")
+            set_face(character, faces[key], faces.get(plan.blink_pair(key)))
 
     bpy.app.handlers.frame_change_pre.append(apply_faces)
 

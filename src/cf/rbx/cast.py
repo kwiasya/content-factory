@@ -430,13 +430,14 @@ def paint_groom(role: str):
     return image
 
 
-def clip_groom(groom, face):
-    """``groom`` (a face-sized float RGBA array) with its ink cleared within ``GROOM_GAP_PX`` of ``face``'s ink,
-    so no expression ever touches Dad's facial hair; when a face takes half the moustache, it takes all of it,
-    since a stub of one would read as a smudge. Both arrays share one row order, as either PIL or Blender has it."""
+def clip_groom(groom, *faces):
+    """``groom`` (a face-sized float RGBA array) with its ink cleared within ``GROOM_GAP_PX`` of the ink of any of
+    ``faces``, so no expression ever touches Dad's facial hair; a face and its blink clip by both, so a blink leaves
+    the groom as it was. When the faces take half the moustache, they take all of it, since a stub of one would
+    read as a smudge. All arrays share one row order, as either PIL or Blender has it."""
     import numpy as np
 
-    ink = np.asarray(face)[..., 3] > GROOM_INK
+    ink = np.any([np.asarray(face)[..., 3] > GROOM_INK for face in faces], axis=0)
     r = GROOM_GAP_PX
     padded = np.pad(ink, r)
     near = np.zeros_like(ink)
