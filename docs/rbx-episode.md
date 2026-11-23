@@ -171,8 +171,8 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
-| `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens (`/2`) |
-| `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame (`/2`) |
+| `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens, aimed 0.2 m above the head bone so a ×1.35 `punch_in` keeps the hair in frame (`/2`) |
+| `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame, with 0.8 m over the taller head so a ×1.35 `punch_in` keeps the hair in frame (`/2`) |
 
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
@@ -607,7 +607,7 @@ The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `me
 When the series action library loads (`validate(doc, library)`; `check_path` loads it), two motion warnings follow:
 
 - a one-shot clip that freezes on its end pose for more than 12 frames (`FROZEN_MAX_F`);
-- a run of more than 15 frames (`STILL_MAX_F`) in which no cast member walks a path leg or plays a clip other than an idle.
+- a run of more than 15 frames (`STILL_MAX_F`) in which nothing moves. Motion is a cast member on a path leg, a one-shot playing or settling, any loop outside `plan.CALM_CLIPS`, the active frames of an impulse, a `camera_move` `push` (a `drift` does not count), and the 4-frame take pop of a strong-face switch. A shot with no cast but an insert, a `set_state` or an impulse does not warn.
 
 ### Timing warnings
 
