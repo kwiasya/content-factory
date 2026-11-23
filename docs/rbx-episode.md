@@ -112,7 +112,7 @@ When an episode has `chapters`, every shot names one, the shots run through the 
 - each chapter shows exactly one `pov_card` insert (Insert), at frame 0 of its first shot. A `pov_card` on frame 0 of the episode is fine;
 - a `chapter_card` is a problem, and so is a `pov_card` outside a compilation;
 - the first shot need not be a `face_xcu`: the episode opens on the first gag's card.
-- nothing starts under a card: in a shot with a `pov_card`, a face key, a clip, a `set_state`, another insert or the impulse that starts before the card's last frame is over warns. Only frame 0 may hold the starting faces and set states, and a cast entry plays an idle clip (`idle` or a clip ending in `_idle`) or a `pose` from frame 0; the action starts on the card's end.
+- the gag's action starts under its card: faces, clips, `set_state` and impulses may start before the card ends, and only another insert that starts under the card warns.
 
 ```json
 {
@@ -140,7 +140,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `set` | yes | a set id (below) |
 | `room` | yes | a room of that set |
 | `camera` | yes | a camera preset (below); `medium` and `two_shot` are `/2` only (`SHOT_CAMERAS`) |
-| `camera_move` | no | `drift`, `push` or `none` (`CAMERA_MOVES`): how the camera moves over the shot, a slight drift or a slow push in |
+| `camera_move` | no | `drift`, `push` or `none` (`CAMERA_MOVES`): how the camera moves over the shot. `drift` closes to a lens of ×1.05 while it pans within that margin, so it never shows more than frame 0 does; `push` closes the lens slowly over the shot. When it is left out, a `wide` drifts and every other camera stays still |
 | `partner` | `two_shot`, unless `camera_override` | handle of the second cast member a `two_shot` frames; it must differ from `subject`, and it is used only with `two_shot` |
 | `subject` | `face_xcu`, `ots`, `pov_hands`, `medium`, `two_shot`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
 | `over` | `ots`, unless `camera_override` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
@@ -149,7 +149,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `frames` | yes | length in frames, a whole number > 0 |
 | `light` | no | `day` (default) or `night`; in `/2` also `dark`, night with every lamp off (Night, Episode builder) |
 | `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
-| `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens tightens about 1.3–1.4× in 3 frames, holds, eases out), `whip` or `push` |
+| `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens ×1.35 in 3 frames, held 12 frames, eased out over 6), `whip` (6° out and back over 4 frames) or `push` (the lens ×1.1 from its frame to the cut) |
 | `impulses` | no | in place of `impulse`, never with it: a list of 1–3 impulses (`MAX_IMPULSES`) of the same `{kind, at}`, each at least 8 frames (`IMPULSE_GAP_F`, at 30 fps) after the one before |
 | `set_state` | no | furniture changes (below) |
 | `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
@@ -171,8 +171,8 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
-| `medium` | the subject closer than a wide and looser than `face_xcu`, aimed just below the head (`/2`) |
-| `two_shot` | the subject and its `partner` together (`/2`) |
+| `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens (`/2`) |
+| `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame (`/2`) |
 
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
@@ -418,7 +418,7 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 - `day_night`: clouds sweep across, and the window comes back at the other time of day. The clouds cover the window on the insert's middle frame, `at + frames // 2`, and that frame must be the cut: the insert straddles the end of its shot into the next shot, which must exist, have the other `light` and hold the rest of the insert.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 - `chapter_card`: the chapter's card, drawn over the running picture for exactly 36 frames (`CHAPTER_CARD_FRAMES`). Its `text` is its shot's chapter `card`: at most 4 words followed by 💀 or 😭.
-- `pov_card`: a compilation's gag card (Compilation), 54–75 frames (`POV_CARD_FRAMES`; `style.json` `pov_card`) from frame 0 of the gag's first shot. Its `text` is its chapter's `pov`. It fills the whole frame: the `pov` in at most 2 rows over a dimmed, blurred still of the shot's first frame after the card (`at + frames`), which must lie inside the shot. The frames under the card are rendered but never seen, so the shot's action starts at the card's end.
+- `pov_card`: a compilation's gag card (Compilation), 30–75 frames (`POV_CARD_FRAMES`; `style.json` `pov_card` `frames`; the long Format aims at 36–45, `pacing` `pov_card_frames`) from frame 0 of the gag's first shot. Its `text` is its chapter's `pov`. It fills the whole frame: the `pov` in at most 2 rows over the live, moving picture, dimmed (`still_dim`) and blurred (`still_blur_px`, 3 px, light enough that the action reads) by a backdrop filter; there is no frozen still. The gag's action plays under the card.
 
 The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.assemble` does that conversion (below).
 
@@ -599,7 +599,12 @@ Warnings never fail. In each shot, two cast members that start on the same mark 
 - in a Format with `max_hold_s`, a shot longer than that without a `hold` reason;
 - a first shot whose camera is not `face_xcu`.
 
-The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `median_shot_s`, `max_hold_s`). A `/1` file, or a Format without those tokens, keeps `LENGTH_S` 38–45 s and `MEDIAN_SHOT_S` 1.2–1.8 s. `roblox-family-long` sets 290–310 s (4:50–5:10), a median of 1.4–2.6 s and holds of at most 6 s.
+The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `median_shot_s`, `max_hold_s`). A `/1` file, or a Format without those tokens, keeps `LENGTH_S` 38–45 s and `MEDIAN_SHOT_S` 1.2–1.8 s. `roblox-family-long` sets 230–280 s (3:50–4:40), a median of 1.1–1.5 s and holds of at most 3 s.
+
+When the series action library loads (`validate(doc, library)`; `check_path` loads it), two motion warnings follow:
+
+- a one-shot clip that freezes on its end pose for more than 12 frames (`FROZEN_MAX_F`);
+- a run of more than 15 frames (`STILL_MAX_F`) in which no cast member walks a path leg or plays a clip other than an idle.
 
 ### Timing warnings
 

@@ -57,7 +57,7 @@
     "font": "card",
     "emoji_font": "emoji",
     "still_dim": 0.55,
-    "still_blur_px": 6,
+    "still_blur_px": 3,
     "width": 1640,
     "font_size": 104,
     "line_height": 1.14,

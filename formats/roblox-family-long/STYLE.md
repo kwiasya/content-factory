@@ -22,7 +22,7 @@ A compilation (`"structure": "compilation"`) is a run of separate gags, one chap
 
 - Each chapter is `{id, pov}`. The `pov` is one line of at most 8 words after an optional `POV:`, then 💀 or 😭 (`style.json` `pov_card` `max_words`, `emoji`). It is also the YouTube chapter name.
 - Each gag opens on one `pov_card` insert at frame 0 of its first shot, 36–45 frames long (`pacing` `pov_card_frames`; `validate` accepts `pov_card` `frames`, 30–75). The first card is frame 0 of the Video.
-- The card shows the `pov` in at most 2 rows (`max_rows`), white with a dark outline (`fill`, `outline`, `outline_px`), the emoji in colour, over the moving picture: the gag's action starts under the card, and the picture moves within 6 frames of its end (`card_motion_f`).
+- The card shows the `pov` in at most 2 rows (`max_rows`), white with a dark outline (`fill`, `outline`, `outline_px`), the emoji in colour, over the moving picture, dimmed (`still_dim`) and lightly blurred (`still_blur_px`): the gag's action starts under the card, and the picture moves within 6 frames of its end (`card_motion_f`).
 - The first shot after the card establishes who and where; frame 0 is the card, not a `face_xcu`.
 
 ## Length and pacing
