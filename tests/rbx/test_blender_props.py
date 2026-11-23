@@ -431,7 +431,7 @@ from cf.rbx.blender.build import prop_object
 from cf.rbx.props import CATALOGUE, load_props
 
 base, iphone = map(Path, sys.argv[-2:])
-wanted = ("iphone", "iphone_2", "tv_remote", "tv_remote_2", "router", "hot_sauce")
+wanted = ("iphone", "iphone_2", "tv_remote", "tv_remote_2", "router", "hot_sauce", "transmitter")
 lib.CATALOGUE = {key: CATALOGUE[key] for key in wanted}
 manifest = lib.build([iphone], base / "props")
 dims = {}
@@ -489,6 +489,14 @@ def test_new_original_props_are_credited_blocky_models_at_their_size(tmp_path):
 
     first, second = body_colour("tv_remote"), body_colour("tv_remote_2")
     assert abs(sum(first) - sum(second)) > 0.9
+
+    transmitter = _glb_json(props["transmitter"].file)
+    casing = next(m["pbrMetallicRoughness"]["baseColorFactor"][:3] for m in transmitter["materials"]
+                  if m["name"].startswith("Radio casing"))
+    assert casing[0] > 0.6 and casing[1] < 0.3 and casing[2] < 0.1
+    assert sum(abs(a - b) for a, b in zip(casing, first)) > 0.7
+    aerial = next(m["pbrMetallicRoughness"] for m in transmitter["materials"] if m["name"].startswith("Aerial"))
+    assert aerial.get("metallicFactor", 1) > 0.5
 
     router = _glb_json(props["router"].file)
     assert sum(node["name"].startswith("Antenna") for node in router["nodes"]) == 3

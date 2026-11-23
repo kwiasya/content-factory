@@ -248,10 +248,12 @@ def _original_model(prop_id):
     gold = _material("Ochre", (.90, .44, .045))
     red = _material("Vermilion", (.75, .055, .035))
     if prop_id == "transmitter":
-        _box("Radio casing", (.19, .1, .064), (0, 0, .05), graphite, .014)
-        _box("Scarlet faceplate", (.163, .083, .008), (0, 0, .084), red)
-        _box("Aerial", (.012, .012, .15), (.075, -.035, .159), graphite)
-        _box("Aerial cap", (.019, .019, .014), (.075, -.035, .233), red)
+        casing = _material("Radio casing", (.86, .16, .02), roughness=.4)
+        aerial = _material("Aerial chrome", (.80, .82, .85), metal=.85, roughness=.22)
+        _box("Radio casing", (.19, .1, .064), (0, 0, .05), casing, .014)
+        _box("Faceplate", (.163, .083, .008), (0, 0, .084), gold)
+        _box("Aerial", (.012, .012, .15), (.075, -.035, .159), aerial)
+        _box("Aerial cap", (.019, .019, .014), (.075, -.035, .233), casing)
         for x in (-.043, .043):
             _turned("Thumbstick", [(.014, 0), (.012, .024), (.024, .028), (.022, .036), (0, .039)],
                     graphite, (x, 0, .087), 20)
