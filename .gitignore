@@ -32,3 +32,7 @@ tests/smoke/out/S16/
 
 # GameShort style stills: Format reference renders, kept on disk, not in git (~40 MB)
 formats/game-mechanics-short/style-frames/
+
+# HyperFrames project output: default renders and the check and state cache (pass -o for real renders)
+overlays/hyperframes/*/renders/
+overlays/hyperframes/*/.hyperframes/

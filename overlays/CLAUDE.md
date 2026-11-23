@@ -55,7 +55,7 @@ Fonts for `Overlay` and the Toon engine stay on `@remotion/google-fonts` / `src/
 - `.js`/`.mjs` referenced from outside the project are left out unless `--include-outside-files`.
 
 **Alpha overlays for Remotion.**
-- `--format mov` is ProRes 4444 `yuva444p10le` (the default `--prores-profile`; `hq`, `422`, `lt`, `proxy` drop alpha).
+- `--format mov` is ProRes 4444, encoded from `yuva444p10le` (ffprobe reads it back as `yuva444p12le`); 4444 is the default `--prores-profile`, and `hq`, `422`, `lt`, `proxy` drop alpha.
 - `--format webm` is VP9 alpha: ffprobe shows `yuv420p`, so check the `alpha_mode=1` tag and decode with `-c:v libvpx-vp9`.
 - `html`, `body` and the root element stay unpainted.
 - Place the file with `<OffthreadVideo transparent>`.
