@@ -280,6 +280,8 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 | `outfit` | no | an outfit id from the cast lane; the role's default costume when left out |
 | `clip` / `pose` | exactly one | an action clip, or a held pose id, from the action library (below) |
 | `from`, `speed` | no | with a single `clip` id: start this many frames into the clip, and play at this rate (> 0; 1 is normal) |
+| `hold` | no | with a single `clip` id: `true` keeps the clip's end pose instead of settling (Settle and the idle layer, below) |
+| `idle` | no | `false` switches the idle layer off for this member, e.g. `{"role": "lil_bro", "pose": "lie_floor", "idle": false}` |
 | `faces` | family roles | list of face keys `{key, at}` (below); guests may leave it out and keep their model's own face |
 | `mark` / `pos` | exactly one | where the character's root stands at frame 0 |
 | `path` | no | list of `{mark or pos, at}` with `at > 0`: the root walks on (below) |
@@ -300,9 +302,17 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 `clip` takes two forms:
 
 - `"clip": "walk_in"`: one clip for the whole shot, with optional `from` and `speed` on the entry.
-- `"clip": [{"clip": "flip_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from` and `speed` go on each item. The builder blends a few frames across each switch.
+- `"clip": [{"clip": "flip_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from`, `speed` and `hold` go on each item. The builder blends a few frames across each switch.
 
 A `pose` is one held frame for the whole shot.
+
+**Settle and the idle layer.** Nothing freezes:
+
+- A one-shot clip settles into its posture's idle (`idle`, `sit_idle` or `sit_chair_idle`) 8 frames after its last frame (`SETTLE_F`, at 30 fps). A clip that ends on the floor, kneeling, crouched, lying or off its root keeps its end pose, and so does a library clip with `settle: false` (`grab_from_fridge`, `hide_behind_back`, `snatch_back`, `take_item`, `raise_trophy`, `palm_stop`, `hand_it_over`, `pocket_out`, `periscope`, `flex`). `"hold": true` on a clip item (`{"clip": "point", "at": 10, "hold": true}`) or on a single-clip entry (`{"role": "dad", "clip": "flex", "hold": true}`) keeps the end pose too.
+- On top of every clip and pose, every cast member breathes, nods slightly, sways and glances round (the idle layer). It is never authored, and `"idle": false` switches it off. Its amplitude grows with the framing so it reads in a wide: `face_xcu` 0.6, `ots` and `pov_hands` 1.0, `medium` and `two_shot` 1.25, `floor` 1.4, `doorway` 1.6, `wide` 1.8.
+- A `neutral` face blinks every 2–4 s, the first time within 2 s: the builder swaps in the face `blink` (manifest field `"blink_of": "neutral"`). `blink` is no face key; an episode never names it.
+- A switch to `shocked`, `scream` (and its variants), `angry` (and its variants), `furious`, `laugh` or `void_eyes` gets a 4-frame take pop of the head and body.
+- Lively loops for background characters, in place of a plain `idle`: `idle_fidget` (40 frames, standing), `impatient_tap` (32 frames, waiting), `excited_bounce` (12 frames, cheering) and `sit_fidget` (32 frames, seated), e.g. `{"role": "mom", "clip": "impatient_tap"}`.
 
 Jumps and hits in `lbf-long-01`:
 
