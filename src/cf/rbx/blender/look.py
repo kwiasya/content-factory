@@ -132,11 +132,28 @@ def _emission(ratio: float) -> None:
             strength.default_value = material[key] * ratio
 
 
-def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False):
+DARK_FILL_REF_M = 1.9
+
+
+def face_fill_share(camera: str, light: str, distance: float | None = None) -> float | None:
+    """The share of fill_power a shot's face fill gets: plan.face_fill_scale for the camera, or, in the dark, for a
+    camera without one (a wide and the like) standing ``distance`` metres from the nearest face, (distance /
+    DARK_FILL_REF_M) squared, so the face gets as much light at any distance; such a fill lights only the cast
+    (face_fill receivers), so the room stays dark. None means no face fill (and no distance: no cast)."""
+    from cf.rbx.plan import face_fill_scale
+
+    share = face_fill_scale(camera)
+    if share is None and light == "dark" and distance is not None:
+        return (distance / DARK_FILL_REF_M) ** 2
+    return share
+
+
+def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False,
+              receivers=None):
     """Add the look's face fill: a soft area light just above the camera, aimed along it.
 
     Close-ups read the face even when the room key comes from behind; its power is
-    fill_power (hands for a pov_hands shot).
+    fill_power (hands for a pov_hands shot). Given receivers (objects), it lights only them (light linking).
     """
     import bpy
     from mathutils import Vector
@@ -154,6 +171,11 @@ def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, 
     turn = camera.rotation_euler.to_quaternion()
     fill.location = camera.location + turn @ Vector((0.0, spec["lift_m"], 0.0))
     fill.rotation_euler = turn.to_euler()
+    if receivers is not None:
+        lit = bpy.data.collections.new("RBX Face Fill Receivers")
+        for obj in receivers:
+            lit.objects.link(obj)
+        fill.light_linking.receiver_collection = lit
     return fill
 
 

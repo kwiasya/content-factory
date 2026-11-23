@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from cf.rbx.blender.clock import Clock, bf, mf
-from cf.rbx.blender.look import LOOK_PATH, fill_power, hex_rgb, light_rig, load_preset, resolve_fps
+from cf.rbx.blender.look import (LOOK_PATH, face_fill_share, fill_power, hex_rgb, light_rig, load_preset,
+                                 resolve_fps)
 from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
 from cf.rbx.blender.shots import (
@@ -488,3 +489,19 @@ def test_faces_stay_readable_in_the_dark():
     lighting = load_preset()["lighting"]
     assert fill_power(lighting, "dark") >= fill_power(lighting, "night")
     assert fill_power(lighting, "dark", hands=True) >= fill_power(lighting, "dark")
+
+
+def test_a_dark_face_fill_is_strong_enough_to_read_a_face():
+    assert 18 <= fill_power(load_preset()["lighting"], "dark") <= 24
+
+
+def test_dark_wides_get_a_face_fill_as_strong_on_the_face_as_a_close_one_and_other_lights_keep_theirs():
+    from cf.rbx.blender.look import DARK_FILL_REF_M
+
+    for camera in ("wide", "doorway", "floor", "ots"):
+        assert face_fill_share(camera, "dark", distance=DARK_FILL_REF_M) == 1.0
+        assert face_fill_share(camera, "dark", distance=2 * DARK_FILL_REF_M) == 4.0
+        assert face_fill_share(camera, "dark") is None
+        assert face_fill_share(camera, "night", distance=3.0) is None and face_fill_share(camera, "day") is None
+    assert face_fill_share("face_xcu", "dark", distance=5.0) == face_fill_share("face_xcu", "night") == 1.0
+    assert face_fill_share("medium", "dark", distance=5.0) == face_fill_share("medium", "day") == 0.45
