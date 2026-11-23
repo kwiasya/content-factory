@@ -891,7 +891,8 @@ const DiagramView: React.FC<{
       );
     }
     const rise = easeOut(ramp(t, d.from, gl.quote.photo_in_s));
-    // drift: a slow linear slide over the layer's life; pop: scales in from 0.9 with the rise
+    // drift: a slow linear slide over the layer's life; pop: scales in from 0.9 with the rise and shrinks to 0.85 as it
+    // fades out (a quick pop out, not a dissolve in place)
     const life = Math.min(1, Math.max(0, (t - d.from) / Math.max(0.01, d.until - d.from)));
     const [dx, dy] = d.drift ? [d.drift[0] * life, d.drift[1] * life] : [0, 0];
     return (
@@ -907,7 +908,7 @@ const DiagramView: React.FC<{
           ...(d.pixelated ? { imageRendering: "pixelated" as const } : {}),
           opacity: rise * out,
           translate: `${dx}px ${dy + (1 - rise) * gl.quote.photo_rise_px}px`,
-          ...(d.pop ? { scale: String(0.9 + 0.1 * rise) } : {}),
+          ...(d.pop ? { scale: String((0.9 + 0.1 * rise) * (0.85 + 0.15 * out)) } : {}),
           boxShadow: d.pop ? "none" : gl.quote.photo_shadow,
         }}
       />
