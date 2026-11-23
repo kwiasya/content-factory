@@ -168,3 +168,25 @@ def test_a_blink_leaves_every_stroke_of_the_lower_face_pixel_for_pixel(library):
             assert lower, blink
             for shape in lower:
                 assert not (changed & shape).any(), (blink, np.argwhere(changed & shape)[:3])
+
+
+def test_wink_shuts_one_eye_keeps_the_other_open_and_smiles_on_one_side(library):
+    output, manifest = library
+    entries = {e["key"]: e for e in manifest["faces"]}
+    assert entries["wink"]["mouth"] == "closed" and "wink" in entries["wink"]["tags"]
+    assert "variant_of" not in entries["wink"] and "blink_of" not in entries["wink"]
+
+    def through(key, x):
+        import numpy as np
+
+        with Image.open(output / entries[key]["file"]) as decal:
+            column = np.asarray(decal.convert("RGBA"))[196:250, x]
+        return int((column[:, 3] > 200).sum()), int(((column[:, 3] == 255) & (column[:, :3].min(axis=1) > 240)).sum())
+
+    assert through("wink", 190)[0] < 0.5 * through("neutral", 188)[0] and through("wink", 190)[1] == 0
+    assert through("wink", 318)[1] > 10
+    with Image.open(output / "wink.png") as wink, Image.open(output / "smirk.png") as smirk:
+        alpha = wink.getchannel("A")
+        assert sum(alpha.crop((256, 280, 384, 380)).histogram()[200:]) > 1.3 * sum(
+            alpha.crop((128, 280, 256, 380)).histogram()[200:])
+        assert ImageChops.difference(wink, smirk).getbbox() is not None

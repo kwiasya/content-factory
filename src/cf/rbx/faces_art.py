@@ -497,6 +497,19 @@ def _smirk(d: _Decal) -> None:
     d.curve((86, 66), (89, 67, 91, 70, 91, 74), width=2.6)
 
 
+def _wink(d: _Decal) -> None:
+    d.curve((34, 42), (40, 43, 49, 44, 56, 47), width=3.3)
+    d.curve((70, 37), (76, 29, 86, 29, 93, 34), width=3.3)
+    d.curve((37, 59), (41, 51, 52, 51, 57, 59), width=4.4)
+    d.line((37, 59), (34, 62), width=2.4)
+    d.oval(81, 52, 6.2, 8.4, fill=WHITE, width=3)
+    d.oval(82.5, 53.5, 3.2, 4.4)
+    d.oval(83.6, 51.6, 1, 1.2, fill=WHITE)
+    d.curve((52, 81), (60, 84, 71, 83, 78, 78), (82, 75, 86, 71, 88, 66), width=4)
+    d.curve((85, 63), (89, 64, 91, 67, 91, 71), width=2.6)
+    d.line((40, 67), (46, 65), width=2.2, fill=FLUSH)
+
+
 @dataclass(frozen=True)
 class _Face:
     draw: Callable[[_Decal], None]
@@ -543,6 +556,7 @@ _LONG_FACES = {
     "sleeping": _Face(_sleeping, "closed", ("asleep", "snot-bubble")),
     "laugh": _Face(_laugh, "open", ("laughing", "tears-of-joy")),
     "smirk": _Face(_smirk, "closed", ("smug", "one-sided-smile")),
+    "wink": _Face(_wink, "closed", ("wink", "sly", "one-sided-smile")),
 }
 
 
