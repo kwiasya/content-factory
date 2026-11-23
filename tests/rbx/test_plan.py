@@ -316,17 +316,41 @@ def test_the_idle_layer_is_larger_in_a_wide_and_rests_while_a_clip_acts():
     assert max(abs(x[1]) for x in layer["Head"][110:]) > 0
 
 
-def test_a_switch_to_a_strong_face_pops_the_head_and_chest_for_four_frames():
+def test_a_switch_to_a_strong_face_throws_the_head_and_chest_back_and_eases_them_home():
     entry = {"idle": False, "faces": [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 20},
                                      {"key": "smile", "at": 40}, {"key": "scream", "at": 60}]}
     segments = [{"clip": "idle", "at": 0, "from": 0, "speed": 1.0}]
     layer = plan.idle_layer(entry, segments, 90, 30, seed=3, camera="ots")
     popped = sorted({f for f in range(90) for track in layer.values() if any(track[f])})
-    assert popped == [20, 21, 22, 23, 60, 61, 62, 63]
-    assert all(layer["Head"][f][0] < -4 and layer["Spine2"][f][0] < -2 for f in (21, 61))
+    assert popped == list(range(20, 29)) + list(range(60, 69))
+    head = [layer["Head"][f][0] for f in range(90)]
+    assert min(head[20:29]) == head[22] < -9 and layer["Spine2"][22][0] < -5
+    assert head[20] > 0.5 * head[22] and head[28] > 0.2 * head[22]
     quiet = plan.idle_layer({"idle": False, "faces": [{"key": "shocked", "at": 0}]}, segments, 30, 30, seed=3,
                             camera="ots")
     assert not any(any(v) for track in quiet.values() for v in track)
+
+
+def test_no_layer_moves_a_bone_out_and_back_in_a_single_frame():
+    library = _library(idle=(44, True, ("standing",)), point=(25, False, ("accuse", "point")),
+                       flex=(14, False, ("flex",), {"settle": False}), walk_in=(32, True, ("locomotion", "walk")))
+    faces = [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 12}, {"key": "smirk", "at": 30},
+             {"key": "scream", "at": 41}, {"key": "furious", "at": 70}]
+    entries = ({"clip": "idle"}, {"clip": "point"}, {"clip": "flex"},
+               {"clip": [{"clip": "walk_in", "at": 0}, {"clip": "point", "at": 20}]}, {"pose": "idle"})
+    for camera in ("face_xcu", "medium", "wide"):
+        for seed in range(6):
+            for entry in entries:
+                entry = dict(entry, faces=faces)
+                segments = plan.settled_segments(entry, library, 30, 90)
+                layer = plan.idle_layer(entry, segments, 90, 30, seed=seed, camera=camera, library=library)
+                for bone, track in layer.items():
+                    for k in range(3):
+                        x = [v[k] for v in track]
+                        for f in range(1, 89):
+                            if (x[f] - x[f - 1]) * (x[f] - x[f + 1]) > 0:
+                                assert min(abs(x[f] - x[f - 1]), abs(x[f] - x[f + 1])) <= 1.0, (
+                                    camera, seed, entry["clip"] if "clip" in entry else entry, bone, k, f)
 
 
 def test_a_short_calm_shot_still_blinks():

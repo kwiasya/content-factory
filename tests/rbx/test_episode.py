@@ -1227,7 +1227,7 @@ def test_a_reaction_with_a_strong_face_and_a_punch_in_counts_as_motion(long_doc)
     assert motion_warnings(doc, library) == []
     del shot["impulses"]
     shot["frames"] = 30
-    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 24 frames (6-29)"]
+    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 19 frames (11-29)"]
 
 
 def test_a_push_counts_as_motion_but_a_drift_does_not(long_doc):

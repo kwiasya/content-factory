@@ -202,7 +202,7 @@ STEADY_CAMERAS = {"face_xcu"}
 TURN_GAP_F = (42, 68)
 TURN_EASE_F = 10
 TURN_DEG = (10.0, 15.0)
-POP = (0.6, 1.0, 0.55, 0.2)
+POP = (0.45, 0.85, 1.0, 1.0, 0.82, 0.58, 0.36, 0.18, 0.06)
 POP_DEG = {"Head": -10.0, "Spine2": -6.0}
 
 
