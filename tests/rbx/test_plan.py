@@ -196,7 +196,8 @@ def _library(**clips):
 
 SETTLE_LIBRARY = _library(
     idle=(44, True, ("standing",)), sit_idle=(40, True, ("sit", "sofa"), {"root_offset": (0.002, -0.216)}),
-    sit_chair_idle=(40, True, ("sit", "chair"), {"root_offset": (0.002, -0.216)}), point=(25, False, ("accuse", "point")),
+    sit_chair_idle=(40, True, ("sit", "chair"), {"root_offset": (0.002, -0.216)}),
+    point=(25, False, ("accuse", "point")),
     pocket_out_seated=(26, False, ("pocket", "sit", "sofa"), {"root_offset": (0.002, -0.216)}),
     sit_enter=(24, False, ("sit", "chair"), {"root_offset": (0.002, -0.216)}),
     faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),

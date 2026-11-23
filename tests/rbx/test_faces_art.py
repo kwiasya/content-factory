@@ -135,3 +135,36 @@ def test_every_calm_face_has_a_blink_that_only_closes_its_eyes(library):
         with Image.open(output / entries[face]["file"]) as base, Image.open(output / entry["file"]) as closed:
             box = ImageChops.difference(base, closed).getbbox(alpha_only=False)
             assert box is not None and box[3] <= 300, (blink, box)
+
+
+def _shapes(image):
+    import numpy as np
+    from PIL import ImageDraw
+
+    ink = np.asarray(image)[..., 3] > 32
+    marks = Image.fromarray((ink * 255).astype("uint8")).copy()
+    shapes = []
+    while True:
+        left = np.argwhere(np.asarray(marks) == 255)
+        if not len(left):
+            return shapes
+        y, x = left[0]
+        ImageDraw.floodfill(marks, (int(x), int(y)), 128, thresh=0)
+        shape = np.asarray(marks) == 128
+        shapes.append(shape)
+        marks = Image.fromarray(np.where(shape, 0, np.asarray(marks)).astype("uint8")).copy()
+
+
+def test_a_blink_leaves_every_stroke_of_the_lower_face_pixel_for_pixel(library):
+    import numpy as np
+    from cf.rbx.plan import BLINKS
+
+    output, manifest = library
+    entries = {e["key"]: e for e in manifest["faces"]}
+    for face, blink in BLINKS.items():
+        with Image.open(output / entries[face]["file"]) as base, Image.open(output / entries[blink]["file"]) as closed:
+            changed = np.any(np.asarray(base) != np.asarray(closed), axis=2)
+            lower = [shape for shape in _shapes(base) if np.argwhere(shape)[:, 0].mean() >= 280]
+            assert lower, blink
+            for shape in lower:
+                assert not (changed & shape).any(), (blink, np.argwhere(changed & shape)[:3])

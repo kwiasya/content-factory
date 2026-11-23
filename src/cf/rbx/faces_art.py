@@ -19,7 +19,7 @@ import json
 from math import cos, sin, tau
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from cf.library.files import atomic_write
 from cf.rbx.episode import FACE_KEYS_EP1
@@ -548,6 +548,8 @@ _LONG_FACES = {
 
 _BLINKS = {"blink": _Face(_blink, "closed", ("blink", "eyes-closed"))}
 _BLINK_OF = {"blink": "neutral"}
+
+
 def _box(x0, y0, x1, y1):
     return ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
 
@@ -565,11 +567,31 @@ _BLINK_EYES = {
 }
 
 
+def _ink_shapes(image: Image.Image, area: Image.Image) -> list[Image.Image]:
+    marks = image.getchannel("A").point(lambda a: 255 if a else 0)
+    shapes = []
+    while True:
+        seed = ImageChops.multiply(marks.point(lambda v: 255 if v == 255 else 0), area).getbbox()
+        if seed is None:
+            return shapes
+        x0, y0, x1, _ = seed
+        x = next(x for x in range(x0, x1) if marks.getpixel((x, y0)) == 255 and area.getpixel((x, y0)))
+        ImageDraw.floodfill(marks, (x, y0), 128, thresh=0)
+        shape = marks.point(lambda v: 255 if v == 128 else 0)
+        marks.paste(0, mask=shape)
+        shapes.append(shape)
+
+
 def _closed_eyes(draw: Callable[[_Decal], None], areas) -> Callable[[_Decal], None]:
     def closed(d: _Decal) -> None:
         draw(d)
         for area in areas:
-            d.draw.polygon([d._point(p) for p in area], fill=(0, 0, 0, 0))
+            region = Image.new("L", d.image.size)
+            ImageDraw.Draw(region).polygon([d._point(p) for p in area], fill=255)
+            for shape in _ink_shapes(d.image, region):
+                inside = ImageChops.multiply(shape, region).histogram()[255]
+                if inside * 2 >= shape.histogram()[255]:
+                    d.image.paste((0, 0, 0, 0), mask=shape)
             xs, ys = [x for x, _ in area], [y for _, y in area]
             middle, left, right = (min(ys) + max(ys)) / 2, min(xs) + 3, max(xs) - 3
             span = right - left
