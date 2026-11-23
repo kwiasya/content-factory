@@ -490,9 +490,9 @@ def validate(doc: dict, library=None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
     last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
     one-shot playing, no blend into a later clip or settle loop (plan.settled_segments), no loop outside
-    plan.CALM_CLIPS, no strong-face take pop, no impulse (a punch_in only for its snap and FROZEN_MAX_F frames of
-    its hold) and no camera push (a drift does not count). A shot without cast but with an insert, set_state or
-    impulse passes."""
+    plan.CALM_CLIPS (a face_xcu plays its fidget as the calm idle, plan.steady_entry), no strong-face take pop, no
+    impulse (a punch_in only for its snap and FROZEN_MAX_F frames of its hold) and no camera push (a drift does not
+    count). A shot without cast but with an insert, set_state or impulse passes."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
     if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
@@ -962,7 +962,7 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
 def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
     from cf.rbx.blender.shots import PUNCH_F, camera_track
     from cf.rbx.plan import (BLEND_FRAMES, CALM_CLIPS, POP, STRONG_FACES, clip_segments, settle_clip,
-                             settled_segments)
+                             settled_segments, steady_entry)
 
     frames = shot["frames"]
     moving = [False] * frames
@@ -992,11 +992,12 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
             last = face["key"]
         if "pose" in entry:
             continue
-        items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
-        originals = clip_segments(entry)
-        if any(segment["clip"] not in library.entries for segment in originals):
+        if any(segment["clip"] not in library.entries for segment in clip_segments(entry)):
             moving = [True] * frames
             continue
+        entry = steady_entry(entry, library, shot["camera"])
+        items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
+        originals = clip_segments(entry)
         segments, j, item = settled_segments(entry, library, fps, frames), -1, entry
         for i, segment in enumerate(segments):
             if j + 1 < len(originals) and (segment["clip"], segment["at"]) == (originals[j + 1]["clip"],

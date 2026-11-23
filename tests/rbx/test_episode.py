@@ -1276,3 +1276,13 @@ def test_a_punch_in_counts_as_motion_only_through_its_snap_and_a_short_hold(long
     shot = doc["shots"][1]
     shot["impulses"] = [{"kind": "punch_in", "at": 2}]
     assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 33 frames (17-49)"]
+
+
+def test_a_fidget_in_a_face_xcu_plays_as_the_calm_idle_and_does_not_count_as_motion(long_doc):
+    library = _library(idle_fidget=(40, True, ("fidget",)))
+    doc, _ = _still_shot(long_doc, "idle_fidget")
+    shot = doc["shots"][1]
+    shot["camera"] = "medium"
+    assert motion_warnings(doc, library) == []
+    shot["camera"] = "face_xcu"
+    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 50 frames (0-49)"]
