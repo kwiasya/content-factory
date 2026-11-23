@@ -304,7 +304,7 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 - `"clip": "walk_in"`: one clip for the whole shot, with optional `from` and `speed` on the entry.
 - `"clip": [{"clip": "flip_cushion", "at": 0}, {"clip": "stuff_under_cushion", "at": 14, "from": 0, "speed": 1.2}]`: a sequence inside the shot. The first clip starts at frame 0; each one plays until the next; `from`, `speed` and `hold` go on each item. The builder blends a few frames across each switch.
 
-A `pose` is one held frame for the whole shot.
+A `pose` is one held frame for the whole shot. `validate`, with the series action library, refuses a pose given as `clip` and a clip given as `pose`, naming the field to use, and any `clip` or `pose` id the library does not hold.
 
 **Settle and the idle layer.** Nothing freezes:
 
