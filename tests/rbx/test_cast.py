@@ -285,3 +285,44 @@ def test_a_face_under_layer_is_an_optional_face_sized_png(root):
         validate_character(under, path)
     _png(path / "characters/big_bro/textures/groom.png", (512, 512))
     validate_character(under, path)
+
+
+def _rgba(image):
+    import numpy as np
+
+    return np.asarray(image.convert("RGBA"), dtype=np.float32) / 255
+
+
+def test_dad_s_groom_keeps_clear_of_every_face_decal_s_ink(tmp_path):
+    import numpy as np
+    from PIL import ImageFilter
+
+    from cf.rbx import faces_art
+
+    manifest = faces_art.write_library(tmp_path)
+    groom = _rgba(cast.paint_groom("dad"))
+    full = (groom[..., 3] > .99).sum()
+    kept = {}
+    for face in json.loads(manifest.read_text())["faces"]:
+        decal = Image.open(tmp_path / face["file"])
+        clipped = cast.clip_groom(groom, _rgba(decal))
+        near = np.asarray(decal.getchannel("A").point(lambda a: 255 if a > 12 else 0).filter(ImageFilter.MaxFilter(9)))
+        assert ((clipped[..., 3] > .05) & (near > 0)).sum() == 0, face["key"]
+        moustache = (clipped[..., 3] > .99).sum()
+        assert moustache == 0 or moustache >= full / 2, (face["key"], moustache, full)
+        kept[face["key"]] = moustache
+    assert kept["neutral"] == full and kept["smirk"] == full
+    assert kept["scream_open"] == 0
+
+
+def test_a_face_that_covers_half_the_moustache_takes_all_of_it_away():
+    import numpy as np
+
+    groom = _rgba(cast.paint_groom("dad"))
+    face = np.zeros_like(groom)
+    face[230:290, 200:262, 3] = 1
+    clipped = cast.clip_groom(groom, face)
+    assert (clipped[..., 3] > .99).sum() == 0
+    assert clipped[470, 256, 3] == groom[470, 256, 3]
+    blank = cast.clip_groom(groom, np.zeros_like(groom))
+    assert np.array_equal(blank, groom)

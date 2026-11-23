@@ -25,6 +25,27 @@ def _chains(out):
             chain = {"under": Path(groom.image.filepath).name, "label": groom.label,
                      "skin": list(under[0].inputs[1].default_value)}
         chains[role] = chain
+    import numpy as np
+
+    from cf.rbx.blender.build import load_faces
+    from cf.rbx.blender.cast import UNDER_NODE, append_character, set_face
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    dad = append_character("dad")
+    faces = load_faces()
+    groom = bpy.data.objects[dad.head].data.materials[0].node_tree.nodes[UNDER_NODE]
+
+    def moustache():
+        pixels = np.empty(len(groom.image.pixels), dtype=np.float32)
+        groom.image.pixels.foreach_get(pixels)
+        return int((pixels[3::4] > .99).sum())
+
+    shown = {}
+    for key in ("neutral", "scream_open", None, "neutral"):
+        set_face(dad, faces[key] if key else None)
+        shown[str(key)] = moustache()
+    chains["shown"] = shown
+    chains["images"] = len([i for i in bpy.data.images if i.name.startswith(groom.image.name.split("|")[0])])
     Path(out).write_text(json.dumps(chains))
 
 
@@ -44,6 +65,9 @@ def test_dad_s_face_decals_draw_over_his_groom_and_the_brothers_have_none(tmp_pa
     chains = json.loads(out.read_text())
     assert chains["dad"]["under"] == "groom.png" and chains["dad"]["label"] == "Groom"
     assert chains["big_bro"] == {"under": None}
+    shown = chains["shown"]
+    assert shown["scream_open"] == 0 < shown["neutral"] == shown["None"]
+    assert chains["images"] == 4
 
 
 if __name__ == "__main__":

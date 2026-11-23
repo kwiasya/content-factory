@@ -46,6 +46,7 @@ from cf.rbx.cast import (
     TORSO,
     CastError,
     asset_path,
+    clip_groom,
     default_cast_root,
     lift_fringe,
     load_character,
@@ -55,6 +56,7 @@ from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS, ROLE_SCALE
 
 FACE_NODE = "FaceDecal"
 UNDER_NODE = "Groom"
+GROOM_SOURCE = "groom_source"
 BLANK_NODE = "BlankFace"
 PARTS = {
     "Object_46": "hair", "Object_49": "torso", "Object_52": "right_leg",
@@ -475,9 +477,36 @@ def look_at(character: Character, target: Character | Vector) -> None:
 
 
 def set_face(character: Character, png_path: Path | str | None) -> None:
-    """Assign a 512×512 face image. Call on the desired frame before rendering."""
+    """Assign a 512×512 face image, and on a head with a groom layer, that groom cleared around the face's ink
+    (``clip_groom``, one cached copy per groom and face). Call on the desired frame before rendering."""
     symbols = bpy.data.objects[character.head].data.materials[0].node_tree.nodes
-    symbols[FACE_NODE].image = _load_image(png_path, FACE_SIZE) if png_path is not None else symbols[BLANK_NODE].image
+    face = _load_image(png_path, FACE_SIZE) if png_path is not None else symbols[BLANK_NODE].image
+    symbols[FACE_NODE].image = face
+    if UNDER_NODE in symbols:
+        symbols[UNDER_NODE].image = _groom_around(symbols[UNDER_NODE].image, face)
+
+
+def _pixels(image):
+    import numpy as np
+
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(image.size[1], image.size[0], 4)
+
+
+def _groom_around(groom, face):
+    source = bpy.data.images[groom[GROOM_SOURCE]] if GROOM_SOURCE in groom else groom
+    name = f"{source.name}|{face.name}"
+    clipped = bpy.data.images.get(name)
+    if clipped is None:
+        pixels = clip_groom(_pixels(source), _pixels(face))
+        clipped = bpy.data.images.new(name, source.size[0], source.size[1], alpha=True)
+        clipped.colorspace_settings.name = source.colorspace_settings.name
+        clipped.alpha_mode = source.alpha_mode
+        clipped.pixels.foreach_set(pixels.ravel())
+        clipped.pack()
+        clipped[GROOM_SOURCE] = source.name
+    return clipped
 
 
 HAIRSTYLES = {

@@ -56,6 +56,9 @@ PALETTES = {
 }
 
 GROOM = {"dad": "#3a281c"}
+GROOM_GAP_PX = 6
+GROOM_INK = .05
+MOUSTACHE_ALPHA = .99
 MOUSTACHE = ((256, 242), (284, 240), (302, 250), (306, 272), (292, 274), (276, 264), (256, 268),
              (236, 264), (220, 274), (206, 272), (210, 250), (228, 240))
 
@@ -425,6 +428,29 @@ def paint_groom(role: str):
         image.alpha_composite(layer)
     ImageDraw.Draw(image).polygon(MOUSTACHE, fill=rgb + (255,))
     return image
+
+
+def clip_groom(groom, face):
+    """``groom`` (a face-sized float RGBA array) with its ink cleared within ``GROOM_GAP_PX`` of ``face``'s ink,
+    so no expression ever touches Dad's facial hair; when a face takes half the moustache, it takes all of it,
+    since a stub of one would read as a smudge. Both arrays share one row order, as either PIL or Blender has it."""
+    import numpy as np
+
+    ink = np.asarray(face)[..., 3] > GROOM_INK
+    r = GROOM_GAP_PX
+    padded = np.pad(ink, r)
+    near = np.zeros_like(ink)
+    h, w = ink.shape
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r:
+                near |= padded[r + dy:r + dy + h, r + dx:r + dx + w]
+    out = np.array(groom, copy=True)
+    moustache = out[..., 3] > MOUSTACHE_ALPHA
+    out[..., 3][near] = 0
+    if (out[..., 3] > MOUSTACHE_ALPHA).sum() * 2 < moustache.sum():
+        out[..., 3][moustache] = 0
+    return out
 
 
 def write_clothing(role: str, *, cast_root: Path | str | None = None) -> list[Path]:
