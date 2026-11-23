@@ -19,7 +19,7 @@ def test_manifest_covers_frozen_episode_keys(library):
     _, manifest = library
     assert manifest["schema"] == "cf-rbx-faces/1"
     entries = manifest["faces"]
-    base_keys = tuple(e["key"] for e in entries if "variant_of" not in e)
+    base_keys = tuple(e["key"] for e in entries if "variant_of" not in e and "blink_of" not in e)
     assert base_keys[:len(FACE_KEYS_EP1)] == FACE_KEYS_EP1
     assert {"pain", "dizzy", "confused", "proud", "sleeping", "laugh", "smirk"} <= set(base_keys) <= set(FACE_KEYS)
     assert len({e["key"] for e in entries}) == len(entries)
@@ -110,3 +110,13 @@ def test_new_faces_read_as_their_expression(library):
         left = sum(alpha.crop((128, 280, 256, 380)).histogram()[200:])
         right = sum(alpha.crop((256, 280, 384, 380)).histogram()[200:])
     assert right > 1.3 * left
+
+
+def test_blink_closes_the_neutral_eyes_and_keeps_its_mouth(library):
+    output, manifest = library
+    entries = {e["key"]: e for e in manifest["faces"]}
+    blink = entries["blink"]
+    assert blink["blink_of"] == "neutral" and blink["mouth"] == "closed" and "blink" not in FACE_KEYS
+    with Image.open(output / "neutral.png") as neutral, Image.open(output / "blink.png") as closed:
+        top, bottom = ImageChops.difference(neutral, closed).getbbox(alpha_only=False)[1::2]
+        assert 160 <= top and bottom <= 260

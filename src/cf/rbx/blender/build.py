@@ -12,8 +12,9 @@ Each shot is built in a fresh file: its room from its set (``cf.rbx.blender.sets
 props from ``props/manifest.json``. The episode must validate.
 Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
 time (``from``, ``speed``, loop wrap or hold; a locomotion clip without ``speed`` matches
-its path, ``cf.rbx.timing``) and cross-fade on a switch; ``look_at`` turns the head;
-face decals switch on their frames; furniture tweens through ``set_state`` and a spinning
+its path, ``cf.rbx.timing``) and cross-fade on a switch, a one-shot settling into its idle;
+an idle layer (breathing, glances, weight shift, a take pop on a strong face) combines over
+the clips; ``look_at`` turns the head; face decals switch on their frames, calm ones blinking; furniture tweens through ``set_state`` and a spinning
 object turns every frame (``plan.spin_keys``); a vehicle prop drives its path nose first
 (``drive_vehicle``); ``cables`` bake once per shot (``key_cables``); props are
 staged with ``props.stage_prop`` at their library grip (held props scale with the
@@ -39,10 +40,11 @@ import json
 import math
 import sys
 import warnings
+import zlib
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -106,9 +108,10 @@ def key_root(character: Character, track, start: int, lift=None) -> None:
 
 def play_clips(character: Character, entry: dict, library: ActionLibrary, start: int, frames: int,
                fps: int) -> None:
-    """Lay the entry's clips on NLA tracks and key each strip's time and influence per frame."""
+    """Lay the entry's clips, each one-shot settling into its idle (``plan.settled_segments``), on NLA tracks
+    and key each strip's time and influence per frame."""
     rig = bpy.data.objects[character.armature]
-    segments = plan.clip_segments(entry)
+    segments = plan.settled_segments(entry, library, fps, frames)
     strips = []
     for i, segment in enumerate(segments):
         spec = library.resolve(clip=segment.get("clip"), pose=segment.get("pose"))
@@ -129,6 +132,30 @@ def play_clips(character: Character, entry: dict, library: ActionLibrary, start:
             strip.influence = plan.clip_influence(segments, i, f)
             strip.keyframe_insert("strip_time", frame=bf(start + f))
             strip.keyframe_insert("influence", frame=bf(start + f))
+
+
+def cast_seed(shot: dict, handle: str) -> int:
+    return zlib.crc32(f"{shot['id']}:{handle}".encode())
+
+
+def key_idle_layer(character: Character, layer: dict, start: int) -> None:
+    """Key ``plan.idle_layer`` turns in an action on an NLA track that combines over the clips."""
+    rig = bpy.data.objects[character.armature]
+    action = bpy.data.actions.new(f"{character.root} idle layer")
+    rig.animation_data.action = action
+    for name, track in layer.items():
+        bone = rig.pose.bones["mixamorig:" + name]
+        bone.rotation_mode = "QUATERNION"
+        for f, degrees in enumerate(track):
+            bone.rotation_quaternion = Euler([math.radians(v) for v in degrees], "XYZ").to_quaternion()
+            bone.keyframe_insert("rotation_quaternion", frame=bf(start + f), group=bone.name)
+    rig.animation_data.action = None
+    nla = rig.animation_data.nla_tracks.new()
+    nla.name = "idle layer"
+    strip = nla.strips.new(action.name, bf(start), action)
+    strip.action_slot = action.slots[0]
+    strip.blend_type = "COMBINE"
+    strip.extrapolation = "HOLD"
 
 
 def key_look_at(scene, shot: dict, characters: dict, start: int) -> None:
@@ -275,7 +302,7 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     sees past the room; a wide whose cast walks out through a door keeps that door in
     frame (shots.exit_points); pov_hands frames the hands and props
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
-    get the look's face fill from the camera."""
+    get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale)."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
@@ -306,8 +333,9 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
                          hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid,
                          bodies=sampled["bodies"], aspect=aspect)
-    if shot["camera"] in ("face_xcu", "pov_hands"):
-        face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands")
+    share = plan.face_fill_scale(shot["camera"])
+    if share is not None:
+        face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands").data.energy *= share
     scene.camera = camera
     return camera
 
@@ -343,8 +371,11 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
                  plan.seat_lift(entry, shot["set"], library, shot["frames"], room))
         entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
         play_clips(character, entry, library, start, shot["frames"], fps)
+        seed = cast_seed(shot, handle)
+        key_idle_layer(character, plan.idle_layer(entry, plan.settled_segments(entry, library, fps, shot["frames"]),
+                                                  shot["frames"], fps, seed, shot["camera"]), start)
         if "faces" in entry:
-            switches.append((character, entry["faces"]))
+            switches.append((character, plan.blink_faces(entry["faces"], shot["frames"], fps, seed)))
     key_look_at(scene, shot, characters, start)
     key_set_state(shot, room, start, fps)
     key_screens(shot, room, start, episode_dir)

@@ -116,6 +116,27 @@ SUPERMAN = dict(RightArm=(-140, -35, 0), LeftArm=(-140, 35, 0))
 SPLAT = dict(Hips=(90, 0, 0), Head=(-28, 0, 0), RightArm=(0, 80, 0), LeftArm=(30, -80, 30))
 
 
+CLASP = dict(right=(0.17, 0.38, 0.98), left=(-0.17, 0.38, 0.98))
+ON_HIPS = dict(right=(0.42, 0.04, 0.86), left=(-0.42, 0.04, 0.86))
+FISTS_UP = dict(right=(0.44, 0.26, 1.4), left=(-0.44, 0.26, 1.4))
+BOUNCE_DOWN = {**_leg("Right", -25, 50), **_leg("Left", -25, 50)}
+BOUNCE_HALF = {**_leg("Right", -12, 25), **_leg("Left", -12, 25)}
+
+
+def _fidget(frame, sway, glance):
+    return _beat(frame, Spine=(1, 3 * sway, 0), Spine2=(0, 3 * sway, 0), Head=(3, -3 * sway, 14 * glance), **CLASP)
+
+
+def _tap(frame, up, look):
+    leg = _leg("Right", -26, 52, foot=6) if up else {}
+    return _beat(frame, Head=(4, 5, 9 * look), Spine2=(0, 0, 4 * look), **ON_HIPS, **leg)
+
+
+def _swing(frame, right, look, lean):
+    return _beat(frame, RightLeg=(8 + 8 * right, 0, 0), LeftLeg=(8 - 8 * right, 0, 0),
+                 right=(0.38, -0.05, 0.5), left=(-0.38, -0.05, 0.5), Head=(3, 0, 14 * look), Spine2=(0, 3 * lean, 0))
+
+
 def _plant(frame, up, knee):
     return _beat(frame, hips=(1.25, up), **SPLAT, **_leg("Right", 0, knee, foot=-40), **_leg("Left", 0, knee, foot=-40))
 
@@ -127,7 +148,7 @@ GESTURES = {
         _beat(9, right=(0.38, 0.44, 1.25), Spine2=(-3, 0, 6), RightHand=(-60, 0, 0)),
         _beat(14, right=(0.38, 0.43, 1.24), Spine2=(-3, 0, 6), RightHand=(-60, 0, 0)),
     ), ("stop", "authority", "dad"), (_marker("hand_at", 9, "RightHand"),),
-        notes="One raised palm straight out in front, held from hand_at on."),
+        notes="One raised palm straight out in front, held from hand_at on.", settle=False),
     "traffic_cop": Gesture((
         _beat(0, right=(0.15, 0.42, 1.1), Head=(0, 0, 10), **STOP_LEFT),
         _beat(7, right=(0.42, 0.33, 1.15), Head=(0, 0, 4), **STOP_LEFT),
@@ -143,7 +164,7 @@ GESTURES = {
         _beat(20, right=(0.36, 0.43, 0.98), Head=(-4, 0, 24)),
     ), ("handoff", "authority", "dad"), (_marker(GRAB, 12, "RightHand"),),
         notes="The open hand is out front-right and still from grab_f while the head looks away to the left; "
-              "switch the prop into the hand when the giver lets go (at or after grab_f)."),
+              "switch the prop into the hand when the giver lets go (at or after grab_f).", settle=False),
     "pocket_in": Gesture((
         _beat(0, right=HOLD_RIGHT),
         _beat(6, right=BEHIND, **REACH_BACK),
@@ -162,7 +183,7 @@ GESTURES = {
         _beat(24, right=HOLD_RIGHT),
     ), ("pocket", "dad"), (_marker(GRAB, 11, "RightHand"),),
         notes="The right hand takes a prop out of the back pocket (worn_by spot back_pocket) on grab_f and "
-              "ends holding it in front."),
+              "ends holding it in front.", settle=False),
     "pocket_out_seated": Gesture((
         _beat(0),
         _beat(3, right=(0.48, 0.08, 0.62), Spine=(0, 5, 0), Head=(2, 0, -6)),
@@ -182,13 +203,14 @@ GESTURES = {
         _beat(13, right=(0.56, 0.12, 1.48), Spine2=(0, -8, 0), Head=(-8, -4, -10)),
         _beat(20, right=(0.56, 0.12, 1.49), Spine2=(0, -8, 0), Head=(-8, -4, -10)),
     ), ("phone", "peek", "lil"), (_marker("hand_at", 13, "RightHand"),),
-        notes="Hold the phone in the right hand (held_by); it is up and out to the right from hand_at."),
+        notes="Hold the phone in the right hand (held_by); it is up and out to the right from hand_at.",
+        settle=False),
     "flex": Gesture((
         _beat(0),
         _beat(5, RightArm=(0, 40, 0), LeftArm=(0, -40, 0), RightForeArm=(0, 50, 0), LeftForeArm=(0, -50, 0)),
         _beat(9, **FLEX), _beat(14, **FLEX),
     ), ("flex", "pose", "big"), (_marker("pose", 9),),
-        notes="Double-biceps flex, held from pose on. Freeze it by holding the clip's end."),
+        notes="Double-biceps flex, held from pose on. Freeze it by holding the clip's end.", settle=False),
     "lunge": Gesture((
         _beat(0),
         _beat(6, hips=(0.14, 0.02), Spine=(10, 0, 0), right=(0.32, 0.45, 1.0),
@@ -282,6 +304,26 @@ GESTURES = {
     ), ("count", "head", "reaction"), (_marker("tick", 3, "Head"),), True,
         "One tick a loop (12 f): the head snaps to the character's right and eases back. Offset the "
         "clip so tick lands on each pass."),
+    "idle_fidget": Gesture((_fidget(0, 1, 1), _fidget(10, 0, 0), _fidget(20, -1, -1), _fidget(30, 0, 0)),
+                           ("standing", "fidget", "background"), (_marker("glance", 0, "Head"),), True,
+                           "A livelier stand for a background member: the weight rocks side to side, the hands "
+                           "clasp in front and the head glances left and right (40 f)."),
+    "impatient_tap": Gesture((_tap(0, False, 1), _tap(4, True, 1), _tap(8, False, 0), _tap(12, True, -1),
+                              _tap(16, False, -1), _tap(20, True, 0), _tap(24, False, 0), _tap(28, True, 1)),
+                             ("standing", "impatient", "wait"), (_marker("tap", 8, "RightFoot"),), True,
+                             "Hands on the hips, the right foot taps four times a loop (32 f) while the head "
+                             "looks around; tap is a foot coming down."),
+    "excited_bounce": Gesture((
+        _beat(0, hips=(0.0, -0.025), Head=(-6, 0, 0), **BOUNCE_DOWN, **FISTS_UP),
+        _beat(3, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
+        _beat(6, Head=(-12, 0, 0), right=(0.48, 0.24, 1.5), left=(-0.48, 0.24, 1.5)),
+        _beat(9, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
+    ), ("standing", "excited", "cheer"), (_marker("bounce", 0, "Hips"),), True,
+        "Both fists up, the knees bob the body down and up once a loop (12 f); bounce is the low point."),
+    "sit_fidget": Gesture((_swing(0, 0, 1, 1), _swing(8, 1, 0, 0), _swing(16, 0, -1, -1), _swing(24, -1, 0, 0)),
+                          ("sit", "sofa", "fidget"), (_marker("seat", 0, "Hips"),), True,
+                          "Seated on the sit_idle base (same root): the hands rest on the seat beside the hips, "
+                          "the lower legs swing in turn and the head looks left and right (32 f).", base="sit_idle"),
 }
 
 PREVIEW_SIZE = (400, 560)

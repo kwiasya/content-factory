@@ -13,9 +13,10 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 IDS = {"palm_stop", "traffic_cop", "hand_it_over", "pocket_in", "pocket_out", "periscope", "flex",
        "lunge", "paint_strokes", "dj_scratch", "scrub_dish", "dry_stack", "floor_sit", "sit_lean_left",
        "sit_lean_right", "shrug", "waiter_bow", "walk_backward", "freeze_run", "head_tick",
-       "faceplant", "pocket_out_seated"}
+       "faceplant", "pocket_out_seated", "idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget"}
+LIVELY = {"idle_fidget", "impatient_tap", "excited_bounce", "sit_fidget"}
 
-ON_SIT_IDLE = {"pocket_out_seated"}
+ON_SIT_IDLE = {"pocket_out_seated", "sit_fidget"}
 POCKETING = {"pocket_in", "pocket_out", "pocket_out_seated"}
 
 PROBE = """
@@ -158,7 +159,7 @@ def test_every_gesture_loads_as_a_library_entry(built):
     assert {i for i, k in kinds.items() if k == "pose"} == {"freeze_run"}
     loops = {i for i, e in library.entries.items() if e.loop}
     assert loops == {"traffic_cop", "paint_strokes", "dj_scratch", "scrub_dish", "dry_stack", "walk_backward",
-                     "head_tick"}
+                     "head_tick"} | LIVELY
     assert all(e.licence.startswith("original") for e in library.entries.values())
 
 
@@ -402,3 +403,52 @@ def test_pocket_out_seated_stays_seated_and_brings_the_prop_to_the_front(built):
     assert hand[1] < seat[1] - 0.12 and abs(hand[2] - seat[2]) < 0.2 and 0.05 < hand[0] < 0.4
     held, seat = at(built, "pocket_out_seated", end, "RightHand"), at(built, "pocket_out_seated", end, "Hips")
     assert held[1] > seat[1] + 0.3 and held[2] > seat[2] + 0.25
+
+
+def _spread(built, action_id, name, axis):
+    values = [f["joints"][name][axis] for f in frames(built, action_id).values()]
+    return max(values) - min(values)
+
+
+def _head_swing(built, action_id):
+    facing = [f["face_forward"] for f in frames(built, action_id).values()]
+    yaws = [math.degrees(math.atan2(-x, y)) for x, y, _ in facing]
+    return max(yaws) - min(yaws)
+
+
+def test_end_poses_that_carry_the_gag_hold_instead_of_settling(built):
+    library, _ = built
+    held = {i for i, e in library.entries.items() if not e.settle}
+    assert held == {"palm_stop", "hand_it_over", "pocket_out", "periscope", "flex"}
+
+
+def test_idle_fidget_shifts_the_weight_and_glances_around(built):
+    assert _head_swing(built, "idle_fidget") > 10
+    assert _spread(built, "idle_fidget", "Head", 0) > 0.03
+    for frame in frames(built, "idle_fidget").values():
+        assert min(frame["joints"]["RightFoot"][2], frame["joints"]["LeftFoot"][2]) < 0.15
+
+
+def test_impatient_tap_taps_a_foot_with_the_hands_on_the_hips(built):
+    keyed = frames(built, "impatient_tap")
+    assert 0.025 < _spread(built, "impatient_tap", "RightFoot", 2) < 0.1
+    assert _spread(built, "impatient_tap", "LeftFoot", 2) < 0.01
+    for frame in keyed.values():
+        hand, hips = frame["joints"]["RightHand"], frame["joints"]["Hips"]
+        assert abs(hand[2] - hips[2]) < 0.25 and hand[0] > hips[0] + 0.2
+
+
+def test_excited_bounce_bobs_the_body_with_both_fists_up(built):
+    assert _spread(built, "excited_bounce", "Hips", 2) > 0.02
+    for frame in frames(built, "excited_bounce").values():
+        joints = frame["joints"]
+        assert joints["RightHand"][2] > joints["Head"][2] - 0.3 and joints["LeftHand"][2] > joints["Head"][2] - 0.3
+
+
+def test_sit_fidget_stays_seated_and_swings_the_legs_while_looking_around(built):
+    spec = built[0].entries["sit_fidget"]
+    assert "sit" in spec.tags and marker(spec, "seat").frame == 0
+    hips = [f["joints"]["Hips"][2] for f in frames(built, "sit_fidget").values()]
+    assert max(hips) < 0.55 and max(hips) - min(hips) < 0.02
+    assert _spread(built, "sit_fidget", "RightFoot", 1) > 0.04
+    assert _head_swing(built, "sit_fidget") > 10

@@ -148,6 +148,7 @@ class Take:
     continuation: tuple[tuple[str, int], ...] = ()
     aliases: tuple[tuple[str, tuple[str, ...]], ...] = ()
     floor_contact: bool = False
+    settle: bool = True
 
 
 IN_PLACE = "In-place cycle. Move the cast root at travel_mps times the role scale."
@@ -236,6 +237,7 @@ class Gesture:
     loop: bool = False
     notes: str = ""
     base: str = "idle"
+    settle: bool = True
 
 
 REACH_NOTE = ("Switch the prop into the hand on grab_f and out of it on release_f; "
@@ -253,7 +255,7 @@ GESTURES = {
         _beat(10, right=(-.12, -.31, .57), Spine2=(-16, 0, 10)),
         _beat(15, right=(-.15, -.15, .59), left=(.10, -.17, .57), Head=(11, 0, 0)),
         _beat(20, right=(-.10, -.18, .56), left=(.10, -.18, .56), Head=(8, 0, 0)),
-    ), ("grab", "fridge", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE),
+    ), ("grab", "fridge", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE, settle=False),
     "open_cabinet": Gesture((
         _beat(0), _beat(6, Spine=(16, 0, 4), Head=(19, 0, 0)),
         _beat(12, right=(-.17, -.28, .46), hips=(0, -.04), Spine=(19, 0, 8)),
@@ -283,7 +285,7 @@ GESTURES = {
         _beat(14, right=(-.21, .18, .50), Head=(0, 0, 15)),
         _beat(20, right=(-.21, .18, .50), Head=(0, 0, 15)),
     ), ("hide", "burger"), (_marker("hand_at", 14, "RightHand"),),
-       notes="Use a front-facing camera to conceal the hand behind the body."),
+       notes="Use a front-facing camera to conceal the hand behind the body.", settle=False),
     "hide_in_cabinet": Gesture((
         _beat(0, right=(-.14, -.18, .53)),
         _beat(6, hips=(.03, -.05), Spine=(25, 0, 5), LeftUpLeg=(-22, 0, 0), RightUpLeg=(-22, 0, 0),
@@ -297,19 +299,19 @@ GESTURES = {
         _beat(0, Spine2=(0, 0, -12)), _beat(4, right=(-.17, -.33, .65), Spine2=(14, 0, 19)),
         _beat(8, right=(-.11, -.15, .59), left=(.10, -.17, .53), Spine2=(-8, 0, -10)),
         _beat(16, right=(-.13, -.17, .55), left=(.13, -.17, .55)),
-    ), ("snatch", "grab", "burger"), (_marker(GRAB, 4, "RightHand"),), notes=REACH_NOTE),
+    ), ("snatch", "grab", "burger"), (_marker(GRAB, 4, "RightHand"),), notes=REACH_NOTE, settle=False),
     "take_item": Gesture((
         _beat(0), _beat(6, right=(-.16, -.21, .60), Head=(8, 0, 0)),
         _beat(10, right=(-.19, -.30, .59), Spine2=(10, 0, 6)),
         _beat(15, right=(-.16, -.17, .54), Head=(12, 0, 0)),
         _beat(24, right=(-.13, -.17, .59), Head=(10, 0, 0)),
-    ), ("grab", "authority", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE),
+    ), ("grab", "authority", "burger"), (_marker(GRAB, 10, "RightHand"),), notes=REACH_NOTE, settle=False),
     "raise_trophy": Gesture((
         _beat(0, right=(-.12, -.16, .55)), _beat(4, right=(-.16, -.18, .54), Head=(10, 0, 0)),
         _beat(9, right=(-.25, -.15, .88), Spine2=(-6, 0, -7), Head=(-15, 0, -11)),
         _beat(14, right=(-.29, -.11, .91), Head=(-17, 0, -17)),
         _beat(22, right=(-.29, -.11, .91), Head=(-17, 0, -17)),
-    ), ("victory", "burger"), (_marker("hand_at", 14, "RightHand"),)),
+    ), ("victory", "burger"), (_marker("hand_at", 14, "RightHand"),), settle=False),
     "tiptoe": Gesture((
         _beat(0, Spine=(13, 0, 0), LeftUpLeg=(-20, 0, 0), RightUpLeg=(16, 0, 0),
               LeftLeg=(16, 0, 0), RightLeg=(19, 0, 0), RightFoot=(19, 0, 0)),
@@ -911,13 +913,14 @@ def _overview(paths, out):
 
 
 def _entry(action_id, kind, action, source_file, source_action, licence, frame_range, loop,
-           markers, tags, notes):
+           markers, tags, notes, settle=True):
     return {
         "id": action_id, "kind": kind, "action": action.name, "source_file": source_file,
         "source_action": source_action, "licence": licence, "frame_range": list(frame_range),
         "loop": loop,
         "markers": [{"name": m.name, "frame": m.frame, "bone": m.bone, "hand": m.hand} for m in markers],
         "tags": list(tags), "preview": f"previews/{action_id}.png", "notes": notes,
+        **({} if settle or loop or kind == "pose" else {"settle": False}),
     }
 
 
@@ -983,7 +986,8 @@ def build(out_dir, only=None, previews=True):
             actions.append(action)
             entries.append(_entry(name, "clip", action, str(source_file.relative_to(DOWNLOADS.parent.parent)),
                                   " + ".join([take.source, *(clip for clip, _ in take.continuation)]),
-                                  source.licence, frame_range, take.loop, markers, tags, take.notes))
+                                  source.licence, frame_range, take.loop, markers, tags, take.notes,
+                                  take.settle))
     for source in sources.values():
         source.close()
     rig.animation_data.action = None
@@ -996,7 +1000,7 @@ def build(out_dir, only=None, previews=True):
         kind = "pose" if frame_range[1] == 0 else "clip"
         actions.append(action)
         entries.append(_entry(action_id, kind, action, ORIGINAL, None, ORIGINAL_LICENCE, frame_range,
-                              gesture.loop, gesture.markers, gesture.tags, gesture.notes))
+                              gesture.loop, gesture.markers, gesture.tags, gesture.notes, gesture.settle))
     for solver in solvers.values():
         solver.close()
     from cf.rbx.blender import gestures as self_made

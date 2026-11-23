@@ -9,6 +9,7 @@ counter-clockwise from +Y.
 from __future__ import annotations
 
 import math
+import random
 
 from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S, SPIN_STATES
 from cf.rbx.motion import DESK_CHAIR_RPS, LP_RPS, spin
@@ -83,6 +84,152 @@ def clip_segments(entry: dict) -> list[dict]:
         if isinstance(clip, str) else clip
     return [{"clip": item["clip"], "at": item["at"], "from": item.get("from", 0),
              "speed": float(item.get("speed", 1))} for item in items]
+
+
+SETTLE_F = 8
+SETTLE_HOLD_TAGS = {"floor", "fall", "kneel", "crouch", "lie"}
+
+
+def settle_clip(spec) -> str | None:
+    """The idle loop a one-shot settles into, by the posture it ends in; None when it holds its end.
+
+    A seated clip settles into the seated idle, which shares its root; a standing clip that ends with
+    the body off its root (``root_offset``) holds, since the idle would pull the body back onto it."""
+    tags = set(spec.tags)
+    if spec.loop or not getattr(spec, "settle", True) or tags & SETTLE_HOLD_TAGS:
+        return None
+    if "sit" in tags:
+        return "sit_chair_idle" if "chair" in tags else "sit_idle"
+    return "idle" if spec.root_offset is None else None
+
+
+def settled_segments(entry: dict, library, fps: int, frames: int) -> list[dict]:
+    """``clip_segments`` with each one-shot followed by its posture's idle ``SETTLE_F`` frames (at 30 fps)
+    after its last frame, when no later clip starts first and the shot lasts that long. ``hold: true`` on
+    the item (or on the entry for a single clip) keeps the end pose; so do clips ``settle_clip`` holds."""
+    segments = clip_segments(entry)
+    if "pose" in entry:
+        return segments
+    items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
+    settle = round(SETTLE_F * fps / 30)
+    out = []
+    for i, (segment, item) in enumerate(zip(segments, items)):
+        out.append(segment)
+        spec = library.entries[segment["clip"]]
+        target = settle_clip(spec)
+        if target is None or item.get("hold"):
+            continue
+        length = (spec.frame_range[1] - spec.frame_range[0]) * fps / 30
+        at = segment["at"] + math.ceil((length - segment["from"]) / segment["speed"]) + settle
+        if at < (segments[i + 1]["at"] if i + 1 < len(segments) else frames):
+            out.append({"clip": target, "at": at, "from": 0, "speed": 1.0})
+    return out
+
+
+CALM_CLIPS = {"idle", "sit_idle", "sit_chair_idle"}
+CAMERA_SCALE = {"face_xcu": 0.6, "ots": 1.0, "pov_hands": 1.0, "medium": 1.25, "two_shot": 1.25, "floor": 1.4,
+                "doorway": 1.6, "wide": 1.8}
+STRONG_FACES = {"shocked", "scream", "scream_open", "scream_closed", "angry", "angry_open", "furious", "laugh",
+                "void_eyes"}
+BLINKS = {"neutral": "blink"}
+BLINK_F = 3
+BLINK_GAP_F = (60, 120)
+BLINK_FIRST_F = 60
+BLINK_CLEAR_F = 6
+TURN_GAP_F = (42, 68)
+TURN_EASE_F = 10
+TURN_DEG = (10.0, 15.0)
+POP = (0.6, 1.0, 0.55, 0.2)
+POP_DEG = {"Head": -10.0, "Spine2": -6.0}
+
+
+FACE_FILL_SCALE = {"face_xcu": 1.0, "pov_hands": 1.0, "medium": 0.45, "two_shot": 0.45}
+
+
+def face_fill_scale(camera: str) -> float | None:
+    """The share of the look's face fill power a camera preset gets, or None for no face fill."""
+    return FACE_FILL_SCALE.get(camera)
+
+
+def blink_faces(faces: list[dict], frames: int, fps: int, seed: int) -> list[dict]:
+    """``faces`` with a ``blink`` key flashed for ``BLINK_F`` frames every 2–4 s (at 30 fps) while a face
+    that has a blink (``BLINKS``) shows, never within ``BLINK_CLEAR_F`` frames of a face switch. The first
+    comes within ``BLINK_FIRST_F`` frames, so a short shot blinks too."""
+    rng = random.Random(seed)
+    scale = fps / 30
+    length, clear = round(BLINK_F * scale), round(BLINK_CLEAR_F * scale)
+    switches = [face["at"] for face in faces if face["at"] > 0]
+    out = list(faces)
+    t = rng.randint(clear, round(BLINK_FIRST_F * scale))
+    while t < frames:
+        key = keyed(faces, t, "key")
+        if key in BLINKS and not any(t - clear <= s < t + length + clear for s in switches):
+            out += [{"key": BLINKS[key], "at": t}, {"key": key, "at": t + length}]
+        t += rng.randint(round(BLINK_GAP_F[0] * scale), round(BLINK_GAP_F[1] * scale))
+    return sorted(out, key=lambda face: face["at"])
+
+
+def calm_weights(segments: list[dict], frames: int) -> list[float]:
+    """How much of each frame's body comes from a calm idle loop (``CALM_CLIPS``) in the clip stack."""
+    out = []
+    for f in range(frames):
+        total, above = 0.0, 1.0
+        for i in reversed(range(len(segments))):
+            w = clip_influence(segments, i, f)
+            total += (segments[i].get("clip") in CALM_CLIPS) * w * above
+            above *= 1.0 - w
+        out.append(total)
+    return out
+
+
+def _smoothstep(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def idle_layer(entry: dict, segments: list[dict], frames: int, fps: int, seed: int, camera: str) -> dict:
+    """Per-frame bone turns in degrees, ``{bone: [(pitch forward, yaw left, roll right), ...]}`` in the bone's
+    local axes, laid over a cast member's clips.
+
+    The chest breathes and the head nods slightly on every frame; while a calm idle loop plays
+    (``calm_weights``) the upper body sways its weight and the head glances to alternate sides by 10–15°
+    every 42–68 frames (at 30 fps). Amplitudes scale with the camera (``CAMERA_SCALE``) so the layer reads
+    in a wide. ``"idle": false`` on the entry turns all of this off. A switch to a strong face
+    (``STRONG_FACES``) after frame 0 throws the head and chest back over four frames (30 fps) either way.
+    """
+    rng = random.Random(seed)
+    scale = fps / 30
+    size = CAMERA_SCALE.get(camera, 1.0)
+    out = {bone: [[0.0, 0.0, 0.0] for _ in range(frames)] for bone in ("Spine", "Spine2", "Head")}
+    if entry.get("idle", True):
+        calm = calm_weights(segments, frames)
+        breath, nod, sway = (rng.uniform(*period) * fps for period in ((3.0, 3.6), (2.1, 2.6), (4.2, 5.4)))
+        phases = [rng.uniform(0, 2 * math.pi) for _ in range(3)]
+        turns, side, t, previous = [], rng.choice((-1, 1)), 0, 0.0
+        while t < frames:
+            t += rng.randint(round(TURN_GAP_F[0] * scale), round(TURN_GAP_F[1] * scale))
+            target = side * rng.uniform(*TURN_DEG) * min(size, 1.3)
+            turns.append((t, previous, target))
+            side, previous = -side, target
+        for f in range(frames):
+            out["Spine2"][f][0] += 1.2 * size * math.sin(2 * math.pi * f / breath + phases[0])
+            out["Head"][f][0] += 1.0 * size * math.sin(2 * math.pi * f / nod + phases[1])
+            out["Spine"][f][2] += 2.0 * size * calm[f] * math.sin(2 * math.pi * f / sway + phases[2])
+            yaw = 0.0
+            for at, start, target in turns:
+                if f >= at:
+                    yaw = start + (target - start) * _smoothstep((f - at) / (TURN_EASE_F * scale))
+            out["Head"][f][1] += yaw * calm[f]
+    strength, last = min(size, 1.5), None
+    for face in entry.get("faces", ()):
+        if face["at"] > 0 and face["key"] in STRONG_FACES and face["key"] != last:
+            for k in range(round(len(POP) * scale)):
+                f = face["at"] + k
+                if f < frames:
+                    for bone, degrees in POP_DEG.items():
+                        out[bone][f][0] += degrees * POP[int(k / scale)] * strength
+        last = face["key"]
+    return {bone: [tuple(v) for v in track] for bone, track in out.items()}
 
 
 def clip_influence(segments: list[dict], index: int, f: int) -> float:

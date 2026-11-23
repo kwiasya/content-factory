@@ -13,6 +13,8 @@ which its root must move at role scale 1.0 for the feet not to slide.
 Clips never move the root. A clip that ends with the body off it (a jump back,
 sitting, lying down) records ``root_offset``: the hips' floor position on its last
 frame, in metres in the root's frame at role scale 1.0 (+Y is the facing).
+A one-shot clip settles into its posture's idle after its end (``cf.rbx.plan.settled_segments``)
+unless it records ``settle: false``, when its end pose is the point of the clip and holds.
 """
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ class ActionSpec:
     notes: str = ""
     travel_mps: float | None = None
     root_offset: tuple[float, float] | None = None
+    settle: bool = True
 
     def frame_at(self, shot_frame: float, *, fps: int = ACTION_FPS) -> float:
         """Map frames since the clip started, at the episode fps, to the source.
@@ -122,6 +125,8 @@ def _read_entry(raw: dict) -> ActionSpec:
     if offset is not None and (not isinstance(offset, list) or len(offset) != 2
                                or any(type(v) not in (int, float) for v in offset)):
         raise ValueError(f"{action_id}: root_offset must be [x, y] in metres")
+    if "settle" in raw and (type(raw["settle"]) is not bool or loop or kind == "pose"):
+        raise ValueError(f"{action_id}: settle must be true or false on a one-shot clip")
     return ActionSpec(**{**raw, "frame_range": (start, end), "markers": markers,
                          "tags": tuple(raw["tags"]),
                          "root_offset": tuple(offset) if offset is not None else None})

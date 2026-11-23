@@ -181,3 +181,130 @@ def test_a_wide_fits_props_the_cast_holds_wears_or_carries_and_props_on_a_path_n
         {"id": "plate", "on": "ps5"},
     ]}
     assert plan.wide_props(shot) == {"dualsense", "transmitter", "toy", "cup"}
+
+
+def _library(**clips):
+    from types import SimpleNamespace
+
+    entries = {}
+    for name, (length, loop, tags, *rest) in clips.items():
+        extra = rest[0] if rest else {}
+        entries[name] = SimpleNamespace(id=name, kind="clip", frame_range=(0, length), loop=loop, tags=tags,
+                                        root_offset=extra.get("root_offset"), settle=extra.get("settle", True))
+    return SimpleNamespace(entries=entries)
+
+
+SETTLE_LIBRARY = _library(
+    idle=(44, True, ("standing",)), sit_idle=(40, True, ("sit", "sofa")),
+    sit_chair_idle=(40, True, ("sit", "chair")), point=(25, False, ("accuse", "point")),
+    pocket_out_seated=(26, False, ("pocket", "sit", "sofa"), {"root_offset": (0.002, -0.216)}),
+    sit_enter=(24, False, ("sit", "chair"), {"root_offset": (0.002, -0.216)}),
+    faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),
+    kneel_down=(30, False, ("kneel", "beg")), flex=(14, False, ("flex",), {"settle": False}),
+    walk_in=(32, True, ("locomotion", "walk")))
+
+
+def test_a_one_shot_settles_into_the_idle_of_its_posture_after_it_ends():
+    settle = plan.SETTLE_F
+    assert settle == 8
+    assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 30, 60) == [
+        {"clip": "point", "at": 0, "from": 0, "speed": 1.0},
+        {"clip": "idle", "at": 25 + settle, "from": 0, "speed": 1.0}]
+    later = {"clip": [{"clip": "walk_in", "at": 0}, {"clip": "point", "at": 10, "speed": 1.25}]}
+    assert plan.settled_segments(later, SETTLE_LIBRARY, 30, 60)[-1] == {
+        "clip": "idle", "at": 10 + 20 + settle, "from": 0, "speed": 1.0}
+    assert plan.settled_segments({"clip": "point"}, SETTLE_LIBRARY, 60, 120)[-1]["at"] == 50 + 2 * settle
+    assert plan.settled_segments({"clip": "pocket_out_seated"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_idle"
+    assert plan.settled_segments({"clip": "sit_enter"}, SETTLE_LIBRARY, 30, 60)[-1]["clip"] == "sit_chair_idle"
+
+
+def test_a_one_shot_holds_when_the_next_clip_comes_first_or_when_it_ends_off_its_feet():
+    def held(entry, frames=80):
+        return plan.settled_segments(entry, SETTLE_LIBRARY, 30, frames) == clip_segments(entry)
+
+    assert held({"clip": [{"clip": "point", "at": 0}, {"clip": "walk_in", "at": 30}]})
+    assert held({"clip": "point"}, frames=25 + plan.SETTLE_F)
+    assert held({"clip": "point", "hold": True})
+    assert held({"clip": [{"clip": "point", "at": 0, "hold": True}]})
+    assert held({"clip": "faceplant"})
+    assert held({"clip": "kneel_down"})
+    assert held({"clip": "flex"})
+    assert held({"clip": "idle"})
+    assert held({"pose": "freeze"})
+
+
+def test_calm_faces_blink_every_two_to_four_seconds_and_switches_stay_clean():
+    faces = [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 400}, {"key": "neutral", "at": 600}]
+    track = plan.blink_faces(faces, 900, 30, seed=7)
+    blinks = [k["at"] for k in track if k["key"] == "blink"]
+    assert blinks and all(plan.keyed(track, f + 3, "key") != "blink" for f in blinks)
+    assert all(plan.keyed(track, f + 2, "key") == "blink" for f in blinks)
+    assert all(60 <= b - a <= 120 for a, b in zip(blinks, blinks[1:]) if b < 400 or a > 600)
+    assert not [f for f in blinks if 400 - 6 <= f < 600 + 6]
+    assert 6 <= blinks[0] <= 60
+    assert all(plan.keyed(track, f, "key") == plan.keyed(faces, f, "key")
+               for f in range(900) if not any(b <= f < b + 3 for b in blinks))
+    assert plan.blink_faces(faces, 900, 30, seed=7) == track
+    assert plan.blink_faces(faces, 900, 30, seed=8) != track
+    assert plan.blink_faces([{"key": "angry", "at": 0}], 300, 30, seed=1) == [{"key": "angry", "at": 0}]
+    at_60 = [k["at"] for k in plan.blink_faces(faces[:1], 600, 60, seed=7) if k["key"] == "blink"]
+    assert all(120 <= b - a <= 240 for a, b in zip(at_60, at_60[1:]))
+
+
+def _moving(layer, frames):
+    return [f for f in range(2, frames)
+            if any(max(abs(a - b) for a, b in zip(track[f], track[f - 2])) > 0.05 for track in layer.values())]
+
+
+def test_the_idle_layer_breathes_turns_the_head_and_shifts_weight_on_every_frame():
+    segments = [{"clip": "idle", "at": 0, "from": 0, "speed": 1.0}]
+    layer = plan.idle_layer({"faces": [{"key": "neutral", "at": 0}]}, segments, 300, 30, seed=3, camera="ots")
+    assert _moving(layer, 300) == list(range(2, 300))
+    yaw = [x[1] for x in layer["Head"]]
+    assert 10 <= max(abs(v) for v in yaw) <= 15.5
+    turns = [f for f in range(1, 300) if abs(yaw[f] - yaw[f - 1]) > 0.5 and abs(yaw[f - 1] - yaw[f - 2]) <= 0.5]
+    assert all(40 <= b - a <= 70 for a, b in zip(turns, turns[1:]))
+    assert max(abs(x[0]) for x in layer["Spine2"]) > 0.8
+    assert max(abs(x[2]) for x in layer["Spine"]) > 1.0
+    assert plan.idle_layer({}, segments, 300, 30, seed=3, camera="ots") == layer
+    assert plan.idle_layer({}, segments, 300, 30, seed=4, camera="ots") != layer
+
+
+def test_the_idle_layer_is_larger_in_a_wide_and_rests_while_a_clip_acts():
+    segments = [{"clip": "idle", "at": 0, "from": 0, "speed": 1.0}]
+    close = plan.idle_layer({}, segments, 200, 30, seed=3, camera="face_xcu")
+    wide = plan.idle_layer({}, segments, 200, 30, seed=3, camera="wide")
+    assert max(abs(x[0]) for x in wide["Spine2"]) > 1.5 * max(abs(x[0]) for x in close["Spine2"])
+    acting = [{"clip": "point", "at": 0, "from": 0, "speed": 1.0}, {"clip": "idle", "at": 100, "from": 0, "speed": 1.0}]
+    layer = plan.idle_layer({}, acting, 200, 30, seed=3, camera="ots")
+    assert max(abs(x[1]) for x in layer["Head"][:100]) == 0.0
+    assert max(abs(x[2]) for x in layer["Spine"][:100]) == 0.0
+    assert max(abs(x[0]) for x in layer["Spine2"][:100]) > 0.5
+    assert max(abs(x[1]) for x in layer["Head"][110:]) > 0
+
+
+def test_a_switch_to_a_strong_face_pops_the_head_and_chest_for_four_frames():
+    entry = {"idle": False, "faces": [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 20},
+                                     {"key": "smile", "at": 40}, {"key": "scream", "at": 60}]}
+    segments = [{"clip": "idle", "at": 0, "from": 0, "speed": 1.0}]
+    layer = plan.idle_layer(entry, segments, 90, 30, seed=3, camera="ots")
+    popped = sorted({f for f in range(90) for track in layer.values() if any(track[f])})
+    assert popped == [20, 21, 22, 23, 60, 61, 62, 63]
+    assert all(layer["Head"][f][0] < -4 and layer["Spine2"][f][0] < -2 for f in (21, 61))
+    quiet = plan.idle_layer({"idle": False, "faces": [{"key": "shocked", "at": 0}]}, segments, 30, 30, seed=3,
+                            camera="ots")
+    assert not any(any(v) for track in quiet.values() for v in track)
+
+
+def test_a_short_calm_shot_still_blinks():
+    for seed in range(20):
+        track = plan.blink_faces([{"key": "neutral", "at": 0}], 70, 30, seed=seed)
+        assert any(k["key"] == "blink" for k in track), seed
+
+
+def test_mediums_and_two_shots_get_a_softer_face_fill_than_a_close_up():
+    assert plan.face_fill_scale("face_xcu") == plan.face_fill_scale("pov_hands") == 1.0
+    for camera in ("medium", "two_shot"):
+        assert 0 < plan.face_fill_scale(camera) < plan.face_fill_scale("face_xcu")
+    for camera in ("wide", "ots", "floor", "doorway"):
+        assert plan.face_fill_scale(camera) is None

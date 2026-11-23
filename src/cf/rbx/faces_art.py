@@ -5,6 +5,8 @@ library. The manifest's `faces` array maps episode keys to relative PNG paths.
 Rows with `variant_of` are alternate decals for the named base key. A binding
 can select them for an interjection while the episode uses the base key.
 The `mouth` field describes jaw state. Smiles with clenched teeth are closed.
+A row with `blink_of` is the named face with its eyes shut; the episode builder flashes it
+for an automatic blink and an episode never names it.
 """
 
 from __future__ import annotations
@@ -107,6 +109,12 @@ def _drop(d: _Decal, x: float, y: float, *, size: float = 1) -> None:
 
 def _neutral(d: _Decal) -> None:
     _plain_eyes(d)
+    d.curve((51, 77), (57, 82, 71, 82, 77, 77), width=3.8)
+
+
+def _blink(d: _Decal) -> None:
+    d.curve((41, 53), (44, 57, 50, 57, 53, 53), width=3.8)
+    d.curve((75, 53), (78, 57, 84, 57, 87, 53), width=3.8)
     d.curve((51, 77), (57, 82, 71, 82, 77, 77), width=3.8)
 
 
@@ -538,6 +546,10 @@ _LONG_FACES = {
 }
 
 
+_BLINKS = {"blink": _Face(_blink, "closed", ("blink", "eyes-closed"))}
+_BLINK_OF = {"blink": "neutral"}
+
+
 def _save_png(img: Image.Image, path: Path) -> None:
     data = BytesIO()
     img.save(data, format="PNG")
@@ -580,6 +592,7 @@ def write_library(output: Path) -> Path:
     for key, (base, mouth, draw) in _VARIANTS.items():
         faces[key] = _Face(draw, mouth, faces[base].tags)
     faces.update(_LONG_FACES)
+    faces.update(_BLINKS)
 
     entries = []
     decals = []
@@ -594,6 +607,8 @@ def write_library(output: Path) -> Path:
         }
         if key in _VARIANTS:
             entry["variant_of"] = _VARIANTS[key][0]
+        if key in _BLINK_OF:
+            entry["blink_of"] = _BLINK_OF[key]
         entries.append(entry)
         decals.append((key, decal))
         _save_png(decal, output / file)
