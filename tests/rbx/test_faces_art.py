@@ -120,3 +120,18 @@ def test_blink_closes_the_neutral_eyes_and_keeps_its_mouth(library):
     with Image.open(output / "neutral.png") as neutral, Image.open(output / "blink.png") as closed:
         top, bottom = ImageChops.difference(neutral, closed).getbbox(alpha_only=False)[1::2]
         assert 160 <= top and bottom <= 260
+
+
+def test_every_calm_face_has_a_blink_that_only_closes_its_eyes(library):
+    from cf.rbx.plan import BLINKS
+
+    output, manifest = library
+    entries = {e["key"]: e for e in manifest["faces"]}
+    assert {"neutral", "smirk", "grin_smug", "nervous_sweat", "side_eye", "suspicious", "confused", "evil_grin",
+            "begging"} <= set(BLINKS)
+    for face, blink in BLINKS.items():
+        entry = entries[blink]
+        assert entry["blink_of"] == face and entry["mouth"] == entries[face]["mouth"] and blink not in FACE_KEYS
+        with Image.open(output / entries[face]["file"]) as base, Image.open(output / entry["file"]) as closed:
+            box = ImageChops.difference(base, closed).getbbox(alpha_only=False)
+            assert box is not None and box[3] <= 300, (blink, box)

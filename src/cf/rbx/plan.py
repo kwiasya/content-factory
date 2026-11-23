@@ -133,7 +133,8 @@ CAMERA_SCALE = {"face_xcu": 0.6, "ots": 1.0, "pov_hands": 1.0, "medium": 1.25, "
                 "doorway": 1.6, "wide": 1.8}
 STRONG_FACES = {"shocked", "scream", "scream_open", "scream_closed", "angry", "angry_open", "furious", "laugh",
                 "void_eyes"}
-BLINKS = {"neutral": "blink"}
+BLINKS = {"neutral": "blink", **{face: f"{face}_blink" for face in (
+    "smirk", "grin_smug", "nervous_sweat", "side_eye", "suspicious", "confused", "evil_grin", "begging")}}
 BLINK_F = 3
 BLINK_GAP_F = (60, 120)
 BLINK_FIRST_F = 60

@@ -548,6 +548,34 @@ _LONG_FACES = {
 
 _BLINKS = {"blink": _Face(_blink, "closed", ("blink", "eyes-closed"))}
 _BLINK_OF = {"blink": "neutral"}
+def _box(x0, y0, x1, y1):
+    return ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+
+
+_BLINK_EYES = {
+    "smirk": (_box(36, 48, 58, 62), _box(72, 45.5, 88, 60.5)),
+    "grin_smug": (_box(34, 47, 60, 67), _box(69, 41, 97, 64)),
+    "nervous_sweat": (_box(35, 41, 55, 65), _box(65, 38, 87, 64)),
+    "side_eye": (_box(34, 42, 64, 66), _box(67, 46, 95, 67)),
+    "suspicious": (_box(67.5, 42, 98.5, 66),),
+    "confused": (_box(33, 38, 60, 68), ((68, 48.5), (85, 47.5), (98, 45), (98, 71), (68, 71))),
+    "evil_grin": (((34, 50), (45, 47.5), (55, 49), (61, 54), (61, 68), (34, 68)),
+                  ((70, 57), (76, 49), (88, 45.5), (97, 45), (97, 67), (70, 67))),
+    "begging": (_box(31, 42, 61, 73), _box(68, 42, 98, 73)),
+}
+
+
+def _closed_eyes(draw: Callable[[_Decal], None], areas) -> Callable[[_Decal], None]:
+    def closed(d: _Decal) -> None:
+        draw(d)
+        for area in areas:
+            d.draw.polygon([d._point(p) for p in area], fill=(0, 0, 0, 0))
+            xs, ys = [x for x, _ in area], [y for _, y in area]
+            middle, left, right = (min(ys) + max(ys)) / 2, min(xs) + 3, max(xs) - 3
+            span = right - left
+            d.curve((left, middle), (left + span / 4, middle + 4, right - span / 4, middle + 4, right, middle),
+                    width=3.8)
+    return closed
 
 
 def _save_png(img: Image.Image, path: Path) -> None:
@@ -593,6 +621,10 @@ def write_library(output: Path) -> Path:
         faces[key] = _Face(draw, mouth, faces[base].tags)
     faces.update(_LONG_FACES)
     faces.update(_BLINKS)
+    blink_of = dict(_BLINK_OF)
+    for key, areas in _BLINK_EYES.items():
+        faces[f"{key}_blink"] = _Face(_closed_eyes(faces[key].draw, areas), faces[key].mouth, ("blink", "eyes-closed"))
+        blink_of[f"{key}_blink"] = key
 
     entries = []
     decals = []
@@ -607,8 +639,8 @@ def write_library(output: Path) -> Path:
         }
         if key in _VARIANTS:
             entry["variant_of"] = _VARIANTS[key][0]
-        if key in _BLINK_OF:
-            entry["blink_of"] = _BLINK_OF[key]
+        if key in blink_of:
+            entry["blink_of"] = blink_of[key]
         entries.append(entry)
         decals.append((key, decal))
         _save_png(decal, output / file)

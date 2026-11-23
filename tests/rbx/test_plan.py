@@ -312,3 +312,8 @@ def test_mediums_and_two_shots_get_a_softer_face_fill_than_a_close_up():
         assert 0 < plan.face_fill_scale(camera) < plan.face_fill_scale("face_xcu")
     for camera in ("wide", "ots", "floor", "doorway"):
         assert plan.face_fill_scale(camera) is None
+
+
+def test_other_calm_faces_blink_with_their_own_closed_eye_decal():
+    track = plan.blink_faces([{"key": "smirk", "at": 0}], 70, 30, seed=2)
+    assert [k["key"] for k in track if k["key"] not in ("smirk",)] == ["smirk_blink"]
