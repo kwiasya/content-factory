@@ -13,6 +13,7 @@ dependencies = [
     "ultralytics",
     "lap>=0.5.12",  # ByteTrack matching for ultralytics track()
     "stable-ts",  # cf.metrics.speech: the Shot log speech step (and cf.research fetch transcripts)
+    "pillow",  # cf.youtube cover and check, cf.toon.look; arrived only through ultralytics before
 ]
 
 [project.optional-dependencies]

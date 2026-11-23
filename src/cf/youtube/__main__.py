@@ -3,6 +3,7 @@
     python -m cf.youtube srt <video_dir> [--lang en] [--clock REL] [--spec publish.json] [--out PATH] [--force]
     python -m cf.youtube chapters <video_dir> [--spec publish.json]
     python -m cf.youtube check <video_dir> [--spec publish.json]
+    python -m cf.youtube cover <video_dir> [--spec cover/cover.json] [--out DIR] [--only a,b]
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 
 from cf import publish as pub
-from cf.youtube import chapters, check, srt
+from cf.youtube import chapters, check, cover, srt
 from cf.youtube import spec as sp
 
 
@@ -99,6 +100,25 @@ def cmd_check(a: argparse.Namespace) -> int:
     return _print_problems(found)
 
 
+def cmd_cover(a: argparse.Namespace) -> int:
+    video_dir = a.video_dir.expanduser().resolve()
+    spec_path = a.spec.expanduser() if a.spec else video_dir / "cover" / "cover.json"
+    try:
+        spec = sp.load(spec_path)
+        only = set(a.only.split(",")) if a.only else None
+        report = cover.build(video_dir, spec, a.out.expanduser() if a.out else spec_path.parent, only)
+    except (sp.SpecError, cover.CoverError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    bad = 0
+    for key, r in report.items():
+        ok = r["clear"] and r["inside"]
+        bad += not ok
+        print(f"{key}: text box {r['text_box']}, clear {r['clear']}, inside {r['inside']}, "
+              f"{r['jpeg_bytes']} bytes at q{r['jpeg_quality']}" + ("" if ok else "  <- text in a keep-out zone or off frame"))
+    return 1 if bad else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cf.youtube", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -116,6 +136,12 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("video_dir", type=Path)
         s.add_argument("--spec", type=Path, help="default: <video_dir>/publish.json")
         s.set_defaults(fn=fn)
+    s = sub.add_parser("cover", help="covers from cover.json: 4K PNG masters, thumbnail JPEGs, compare.png, cover-report.json")
+    s.add_argument("video_dir", type=Path)
+    s.add_argument("--spec", type=Path, help="default: <video_dir>/cover/cover.json")
+    s.add_argument("--out", type=Path, help="default: the cover spec's folder")
+    s.add_argument("--only", help="comma-separated variant ids")
+    s.set_defaults(fn=cmd_cover)
     a = ap.parse_args(argv)
     return a.fn(a)
 
