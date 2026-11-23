@@ -149,7 +149,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `frames` | yes | length in frames, a whole number > 0 |
 | `light` | no | `day` (default) or `night`; in `/2` also `dark`, night with every lamp off (Night, Episode builder) |
 | `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
-| `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens ×1.35 in 3 frames, held 12 frames, eased out over 6), `whip` (6° out and back over 4 frames) or `push` (the lens ×1.1 from its frame to the cut) |
+| `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens snaps to ×1.35 in 3 frames and holds to the cut, with no ease out), `whip` (6° out and back over 4 frames) or `push` (the lens ×1.1 from its frame to the cut) |
 | `impulses` | no | in place of `impulse`, never with it: a list of 1–3 impulses (`MAX_IMPULSES`) of the same `{kind, at}`, each at least 8 frames (`IMPULSE_GAP_F`, at 30 fps) after the one before |
 | `set_state` | no | furniture changes (below) |
 | `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
@@ -419,7 +419,7 @@ A 2D layer that the title-and-inserts lane draws over the picture window.
 - `day_night`: clouds sweep across, and the window comes back at the other time of day. The clouds cover the window on the insert's middle frame, `at + frames // 2`, and that frame must be the cut: the insert straddles the end of its shot into the next shot, which must exist, have the other `light` and hold the rest of the insert.
 - `time_card`: a "some time later" card in the cartoon time-card style.
 - `chapter_card`: the chapter's card, drawn over the running picture for exactly 36 frames (`CHAPTER_CARD_FRAMES`). Its `text` is its shot's chapter `card`: at most 4 words followed by 💀 or 😭.
-- `pov_card`: a compilation's gag card (Compilation), 30–75 frames (`POV_CARD_FRAMES`; `style.json` `pov_card` `frames`; the long Format aims at 36–45, `pacing` `pov_card_frames`) from frame 0 of the gag's first shot. Its `text` is its chapter's `pov`. It fills the whole frame: the `pov` in at most 2 rows over the live, moving picture, dimmed (`still_dim`) and blurred (`still_blur_px`, 3 px, light enough that the action reads) by a backdrop filter; there is no frozen still. The gag's action plays under the card.
+- `pov_card`: a compilation's gag card (Compilation), 30–75 frames (`POV_CARD_FRAMES`; `style.json` `pov_card` `frames`; the long Format aims at 36–45, `pacing` `pov_card_frames`) from frame 0 of the gag's first shot. Its `text` is its chapter's `pov`. It fills the whole frame: the `pov` in at most 2 rows over the live, moving picture, dimmed (`still_dim`) and blurred (`still_blur_px`, 3 px, light enough that the action reads) by a backdrop filter; there is no frozen still. The dim and blur fade out over the card's last 5 frames (`POV_FADE_F`, `overlays/src/rbxlong/Compositions.tsx`) while the text stays to the card's end. The gag's action plays under the card.
 
 The assembler (`overlays/rbxshort.mjs`) counts insert frames from episode frame 0, not from the shot: it takes `at` plus the sum of `frames` of every earlier shot. `cf.rbx.assemble` does that conversion (below).
 
@@ -607,7 +607,7 @@ The ranges are the `pacing` tokens of the Format's `style.json` (`length_s`, `me
 When the series action library loads (`validate(doc, library)`; `check_path` loads it), two motion warnings follow:
 
 - a one-shot clip that freezes on its end pose for more than 12 frames (`FROZEN_MAX_F`);
-- a run of more than 15 frames (`STILL_MAX_F`) in which nothing moves. Motion is a cast member on a path leg, a one-shot playing or settling, any loop outside `plan.CALM_CLIPS`, the active frames of an impulse, a `camera_move` `push` (a `drift` does not count), and the 4-frame take pop of a strong-face switch. A shot with no cast but an insert, a `set_state` or an impulse does not warn.
+- a run of more than 15 frames (`STILL_MAX_F`) in which nothing moves. Motion is a cast member on a path leg, a one-shot playing or settling, any loop outside `plan.CALM_CLIPS`, the active frames of an impulse (a `punch_in` from its frame to the cut), a `camera_move` `push` (a `drift` does not count), and the 4-frame take pop of a strong-face switch. A shot with no cast but an insert, a `set_state` or an impulse does not warn.
 
 ### Timing warnings
 
