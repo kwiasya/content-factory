@@ -8,6 +8,7 @@ import { checkCues } from "../gameshort/cues.ts";
 import { cueFrames, keepOutFrom, mergeSwaps, withCaptionTimes } from "../gameshort/props.ts";
 import type { Anchor, Cue, KeepOut, Lang, QuoteCard, Vo } from "../gameshort/types.ts";
 import { moveAt, onScreen, plateFrameAt } from "./geom.ts";
+import { staticSpans, stillsWithoutMove } from "./lint.ts";
 import { indexVo, resolveKey, type VoIndex } from "./keys.ts";
 import type { Card, CardMap, Chapter, ChapterFile, Diagram, GameLongProps, Inset, Key, Part, PlateRef, Shot, SrcShot, Tag } from "./types.ts";
 
@@ -55,11 +56,15 @@ export type BuildLongInput = {
     blackMax?: number;
     /** Dip length (s), for the black report. */
     dipS?: number;
+    /** The static lint's longest span with no change (s, default 3.5). */
+    staticMax?: number;
   };
   /** The small trick map the cards draw, with its pins (null: cards without the map, with a warning). */
   cardMap?: CardMap | null;
   /** false: the composition draws no captions (props.showCaptions); default true. */
   showCaptions?: boolean;
+  /** false: no REAL/RENDER corner icons (props.showMarks; every mark null); default true. */
+  showMarks?: boolean;
   /** Plate length outside the tolerance: throw (default) or only warn (a provisional render). */
   strictPlates?: boolean;
 };
@@ -100,6 +105,9 @@ export const diagramBottom = (d: Diagram, timelineSub?: [number, number]): numbe
   if (d.kind === "image") return d.bottom ?? d.y + d.h / 2;
   if (d.kind === "badge") return d.box[3];
   if (d.kind === "cta") return d.cy + 48;
+  if (d.kind === "bars") return d.y + d.h;
+  if (d.kind === "counter") return d.y + (d.size ?? 134) * (d.label ? 1.3 : 0.55);
+  if (d.kind === "pulse") return d.y + d.r * 3;
   if (d.kind === "timeline") return d.ticks.some((t) => t.sub) && timelineSub ? d.y + timelineSub[0] + timelineSub[1] * 0.55 : d.y + 30;
   return d.y + 50;
 };
@@ -205,7 +213,8 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
         if (!(a >= from_f && b <= to_f && b > a)) throw new Error(`gamelong: shot ${s.id} inset frames ${a}–${b} lie outside the shot ${from_f}–${to_f}`);
         inset = { src: k.src, box: [k.box[0], k.box[1], k.box[2], Math.round((k.box[2] * 9) / 16)], from_f: a, to_f: b, in_f: Math.round((k.in_s ?? 0) * fps), frames: null, push: k.push ?? 1.06, mark: k.mark ?? "real" };
       }
-      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null, mark: s.mark ?? null, inset });
+      if (inset && x.showMarks === false) inset.mark = null;
+      shots.push({ id: s.id, chapter: ch.n, from_f, to_f, plate, dim: s.dim ?? 0, move, slow: null, mark: x.showMarks === false ? null : (s.mark ?? null), inset });
     });
   }
   const shotOf = (f: number) => shots.find((s) => f >= s.from_f && f < s.to_f);
@@ -230,7 +239,10 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       const src = srcShots.get(sh.id);
       const own = ch.card.pin && src ? (src.anchors?.[ch.card.pin] ?? x.anchorRows(src)?.[0]?.points?.[ch.card.pin] ?? null) : null;
       const pt = own as { x?: number; y?: number } | null;
-      const pinAt = pt && typeof pt.x === "number" && typeof pt.y === "number" ? { x: pt.x, y: pt.y } : null;
+      // On a plate under a camera move the pin is where the camera has put it when the card starts (end the move there).
+      const pinAt = pt && typeof pt.x === "number" && typeof pt.y === "number"
+        ? (sh.move ? onScreen({ x: pt.x, y: pt.y }, moveAt(sh.move, F(from))) : { x: pt.x, y: pt.y })
+        : null;
       cards.push({ id: `card-${ch.chapter}`, chapter: ch.chapter, text: ch.card.text, title: ch.card.title ?? null, from, until, pin: own ? null : (ch.card.pin ?? null), pinAt });
       if (ch.card.pin && x.cardMap && !x.cardMap.pins[ch.card.pin]) throw new Error(`${w}: the card map has no pin ${ch.card.pin}`);
     }
@@ -384,7 +396,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       } else if (d.kind === "path") {
         const path = d.d ?? (d.points ?? []).map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ") + (d.closed ? " Z" : "");
         if (!path) throw new Error(`${w}: a path needs d or points`);
-        diagrams.push({ kind: "path", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), d: path, color: d.color ?? "white", draw_s: d.draw_s ?? 0.45 });
+        diagrams.push({ kind: "path", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), d: path, color: d.color ?? "white", draw_s: d.draw_s ?? 0.45, ...(d.stagger_s ? { stagger_s: d.stagger_s } : {}) });
       } else if (d.kind === "badge") {
         const [x0, y0, x1, y1] = d.box;
         if (!(x1 - x0 >= 240 && y1 - y0 >= 100)) throw new Error(`${w}: the box ${d.box} is too small for a thumb and a pill`);
@@ -398,12 +410,28 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
           text: { like: d.text?.like ?? { en: "LIKE" }, sub: d.text?.sub ?? { en: "SUBSCRIBE" }, done: d.text?.done ?? { en: "SUBSCRIBED" } } });
       } else if (d.kind === "image") {
         diagrams.push({ kind: "image", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), src: d.src, x: d.x, y: d.y, h: d.h, w: d.w ?? null, pixelated: d.pixelated ?? false, flat: d.flat ?? false, bottom: d.bottom ?? null });
+      } else if (d.kind === "bars") {
+        if (!d.bars.length || d.bars.some((b) => !(b.value >= 0))) throw new Error(`${w}: bar values must be numbers >= 0 (and at least one bar)`);
+        const bars = d.bars.map((b, j) => ({ at: at(b.at, `${w} bar ${j}`), value: b.value, label: b.label ?? null, color: b.color ?? "marker" }));
+        const max = d.max ?? Math.max(...bars.map((b) => b.value));
+        if (!(max > 0)) throw new Error(`${w}: bars need a max above 0`);
+        diagrams.push({ kind: "bars", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), x: d.x, y: d.y, w: d.w, h: d.h, bars, max, grow_s: d.grow_s ?? 0.8 });
+      } else if (d.kind === "counter") {
+        diagrams.push({ kind: "counter", id: d.id, from: at(d.from, `${w} from`), until: at(d.until, `${w} until`), x: d.x, y: d.y, value: d.value, start: d.start ?? 0, count_s: d.count_s ?? 0.8, size: d.size ?? null, label: d.label ?? null, color: d.color ?? "white" });
+      } else if (d.kind === "pulse") {
+        const from = at(d.from, `${w} from`), until = at(d.until, `${w} until`);
+        const keys = (d.at?.length ? d.at.map((k, j) => at(k, `${w} pulse ${j}`)) : [from]).sort((a, b) => a - b);
+        const period = d.every_s ?? 0.6;
+        if (d.every_s) for (let k = keys[keys.length - 1] + d.every_s; k < until - 0.2; k += d.every_s) keys.push(Math.round(k * 1000) / 1000);
+        diagrams.push({ kind: "pulse", id: d.id, from, until, x: d.x, y: d.y, r: d.r ?? 18, keys, period_s: Math.min(period, 0.9), color: d.color ?? "marker" });
       } else {
         throw new Error(`${w}: unknown kind ${(d as { kind: string }).kind}`);
       }
       const dd = diagrams[diagrams.length - 1];
       const sh = shotOf(F(dd.from));
       if (!sh || F(dd.until) >= sh.to_f) throw new Error(`${w}: runs across a cut (${dd.from}–${dd.until} s)`);
+      dd.shot = sh.id;
+      if (d.fixed) dd.fixed = true;
       const low = diagramBottom(dd, x.tokens.timelineSub);
       if (low > bandTop && x.showCaptions !== false) band.push(`${w}: reaches y ${Math.round(low)}, into the caption band (keep it above y ${bandTop})`);
     }
@@ -515,9 +543,14 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
     keepOut: keepOut.length ? keepOut : null,
     noCaption: noCaption.length ? noCaption : null,
     showCaptions: x.showCaptions ?? true,
+    showMarks: x.showMarks ?? true,
     checkRange: null,
     provisional: x.provisional,
     clock: x.clock,
   };
+  // Static lint (author v2 note: no picture held over ~3-5 s): stills without a move, and spans with no change.
+  for (const sh of stillsWithoutMove(props)) warnings.push(`static: shot ${sh.id} is a still without a move (${((sh.to_f - sh.from_f) / fps).toFixed(1)} s)`);
+  for (const sp of staticSpans(props, { gapS: x.tokens.staticMax ?? 3.5 }))
+    warnings.push(`static: no change for ${((sp.to_f - sp.from_f) / fps).toFixed(1)} s, frames ${sp.from_f}–${sp.to_f - 1} (${sp.shots.join(", ")})`);
   return { props, warnings };
 };

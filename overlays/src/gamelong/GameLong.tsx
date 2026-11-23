@@ -49,6 +49,7 @@ import {
   type Vo,
 } from "../gameshort/types";
 import { blackAt, clamp01, easeInOut, moveAt, plateBlendAt, plateFrameAt } from "./geom";
+import { camCss, countAt, diagramCam, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion";
 import { gl } from "./tokens";
 import type { Card, CardMap, Diagram, GameLongProps, Shot, Tag } from "./types";
 
@@ -359,6 +360,18 @@ const buildLayout = (
         pick(d.text, lang, d.id),
         D.text_size,
       );
+    if (d.kind === "bars") {
+      const slot = d.h / d.bars.length;
+      const size = Math.min(N.label_size, Math.min(96, slot * 0.46) * 0.95);
+      for (const b of d.bars) {
+        texts[`n:${fmtNum(b.value)}`] = measureHand(fmtNum(b.value), size);
+        if (b.label) texts[`bar:${pick(b.label, lang, d.id)}`] = measureHand(pick(b.label, lang, d.id), size * 0.72);
+      }
+    }
+    if (d.kind === "counter") {
+      texts[`n:${fmtNum(d.value)}`] = measureHand(fmtNum(d.value), d.size ?? D.text_size * 1.4);
+      if (d.label) texts[`cl:${pick(d.label, lang, d.id)}`] = measureHand(pick(d.label, lang, d.id), N.label_size);
+    }
   }
   const K = gl.card;
   for (const c of p.cards ?? []) {
@@ -582,7 +595,7 @@ const InsetView: React.FC<{ sh: Shot; f: number }> = ({ sh, f }) => {
           <OffthreadVideo src={src(k.src)} muted style={{ width: w, height: h, objectFit: "cover", scale: String(1 + (k.push - 1) * easeInOut(life)) }} />
         </Freeze>
       </div>
-      <MarkIcon kind={k.mark} cx={cx + (w / 2) * s + gl.mark.inset_dx} cy={cy - (h / 2) * s + gl.mark.inset_dy} op={pop} />
+      {k.mark ? <MarkIcon kind={k.mark} cx={cx + (w / 2) * s + gl.mark.inset_dx} cy={cy - (h / 2) * s + gl.mark.inset_dy} op={pop} /> : null}
     </AbsoluteFill>
   );
 };
@@ -599,7 +612,7 @@ const markBox = (sh: Shot, f: number): [number, number, number, number] | null =
   const M = gl.mark;
   const r = M.d / 2 + 6;
   const k = sh.inset;
-  if (k && f >= k.from_f && f < k.to_f) {
+  if (k && k.mark && f >= k.from_f && f < k.to_f) {
     const [cx, cy, w, h] = k.box;
     const x = cx + w / 2 + M.inset_dx;
     const y = cy - h / 2 + M.inset_dy;
@@ -896,6 +909,20 @@ const DiagramView: React.FC<{
       />
     );
   }
+  if (d.kind === "bars") return <BarsView t={t} d={d} lang={lang} texts={texts} out={out} />;
+  if (d.kind === "counter") return <CounterView t={t} d={d} lang={lang} texts={texts} out={out} />;
+  if (d.kind === "pulse") return <PulseView t={t} d={d} out={out} />;
+  if (d.stagger_s) {
+    const parts = subpaths(d.d);
+    const prog = staggerProg(t, d.from, d.draw_s, d.stagger_s, parts.length);
+    return (
+      <AbsoluteFill style={{ opacity: out }}>
+        <svg width={W} height={H} style={{ position: "absolute" }}>
+          {parts.map((q, i) => (prog[i] > 0 ? <Pen key={i} d={q} prog={prog[i]} color={d.color} /> : null))}
+        </svg>
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <svg width={W} height={H} style={{ position: "absolute" }}>
@@ -904,6 +931,85 @@ const DiagramView: React.FC<{
           prog={easeInOut(ramp(t, d.from, d.draw_s))}
           color={d.color}
         />
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
+/** A hand-drawn box path (slight seeded wobble) from (x0, y0) to (x1, y1). */
+const handBox = (x0: number, y0: number, x1: number, y1: number, seed: number): string => {
+  const j = (i: number) => Math.sin(seed * 12.9898 + i * 78.233) * 1.6;
+  return `M${x0 + j(1)} ${y0 + j(2)} L${x1 + j(3)} ${y0 + j(4)} L${x1 + j(5)} ${y1 + j(6)} L${x0 + j(7)} ${y1 + j(8)} Z`;
+};
+
+/** Horizontal bars growing from the left edge of the box, each from its key, its count ticking at the tip. */
+const BarsView: React.FC<{ t: number; d: Extract<Diagram, { kind: "bars" }>; lang: Lang; texts: Layout["texts"]; out: number }> = ({ t, d, lang, texts, out }) => {
+  const n = d.bars.length;
+  const slot = d.h / n;
+  const bh = Math.min(96, slot * 0.46);
+  const size = Math.min(N.label_size, bh * 0.95);
+  return (
+    <AbsoluteFill style={{ opacity: out }}>
+      <svg width={W} height={H} style={{ position: "absolute" }}>
+        <Pen d={`M${d.x} ${d.y - 10} L${d.x} ${d.y + d.h + 10}`} prog={easeInOut(ramp(t, d.from, 0.35))} color="white" />
+        {d.bars.map((b, i) => {
+          const g = growAt(t, b.at, d.grow_s);
+          if (g <= 0) return null;
+          const y0 = d.y + i * slot + slot - bh - 12;
+          const x1 = d.x + Math.max(6, (d.w * b.value) / d.max) * g;
+          const fill = b.color === "white" ? gl.color.marker_white : gl.color.marker;
+          return (
+            <g key={i}>
+              <rect x={d.x} y={y0} width={x1 - d.x} height={bh} fill={fill} opacity={0.88} />
+              <path d={handBox(d.x, y0, x1, y0 + bh, i + 1)} {...haloOf(strokeOf(b.color))} />
+              <path d={handBox(d.x, y0, x1, y0 + bh, i + 1)} {...strokeOf(b.color)} />
+            </g>
+          );
+        })}
+      </svg>
+      {d.bars.map((b, i) => {
+        const g = growAt(t, b.at, d.grow_s);
+        if (g <= 0) return null;
+        const y0 = d.y + i * slot + slot - bh - 12;
+        const x1 = d.x + Math.max(6, (d.w * b.value) / d.max) * g;
+        const v = fmtNum(countAt(t, b.at, d.grow_s, b.value));
+        const vw = texts[`n:${fmtNum(b.value)}`] ?? 0;
+        const lab = b.label ? pick(b.label, lang, d.id) : null;
+        return (
+          <React.Fragment key={i}>
+            <Hand text={v} x={x1 + 28 + vw / 2} y={y0 + bh / 2} w={vw} size={size} p={1} tilt={0} />
+            {lab ? <Hand text={lab} x={d.x + 16 + (texts[`bar:${lab}`] ?? 0) / 2} y={y0 - size * 0.62} w={texts[`bar:${lab}`] ?? 0} size={size * 0.72} p={ramp(t, b.at, N.label_write_s)} tilt={0} /> : null}
+          </React.Fragment>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
+/** A big handwritten number counting up to its value, a label under it. */
+const CounterView: React.FC<{ t: number; d: Extract<Diagram, { kind: "counter" }>; lang: Lang; texts: Layout["texts"]; out: number }> = ({ t, d, lang, texts, out }) => {
+  const size = d.size ?? gl.diagram.text_size * 1.4;
+  const fin = fmtNum(d.value);
+  const lab = d.label ? pick(d.label, lang, d.id) : null;
+  const pop = easeOut(ramp(t, d.from, 0.25));
+  return (
+    <AbsoluteFill style={{ opacity: out * pop, color: d.color === "marker" ? gl.color.marker : undefined }}>
+      <Hand text={fmtNum(countAt(t, d.from, d.count_s, d.value, d.start))} x={d.x} y={d.y} w={texts[`n:${fin}`] ?? 0} size={size} p={1} tilt={-2} />
+      {lab ? <Hand text={lab} x={d.x} y={d.y + size * 0.85} w={texts[`cl:${lab}`] ?? 0} size={N.label_size} p={ramp(t, d.from + 0.2, N.label_write_s)} tilt={-2} /> : null}
+    </AbsoluteFill>
+  );
+};
+
+/** A marker dot with a ring pulsing out at each key. */
+const PulseView: React.FC<{ t: number; d: Extract<Diagram, { kind: "pulse" }>; out: number }> = ({ t, d, out }) => {
+  const c = d.color === "white" ? gl.color.marker_white : gl.color.marker;
+  const ring = pulseAt(t, d.keys, d.period_s);
+  const pop = easeOut(ramp(t, d.from, 0.2));
+  return (
+    <AbsoluteFill style={{ opacity: out }}>
+      <svg width={W} height={H} style={{ position: "absolute" }}>
+        {ring ? <circle cx={d.x} cy={d.y} r={d.r * 1.6 * ring.scale} fill="none" stroke={c} strokeWidth={N.stroke_px} opacity={ring.alpha} /> : null}
+        <circle cx={d.x} cy={d.y} r={d.r * pop} fill={c} stroke={gl.color.marker_halo} strokeWidth={4} />
       </svg>
     </AbsoluteFill>
   );
@@ -1471,17 +1577,13 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
       {layout ? (
         <AbsoluteFill>
           <AbsoluteFill style={{ opacity: 1 - card }}>
-            {p.diagrams.map((d) =>
-              t >= d.from - 0.1 && t <= d.until + 1 ? (
-                <DiagramView
-                  key={d.id}
-                  t={t}
-                  d={d}
-                  lang={p.lang}
-                  texts={layout.texts}
-                />
-              ) : null,
-            )}
+            {p.diagrams.map((d) => {
+              if (!(t >= d.from - 0.1 && t <= d.until + 1)) return null;
+              const view = <DiagramView key={d.id} t={t} d={d} lang={p.lang} texts={layout.texts} />;
+              // On a shot with a camera move the diagram rides it (registered to the plate), unless it is fixed.
+              const cam = diagramCam(p.shots, d, frame);
+              return cam ? <AbsoluteFill key={d.id} style={camCss(cam, W, H)}>{view}</AbsoluteFill> : view;
+            })}
             {p.cues.filter((c) => !belowQuote(c)).map(noteOf)}
           </AbsoluteFill>
           {layout.quotes.map((l) =>

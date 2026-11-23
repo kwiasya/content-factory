@@ -6,7 +6,7 @@
 //
 //   node gamelong.mjs props   --slug <slug> --out <props.json> [--lang en] [--vo <file>] [--captions <file>]
 //                             [--vo-audio <file>] [--audio <file>] [--loose] [--est] [--cues <dir>] [--overlays <dir>]
-//                             [--plate-wait 900] [--no-captions]
+//                             [--plate-wait 900] [--no-captions] [--no-marks]
 //       Props from cues/ch*-<lang>.json (gamelong-chapter/1), the VO clock and each shot's plate
 //       (plates/shots/<id>.mp4|.png) and anchors (<plate>.anchors.jsonl, or .anchors.json for a still).
 //       --vo (Video-folder path) default: video.json paths.vo.<lang> (else plates/vo-<lang>-draft.json) when it exists,
@@ -231,6 +231,8 @@ if (cmd === "props") {
     captions: captionsRel ? JSON.parse(readFileSync(join(v, captionsRel), "utf8")) : undefined,
     // video.json `captions: false` (or --no-captions): no burned-in captions, e.g. a Video dubbed as separate audio tracks.
     showCaptions: !flag("no-captions") && vj.captions !== false,
+    // video.json `marks: false` (or --no-marks): no REAL/RENDER corner icons; labels stop keeping out of their box.
+    showMarks: !flag("no-marks") && vj.marks !== false,
     chapters,
     plate,
     anchorRows,

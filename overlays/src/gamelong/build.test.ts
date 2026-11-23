@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { buildLongProps } from "./build.ts";
 import { fixtureChapters, fixtureTokens, fixtureVo } from "./fixture.ts";
 import { blackAt, chapterRanges, moveAt, onScreen, plateFrameAt } from "./geom.ts";
+import { camCss, countAt, diagramCam, fmtNum, growAt, pulseAt, staggerProg, subpaths } from "./motion.ts";
+import { staticSpans } from "./lint.ts";
 import { estVo } from "./fixture.ts";
 import type { ChapterFile } from "./types.ts";
 import { indexVo, parseKey, resolveKey } from "./keys.ts";
@@ -339,4 +341,132 @@ test("an overlay retimes or drops a writer diagram by id, and names only diagram
   const c = fromWriter(w, [{ schema: "gamelong-overlay/1", chapter: 10, owner: "MG", diagram_patches: { p1: { until: "c10.l02$-0.2" }, p2: { drop: true } } }], false);
   assert.deepEqual(c.diagrams!.map((d) => [d.id, d.until]), [["p1", "c10.l02$-0.2"]]);
   assert.throws(() => fromWriter(w, [{ schema: "gamelong-overlay/1", chapter: 10, diagram_patches: { nope: { drop: true } } }], false), /no writer diagram nope/);
+});
+
+// ---------- v2 rework: marks off, moves on video plates, diagrams on the move, motion primitives, static lint ----------
+
+test("marks: on by default; showMarks false drops every corner icon (shots and insets) and says so", () => {
+  const ch = ch3();
+  ch[0].shots[0].mark = "real";
+  assert.equal(b3({ chapters: ch }).props.shots[0].mark, "real");
+  assert.equal(b3({ chapters: ch }).props.showMarks, true);
+  const off = b3({ chapters: ch, showMarks: false }).props;
+  assert.equal(off.showMarks, false);
+  assert.ok(off.shots.every((s) => s.mark === null && (!s.inset || s.inset.mark === null)));
+});
+
+test("move: a video plate takes centre/zoom keys too, and its per-frame anchors ride the camera", () => {
+  const pre = b3().props.shots.find((s) => s.id === "ch12-a")!;
+  const L = pre.to_f - pre.from_f;
+  const rows = Array.from({ length: L }, (_, i) => ({ frame: i, points: { P: { x: 800, y: 300 } } }));
+  const ch = ch3();
+  ch[1].shots[0].move = [{ at: "c12.l01" }, { at: "c12.l01$", x: 800, y: 300, zoom: 1.25 }];
+  ch[1].cues = [{ id: "p", kind: "figure", anchor: "P", at: "c12.l01@one", until: "c12.l01$", label: { en: "p" } }];
+  const { props } = b3({ chapters: ch, plate: (s) => ({ src: s.plate!, kind: "video", frames: L }), anchorRows: (s) => (s.id === "ch12-a" ? rows : null) });
+  const sh = props.shots.find((s) => s.id === "ch12-a")!;
+  assert.equal(sh.plate!.kind, "video");
+  assert.ok(sh.move && sh.move.length === 2 && sh.move[1][3] === 1.25);
+  const a = props.anchors["ch12-a/P"];
+  assert.ok("keys" in a);
+  const [f, x, y] = a.keys[Math.floor(a.keys.length / 2)];
+  const exp = onScreen({ x: 800, y: 300 }, moveAt(sh.move, f));
+  assert.ok(Math.abs(x - exp.x) < 0.01 && Math.abs(y - exp.y) < 0.01);
+});
+
+test("diagrams on a moving shot carry the shot and follow its camera; fixed ones stay on screen", () => {
+  const ch = ch3();
+  ch[1].shots[0].move = [{ at: "c12.l01" }, { at: "c12.l01$", x: 700, y: 400, zoom: 1.5 }];
+  ch[1].diagrams = [
+    { kind: "path", id: "on", from: "c12.l01", until: "c12.l01$", d: "M100 100 L200 200" },
+    { kind: "path", id: "pinned", from: "c12.l01", until: "c12.l01$", d: "M100 100 L200 200", fixed: true },
+  ];
+  const { props } = b3({ chapters: ch });
+  const on = props.diagrams.find((d) => d.id === "on")!;
+  const pinned = props.diagrams.find((d) => d.id === "pinned")!;
+  assert.equal(on.shot, "ch12-a");
+  const sh = props.shots.find((s) => s.id === "ch12-a")!;
+  const f = Math.round(((on.from + on.until) / 2) * 30);
+  assert.deepEqual(diagramCam(props.shots, on, f), moveAt(sh.move, f));
+  assert.equal(diagramCam(props.shots, pinned, f), null);
+  assert.deepEqual(camCss(moveAt(sh.move, f)), { transformOrigin: "0 0", translate: `${960 - moveAt(sh.move, f).x * moveAt(sh.move, f).zoom}px ${540 - moveAt(sh.move, f).y * moveAt(sh.move, f).zoom}px`, scale: String(moveAt(sh.move, f).zoom) });
+});
+
+test("motion primitives: numbers with commas, eased counts, bar growth, pulses, staggered path reveal", () => {
+  assert.equal(fmtNum(1028), "1,028");
+  assert.equal(fmtNum(6633), "6,633");
+  assert.equal(fmtNum(200000), "200,000");
+  assert.equal(fmtNum(42), "42");
+  assert.equal(countAt(0, 1, 0.8, 6633), 0);
+  assert.equal(countAt(1.8, 1, 0.8, 6633), 6633);
+  const mid = countAt(1.4, 1, 0.8, 6633);
+  assert.ok(mid > 0 && mid < 6633 && Number.isInteger(mid));
+  assert.equal(growAt(0.5, 1, 0.8), 0);
+  assert.equal(growAt(2, 1, 0.8), 1);
+  assert.ok(growAt(1.4, 1, 0.8) > 0.4 && growAt(1.4, 1, 0.8) < 0.6);
+  assert.deepEqual(pulseAt(0.5, [1], 0.6), null);
+  const p = pulseAt(1.3, [1], 0.6)!;
+  assert.ok(p.scale > 1 && p.alpha > 0 && p.alpha < 1);
+  assert.equal(pulseAt(2, [1], 0.6), null);
+  assert.ok(pulseAt(2.1, [1, 2], 0.6)!.alpha > 0);
+  assert.deepEqual(subpaths("M0 0 L1 1 M5 5 L6 6 m1 1 l2 2"), ["M0 0 L1 1", "M5 5 L6 6 m1 1 l2 2"]);
+  const st = staggerProg(1.3, 1, 0.4, 0.2, 3);
+  assert.equal(st.length, 3);
+  assert.ok(st[0] > st[1] && st[1] > st[2] && st[2] === 0);
+  assert.deepEqual(staggerProg(9, 1, 0.4, 0.2, 3), [1, 1, 1]);
+});
+
+test("bars, counter and pulse diagrams resolve their keys; bars scale to the largest value", () => {
+  const ch = ch3();
+  ch[2].diagrams = [
+    { kind: "bars", id: "b", from: "c07.l02", until: "c07.l02$", x: 300, y: 300, w: 1200, h: 300, bars: [{ at: "c07.l02", value: 1028, label: { en: "through" } }, { at: "c07.l02@twice", value: 6633, label: { en: "in the wall" }, color: "white" }] },
+    { kind: "counter", id: "n", from: "c07.l02", until: "c07.l02$", x: 960, y: 500, value: 1055 },
+    { kind: "pulse", id: "p", from: "c07.l02", until: "c07.l02$", x: 400, y: 400, every_s: 0.8 },
+  ];
+  const ds = b3({ chapters: ch }).props.diagrams;
+  const b = ds.find((d) => d.id === "b")!;
+  assert.equal(b.kind, "bars");
+  if (b.kind !== "bars") return;
+  assert.equal(b.max, 6633);
+  assert.equal(b.grow_s, 0.8);
+  assert.ok(b.bars[1].at > b.bars[0].at);
+  assert.equal(b.bars[0].color, "marker");
+  const n = ds.find((d) => d.id === "n")!;
+  assert.ok(n.kind === "counter" && n.count_s === 0.8 && n.start === 0);
+  const pl = ds.find((d) => d.id === "p")!;
+  assert.ok(pl.kind === "pulse" && pl.keys.length > 1 && pl.keys[0] === pl.from);
+  ch[2].diagrams = [{ kind: "bars", id: "neg", from: "c07.l02", until: "c07.l02$", x: 0, y: 0, w: 10, h: 10, bars: [{ at: "c07.l02", value: -1 }] }];
+  assert.throws(() => b3({ chapters: ch }), /bar values/);
+});
+
+test("static lint: a still without a move and a span with no change over 3.5 s are reported; quotes and the end screen are exempt", () => {
+  const vo = estVo([
+    { id: "c01.l01", text: "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen", gap: 0 },
+    { id: "c01.l02", text: "a b c d e f g h i j k l m n o p q", gap: 0.2 },
+  ]);
+  const chs: ChapterFile[] = [{ schema: "gamelong-chapter/1", chapter: 1, dip: null, shots: [
+    { id: "still", from: "c01.l01", plate: "p/a.png" },
+    { id: "video", from: "c01.l02", plate: "p/b.mp4" },
+    { id: "end", from: "c01.l02@m", plate: "p/c.png" },
+  ] }];
+  const r = buildLongProps({ lang: "en", fps: 30, vo, clock: "t", provisional: true, chapters: chs, anchorRows: () => null, tokens: fixtureTokens, strictPlates: false,
+    plate: (s) => (s.plate!.endsWith(".png") ? { src: s.plate!, kind: "image", frames: null } : { src: s.plate!, kind: "video", frames: 0 }) });
+  const st = r.warnings.filter((w) => w.startsWith("static:"));
+  assert.ok(st.some((w) => /still without a move/.test(w) && /\bstill\b/.test(w)));
+  assert.ok(!st.some((w) => /still without a move/.test(w) && /shot end\b/.test(w)), "the end screen is exempt");
+  assert.ok(st.some((w) => /no change for/.test(w)));
+  const spans = staticSpans(r.props, { gapS: 3.5 });
+  assert.ok(spans.length >= 1);
+  const vid = r.props.shots.find((s) => s.id === "video")!;
+  assert.ok(spans.every((s) => s.to_f <= vid.from_f + 1 || s.from_f >= vid.to_f), "a video plate is change");
+});
+
+test("a card over a moving trick-map plate lights the pin where the camera has put it", () => {
+  const ch = ch3();
+  ch[1].shots[0].move = [{ at: "c12.l01" }, { at: "c07.l01-1.9", x: 900, y: 400, zoom: 1.2 }];
+  const { props } = b3({ chapters: ch, cardMap: { src: "m.png", size: [1920, 1080], pins: { PIN_6: [900, 400] } } });
+  const sh = props.shots.find((s) => s.id === "ch12-a")!;
+  const c = props.cards![0];
+  const exp = onScreen({ x: 900, y: 400 }, moveAt(sh.move, Math.round(c.from * 30)));
+  assert.ok(c.pinAt && Math.abs(c.pinAt.x - exp.x) < 0.01 && Math.abs(c.pinAt.y - exp.y) < 0.01);
+  assert.ok(Math.abs(c.pinAt.x - 960) < 0.01, "the camera centred the pin");
 });
