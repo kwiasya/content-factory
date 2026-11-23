@@ -50,6 +50,17 @@ Walk Reel text overlays stay on `/build-reel` + `overlays/Overlay.tsx`, not free
 | motion | timed VO + brief | Remotion / HyperFrames under Video or `overlays/` | `overlays/CLAUDE.md`, Remotion / HyperFrames skills |
 | finish | composition | `renders/` + checks | Remotion/HyperFrames render; stage via `cf.publish` only on author ask |
 
+### Game-mechanics short / long (script-first)
+
+`video-planner` → `video-writer` → `video-sound` (**EN VO first**; dub tracks after the EN VO lock, long only) → `video-motion` → `video-finish` → `video-checker`. For a long the planner names a real-client capture run before and after the writer.
+
+| Hop from | Artifact in | Artifact out | Skill / kit |
+|---|---|---|---|
+| writer | `brief.md` | `vo-lines-<lang>.json`; `publish.json` texts (titles, descriptions, chapter titles, hashtags) and cover hook words | Format rules, `docs/youtube.md` |
+| sound | VO lines | final clock `plates/vo-<lang>.json`, M&E and voice stems, `dub/<lang>/*-dub-<lang>.wav` | ElevenLabs VO, alignment |
+| motion | final clock | GameShort / GameLong props, plates, master | `overlays/CLAUDE.md` |
+| finish | master | upload mp4, EN SRT, covers, `cf.youtube check`; staging via `cf.publish --platform youtube` only on author ask | `docs/youtube.md` |
+
 ### Travel long (hybrid)
 
 Same agents. Planner names a phase scope (footage chapters + scripts + Remotion map beats). Author-gated phase scope overrides the default hop budget below.

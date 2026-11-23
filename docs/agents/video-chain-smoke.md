@@ -28,6 +28,32 @@ No render. Checks that `/produce` routing language maps asks → Format → chai
 | Skills / kit | author voice, Chatterbox or VO files, `overlays/CLAUDE.md`, `/remotion-best-practices` |
 | Not used | `/build-reel` Resolve timeline as the primary picture path |
 
+## Game-mechanics short
+
+**Ask:** "Сделай game-mechanics Short про зеркало в Duke Nukem 3D."
+
+| Step | Expected |
+|---|---|
+| Format | `game-mechanics-short` |
+| Chain | Game-mechanics (script-first; GameShort; looped picture) |
+| First launch | `video-planner` |
+| Planner → makers | `video-writer` → `video-sound` (EN VO first) → `video-motion` → `video-finish` → `video-checker` |
+| Skills / kit | `overlays/CLAUDE.md` (GameShort), `docs/youtube.md` |
+| Not used | dubs, chapters, `/build-reel` |
+
+## Game-mechanics long
+
+**Ask:** "Сделай длинное видео про то, как Duke Nukem 3D врёт игроку, с дубляжами."
+
+| Step | Expected |
+|---|---|
+| Format | `game-mechanics-long` |
+| Chain | Game-mechanics (script-first; GameLong) |
+| First launch | `video-planner` |
+| Planner → makers | real-client capture → `video-writer` → capture → `video-sound` (EN VO, then RU/UK/DE dubs after the lock) → `video-motion` → `video-finish` → `video-checker` |
+| Skills / kit | `overlays/CLAUDE.md` (GameLong), `docs/youtube.md` (SRT, chapters, covers, `cf.youtube check`) |
+| Not used | `cf.publish --platform youtube` without the author's ask |
+
 ## Ambiguous
 
 **Ask:** "Сделай видео про Лиссабон."
