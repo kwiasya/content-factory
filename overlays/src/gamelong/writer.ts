@@ -47,6 +47,8 @@ export type Overlay = {
   cues?: Record<string, CuePatch>;
   add_cues?: SrcCue[];
   diagrams?: SrcDiagram[];
+  /** Per writer diagram id: fields to change (a retime of `from`/`until`, a place) or `drop: true`, as for cues. */
+  diagram_patches?: Record<string, Record<string, unknown> & { drop?: boolean }>;
   /** Per quoted line id: fields to change (from, to, photo, waveform). */
   quotes?: Record<string, Partial<SrcQuote>>;
   /** The last chapter only: the video's end key in place of its last shot's `to` (e.g. a word end, to meet the mix). */
@@ -76,6 +78,7 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
   for (const o of overlays) {
     for (const id of Object.keys(o.shots ?? {})) if (!shotIds.has(id)) throw new Error(`gamelong overlay ${o.owner ?? "?"} ch${w.chapter}: no shot ${id}`);
     for (const id of Object.keys(o.cues ?? {})) if (!cueIds.has(id)) throw new Error(`gamelong overlay ${o.owner ?? "?"} ch${w.chapter}: no cue ${id}`);
+    for (const id of Object.keys(o.diagram_patches ?? {})) if (!(w.diagrams ?? []).some((d) => d.id === id)) throw new Error(`gamelong overlay ${o.owner ?? "?"} ch${w.chapter}: no writer diagram ${id}`);
   }
   const shots: SrcShot[] = w.shots.map((s) => {
     const patch = Object.assign({}, ...overlays.map((o) => o.shots?.[s.id] ?? {})) as Partial<SrcShot>;
@@ -131,7 +134,16 @@ export const fromWriter = (w: WriterChapter, overlays: Overlay[], last: boolean)
     shots,
     cues,
     quotes,
-    diagrams: [...(w.diagrams ?? []), ...overlays.flatMap((o) => o.diagrams ?? [])],
+    diagrams: [
+      ...(w.diagrams ?? []).flatMap((d) => {
+        const patch = Object.assign({}, ...overlays.map((o) => o.diagram_patches?.[d.id] ?? {})) as Record<string, unknown> & { drop?: boolean };
+        if (patch.drop) return [];
+        const { drop: _d, ...rest } = patch;
+        void _d;
+        return [{ ...d, ...rest } as SrcDiagram];
+      }),
+      ...overlays.flatMap((o) => o.diagrams ?? []),
+    ],
     noCaption: overlays.flatMap((o) => o.noCaption ?? []),
     flashes,
     plateDrawn,

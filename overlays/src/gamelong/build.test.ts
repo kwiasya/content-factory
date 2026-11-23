@@ -325,3 +325,12 @@ test("a flat image diagram keeps flat and its declared bottom passes the caption
   assert.equal(d.bottom, 820);
   assert.throws(() => buildLongProps({ ...base, chapters: [{ ...ch, diagrams: [{ ...ch.diagrams![0], bottom: undefined } as never] }], strictPlates: true }), /caption band/);
 });
+
+test("an overlay retimes or drops a writer diagram by id, and names only diagrams that exist", async () => {
+  const { fromWriter } = await import("./writer.ts");
+  const w = { schema: "duke-build-long/cues-v2" as const, chapter: 10, dip_in: null, shots: [{ id: "w1", from: "c10.l01", to: "c10.l03$", plate: null }], quotes: [], cues: [],
+    diagrams: [{ kind: "path" as const, id: "p1", from: "c10.l01", until: "c10.l02$", points: [[1, 2], [3, 4]] as [number, number][] }, { kind: "path" as const, id: "p2", from: "c10.l01", until: "c10.l02$", points: [[1, 2], [3, 4]] as [number, number][] }] };
+  const c = fromWriter(w, [{ schema: "gamelong-overlay/1", chapter: 10, owner: "MG", diagram_patches: { p1: { until: "c10.l02$-0.2" }, p2: { drop: true } } }], false);
+  assert.deepEqual(c.diagrams!.map((d) => [d.id, d.until]), [["p1", "c10.l02$-0.2"]]);
+  assert.throws(() => fromWriter(w, [{ schema: "gamelong-overlay/1", chapter: 10, diagram_patches: { nope: { drop: true } } }], false), /no writer diagram nope/);
+});
