@@ -274,8 +274,10 @@ def load(path: Path | str) -> dict:
     return doc
 
 
-def check_path(path: Path | str, library=None) -> Findings:
-    """Validate the episode at path; without a library, the series action library when it loads."""
+def check_path(path: Path | str, library=None, faces_manifest: Path | None = None) -> Findings:
+    """Validate the episode at path; without a library, the series action library when it loads. Face keys are
+    checked against the drawn decals of ``faces_manifest`` (the series ``faces/manifest.json`` by default); a
+    manifest that does not load leaves a warning instead."""
     if library is None:
         from cf.rbx.actions import load_library
 
@@ -283,7 +285,19 @@ def check_path(path: Path | str, library=None) -> Findings:
             library = load_library()
         except (OSError, ValueError):
             library = None
-    return validate(load(path), library=library)
+    if faces_manifest is None:
+        from cf.rbx import series_root
+
+        faces_manifest = series_root() / "faces" / "manifest.json"
+    try:
+        doc = json.loads(Path(faces_manifest).read_text(encoding="utf-8"))
+        faces = {face["key"]: Path(faces_manifest).parent / face["file"] for face in doc["faces"]}
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        found = validate(load(path), library=library)
+        found.warnings.append(f"faces manifest {faces_manifest} could not be read ({e}); face keys are not checked "
+                              f"against drawn decals")
+        return found
+    return validate(load(path), library=library, faces=faces)
 
 
 def _int(x: Any) -> bool:
@@ -358,6 +372,7 @@ class _Check:
         self.fmt: str | None = None
         self.compilation = False
         self.fps: int | None = None
+        self.faces: dict | None = None
 
     def bad(self, where: str, msg: str) -> None:
         self.f.problems.append(f"{where}: {msg}" if where else msg)
@@ -486,15 +501,17 @@ class _Check:
             self.enum(d, "spot", BODY_SPOTS, where)
 
 
-def validate(doc: dict, library=None) -> Findings:
+def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
     last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
     one-shot playing, no blend into a later clip or settle loop (plan.settled_segments), no loop outside
     plan.CALM_CLIPS (a face_xcu plays its fidget as the calm idle, plan.steady_entry), no strong-face take pop, no
     impulse (a punch_in only for its snap and FROZEN_MAX_F frames of its hold) and no camera push (a drift does not
-    count). A shot without cast but with an insert, set_state or impulse passes."""
+    count). A shot without cast but with an insert, set_state or impulse passes. With ``faces`` (face key to decal
+    path, the faces manifest) a face key whose decal is not drawn is a problem."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
+    c.faces = faces
     if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
         return c.f
     if "schema" in doc and doc["schema"] not in SCHEMA_VERSIONS:
@@ -1050,7 +1067,9 @@ def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
         return
     for k, face in enumerate(faces):
         if c.obj(face, f"{where} faces[{k}]", FACE_ENTRY_KEYS):
-            c.enum(face, "key", FACE_KEYS + FACE_VARIANTS, f"{where} faces[{k}]")
+            known = c.enum(face, "key", FACE_KEYS + FACE_VARIANTS, f"{where} faces[{k}]")
+            if known and c.faces is not None and not (face["key"] in c.faces and c.faces[face["key"]].is_file()):
+                c.bad(f"{where} faces[{k}]", f"face {face['key']!r} has no drawn decal in the faces manifest")
     c.keyed(faces, f"{where} faces", frames, first_zero=True, label="face key")
 
 

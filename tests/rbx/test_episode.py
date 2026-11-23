@@ -239,7 +239,7 @@ def test_cli(tmp_path, capsys, doc, monkeypatch):
     monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
     assert cli.main(["validate", str(SAMPLE)]) == 0
     out = capsys.readouterr().out
-    assert "WARN timing not checked" in out and "0 problems, 1 warnings" in out
+    assert "WARN timing not checked" in out and "WARN faces manifest" in out and "0 problems, 2 warnings" in out
     doc["shots"][0]["camera"] = "drone"
     (tmp_path / "episode.json").write_text(json.dumps(doc), encoding="utf-8")
     assert cli.main(["validate", str(tmp_path)]) == 1
@@ -700,7 +700,8 @@ def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc, pac
 def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch, pacing_tokens):
     monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
     assert cli.main(["validate", str(KEEP_AWAY)]) == 0
-    assert "0 problems, 1 warnings" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "WARN faces manifest" in out and "0 problems, 2 warnings" in out
 
 
 def test_schema_registry_covers_both_versions():
@@ -1286,3 +1287,47 @@ def test_a_fidget_in_a_face_xcu_plays_as_the_calm_idle_and_does_not_count_as_mot
     assert motion_warnings(doc, library) == []
     shot["camera"] = "face_xcu"
     assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 50 frames (0-49)"]
+
+
+def _decals(doc, folder, skip=()):
+    keys = {face["key"] for shot in doc["shots"] for entry in shot["cast"] for face in entry.get("faces", ())}
+    folder.mkdir(exist_ok=True)
+    faces = []
+    for key in sorted(keys - set(skip)):
+        (folder / f"{key}.png").write_bytes(b"png")
+        faces.append({"key": key, "file": f"{key}.png"})
+    manifest = folder / "manifest.json"
+    manifest.write_text(json.dumps({"faces": faces}))
+    return manifest
+
+
+def _wink(doc):
+    entry = doc["shots"][1]["cast"][0]
+    entry["faces"] = [{"key": "neutral", "at": 0}, {"key": "wink", "at": 10}]
+    return f"{_where_of(doc['shots'][1])} cast[0] big_bro faces[1]"
+
+
+def test_a_face_key_without_a_drawn_decal_is_a_problem_when_the_faces_manifest_loads(long_doc, tmp_path):
+    where = _wink(long_doc)
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(long_doc))
+    manifest = _decals(long_doc, tmp_path / "faces", skip={"wink"})
+    found = ep.check_path(path, library=_library(), faces_manifest=manifest)
+    assert f"{where}: face 'wink' has no drawn decal in the faces manifest" in found.problems
+    (tmp_path / "faces" / "wink.png").write_bytes(b"png")
+    _decals(long_doc, tmp_path / "faces")
+    found = ep.check_path(path, library=_library(), faces_manifest=manifest)
+    assert not any("drawn decal" in p for p in found.problems)
+    (tmp_path / "faces" / "wink.png").unlink()
+    assert f"{where}: face 'wink' has no drawn decal in the faces manifest" in ep.check_path(
+        path, library=_library(), faces_manifest=manifest).problems
+
+
+def test_a_faces_manifest_that_does_not_load_leaves_a_warning_instead_of_face_checks(long_doc, tmp_path):
+    _wink(long_doc)
+    path = tmp_path / "episode.json"
+    path.write_text(json.dumps(long_doc))
+    missing = tmp_path / "faces" / "manifest.json"
+    found = ep.check_path(path, library=_library(), faces_manifest=missing)
+    assert not any("drawn decal" in p for p in found.problems)
+    assert any(w.startswith(f"faces manifest {missing} could not be read") for w in found.warnings)
