@@ -403,7 +403,7 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       const sh = shotOf(F(dd.from));
       if (!sh || F(dd.until) >= sh.to_f) throw new Error(`${w}: runs across a cut (${dd.from}–${dd.until} s)`);
       const low = diagramBottom(dd, x.tokens.timelineSub);
-      if (low > bandTop) band.push(`${w}: reaches y ${Math.round(low)}, into the caption band (keep it above y ${bandTop})`);
+      if (low > bandTop && x.showCaptions !== false) band.push(`${w}: reaches y ${Math.round(low)}, into the caption band (keep it above y ${bandTop})`);
     }
   }
   if (band.length && x.strictPlates !== false) throw new Error(`gamelong caption band: ${band.join(" || ")}`);

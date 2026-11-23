@@ -217,6 +217,8 @@ test("v3: diagrams keep out of the caption band; plain black over 1 s is reporte
   const ch = ch3();
   ch[2].diagrams = [{ kind: "path", id: "low", from: "c07.l02", until: "c07.l02$", points: [[100, 500], [400, 905]] }];
   assert.throws(() => b3({ chapters: ch, strictPlates: true, plate: () => null }), /caption band/);
+  // no captions drawn: the band is free, the path may reach into it
+  assert.ok(b3({ chapters: ch, strictPlates: true, plate: () => null, showCaptions: false }).props.diagrams.some((d) => d.id === "low"));
   const { warnings } = b3({ plate: () => null });
   assert.ok(warnings.some((w) => /^black: frames/.test(w)));
 });
