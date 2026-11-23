@@ -359,14 +359,15 @@ def inputs(path: Path, mix: Path | None = None, sheet: Path | None = None,
             for k, v in found.items()}
 
 
-def _validate(path: Path) -> dict:
+def validation(path: Path) -> dict:
+    """``python -m cf.rbx validate`` on the episode: its problems fail the gate; its warnings, heuristics such
+    as the motion warnings, are counted and listed but pass, since the pixel motion criteria gate the picture."""
     from cf.rbx import timing
 
     f = episode_mod.check_path(path)
-    if not f.problems:
-        f.warnings += timing.check_timing(episode_mod.load(path))
-    lines = [*f.problems, *(f"WARN {w}" for w in f.warnings)]
-    return {"value": {"problems": len(f.problems), "warnings": len(f.warnings)}, "pass": not lines,
+    warnings = [*f.warnings, *([] if f.problems else timing.check_timing(episode_mod.load(path)))]
+    lines = [*f.problems, *(f"WARN {w}" for w in warnings)]
+    return {"value": {"problems": len(f.problems), "warnings": len(warnings)}, "pass": not f.problems,
             "lines": lines}
 
 
@@ -390,7 +391,7 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
            "fps": {"value": fps, "expected": 30, "pass": fps == 30},
            **picture(c2, measured)}
     if ep:
-        pic = {"validate": _validate(episode_path), **pic, **shots(ep)}
+        pic = {"validate": validation(episode_path), **pic, **shots(ep)}
     audio = mix or video
     samples = _mono(audio)
     snd: dict = {}

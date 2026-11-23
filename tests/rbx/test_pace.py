@@ -195,3 +195,17 @@ def test_cli_pace_measures_the_latest_cut_of_a_video_folder_and_fails_what_misse
     assert "lufs" in snd and "true_peak_db" in snd
     assert "motion_share" in report["failed"] and report["pass"] is False
     assert "FAIL motion_share" in capsys.readouterr().out
+
+
+def test_validate_problems_fail_the_gate_and_warnings_are_counted_as_info(tmp_path, monkeypatch):
+    from cf.rbx import episode, timing
+
+    found = episode.Findings(problems=[], warnings=["shots[2] s03: one-shot frozen 20 frames"])
+    monkeypatch.setattr(episode, "check_path", lambda path: found)
+    monkeypatch.setattr(timing, "check_timing", lambda doc: [])
+    monkeypatch.setattr(episode, "load", lambda path: {})
+    out = pace.validation(tmp_path / "episode.json")
+    assert out["value"] == {"problems": 0, "warnings": 1} and out["pass"] is True
+    assert out["lines"] == ["WARN shots[2] s03: one-shot frozen 20 frames"]
+    found.problems.append("shots[0]: missing field 'id'")
+    assert pace.validation(tmp_path / "episode.json")["pass"] is False
