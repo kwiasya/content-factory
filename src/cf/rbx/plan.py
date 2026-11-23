@@ -315,7 +315,7 @@ def idle_layer(entry: dict, segments: list[dict], frames: int, fps: int, seed: i
     every 42–68 frames (at 30 fps), in a close-up only a quarter as far (``GLANCE_SCALE``); a held end pose or a pose (``held_weights``, given the ``library``) sways
     too but does not glance. The sway eases in and out over ``SWAY_EASE_F`` frames. Amplitudes scale with the
     camera (``CAMERA_SCALE``) so the layer reads in a wide. ``"idle": false`` on the entry turns all of this off. A switch to a strong face
-    (``STRONG_FACES``) after frame 0 throws the head and chest back over four frames (30 fps) either way.
+    (``STRONG_FACES``) after frame 0 throws the head and chest back over 2 frames, holds them for 2 and eases them home over 5 (``POP``, 9 frames at 30 fps) either way.
     """
     rng = random.Random(seed)
     scale = fps / 30
