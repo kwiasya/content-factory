@@ -968,6 +968,10 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
     for f in range(1, frames):
         if track and track[f] != track[f - 1]:
             moving[f - 1] = moving[f] = True
+    for impulse in shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else []):
+        if impulse["kind"] == "punch_in":
+            for f in range(impulse["at"], frames):
+                moving[f] = True
     pop = round(len(POP) * fps / FPS[0])
     for k, entry in enumerate(shot["cast"]):
         path = entry.get("path")

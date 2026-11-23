@@ -21,16 +21,14 @@ def test_a_shot_without_moves_or_impulses_keeps_a_locked_camera():
 
 
 @pytest.mark.parametrize("fps", [30, 60])
-def test_a_punch_in_reaches_1_3_to_1_4_in_3_frames_holds_and_eases_out(fps):
+def test_a_punch_in_reaches_1_3_to_1_4_in_3_frames_and_holds_to_the_cut(fps):
     step = fps // 30
     track = camera_track(_shot(frames=60 * step, impulses=[{"kind": "punch_in", "at": 10 * step}]), fps,
                          lens=54.0, aspect=16 / 9)
     assert _zoom(track, 10 * step - 1) == 1.0
     assert 1.0 < _zoom(track, 11 * step) < _zoom(track, 13 * step)
     assert 1.3 <= _zoom(track, 13 * step) <= 1.4
-    assert _zoom(track, 20 * step) == _zoom(track, 13 * step)
-    assert _zoom(track, 40 * step) == 1.0
-    assert all(_zoom(track, f) >= _zoom(track, f + 1) for f in range(13 * step, 40 * step))
+    assert all(_zoom(track, f) == _zoom(track, 13 * step) for f in range(13 * step, 60 * step))
 
 
 def test_a_whip_swings_the_camera_away_and_back_within_6_frames():

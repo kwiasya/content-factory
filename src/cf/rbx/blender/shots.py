@@ -78,7 +78,7 @@ _IMPULSE_SAMPLES = {
     "snap_zoom": ((0.0, 0.0, 1.24), (0.0, 0.0, 1.18), (0.0, 0.0, 1.08), _REST),
 }
 PUNCH_ZOOM = 1.35
-PUNCH_F = (3, 12, 6)
+PUNCH_F = 3
 WHIP_DEG = 6.0
 WHIP_F = 4
 WHIP_OVERSHOOT = 0.2
@@ -141,13 +141,7 @@ def _impulse_value(impulse: dict, f: int, frames: int, fps: int, step: int, shor
     if kind in _IMPULSE_SAMPLES:
         return (*short.get(f, _REST), 0.0, 0.0)
     if kind == "punch_in":
-        rise, hold, fall = PUNCH_F
-        if u < rise:
-            k = 1.0 - (1.0 - u / rise) ** 2
-        elif u < rise + hold:
-            k = 1.0
-        else:
-            k = 1.0 - _ease((u - rise - hold) / fall)
+        k = 1.0 - (1.0 - u / PUNCH_F) ** 2 if u < PUNCH_F else 1.0
         return (0.0, 0.0, 1.0 + (PUNCH_ZOOM - 1.0) * k, 0.0, 0.0)
     if kind == "whip":
         if u < WHIP_F:
@@ -170,7 +164,7 @@ def camera_track(shot: dict, fps: int, *, lens: float, aspect: float) -> dict:
     while it pans DRIFT_PAN_SHARE of the way the zoom leaves before the frame edge would pass its first frame's edge
     (lens and aspect, the picture width over height, give that edge), so it never shows more of the room than
     frame 0. ``impulses`` (or the single ``impulse``) add on top: shake and snap_zoom (impulse_offsets), punch_in
-    to PUNCH_ZOOM in PUNCH_F[0] frames at 30 fps, held PUNCH_F[1] and eased out over PUNCH_F[2], whip WHIP_DEG
+    to PUNCH_ZOOM in PUNCH_F frames at 30 fps, held to the cut, whip WHIP_DEG
     out and back over WHIP_F frames, push to PUSH_ZOOM from its frame to the cut. Impulse zooms multiply,
     offsets and turns add.
     """

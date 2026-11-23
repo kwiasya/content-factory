@@ -4,6 +4,7 @@ import style from "../../../formats/roblox-family-long/style.json";
 import family from "../../../formats/roblox-family/style.json";
 import { loadFonts } from "../rbxshort/fonts";
 import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "../rbxshort/inserts";
+import { povCardStrength } from "./card.mjs";
 import type { Insert } from "../rbxshort/types";
 
 type Card = { text: string; at: number; frames: number };
@@ -22,6 +23,7 @@ const { canvas, chapter_card: card, pov_card: pov, fonts } = style;
 const cardFont = fonts[card.font as "card"];
 const emojiFont = fonts[card.emoji_font as "emoji"];
 const frameAsset = (frame: number, ext: string) => `frames/${frame}${ext}`;
+const POV_FADE_F = 5;
 
 const ChapterCard = ({ text }: { text: string }) => {
   const content = text.trim();
@@ -42,16 +44,17 @@ const ChapterCard = ({ text }: { text: string }) => {
   );
 };
 
-const PovCard = ({ text }: { text: string }) => {
+const PovCard = ({ text, offset, frames }: { text: string; offset: number; frames: number }) => {
   const content = text.trim();
   const emoji = pov.emoji.find((glyph) => content.endsWith(glyph));
   const font = fonts[pov.font as "card"];
   const emojiFamily = fonts[pov.emoji_font as "emoji"].family;
-  const blur = `blur(${pov.still_blur_px}px)`;
+  const strength = povCardStrength(offset, frames, POV_FADE_F);
+  const blur = `blur(${pov.still_blur_px * strength}px)`;
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{
-        background: `rgba(0, 0, 0, ${pov.still_dim})`, backdropFilter: blur, WebkitBackdropFilter: blur,
+        background: `rgba(0, 0, 0, ${pov.still_dim * strength})`, backdropFilter: blur, WebkitBackdropFilter: blur,
       }} />
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
         <div style={{
@@ -106,7 +109,7 @@ const RbxLong = ({ cards, pov_cards: povCards = [], inserts, frame_ext, staged }
       {staged && <Img src={staticFile(frameAsset(frame, frame_ext))} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
       {inserts.filter(visible).map((insert, i) => <PictureInsert key={i} insert={insert} frame={frame} ext={frame_ext} />)}
       {cards.filter(visible).map((c) => <ChapterCard key={c.at} text={c.text} />)}
-      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} />)}
+      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} offset={frame - c.at} frames={c.frames} />)}
     </AbsoluteFill>
   );
 };
