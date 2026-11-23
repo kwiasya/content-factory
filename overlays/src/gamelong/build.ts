@@ -432,6 +432,32 @@ export const buildLongProps = (x: BuildLongInput): BuildResult => {
       if (!sh || F(dd.until) >= sh.to_f) throw new Error(`${w}: runs across a cut (${dd.from}–${dd.until} s)`);
       dd.shot = sh.id;
       if (d.fixed) dd.fixed = true;
+      if ((d.kind === "image" || d.kind === "pulse") && d.anchor && (dd.kind === "image" || dd.kind === "pulse")) {
+        // The layer rides a point of its shot: keyed per frame over its life (x, y stay the offset from the point).
+        const name = d.anchor;
+        const key = `${sh.id}/${name}`;
+        const own = srcShots.get(sh.id)?.anchors?.[name] ?? null;
+        const rows = own ? null : rowsOf(sh.id);
+        if (!own && !rows?.[0]?.points[name]) throw new Error(`${w}: shot ${sh.id} has no anchor "${name}"`);
+        const m = new Map<number, [number, number, number]>();
+        const prev = anchors[key];
+        if (prev && "keys" in prev) for (const k of prev.keys) m.set(k[0], k);
+        for (let f = F(dd.from); f <= Math.min(F(dd.until), sh.to_f - 1); f++) {
+          let p: { x: number; y: number };
+          if (own) p = sh.move ? onScreen(own, moveAt(sh.move, f)) : own;
+          else {
+            const row = rows![sh.plate?.kind === "video" ? plateFrame(sh, f) : 0];
+            const pt = row?.points[name];
+            if (!pt || pt.ok === false) throw new Error(`${w}: point "${name}" is missing or behind the camera on plate frame ${plateFrame(sh, f)} of ${sh.id}`);
+            const sp = (row as AnchorRow & { space?: [number, number] }).space;
+            const k = sp ? 1920 / sp[0] : 1;
+            p = sh.move ? onScreen({ x: pt.x * k, y: pt.y * k }, moveAt(sh.move, f)) : { x: pt.x * k, y: pt.y * k };
+          }
+          m.set(f, [f, Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]);
+        }
+        if (!(prev && "x" in prev)) anchors[key] = { keys: [...m.values()].sort((u, v) => u[0] - v[0]) };
+        dd.anchor = key;
+      }
       const low = diagramBottom(dd, x.tokens.timelineSub);
       if (low > bandTop && x.showCaptions !== false) band.push(`${w}: reaches y ${Math.round(low)}, into the caption band (keep it above y ${bandTop})`);
     }

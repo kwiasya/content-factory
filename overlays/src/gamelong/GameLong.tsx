@@ -1579,7 +1579,9 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
           <AbsoluteFill style={{ opacity: 1 - card }}>
             {p.diagrams.map((d) => {
               if (!(t >= d.from - 0.1 && t <= d.until + 1)) return null;
-              const view = <DiagramView key={d.id} t={t} d={d} lang={p.lang} texts={layout.texts} />;
+              const ridden = (d.kind === "image" || d.kind === "pulse") && d.anchor ? anchorAt(p.anchors[d.anchor], d.anchor, frame) : null;
+              const dv = ridden && (d.kind === "image" || d.kind === "pulse") ? { ...d, x: ridden.x + d.x, y: ridden.y + d.y } : d;
+              const view = <DiagramView key={d.id} t={t} d={dv} lang={p.lang} texts={layout.texts} />;
               // On a shot with a camera move the diagram rides it (registered to the plate), unless it is fixed.
               const cam = diagramCam(p.shots, d, frame);
               return cam ? <AbsoluteFill key={d.id} style={camCss(cam, W, H)}>{view}</AbsoluteFill> : view;

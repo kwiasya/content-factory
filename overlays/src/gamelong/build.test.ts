@@ -470,3 +470,25 @@ test("a card over a moving trick-map plate lights the pin where the camera has p
   assert.ok(c.pinAt && Math.abs(c.pinAt.x - exp.x) < 0.01 && Math.abs(c.pinAt.y - exp.y) < 0.01);
   assert.ok(Math.abs(c.pinAt.x - 960) < 0.01, "the camera centred the pin");
 });
+
+test("an image or pulse diagram with an anchor rides the plate's per-frame point; x, y are the offset from it", () => {
+  const ch = structuredClone(fixtureChapters);
+  ch[1].shots[0] = { id: "c11s01", from: "c11.l01", plate: "plates/shots/c11s01.mp4" };
+  const sh = buildLongProps(base).props.shots[2];
+  const L = sh.to_f - sh.from_f;
+  const rows = Array.from({ length: L }, (_, i) => ({ frame: i, space: [3840, 2160], points: { CAM: { x: 2 * i, y: 100 } } }));
+  ch[1].diagrams = [
+    { kind: "image", id: "skull", from: "c11.l01", until: "c11.l01$", src: "i.png", x: 10, y: -20, h: 60, anchor: "CAM" },
+    { kind: "pulse", id: "dot", from: "c11.l01", until: "c11.l01$", x: 0, y: 0, anchor: "CAM" },
+  ];
+  const { props } = buildLongProps({ ...base, chapters: ch, plate: () => ({ src: "x.mp4", kind: "video", frames: L }), anchorRows: () => rows });
+  for (const id of ["skull", "dot"]) {
+    const d = props.diagrams.find((x) => x.id === id)!;
+    assert.ok((d.kind === "image" || d.kind === "pulse") && d.anchor === "c11s01/CAM");
+  }
+  const a = props.anchors["c11s01/CAM"];
+  assert.ok("keys" in a && a.keys.length > 10);
+  if ("keys" in a) for (const k of a.keys) assert.deepEqual(k, [k[0], k[0] - sh.from_f, 50]);
+  ch[1].diagrams = [{ kind: "image", id: "bad", from: "c11.l01", until: "c11.l01$", src: "i.png", x: 0, y: 0, h: 60, anchor: "NOPE" }];
+  assert.throws(() => buildLongProps({ ...base, chapters: ch, plate: () => ({ src: "x.mp4", kind: "video", frames: L }), anchorRows: () => rows }), /NOPE/);
+});
