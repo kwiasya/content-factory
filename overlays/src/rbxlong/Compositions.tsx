@@ -84,7 +84,8 @@ const PictureInsert = ({ insert, frame, ext }: { insert: LongInsert; frame: numb
       const scaleY = canvas.height / family.layout.picture.h;
       const scaleX = insert.type === "day_night" ? canvas.width / family.layout.picture.w : scaleY;
       const [dx, dy, scale, deg] = insert.motion?.[offset] ?? [0, 0, 1, 0];
-      const edge = insert.motion ? INSERT_OVERSCAN_PX : 0;
+      const reach = (canvas.width + 2 * INSERT_OVERSCAN_PX) / Math.min(1, scale);
+      const edge = insert.motion ? (reach - canvas.width) / 2 : 0;
       const picture = (
         <div style={{
           position: "absolute", width: (canvas.width + 2 * edge) / scaleX,

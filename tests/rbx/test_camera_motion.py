@@ -192,5 +192,16 @@ def test_a_phone_stays_inside_the_frame_under_a_punch_in_a_shake_and_a_push():
     motion = insert_motion(shot, 0, 60, 30, phone=PHONE_BODY)
     for m in motion:
         assert all(0 <= x <= 1920 and 0 <= y <= 1080 for x, y in _screen_corners(m, PHONE_BODY)), m
-    assert max(m[2] for m in motion) >= 1.05
     assert len({m[:2] for m in motion[12:16]}) > 1
+
+
+def test_a_punch_in_inside_a_phone_insert_reads_and_the_hand_keeps_floating_through_the_hold():
+    shot = _insert_shot(frames=42, impulses=[{"kind": "punch_in", "at": 2}, {"kind": "push", "at": 16}])
+    motion = insert_motion(shot, 0, 42, 30, phone=PHONE_BODY)
+    for m in motion:
+        assert all(0 <= x <= 1920 and 0 <= y <= 1080 for x, y in _screen_corners(m, PHONE_BODY)), m
+    scales = [m[2] for m in motion]
+    assert scales[5] / scales[2] >= 1.2
+    assert scales[2] < scales[3] < scales[5]
+    held = [m[1] for m in motion[6:30]]
+    assert max(held) - min(held) >= 3

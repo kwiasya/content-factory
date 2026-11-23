@@ -217,9 +217,9 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
     INSERT_FLOAT_DEG, amplitudes and periods in seconds, phases seeded by the shot id and ``at``), a push to
     INSERT_PUSH over the insert, and the shot's impulses (camera_track without its drift or push) on top: zoom
     multiplies the scale, metres and radians turn into pixels by INSERT_PX_PER_M and INSERT_PX_PER_RAD. The insert
-    turns and scales about the canvas centre, where the phone sits; the scale is capped and the offsets clamped so
-    the turned phone (``phone``, its body's width and height in canvas pixels) stays INSERT_ROOM_PX inside the
-    canvas on every frame."""
+    turns and scales about the canvas centre, where the phone sits. When that path would take the turned phone
+    (``phone``, its body's width and height in canvas pixels) closer than INSERT_ROOM_PX to the canvas edge, the
+    whole insert rests smaller by one factor, so a punch_in keeps its full snap and the float keeps moving."""
     rng = random.Random(zlib.crc32(f"{shot['id']}:{at}".encode()))
     phases = [rng.uniform(0.0, 2.0 * math.pi) for _ in range(5)]
     track = camera_track(dict(shot, camera_move="none"), fps, lens=35.0, aspect=16 / 9)
@@ -228,7 +228,8 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
         return sum(a * math.sin(2.0 * math.pi * f / (period * fps) + p)
                    for (a, period), p in zip(waves, phase))
 
-    out = []
+    path, rest = [], 1.0
+    half_w, half_h = INSERT_CANVAS[0] / 2 - INSERT_ROOM_PX, INSERT_CANVAS[1] / 2 - INSERT_ROOM_PX
     for k in range(frames):
         right, up, zoom, yaw, pitch = track.get(at + k, _STILL)
         dx = wave(INSERT_FLOAT_PX, k, phases[0:2]) + right * INSERT_PX_PER_M - yaw * INSERT_PX_PER_RAD
@@ -238,12 +239,9 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
         turn = math.radians(abs(deg))
         ex = phone[0] / 2 * math.cos(turn) + phone[1] / 2 * math.sin(turn)
         ey = phone[0] / 2 * math.sin(turn) + phone[1] / 2 * math.cos(turn)
-        half_w, half_h = INSERT_CANVAS[0] / 2 - INSERT_ROOM_PX, INSERT_CANVAS[1] / 2 - INSERT_ROOM_PX
-        scale = min(scale, half_w / ex, half_h / ey)
-        dx = max(-(half_w - scale * ex), min(half_w - scale * ex, dx))
-        dy = max(-(half_h - scale * ey), min(half_h - scale * ey, dy))
-        out.append((round(dx, 2), round(dy, 2), round(scale, 4), round(deg, 3)))
-    return out
+        rest = min(rest, (half_w - abs(dx)) / (scale * ex), (half_h - abs(dy)) / (scale * ey))
+        path.append((dx, dy, scale, deg))
+    return [(round(dx, 2), round(dy, 2), round(scale * rest, 4), round(deg, 3)) for dx, dy, scale, deg in path]
 
 
 def cast_roles(shot: dict) -> dict:
