@@ -26,11 +26,13 @@ CAMERA_FRAMING = {
     "doorway": ((0.38, -3.25, 0.12), 42),
     "medium": ((0.5, -2.1, 0.05), 40),
 }
+MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
 TWO_SHOT_LENS = 32
 TWO_SHOT_MARGIN = 0.7
 TWO_SHOT_BODY_M = 0.35
-TWO_SHOT_ABOVE_M = 0.8
+TWO_SHOT_ABOVE_M = 0.45
+TWO_SHOT_ZOOM_ABOVE_M = 0.8
 TWO_SHOT_BELOW_M = 0.6
 
 FACE_LIFT_M = 0.3
@@ -162,6 +164,12 @@ def _impulse_value(impulse: dict, f: int, frames: int, fps: int, step: int, shor
     return (0.0, 0.0, 1.0 + (PUSH_ZOOM - 1.0) * _ease((f - at) / span), 0.0, 0.0)
 
 
+def zooms_in(shot: dict) -> bool:
+    """Whether a shot's camera closes in on its subject: a punch_in or push impulse, or camera_move push."""
+    impulses = shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else [])
+    return shot.get("camera_move") == "push" or any(i.get("kind") in ("punch_in", "push") for i in impulses)
+
+
 def camera_track(shot: dict, fps: int, *, lens: float, aspect: float) -> dict:
     """The camera's move over a shot: ``{local frame: (right, up, zoom, yaw, pitch)}`` for every frame, or ``{}``
     for a locked camera. Right and up are metres along the camera's axes, zoom multiplies the lens, yaw and pitch
@@ -271,9 +279,10 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     frontal, and takes the head's look line when the face pitches below DOWN_PITCH or the
     head looks more than BODY_TURN_DEG away from the body, back over the shoulder;
     it only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
-    so a face looking down hard is still seen from the front; medium aims MEDIUM_LIFT_M above
-    the head bone, so a punch_in keeps the whole head; two_shot frames the subject and the partner (_two_shot), aspect being the
-    picture width over height. Without
+    so a face looking down hard is still seen from the front; medium aims MEDIUM_DROP_M below
+    the head bone, or MEDIUM_LIFT_M above it when the shot zooms_in, so a punch_in keeps the whole head;
+    two_shot frames the subject and the partner (_two_shot) with TWO_SHOT_ABOVE_M over the taller head, or
+    TWO_SHOT_ZOOM_ABOVE_M when the shot zooms_in, aspect being the picture width over height. Without
     one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
     """
@@ -286,7 +295,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     subject = shot.get("subject")
     if preset == "two_shot":
         return _two_shot(heads[subject], heads[shot["partner"]], facings[subject], facings[shot["partner"]],
-                         max(ROLE_SCALE[roles[subject]], ROLE_SCALE[roles[shot["partner"]]]), origin, aspect)
+                         max(ROLE_SCALE[roles[subject]], ROLE_SCALE[roles[shot["partner"]]]), origin, aspect,
+                         TWO_SHOT_ZOOM_ABOVE_M if zooms_in(shot) else TWO_SHOT_ABOVE_M)
     if preset == "ots":
         return _ots(heads[shot["over"]], heads[subject], ROLE_SCALE[roles[shot["over"]]],
                     ROLE_SCALE[roles[subject]])
@@ -305,7 +315,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
         if preset == "face_xcu":
             target = faces[subject] if faces else face_point(head, distance_scale)
         elif preset == "medium":
-            target = (head[0], head[1], head[2] + MEDIUM_LIFT_M * distance_scale)
+            lift = MEDIUM_LIFT_M if zooms_in(shot) else -MEDIUM_DROP_M
+            target = (head[0], head[1], head[2] + lift * distance_scale)
         else:
             target = (head[0], head[1], origin[2] + (head[2] - origin[2]) * BODY_AIM)
     if target is None:
@@ -339,10 +350,11 @@ def _ots(over, subject, scale, subject_scale):
     return {"location": location, "target": subject_face, "lens": CAMERA_FRAMING["ots"][1]}
 
 
-def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect):
+def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect, above):
     """Look at the pair across the line between their heads, from the side they face (from the room centre
     when they face each other or away), far enough back that both heads with TWO_SHOT_BODY_M either side,
-    TWO_SHOT_ABOVE_M above and TWO_SHOT_BELOW_M below the lower one fill TWO_SHOT_MARGIN of the frame."""
+    ``above`` metres over the taller and TWO_SHOT_BELOW_M below the lower one fill TWO_SHOT_MARGIN of the
+    frame."""
     line = _flat_unit(_sub(b, a))
     across = (-line[1], line[0], 0.0)
     looks = [(-math.sin(math.radians(h)), math.cos(math.radians(h))) for h in (facing_a, facing_b)]
@@ -351,7 +363,7 @@ def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect):
     toward = facing if abs(facing) > 0.2 else sum(x * y for x, y in zip(_sub(origin, centre)[:2], across[:2]))
     if toward < 0:
         across = _mul(across, -1.0)
-    top, low = max(a[2], b[2]) + TWO_SHOT_ABOVE_M * scale, min(a[2], b[2]) - TWO_SHOT_BELOW_M * scale
+    top, low = max(a[2], b[2]) + above * scale, min(a[2], b[2]) - TWO_SHOT_BELOW_M * scale
     target = (centre[0], centre[1], (top + low) / 2)
     tan_h = HALF_SENSOR_MM / TWO_SHOT_LENS * TWO_SHOT_MARGIN
     half_w = math.dist(a[:2], b[:2]) / 2 + TWO_SHOT_BODY_M * scale

@@ -490,8 +490,9 @@ def validate(doc: dict, library=None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
     last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
     one-shot playing, no blend into a later clip or settle loop (plan.settled_segments), no loop outside
-    plan.CALM_CLIPS, no strong-face take pop, no impulse and no
-    camera push (a drift does not count). A shot without cast but with an insert, set_state or impulse passes."""
+    plan.CALM_CLIPS, no strong-face take pop, no impulse (a punch_in only for its snap and FROZEN_MAX_F frames of
+    its hold) and no camera push (a drift does not count). A shot without cast but with an insert, set_state or
+    impulse passes."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
     if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
@@ -847,12 +848,16 @@ def _impulses(c: _Check, shot: dict, s: _Shot) -> None:
     if len(items) > MAX_IMPULSES:
         c.bad(s.where, f"impulses holds {len(items)}; give at most {MAX_IMPULSES}")
     gap = IMPULSE_GAP_F * (c.fps or FPS[0]) // FPS[0]
-    last = None
+    last = punch = None
     for k, imp in enumerate(items):
         w = f"{s.where} impulses[{k}]"
         if not (c.obj(imp, w, IMPULSE_KEYS) and c.frame(imp, "at", w, s.frames)):
             continue
         c.enum(imp, "kind", IMPULSES, w)
+        if imp.get("kind") == "punch_in":
+            if punch is not None:
+                c.bad(w, f"a second punch_in would stack on the one at {punch}; give one punch_in per shot")
+            punch = imp["at"]
         if last is not None and imp["at"] < last + gap:
             c.bad(w, f"at {imp['at']} must come {gap} frames or more after the previous impulse's {last}")
         last = imp["at"]
@@ -955,7 +960,7 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
 
 
 def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
-    from cf.rbx.blender.shots import camera_track
+    from cf.rbx.blender.shots import PUNCH_F, camera_track
     from cf.rbx.plan import (BLEND_FRAMES, CALM_CLIPS, POP, STRONG_FACES, clip_segments, settle_clip,
                              settled_segments)
 
@@ -971,7 +976,8 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
             moving[f - 1] = moving[f] = True
     for impulse in shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else []):
         if impulse["kind"] == "punch_in":
-            for f in range(impulse["at"], frames):
+            hold = round((PUNCH_F + FROZEN_MAX_F) * fps / FPS[0])
+            for f in range(impulse["at"], min(frames, impulse["at"] + hold)):
                 moving[f] = True
     pop = round(len(POP) * fps / FPS[0])
     for k, entry in enumerate(shot["cast"]):

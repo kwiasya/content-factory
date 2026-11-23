@@ -1262,3 +1262,17 @@ def test_a_one_shot_that_settles_into_a_lively_loop_moves_for_the_rest_of_the_sh
     assert motion_warnings(doc, library) == [
         "shots[1] s002 cast[0] big_bro: clip 'floor_sit' freezes on its last frame for 30 frames (20-49)",
         "shots[1] s002: no cast member moves for 30 frames (20-49)"]
+
+
+def test_a_shot_takes_one_punch_in_because_punch_ins_hold_and_would_stack(long_doc):
+    shot = long_doc["shots"][1]
+    shot["impulses"] = [{"kind": "punch_in", "at": 2}, {"kind": "shake", "at": 10}, {"kind": "punch_in", "at": 20}]
+    has(long_doc, "s002 impulses[2]", "a second punch_in would stack on the one at 2; give one punch_in per shot")
+
+
+def test_a_punch_in_counts_as_motion_only_through_its_snap_and_a_short_hold(long_doc):
+    library = _library()
+    doc, _ = _still_shot(long_doc, "idle")
+    shot = doc["shots"][1]
+    shot["impulses"] = [{"kind": "punch_in", "at": 2}]
+    assert motion_warnings(doc, library) == [f"{_where_of(shot)}: no cast member moves for 33 frames (17-49)"]
