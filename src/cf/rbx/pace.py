@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -398,6 +399,18 @@ def _has_audio(path: Path) -> bool:
     return any(s["codec_type"] == "audio" for s in rc.ffprobe(path)["streams"])
 
 
+def _loudness(audio: Path, seconds: tuple[float, float] | None) -> dict:
+    """The loudnorm measurement of ``audio``, or of the ``(start, duration)`` seconds of it."""
+    if seconds is None:
+        return rc.measure_loudness(audio)
+    with tempfile.TemporaryDirectory(prefix="cf-rbx-pace-") as tmp:
+        part = Path(tmp) / "part.wav"
+        subprocess.run([rc.FFMPEG, "-v", "error", "-nostdin", "-y", "-ss", f"{seconds[0]:.6f}", "-t",
+                        f"{seconds[1]:.6f}", "-i", str(audio), "-map", "0:a:0", "-c:a", "pcm_f32le", str(part)],
+                       check=True)
+        return rc.measure_loudness(part)
+
+
 def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
         episode_path: Path | None = None, *, with_sound: bool = True, chapter: str | None = None) -> dict:
     """The pace report of ``video``: picture criteria from its frames and the episode, sound criteria from the
@@ -448,13 +461,15 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
     snd: dict = {}
     if skipped is None:
         samples = _mono(audio)
+        seconds = None
         if span is not None and len(samples) >= span[1] * ANALYSIS_RATE // ep["fps"]:
             samples = samples[span[0] * ANALYSIS_RATE // ep["fps"]:span[1] * ANALYSIS_RATE // ep["fps"]]
+            seconds = (span[0] / ep["fps"], (span[1] - span[0]) / ep["fps"])
         if ep and sheet is not None:
             snd = sound(samples, ANALYSIS_RATE, sheet, ep)
         elif ep:
             snd = _signal(samples.astype(np.float64), ANALYSIS_RATE, [], ep["fps"], tok["sound"])
-        loud = rc.measure_loudness(audio)
+        loud = _loudness(audio, seconds)
         lo, hi = tok["sound"]["lufs"]
         snd["lufs"] = criterion(loud["input_i"], lo=lo, hi=hi)
         snd["true_peak_db"] = criterion(loud["input_tp"], hi=tok["sound"]["max_tp_db"])

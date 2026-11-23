@@ -256,3 +256,19 @@ def test_cli_pace_chapter_measures_one_gag_from_the_whole_cut_or_its_own(tmp_pat
     assert pic["median_shot_s"]["value"] == pytest.approx(0.5)
     assert pic["wide_share"]["value"] == 0
     assert "pass" not in pic["length_s"] and pic["length_s"]["skipped"] == "--chapter g02"
+
+
+@needs_ffmpeg
+def test_cli_pace_chapter_measures_loudness_on_that_chapter_only(tmp_path):
+    video = tmp_path / "ep"
+    video.mkdir()
+    _two_gags(video)
+    _ff("-f", "lavfi", "-i", "anoisesrc=d=1:a=0.5:c=pink", "-f", "lavfi", "-i", "anoisesrc=d=1:a=0.02:c=pink",
+        "-filter_complex", "[0:a][1:a]concat=n=2:v=0:a=1[a]", "-map", "[a]", "-ar", "48000", "-ac", "2",
+        str(video / "mix-v01.wav"))
+    whole, gag = tmp_path / "whole.json", tmp_path / "gag.json"
+    main(["pace", str(video), "--out", str(whole)])
+    main(["pace", str(video), "--chapter", "g02", "--out", str(gag)])
+    whole_lufs = json.loads(whole.read_text())["sound"]["lufs"]["value"]
+    gag_lufs = json.loads(gag.read_text())["sound"]["lufs"]["value"]
+    assert gag_lufs < whole_lufs - 20
