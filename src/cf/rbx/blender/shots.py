@@ -95,6 +95,7 @@ INSERT_FLOAT_DEG = (0.8, 2.7)
 INSERT_PUSH = 1.05
 INSERT_CANVAS = (1920, 1080)
 INSERT_ROOM_PX = 12.0
+INSERT_FIT_SLACK_PX = 0.05
 INSERT_PX_PER_M = 1000.0
 INSERT_PX_PER_RAD = 1000.0
 
@@ -219,7 +220,8 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
     multiplies the scale, metres and radians turn into pixels by INSERT_PX_PER_M and INSERT_PX_PER_RAD. The insert
     turns and scales about the canvas centre, where the phone sits. When that path would take the turned phone
     (``phone``, its body's width and height in canvas pixels) closer than INSERT_ROOM_PX to the canvas edge, the
-    whole insert rests smaller by one factor, so a punch_in keeps its full snap and the float keeps moving."""
+    whole insert rests smaller by one factor, so a punch_in keeps its full snap and the float keeps moving; the fit
+    leaves INSERT_FIT_SLACK_PX more and the scale rounds down, so rounding never eats into the margin."""
     rng = random.Random(zlib.crc32(f"{shot['id']}:{at}".encode()))
     phases = [rng.uniform(0.0, 2.0 * math.pi) for _ in range(5)]
     track = camera_track(dict(shot, camera_move="none"), fps, lens=35.0, aspect=16 / 9)
@@ -229,7 +231,8 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
                    for (a, period), p in zip(waves, phase))
 
     path, rest = [], 1.0
-    half_w, half_h = INSERT_CANVAS[0] / 2 - INSERT_ROOM_PX, INSERT_CANVAS[1] / 2 - INSERT_ROOM_PX
+    room = INSERT_ROOM_PX + INSERT_FIT_SLACK_PX
+    half_w, half_h = INSERT_CANVAS[0] / 2 - room, INSERT_CANVAS[1] / 2 - room
     for k in range(frames):
         right, up, zoom, yaw, pitch = track.get(at + k, _STILL)
         dx = wave(INSERT_FLOAT_PX, k, phases[0:2]) + right * INSERT_PX_PER_M - yaw * INSERT_PX_PER_RAD
@@ -241,7 +244,8 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
         ey = phone[0] / 2 * math.sin(turn) + phone[1] / 2 * math.cos(turn)
         rest = min(rest, (half_w - abs(dx)) / (scale * ex), (half_h - abs(dy)) / (scale * ey))
         path.append((dx, dy, scale, deg))
-    return [(round(dx, 2), round(dy, 2), round(scale * rest, 4), round(deg, 3)) for dx, dy, scale, deg in path]
+    return [(round(dx, 2), round(dy, 2), math.floor(scale * rest * 1e4) / 1e4, round(deg, 3))
+            for dx, dy, scale, deg in path]
 
 
 def cast_roles(shot: dict) -> dict:

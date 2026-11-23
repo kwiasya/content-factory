@@ -32,6 +32,28 @@ def _frame_extension(frames_dir: Path, total: int) -> str:
     return files[0].suffix.lower()
 
 
+def _phone_motions(shot: dict, fps: int, phone: tuple[float, float]) -> dict[int, list]:
+    """Motion of each phone_screen insert of a shot by its index; inserts that run back to back are one phone
+    held through, so they share one insert_motion path and its resting size."""
+    phones = sorted((i for i, insert in enumerate(shot.get("inserts", [])) if insert["type"] == "phone_screen"),
+                    key=lambda i: shot["inserts"][i]["at"])
+    runs: list[list[int]] = []
+    for i in phones:
+        insert = shot["inserts"][i]
+        if runs and shot["inserts"][runs[-1][-1]]["at"] + shot["inserts"][runs[-1][-1]]["frames"] == insert["at"]:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    motions = {}
+    for run in runs:
+        first, last = shot["inserts"][run[0]], shot["inserts"][run[-1]]
+        path = insert_motion(shot, first["at"], last["at"] + last["frames"] - first["at"], fps, phone=phone)
+        for i in run:
+            k = shot["inserts"][i]["at"] - first["at"]
+            motions[i] = [list(m) for m in path[k:k + shot["inserts"][i]["frames"]]]
+    return motions
+
+
 def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Path) -> Path:
     """Write renderer props to ``out`` with zero-based episode offsets and absolute asset paths."""
     source = episode.episode_path(episode_dir)
@@ -49,7 +71,8 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
     for shot in doc["shots"]:
         if "chapter" in shot:
             starts.setdefault(shot["chapter"], start)
-        for insert in shot.get("inserts", []):
+        motions = _phone_motions(shot, doc["fps"], phone)
+        for i, insert in enumerate(shot.get("inserts", [])):
             item = {"at": start + insert["at"], "frames": insert["frames"]}
             if "text" in insert:
                 item["text"] = insert["text"]
@@ -60,9 +83,8 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
                 pov_cards.append({**item, "still": item["at"] + item["frames"]})
                 continue
             item["type"] = insert["type"]
-            if insert["type"] == "phone_screen":
-                item["motion"] = [list(m) for m in insert_motion(shot, insert["at"], insert["frames"], doc["fps"],
-                                                                 phone=phone)]
+            if i in motions:
+                item["motion"] = motions[i]
             if "image" in insert:
                 image = (source.parent / insert["image"]).resolve()
                 if not image.is_file():

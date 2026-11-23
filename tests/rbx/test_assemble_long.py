@@ -116,3 +116,34 @@ def test_a_phone_insert_keeps_the_whole_phone_body_in_frame_under_a_punch_in_and
             assert 0 <= 960 + dx + px * math.cos(turn) - py * math.sin(turn) <= 1920
             assert 0 <= 540 + dy + px * math.sin(turn) + py * math.cos(turn) <= 1080, (dy, scale, deg)
     assert max(m[2] for m in motion) >= 1.05
+
+
+def _body_margin(m, body):
+    dx, dy, scale, deg = m
+    turn = math.radians(deg)
+    xs, ys = [], []
+    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        px, py = x * body[0] / 2 * scale, y * body[1] / 2 * scale
+        xs.append(960 + dx + px * math.cos(turn) - py * math.sin(turn))
+        ys.append(540 + dy + px * math.sin(turn) + py * math.cos(turn))
+    return min(min(xs), 1920 - max(xs), min(ys), 1080 - max(ys))
+
+
+def test_back_to_back_phone_inserts_are_one_phone_and_a_punch_in_the_second_grows_from_the_first(episode_dir):
+    doc = json.loads((episode_dir / "episode.json").read_text())
+    shot = doc["shots"][3]
+    shot["impulses"] = [{"kind": "punch_in", "at": 36}]
+    shot["inserts"] = [shot["inserts"][0], dict(shot["inserts"][1], at=20, frames=14),
+                       dict(shot["inserts"][1], at=34, frames=14)]
+    (episode_dir / "episode.json").write_text(json.dumps(doc))
+    frames = episode_dir / "frames"
+    frames.mkdir()
+    for i in range(224):
+        (frames / f"{i:04}.webp").touch()
+    props = json.loads(long_props(episode_dir, frames, None, episode_dir / "rbxlong.json").read_text())
+    first, second = (item["motion"] for item in props["inserts"])
+    assert second[0][2] >= 0.98 * first[-1][2]
+    assert max(m[2] for m in second) >= 1.2 * first[-1][2]
+    assert abs(second[0][0] - first[-1][0]) < 3 and abs(second[0][1] - first[-1][1]) < 3
+    body = (668 * 1080 / 1290, 1170 * 1080 / 1290)
+    assert min(_body_margin(m, body) for m in first + second) >= 12
