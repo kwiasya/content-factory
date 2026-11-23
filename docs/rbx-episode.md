@@ -139,15 +139,18 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `id` | yes | unique id, e.g. `s01` |
 | `set` | yes | a set id (below) |
 | `room` | yes | a room of that set |
-| `camera` | yes | a camera preset (below); the camera is locked for the whole shot |
-| `subject` | `face_xcu`, `ots`, `pov_hands`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
+| `camera` | yes | a camera preset (below); `medium` and `two_shot` are `/2` only (`SHOT_CAMERAS`) |
+| `camera_move` | no | `drift`, `push` or `none` (`CAMERA_MOVES`): how the camera moves over the shot, a slight drift or a slow push in |
+| `partner` | `two_shot`, unless `camera_override` | handle of the second cast member a `two_shot` frames; it must differ from `subject`, and it is used only with `two_shot` |
+| `subject` | `face_xcu`, `ots`, `pov_hands`, `medium`, `two_shot`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
 | `over` | `ots`, unless `camera_override` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
 | `door` | `doorway`, unless `camera_override` | the door object the preset frames (`DOORS`); used only with `doorway` |
 | `camera_override` | no | escape hatch that replaces the preset's placement: `{pos: [x, y, z], rot: [x, y, z], lens}`. `pos` is in room metres, `rot` is Blender XYZ Euler degrees, `lens` is the focal length in mm. `camera` still names the preset, for the look and the cut list; `subject`, `over` and `door` become optional and, when given, are still checked |
 | `frames` | yes | length in frames, a whole number > 0 |
 | `light` | no | `day` (default) or `night`; in `/2` also `dark`, night with every lamp off (Night, Episode builder) |
 | `cast` | yes | list of cast entries; it may be empty, for an insert-only shot |
-| `impulse` | no | the shot's one camera impulse: `{kind, at}`, where `kind` is `shake` or `snap_zoom` |
+| `impulse` | no | one camera impulse: `{kind, at}`, where `kind` is one of `IMPULSES`: `shake`, `snap_zoom`, `punch_in` (the lens tightens about 1.3–1.4× in 3 frames, holds, eases out), `whip` or `push` |
+| `impulses` | no | in place of `impulse`, never with it: a list of 1–3 impulses (`MAX_IMPULSES`) of the same `{kind, at}`, each at least 8 frames (`IMPULSE_GAP_F`, at 30 fps) after the one before |
 | `set_state` | no | furniture changes (below) |
 | `props` | no | list of props; a prop that is not listed in a shot is not rendered in it |
 | `inserts` | no | list of 2D inserts |
@@ -168,6 +171,8 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
+| `medium` | the subject closer than a wide and looser than `face_xcu`, aimed just below the head (`/2`) |
+| `two_shot` | the subject and its `partner` together (`/2`) |
 
 With a `subject`, the builder places the camera from the subject over the whole shot:
 
