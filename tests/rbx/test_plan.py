@@ -109,8 +109,8 @@ def test_guests_and_undrawn_faces_are_refused_up_front(tmp_path):
 def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
     from types import SimpleNamespace
 
-    tags = {"walk": ("walk",), "sit_sofa": ("sit", "sofa"), "sit_idle": ("sit", "sofa")}
-    library = SimpleNamespace(entries={k: SimpleNamespace(tags=v) for k, v in tags.items()})
+    library = _library(walk=(32, True, ("walk",)), sit_sofa=(24, False, ("sit", "sofa")),
+                       sit_idle=(40, True, ("sit", "sofa")))
     lift = plan.SEAT_HEIGHT_M["family_home"]["sofa"] - plan.SEATED_HIPS_M
     assert lift == pytest.approx(0.049)
     walk_in = {"role": "lil_bro", "mark": "rug", "path": [{"mark": "sofa", "at": 10}],
@@ -129,10 +129,9 @@ def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
 def test_a_body_that_lands_lying_on_the_sofa_rests_on_its_cushions():
     from types import SimpleNamespace
 
-    library = SimpleNamespace(entries={
-        "run": SimpleNamespace(tags=("locomotion",), root_offset=None),
-        "faceplant": SimpleNamespace(tags=("faceplant", "fall"), root_offset=(0.0, 1.25)),
-        "lie_floor": SimpleNamespace(tags=("floor", "reaction"), root_offset=None)})
+    library = _library(run=(20, True, ("locomotion",)),
+                       faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),
+                       lie_floor=(1, False, ("floor", "reaction")))
     room = {"floor_marks": {"rug": {"location": [0, 0, 0], "facing_deg": 0}},
             "footprints": {"Lounge sofa": [[-3.8, -0.9], [-2.1, -0.9], [-2.1, 1.1], [-3.8, 1.1]]}}
     cushion = plan.SEAT_FOOTPRINT_M["family_home"]["Lounge sofa"]
@@ -406,3 +405,43 @@ def test_a_close_up_plays_a_fidget_loop_as_its_calm_idle_and_glances_only_a_litt
     for seed in range(10):
         layer = plan.idle_layer({}, segments, 300, 30, seed=seed, camera="face_xcu")
         assert max(abs(v[1]) for v in layer["Head"]) <= 4.0
+
+
+def test_a_seated_clip_after_a_one_shot_rises_onto_the_seat_with_the_body_s_crossfade():
+    library = _library(idle=(44, True, ("standing",)), point=(25, False, ("accuse", "point")),
+                       sit_sofa=(24, False, ("sit", "sofa")), sit_idle=(40, True, ("sit", "sofa")))
+    lift = plan.SEAT_HEIGHT_M["family_home"]["sofa"] - plan.SEATED_HIPS_M
+    entry = {"role": "dad", "mark": "sofa", "clip": [{"clip": "point", "at": 0}, {"clip": "sit_sofa", "at": 30}]}
+    z = plan.seat_lift(entry, "family_home", library, 50, fps=30)
+    assert z[29] == 0.0 and z[32] == pytest.approx(lift * 3 / 7) and z[36] == pytest.approx(lift)
+
+
+def test_the_root_carry_follows_any_clip_after_an_off_root_end_and_a_later_walk_still_reaches_its_mark():
+    entry = {"clip": [{"clip": "shock_jump_back", "at": 0}, {"clip": "point", "at": 18}]}
+    segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, 50)
+    carry = plan.root_carry(segments, SETTLE_LIBRARY, 50)
+    assert carry[18 + plan.SETTLE_BLEND_F] == pytest.approx((0.0, -0.396))
+    seated = {"clip": [{"clip": "sit_enter", "at": 0}, {"clip": "pocket_out_seated", "at": 24}]}
+    assert set(plan.root_carry(plan.settled_segments(seated, SETTLE_LIBRARY, 30, 60), SETTLE_LIBRARY, 60)) == {
+        (0.0, 0.0)}
+    marks = {"door": {"location": [0.0, 0.0, 0.0], "facing_deg": 0}, "sofa": {"location": [2.0, 0.0, 0.0],
+                                                                               "facing_deg": 0}}
+    walk = {"mark": "door", "facing": 0, "clip": [{"clip": "shock_jump_back", "at": 0}, {"clip": "walk_in", "at": 30}],
+            "path": [{"mark": "door", "at": 30}, {"mark": "sofa", "at": 60}]}
+    segments = plan.settled_segments(walk, SETTLE_LIBRARY, 30, 70)
+    track = plan.root_track(walk, marks, 70)
+    moved = plan.carried_track(track, plan.root_carry(segments, SETTLE_LIBRARY, 70, track))
+    assert moved[29][:2] == pytest.approx((0.0, -0.396))
+    assert moved[60][:2] == pytest.approx((2.0, 0.0)) and moved[69][:2] == pytest.approx((2.0, 0.0))
+    steps = [abs(moved[f][0] - moved[f - 1][0]) + abs(moved[f][1] - moved[f - 1][1]) for f in range(31, 60)]
+    assert max(steps) < 2 * min(steps)
+
+
+def test_a_body_lying_still_only_breathes():
+    library = _library(idle=(44, True, ("standing",)),
+                       faceplant=(26, False, ("faceplant", "fall"), {"root_offset": (0.0, 1.25)}),
+                       lie_floor=(1, False, ("floor", "reaction")))
+    for entry in ({"clip": "faceplant"}, {"clip": "lie_floor"}, {"pose": "lie_floor"}):
+        segments = plan.settled_segments(entry, library, 30, 90)
+        layer = plan.idle_layer(entry, segments, 90, 30, seed=4, camera="wide", library=library)
+        assert max(abs(v[2]) for v in layer["Spine"]) == 0.0, entry

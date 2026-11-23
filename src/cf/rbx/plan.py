@@ -137,20 +137,38 @@ def settled_segments(entry: dict, library, fps: int, frames: int) -> list[dict]:
     return out
 
 
-def root_carry(segments: list[dict], library, frames: int) -> list[tuple[float, float]]:
-    """How far the root moves, in metres in its own frame (+Y the facing), on every frame so that a loop
-    blending in after a clip that left the body off its root (``root_offset``) keeps the body where it is."""
+def root_carry(segments: list[dict], library, frames: int, track: list | None = None) -> list[tuple[float, float]]:
+    """How far the root moves, in metres in its own frame (+Y the facing), on every frame so that a clip
+    blending in after one that left the body off its root (``root_offset``) keeps the body where it is. A seated
+    one-shot after a seated clip shares its root and carries nothing. With the shot's ``root_track``, each walk
+    along it (a run of frames where the root moves) takes back the carry over its length, so the walk starts
+    from the carried root and still ends on its mark."""
     carry = [(0.0, 0.0)] * frames
     for i in range(1, len(segments)):
         spec = library.entries[segments[i].get("clip") or segments[i]["pose"]]
-        if not spec.loop:
-            continue
         before = library.entries[segments[i - 1].get("clip") or segments[i - 1]["pose"]]
-        end, rest = before.root_offset or (0.0, 0.0), spec.root_offset or (0.0, 0.0)
+        if not spec.loop and "sit" in set(before.tags) | set(spec.tags):
+            continue
+        end = before.root_offset or (0.0, 0.0)
+        rest = (spec.root_offset or (0.0, 0.0)) if spec.loop else (0.0, 0.0)
         dx, dy = end[0] - rest[0], end[1] - rest[1]
         if dx or dy:
             carry = [(x + dx * clip_influence(segments, i, f), y + dy * clip_influence(segments, i, f))
                      for f, (x, y) in enumerate(carry)]
+    if track is None:
+        return carry
+    moving = [f > 0 and track[f][:2] != track[f - 1][:2] for f in range(frames)]
+    f = 1
+    while f < frames:
+        if not moving[f]:
+            f += 1
+            continue
+        start = f - 1
+        while f < frames and moving[f]:
+            f += 1
+        end, (bx, by) = f - 1, carry[start]
+        carry = [(x - bx * min(1.0, max(0.0, (g - start) / (end - start))),
+                  y - by * min(1.0, max(0.0, (g - start) / (end - start)))) for g, (x, y) in enumerate(carry)]
     return carry
 
 
@@ -239,9 +257,15 @@ def steady_entry(entry: dict, library, camera: str) -> dict:
     return dict(entry, clip=items)
 
 
+def _lying(spec) -> bool:
+    tags = set(spec.tags)
+    return bool(tags & {"fall", "lie"}) or ("floor" in tags and "sit" not in tags)
+
+
 def held_weights(segments: list[dict], library, frames: int, fps: int) -> list[float]:
     """How much of each frame's body is a one-shot held past its last frame (easing in over
-    ``SETTLE_BLEND_F`` frames at 30 fps from ``HELD_LEAD_F`` frames before it), or a pose."""
+    ``SETTLE_BLEND_F`` frames at 30 fps from ``HELD_LEAD_F`` frames before it), or a pose; a body lying on the
+    floor (tagged ``fall``, ``lie``, or ``floor`` without ``sit``) is not, so it only breathes."""
     blend, lead = round(SETTLE_BLEND_F * fps / 30), round(HELD_LEAD_F * fps / 30)
     out = []
     for f in range(frames):
@@ -249,10 +273,12 @@ def held_weights(segments: list[dict], library, frames: int, fps: int) -> list[f
         for i in reversed(range(len(segments))):
             w = clip_influence(segments, i, f)
             segment = segments[i]
-            if "pose" in segment:
-                held = True
+            spec = library.entries[segment.get("clip") or segment["pose"]]
+            if _lying(spec):
+                held = 0.0
+            elif "pose" in segment:
+                held = 1.0
             else:
-                spec = library.entries[segment["clip"]]
                 held = 0.0 if spec.loop else _smoothstep((f - _one_shot_end(segment, spec, fps) + lead + 1) / (blend + 1))
             total += held * w * above
             above *= 1.0 - w
@@ -364,7 +390,8 @@ def _pose_kind(tags) -> str | None:
     return None
 
 
-def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None = None) -> list[float]:
+def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None = None,
+              fps: int = 30) -> list[float]:
     """Metres to raise a cast root on each shot frame so a seated or lying body rests on the furniture.
 
     A seated clip (tagged ``sit``) puts the hips at SEATED_HIPS_M; on a seat mark of the set
@@ -372,11 +399,11 @@ def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None 
     minus that. A lying clip (tagged ``fall`` or ``floor``) lies at floor height; when the body lands
     on the seat mark, or (with the room) inside a seat footprint (SEAT_FOOTPRINT_M) at the end point
     plus the clip's ``root_offset``, the root rises to the seat top. Each lift follows its clip's
-    weight in the clip stack, so it eases in and out with the clip.
+    weight in the settled clip stack (``settled_segments``), so it eases in and out with the body's crossfade.
     """
     end = (entry.get("path") or [entry])[-1]
     seat = SEAT_HEIGHT_M.get(set_id, {}).get(end.get("mark"))
-    segments = clip_segments(entry)
+    segments = settled_segments(entry, library, fps, frames)
     marks = room["floor_marks"] if room else {}
     lifts = []
     for segment in segments:

@@ -374,12 +374,12 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
         rigs[handle] = bpy.data.objects[character.armature]
         characters[handle] = character
         track = plan.root_track(entry, room["floor_marks"], shot["frames"])
-        lift = plan.seat_lift(entry, shot["set"], library, shot["frames"], room)
+        lift = plan.seat_lift(entry, shot["set"], library, shot["frames"], room, fps)
         entry = plan.steady_entry(derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"]), library,
                                   shot["camera"])
         segments = plan.settled_segments(entry, library, fps, shot["frames"])
         scale = ROLE_SCALE[entry["role"]]
-        carry = [(x * scale, y * scale) for x, y in plan.root_carry(segments, library, shot["frames"])]
+        carry = [(x * scale, y * scale) for x, y in plan.root_carry(segments, library, shot["frames"], track)]
         key_root(character, plan.carried_track(track, carry), start, lift)
         play_clips(character, entry, library, start, shot["frames"], fps)
         seed = cast_seed(shot, handle)
