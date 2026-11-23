@@ -170,8 +170,12 @@ LIGHTS = ("day", "night", "dark")
 LIGHTS_V1 = LIGHTS[:2]
 
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
-CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands")
-IMPULSES = ("shake", "snap_zoom")
+SHOT_CAMERAS = CAMERAS + ("medium", "two_shot")
+CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands", "medium", "two_shot")
+CAMERA_MOVES = ("drift", "push", "none")
+IMPULSES = ("shake", "snap_zoom", "punch_in", "whip", "push")
+MAX_IMPULSES = 3
+IMPULSE_GAP_F = 8
 HANDS = ("right", "left")
 BODY_SPOTS = ("back_pocket", "front_pocket", "belt")
 INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card", "pov_card")
@@ -179,7 +183,7 @@ INSERTS_V1 = INSERTS[:4]
 INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True, "pov_card": True}
 CHAPTER_CARD_FRAMES = 36
 CARD_MAX_WORDS = 4
-POV_CARD_FRAMES = (54, 75)
+POV_CARD_FRAMES = (30, 75)
 POV_MAX_WORDS = 8
 POV_OPENER = "POV:"
 INSERT_IMAGE = ("phone_screen",)
@@ -203,14 +207,18 @@ SHOT_KEYS = (
     {"subject", "over", "door", "camera_override", "impulse", "light", "set_state", "props", "inserts", "sound",
      "notes"},
 )
-SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables"})
+SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables", "impulses",
+                                                       "camera_move", "partner"})
 CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
     {"role"},
-    {"id", "outfit", "clip", "from", "speed", "pose", "faces", "mark", "pos", "path", "facing", "look_at", "notes"},
+    {"id", "outfit", "clip", "from", "speed", "hold", "pose", "faces", "mark", "pos", "path", "facing", "look_at",
+     "notes"},
 )
-CLIP_KEYS = ({"clip", "at"}, {"from", "speed"})
+CLIP_KEYS = ({"clip", "at"}, {"from", "speed", "hold"})
+FROZEN_MAX_F = 12
+STILL_MAX_F = 15
 PATH_KEYS = ({"at"}, {"mark", "pos"})
 PROP_PATH_KEYS = ({"at"}, {"mark", "pos", "reverse"})
 FACE_ENTRY_KEYS = ({"key", "at"}, set())
@@ -266,8 +274,16 @@ def load(path: Path | str) -> dict:
     return doc
 
 
-def check_path(path: Path | str) -> Findings:
-    return validate(load(path))
+def check_path(path: Path | str, library=None) -> Findings:
+    """Validate the episode at path; without a library, the series action library when it loads."""
+    if library is None:
+        from cf.rbx.actions import load_library
+
+        try:
+            library = load_library()
+        except (OSError, ValueError):
+            library = None
+    return validate(load(path), library=library)
 
 
 def _int(x: Any) -> bool:
@@ -341,6 +357,7 @@ class _Check:
         self.v2 = v2
         self.fmt: str | None = None
         self.compilation = False
+        self.fps: int | None = None
 
     def bad(self, where: str, msg: str) -> None:
         self.f.problems.append(f"{where}: {msg}" if where else msg)
@@ -469,7 +486,9 @@ class _Check:
             self.enum(d, "spot", BODY_SPOTS, where)
 
 
-def validate(doc: dict) -> Findings:
+def validate(doc: dict, library=None) -> Findings:
+    """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
+    last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where no cast member moves."""
     v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
     c = _Check(v2)
     if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
@@ -481,6 +500,7 @@ def validate(doc: dict) -> Findings:
     c.notes(doc, "notes", "")
     fps = doc.get("fps")
     fps_ok = "fps" in doc and _int(fps) and c.enum(doc, "fps", FPS, "")
+    c.fps = fps if fps_ok else None
     if "fps" in doc and not _int(fps):
         c.bad("", f"fps {fps!r} must be a whole number, one of {_one_of(FPS)}")
     fmt = None
@@ -520,6 +540,9 @@ def validate(doc: dict) -> Findings:
         _day_night(c, shots)
     if c.compilation:
         _under_cards(c, shots)
+    if library is not None and not c.f.problems:
+        for i, shot in enumerate(shots):
+            _motion(c, shot, _where(i, shot), library, fps)
     return c.f
 
 
@@ -631,45 +654,20 @@ def _idle(clip: Any) -> bool:
     return clip == "idle" or (isinstance(clip, str) and clip.endswith("_idle"))
 
 
-def _under_cards(c: _Check, shots: list) -> None:
-    """A pov_card hides the first frames of its shot, so nothing starts there: faces, clips, set states, inserts
-    and the impulse wait for the card's end. Only an idle clip, a pose and the frame-0 keys hold under it."""
-    for i, shot in enumerate(shots):
+def _under_cards(c: _Check, shot_list: list) -> None:
+    """A pov_card is drawn over its shot's moving picture, so the action starts under it; only another insert
+    waits for the card's end."""
+    for i, shot in enumerate(shot_list):
         inserts = shot.get("inserts") if isinstance(shot.get("inserts"), list) else []
         cards = [ins for ins in inserts if isinstance(ins, dict) and ins.get("type") == "pov_card"
                  and _int(ins.get("at")) and _int(ins.get("frames"))]
         if not cards:
             continue
         lo, end = cards[0]["at"], cards[0]["at"] + cards[0]["frames"]
-        span = f"under the pov_card (frames {lo}-{end - 1}); start it at frame {end} or later"
-        where = _where(i, shot)
-
-        def early(at: Any) -> bool:
-            return _int(at) and 0 < at < end
-
-        for k, entry in enumerate(shot.get("cast") if isinstance(shot.get("cast"), list) else ()):
-            if not isinstance(entry, dict):
-                continue
-            w = f"{where} cast[{k}] {entry.get('id', entry.get('role'))}"
-            clip = entry.get("clip")
-            if isinstance(clip, str) and not _idle(clip):
-                c.warn(w, f"clip {clip!r} plays from frame 0, {span}")
-            for j, item in enumerate(clip if isinstance(clip, list) else ()):
-                at = item.get("at", 0) if isinstance(item, dict) else None
-                if _int(at) and at < end and not (at == 0 and _idle(item.get("clip"))):
-                    c.warn(w, f"clip[{j}] {item.get('clip')!r} at {at} {span}")
-            for j, face in enumerate(entry.get("faces") if isinstance(entry.get("faces"), list) else ()):
-                if isinstance(face, dict) and early(face.get("at")):
-                    c.warn(w, f"faces[{j}] at {face['at']} {span}")
-        impulse = shot.get("impulse")
-        if isinstance(impulse, dict) and _int(impulse.get("at")) and impulse["at"] < end:
-            c.warn(where, f"impulse at {impulse['at']} {span}")
-        for j, st in enumerate(shot.get("set_state") if isinstance(shot.get("set_state"), list) else ()):
-            if isinstance(st, dict) and early(st.get("at")):
-                c.warn(where, f"set_state[{j}] at {st['at']} {span}")
         for j, ins in enumerate(inserts):
             if isinstance(ins, dict) and ins is not cards[0] and _int(ins.get("at")) and ins["at"] < end:
-                c.warn(where, f"inserts[{j}] at {ins['at']} {span}")
+                c.warn(_where(i, shot), f"inserts[{j}] at {ins['at']} under the pov_card (frames {lo}-{end - 1}); "
+                                        f"start it at frame {end} or later")
 
 
 def _day_night(c: _Check, shots: list) -> None:
@@ -794,6 +792,8 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
         if c.obj(imp, w, IMPULSE_KEYS):
             c.enum(imp, "kind", IMPULSES, w)
             c.frame(imp, "at", w, s.frames)
+    if "impulses" in shot:
+        _impulses(c, shot, s)
     override = "camera_override" in shot
     if override:
         w = f"{where} camera_override"
@@ -805,7 +805,8 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
                 c.bad(w, "rot must be [x, y, z] Euler degrees")
             if "lens" in o and not (_num(o["lens"]) and o["lens"] > 0):
                 c.bad(w, "lens must be a focal length in mm > 0")
-    if not c.enum(shot, "camera", CAMERAS, where):
+    c.enum(shot, "camera_move", CAMERA_MOVES, where)
+    if not c.enum(shot, "camera", SHOT_CAMERAS if c.v2 else CAMERAS, where):
         return
     cam = shot["camera"]
     if "subject" in shot:
@@ -830,6 +831,32 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
             c.bad(where, "camera doorway needs door (the door it frames)")
     elif "door" in shot:
         c.bad(where, "door is only for camera doorway")
+    if cam == "two_shot":
+        if "partner" in shot:
+            if c.handle(shot, "partner", where, s) and shot["partner"] == shot.get("subject"):
+                c.bad(where, "partner and subject must be different cast members")
+        elif not override:
+            c.bad(where, "camera two_shot needs partner (the second cast member it frames)")
+    elif "partner" in shot:
+        c.bad(where, "partner is only for camera two_shot")
+
+
+def _impulses(c: _Check, shot: dict, s: _Shot) -> None:
+    if "impulse" in shot:
+        c.bad(s.where, "give impulse or impulses, not both")
+    items = c.lst(shot, "impulses", s.where, nonempty=True)
+    if len(items) > MAX_IMPULSES:
+        c.bad(s.where, f"impulses holds {len(items)}; give at most {MAX_IMPULSES}")
+    gap = IMPULSE_GAP_F * (c.fps or FPS[0]) // FPS[0]
+    last = None
+    for k, imp in enumerate(items):
+        w = f"{s.where} impulses[{k}]"
+        if not (c.obj(imp, w, IMPULSE_KEYS) and c.frame(imp, "at", w, s.frames)):
+            continue
+        c.enum(imp, "kind", IMPULSES, w)
+        if last is not None and imp["at"] < last + gap:
+            c.bad(w, f"at {imp['at']} must come {gap} frames or more after the previous impulse's {last}")
+        last = imp["at"]
 
 
 def _cast(c: _Check, shot: dict, s: _Shot) -> None:
@@ -926,11 +953,57 @@ def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
     c.keyed(path, f"{w} path", s.frames, first_zero=False, label="path point")
 
 
+def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
+    from cf.rbx.plan import SETTLE_F, clip_segments, settle_clip
+
+    frames = shot["frames"]
+    settle = round(SETTLE_F * fps / FPS[0])
+    moving = [False] * frames
+    for k, entry in enumerate(shot["cast"]):
+        path = entry.get("path")
+        for f in range(path[-1]["at"] if path else 0):
+            moving[f] = True
+        if "pose" in entry:
+            continue
+        items = [entry] if isinstance(entry["clip"], str) else entry["clip"]
+        segments = clip_segments(entry)
+        for j, (segment, item) in enumerate(zip(segments, items)):
+            start = segment["at"]
+            end = segments[j + 1]["at"] if j + 1 < len(segments) else frames
+            spec = library.entries.get(segment["clip"])
+            if spec is None or spec.loop:
+                for f in range(start, end if spec is None or not _idle(segment["clip"]) else start):
+                    moving[f] = True
+                continue
+            length = (spec.frame_range[1] - spec.frame_range[0]) * fps / FPS[0]
+            stop = min(end, start + math.ceil((length - segment["from"]) / segment["speed"]))
+            held = item.get("hold") is True or settle_clip(spec) is None
+            for f in range(start, stop if held else min(end, stop + settle)):
+                moving[f] = True
+            if held and end - stop > FROZEN_MAX_F:
+                name = "clip" if item is entry else f"clip[{j}]"
+                c.warn(f"{where} cast[{k}] {entry.get('id', entry['role'])}",
+                       f"{name} {segment['clip']!r} freezes on its last frame for {end - stop} frames "
+                       f"({stop}-{end - 1})")
+    f = 0
+    while f < frames:
+        if moving[f]:
+            f += 1
+            continue
+        run = f
+        while f < frames and not moving[f]:
+            f += 1
+        if f - run > STILL_MAX_F:
+            c.warn(where, f"no cast member moves for {f - run} frames ({run}-{f - 1})")
+
+
 def _clip_timing(c: _Check, d: dict, w: str) -> None:
     if "from" in d and not (_int(d["from"]) and d["from"] >= 0):
         c.bad(w, f"from {d['from']!r} must be a whole frame number >= 0 into the clip")
     if "speed" in d and not (_num(d["speed"]) and d["speed"] > 0):
         c.bad(w, f"speed {d['speed']!r} must be a number > 0")
+    if "hold" in d and d["hold"] is not True:
+        c.bad(w, "hold must be true or left out")
 
 
 def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
@@ -1088,8 +1161,8 @@ def _inserts(c: _Check, shot: dict, s: _Shot, chapters: dict | None) -> None:
         elif at_ok and s.frames is not None and "frames" in ins and ins["at"] + n > s.frames:
             c.bad(w, f"at {ins['at']} + frames {n} runs past the shot's {s.frames} frames")
         elif at_ok and s.frames is not None and "frames" in ins and kind == "pov_card" and ins["at"] + n == s.frames:
-            c.bad(w, f"at {ins['at']} + frames {n} covers the whole shot; the card shows a still of the "
-                     "shot's first frame after it")
+            c.bad(w, f"at {ins['at']} + frames {n} covers the whole shot; the shot runs on past "
+                     "its card")
 
 
 def _pov_card(c: _Check, ins: dict, w: str, shot: dict, chapters: dict | None) -> None:

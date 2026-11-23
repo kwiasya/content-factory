@@ -77,9 +77,9 @@ def test_room_belongs_to_set(doc):
 
 def test_camera_and_impulse(doc):
     doc["shots"][0]["camera"] = "drone"
-    doc["shots"][1]["impulse"] = {"kind": "whip", "at": 99}
+    doc["shots"][1]["impulse"] = {"kind": "spin", "at": 99}
     has(doc, "camera 'drone'")
-    has(doc, "s02 impulse", "kind 'whip' is not one of shake, snap_zoom")
+    has(doc, "s02 impulse", "kind 'spin' is not one of shake, snap_zoom, punch_in, whip, push")
     has(doc, "s02 impulse", "at 99 is outside the shot's 42 frames")
 
 
@@ -464,8 +464,8 @@ def test_shared_start_mark_warns(doc):
 def test_impulse_checked_when_camera_is_wrong(doc):
     shot = shot_by_id(doc, "s05")
     shot["camera"] = "drone"
-    shot["impulse"]["kind"] = "whip"
-    has(doc, "s05 impulse", "kind 'whip'")
+    shot["impulse"]["kind"] = "spin"
+    has(doc, "s05 impulse", "kind 'spin'")
 
 
 def test_clip_must_be_id_or_list(doc):
@@ -496,7 +496,15 @@ def long_doc():
     return json.loads(KEEP_AWAY.read_text(encoding="utf-8"))
 
 
-def test_keep_away_fixture_is_clean(long_doc):
+@pytest.fixture
+def v05_pacing(monkeypatch):
+    """The long Format's pacing before v06, which the keep-away fixture was cut to."""
+    tokens = {"length_s": (290, 310), "median_shot_s": (1.4, 2.6), "max_hold_s": 6}
+    pacing = ep.pacing
+    monkeypatch.setattr(ep, "pacing", lambda fmt: tokens if fmt == "roblox-family-long" else pacing(fmt))
+
+
+def test_keep_away_fixture_is_clean(long_doc, v05_pacing):
     f = ep.validate(long_doc)
     assert f.problems == []
     assert f.warnings == []
@@ -507,7 +515,7 @@ EP01 = Path.home() / "Movies" / "content-factory" / "videos" / "rbx-ep01-last-bu
 
 @pytest.mark.skipif(not EP01.is_file(), reason="episode 1 is not on this Mac")
 def test_episode1_v06_is_still_clean():
-    f = ep.check_path(EP01)
+    f = ep.validate(ep.load(EP01))
     assert (f.problems, f.warnings) == ([], [])
 
 
@@ -649,12 +657,13 @@ def test_prop_path_and_vehicle(long_doc):
 
 
 def test_long_pacing_comes_from_the_format_style(long_doc):
-    assert ep.pacing("roblox-family-long") == {"length_s": (290, 310), "median_shot_s": (1.4, 2.6), "max_hold_s": 6}
+    assert ep.pacing("roblox-family-long") == {"length_s": (230, 280), "median_shot_s": (1.1, 1.5), "max_hold_s": 3}
     assert ep.pacing(None) == {"length_s": ep.LENGTH_S, "median_shot_s": ep.MEDIAN_SHOT_S, "max_hold_s": None}
     del long_doc["part"]
     f = ep.validate(long_doc)
     assert f.problems == []
-    assert f.warnings == ["length 12.20 s is outside 290-310 s"]
+    assert f.warnings == ["length 12.20 s is outside 230-280 s", "median shot 1.70 s is outside 1.1-1.5 s",
+                          "shots[5] s006: holds 3.13 s, over 3 s; give hold its reason"]
 
 
 def five_minutes(long_doc):
@@ -676,7 +685,7 @@ def five_minutes(long_doc):
     return long_doc
 
 
-def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc):
+def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc, v05_pacing):
     doc = five_minutes(long_doc)
     total = sum(s["frames"] for s in doc["shots"])
     assert 290 * 30 <= total <= 310 * 30
@@ -686,7 +695,7 @@ def test_five_minute_landscape_episode_raises_no_vertical_warnings(long_doc):
     assert ep.validate(doc).warnings == ["shots[142] c01: holds 11.00 s, over 6 s; give hold its reason"]
 
 
-def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch):
+def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch, v05_pacing):
     monkeypatch.setenv("CF_LOCAL_ROOT", str(tmp_path / "no-series"))
     assert cli.main(["validate", str(KEEP_AWAY)]) == 0
     assert "0 problems, 1 warnings" in capsys.readouterr().out
@@ -797,7 +806,7 @@ def test_hold_and_day_night_warnings_name_a_shot_without_id(long_doc):
     del shot["id"]
     f = ep.validate(long_doc)
     assert any(p.startswith("shots[5]: missing field 'id'") for p in f.problems), f.problems
-    assert "shots[5]: holds 6.67 s, over 6 s; give hold its reason" in f.warnings
+    assert "shots[5]: holds 6.67 s, over 3 s; give hold its reason" in f.warnings
 
 
 def test_day_night_names_shots_without_ids(doc):
@@ -822,7 +831,7 @@ def test_chapters_belong_to_the_long_format(doc):
     has(doc, "s02 inserts[0] chapter_card", "only for format roblox-family-long")
 
 
-def test_a_chapter_card_on_frame_0_warns(long_doc):
+def test_a_chapter_card_on_frame_0_warns(long_doc, v05_pacing):
     card = long_doc["shots"][2].pop("inserts")
     long_doc["shots"][0]["inserts"] = card
     f = ep.validate(long_doc)
@@ -951,7 +960,7 @@ def compilation(long_doc):
     return long_doc
 
 
-def test_a_compilation_opens_each_gag_on_its_pov_card_from_frame_0(long_doc):
+def test_a_compilation_opens_each_gag_on_its_pov_card_from_frame_0(long_doc, v05_pacing):
     f = ep.validate(compilation(long_doc))
     assert (f.problems, f.warnings) == ([], ["median shot 3.00 s is outside 1.4-2.6 s"])
 
@@ -980,7 +989,7 @@ def test_each_gag_opens_on_one_pov_card_of_its_pov(long_doc):
     shots[3]["inserts"] = [dict(card, at=4)]
     has(doc, "shots[3] s004 inserts[0] pov_card", "frame 0 of the chapter's first shot")
     shots[3]["inserts"] = [dict(card, frames=80, text=POV_1)]
-    has(doc, "s004 inserts[0] pov_card", "frames 80 must be 54-75")
+    has(doc, "s004 inserts[0] pov_card", "frames 80 must be 30-75")
     has(doc, "s004 inserts[0] pov_card", f"must be the pov of chapter g02, {POV_2!r}")
     shots[3]["inserts"] = []
     has(doc, "chapter g02", "shows 0 pov_card inserts")
@@ -1053,38 +1062,142 @@ def warnings(d):
     return ep.validate(d).warnings
 
 
-def test_nothing_starts_under_a_pov_card_but_the_idle_at_frame_0(long_doc):
+def test_the_action_starts_under_a_pov_card_but_no_other_insert_does(long_doc):
     doc = compilation(long_doc)
     first = doc["shots"][0]
     first.pop("props", None)
     first.pop("screens", None)
-    first["cast"] = [dict(first["cast"][0], clip="idle", faces=[{"key": "neutral", "at": 0}])]
-    clean = warnings(doc)
-    assert not any("pov_card" in w for w in clean), clean
-    first["cast"][0]["clip"] = "sit_idle"
-    assert warnings(doc) == clean
-    del first["cast"][0]["clip"]
-    first["cast"][0]["pose"] = "idle"
-    assert warnings(doc) == clean
-    del first["cast"][0]["pose"]
+    first["inserts"][0]["frames"] = 40
     first["cast"][0]["clip"] = "run"
-    first["cast"][0]["faces"].append({"key": "shocked", "at": 30})
-    first["impulse"] = {"kind": "shake", "at": 59}
+    first["cast"][0]["faces"] = [{"key": "neutral", "at": 0}, {"key": "shocked", "at": 6}]
+    first["impulses"] = [{"kind": "punch_in", "at": 4}]
     first["set_state"] = [{"object": "lounge_passage", "state": "closed", "at": 0},
                           {"object": "lounge_passage", "state": "open", "at": 12}]
+    assert problems(doc) == []
+    assert not any("pov_card" in w for w in warnings(doc)), warnings(doc)
     first["inserts"].append({"type": "time_card", "at": 10, "frames": 20, "text": "later"})
-    found = [w for w in warnings(doc) if w not in clean]
-    for fragment in ("cast[0] lil_bro: clip 'run' plays from frame 0", "cast[0] lil_bro: faces[1] at 30",
-                     "impulse at 59", "set_state[1] at 12", "inserts[1] at 10"):
-        assert any(fragment in w and "under the pov_card (frames 0-59)" in w for w in found), (fragment, found)
-    assert len(found) == 5, found
-    first["cast"][0]["clip"] = [{"clip": "idle", "at": 0}, {"clip": "run", "at": 60}]
-    first["cast"][0]["faces"][1]["at"] = 60
-    first["impulse"]["at"] = 60
-    first["set_state"][1]["at"] = 60
-    first["inserts"][1]["at"] = 60
-    assert warnings(doc) == clean
-    first["cast"][0]["clip"][1]["at"] = 59
-    assert any("clip[1] 'run' at 59" in w for w in warnings(doc)), warnings(doc)
-    first["cast"][0]["clip"] = [{"clip": "run"}, {"clip": "idle", "at": 60}]
-    assert any("clip[0] 'run' at 0" in w for w in warnings(doc)), warnings(doc)
+    found = [w for w in warnings(doc) if "pov_card" in w]
+    assert found == ["shots[0] s001: inserts[1] at 10 under the pov_card (frames 0-39); start it at frame 40 or later"]
+    first["inserts"][1]["at"] = 40
+    assert not any("pov_card" in w for w in warnings(doc))
+
+
+def test_a_pov_card_runs_30_to_75_frames(long_doc):
+    doc = compilation(long_doc)
+    card = doc["shots"][0]["inserts"][0]
+    for frames in (30, 75):
+        card["frames"] = frames
+        assert problems(doc) == []
+    card["frames"] = 29
+    has(doc, "s001 inserts[0] pov_card", "frames 29 must be 30-75")
+
+
+def test_a_shot_takes_up_to_3_impulses_8_frames_apart(long_doc):
+    shot = long_doc["shots"][1]
+    shot["impulses"] = [{"kind": "punch_in", "at": 2}, {"kind": "whip", "at": 10}, {"kind": "push", "at": 18}]
+    assert problems(long_doc) == []
+    shot["impulses"][2]["at"] = 17
+    has(long_doc, "s002 impulses[2]", "at 17 must come 8 frames or more after the previous impulse's 10")
+    shot["impulses"] = [{"kind": "shake", "at": k * 8} for k in range(4)]
+    has(long_doc, "s002", "impulses holds 4; give at most 3")
+    shot["impulses"] = [{"kind": "spin", "at": 0}]
+    has(long_doc, "s002 impulses[0]", "kind 'spin' is not one of shake, snap_zoom, punch_in, whip, push")
+    shot["impulses"] = [{"kind": "shake", "at": 0}]
+    shot["impulse"] = {"kind": "shake", "at": 20}
+    has(long_doc, "s002", "give impulse or impulses, not both")
+
+
+def test_impulses_are_8_frames_apart_at_30_fps_and_16_at_60(long_doc):
+    long_doc["fps"] = 60
+    shot = long_doc["shots"][1]
+    shot["impulses"] = [{"kind": "shake", "at": 0}, {"kind": "shake", "at": 12}]
+    has(long_doc, "s002 impulses[1]", "at 12 must come 16 frames or more after")
+
+
+def test_a_shot_moves_its_camera_by_drift_push_or_none(long_doc):
+    shot = long_doc["shots"][1]
+    for move in ("drift", "push", "none"):
+        shot["camera_move"] = move
+        assert problems(long_doc) == []
+    shot["camera_move"] = "orbit"
+    has(long_doc, "s002", "camera_move 'orbit' is not one of drift, push, none")
+
+
+def test_a_medium_frames_its_subject_and_a_two_shot_its_subject_with_a_partner(long_doc):
+    shot = long_doc["shots"][4]
+    handles = [entry.get("id", entry["role"]) for entry in shot["cast"]]
+    shot.pop("subject", None)
+    shot["camera"] = "medium"
+    has(long_doc, "s005", "camera medium needs a subject")
+    shot["subject"] = handles[0]
+    assert problems(long_doc) == []
+    shot["camera"] = "two_shot"
+    has(long_doc, "s005", "camera two_shot needs partner (the second cast member it frames)")
+    shot["partner"] = handles[1]
+    assert problems(long_doc) == []
+    shot["partner"] = handles[0]
+    has(long_doc, "s005", "partner and subject must be different cast members")
+    shot["partner"] = "grandma"
+    has(long_doc, "s005", "partner 'grandma' is not in this shot's cast")
+    shot.update(camera="wide", partner=handles[1])
+    has(long_doc, "s005", "partner is only for camera two_shot")
+
+
+def _library(**clips):
+    from cf.rbx.actions import ActionLibrary, ActionSpec
+
+    def spec(clip_id, length, loop):
+        return ActionSpec(id=clip_id, kind="clip", action=clip_id, source_file="", source_action=None, licence="",
+                          frame_range=(0, length), loop=loop, markers=(), tags=(), preview="")
+
+    entries = {"idle": spec("idle", 60, True), **{k: spec(k, *v) for k, v in clips.items()}}
+    return ActionLibrary(Path("library.json"), entries)
+
+
+def _still_shot(long_doc, clip):
+    shot = long_doc["shots"][1]
+    shot["cast"] = [dict(shot["cast"][0], clip=clip)]
+    return long_doc, f"{_where_of(shot)} cast[0] big_bro"
+
+
+def _where_of(shot):
+    return f"shots[1] {shot['id']}"
+
+
+def motion_warnings(doc, library):
+    return [w for w in ep.validate(doc, library=library).warnings
+            if w.startswith("shots[1] ") and ("freezes" in w or "no cast member moves" in w)]
+
+
+def test_a_held_one_shot_that_freezes_over_12_frames_warns(long_doc):
+    library = _library(wave=(20, False))
+    doc, who = _still_shot(long_doc, [{"clip": "wave", "at": 0, "hold": True}, {"clip": "idle", "at": 33}])
+    assert problems(doc) == []
+    assert f"{who}: clip[0] 'wave' freezes on its last frame for 13 frames (20-32)" in motion_warnings(doc, library)
+    doc["shots"][1]["cast"][0]["clip"][1]["at"] = 32
+    assert not any("freezes" in w for w in motion_warnings(doc, library))
+    doc["shots"][1]["cast"][0]["clip"] = "wave"
+    doc["shots"][1]["cast"][0]["hold"] = True
+    assert f"{who}: clip 'wave' freezes on its last frame for 30 frames (20-49)" in motion_warnings(doc, library)
+    del doc["shots"][1]["cast"][0]["hold"]
+    assert not any("freezes" in w for w in motion_warnings(doc, library))
+
+
+def test_hold_is_true_or_left_out(long_doc):
+    doc, _ = _still_shot(long_doc, [{"clip": "wave", "at": 0, "hold": "yes"}])
+    has(doc, "s002 cast[0] big_bro clip[0]", "hold must be true or left out")
+
+
+def test_a_shot_where_no_cast_member_moves_over_15_frames_warns(long_doc):
+    library = _library(wave=(20, False), dance=(30, True))
+    doc, _ = _still_shot(long_doc, "idle")
+    where = _where_of(doc["shots"][1])
+    assert motion_warnings(doc, library) == [f"{where}: no cast member moves for 50 frames (0-49)"]
+    doc["shots"][1]["cast"][0]["clip"] = "wave"
+    assert motion_warnings(doc, library) == [f"{where}: no cast member moves for 22 frames (28-49)"]
+    doc["shots"][1]["cast"][0]["clip"] = [{"clip": "wave", "at": 0}, {"clip": "dance", "at": 34}]
+    assert motion_warnings(doc, library) == []
+    doc["shots"][1]["cast"][0]["clip"] = "idle"
+    doc["shots"][1]["cast"][0]["path"] = [{"pos": [0.5, 0.5], "at": 35}]
+    assert motion_warnings(doc, library) == []
+    assert ep.validate(doc).warnings == ep.validate(doc, library=None).warnings

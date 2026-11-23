@@ -26,7 +26,7 @@ from cf.rbx.blender.shots import (
     plan_camera,
     wide_framing,
 )
-from cf.rbx.episode import BONES, CAMERAS, FPS, ROLE_SCALE
+from cf.rbx.episode import BONES, FPS, ROLE_SCALE, SHOT_CAMERAS
 
 
 def test_preset_matches_the_picture_window():
@@ -70,7 +70,7 @@ def test_clock_resolves_local_master_and_blender_frames():
 
 
 def test_camera_framing_follows_the_frozen_presets_and_bearing():
-    assert set(CAMERA_FRAMING) == set(CAMERAS)
+    assert set(CAMERA_FRAMING) == set(SHOT_CAMERAS) - {"two_shot"}
     (x, y, z), lens = camera_framing("wide")
     offset, rotated_lens = camera_framing("wide", bearing=90, distance_scale=0.5)
     assert offset == pytest.approx((-y / 2, x / 2, z / 2))

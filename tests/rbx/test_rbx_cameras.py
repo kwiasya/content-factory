@@ -469,3 +469,38 @@ print("RESULT" + json.dumps({"body": rig_heads(scene, {"a": rig}, 0, 4)["bodies"
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
 def test_rig_heads_reads_the_body_heading_from_the_cast_root_not_the_rig_axes(tmp_path):
     assert _run(tmp_path, BODY_SCRIPT)["body"] == pytest.approx(90.0, abs=1e-3)
+
+
+MOVE_SCRIPT = """
+import json
+import bpy
+from mathutils import Vector
+from cf.rbx.blender.shots import make_camera
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.fps = 30
+shot = {"id": "s01", "camera": "wide", "frames": 40, "cast": [],
+        "camera_override": {"pos": [0.0, -4.0, 1.6], "rot": [80.0, 0.0, 0.0], "lens": 24.0},
+        "impulses": [{"kind": "punch_in", "at": 20}]}
+camera = make_camera(scene, shot, start=100, aspect="landscape")
+out = {}
+for f in (100, 119, 123, 139):
+    scene.frame_set(f + 1)
+    ahead = camera.matrix_world.to_3x3() @ Vector((0.0, 0.0, -1.0))
+    out[f] = [camera.data.lens, list(ahead), list(camera.location)]
+scene.frame_set(1)
+print("RESULT" + json.dumps(out))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_make_camera_keys_a_drifting_wide_and_its_punch_in_on_the_episode_frames(tmp_path):
+    out = {int(f): v for f, v in _run(tmp_path, MOVE_SCRIPT).items() if f != "log"}
+    lens = {f: v[0] for f, v in out.items()}
+    turn = {f: math.degrees(math.acos(min(1.0, sum(a * b for a, b in zip(v[1], out[100][1]))))) for f, v in out.items()}
+    assert lens[100] == pytest.approx(24.0)
+    assert 24.0 < lens[119] < 24.0 * 1.06
+    assert lens[123] > 24.0 * 1.3
+    assert 0.3 < turn[139] < 3.0
+    assert all(v[2] == pytest.approx([0.0, -4.0, 1.6]) for v in out.values())

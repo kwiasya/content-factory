@@ -1,14 +1,15 @@
-"""Locked shot cameras, camera impulses and contact sheets."""
+"""Shot cameras, their moves and impulses, and contact sheets."""
 
 from __future__ import annotations
 
 import math
 import subprocess
+import zlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cf.rbx.cast import HEAD_BONE
-from cf.rbx.episode import CAMERAS, FPS, IMPULSES, ROLE_SCALE
+from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
@@ -22,7 +23,14 @@ CAMERA_FRAMING = {
     "ots": ((0.76, -2.3, 0.22), 44),
     "pov_hands": ((0.0, -0.62, 0.32), 32),
     "doorway": ((0.38, -3.25, 0.12), 42),
+    "medium": ((0.5, -2.1, 0.05), 40),
 }
+MEDIUM_DROP_M = 0.05
+TWO_SHOT_LENS = 32
+TWO_SHOT_MARGIN = 0.7
+TWO_SHOT_BODY_M = 0.35
+TWO_SHOT_ABOVE_M = 0.45
+TWO_SHOT_BELOW_M = 0.6
 
 FACE_LIFT_M = 0.3
 BODY_AIM = 0.75
@@ -69,6 +77,15 @@ _IMPULSE_SAMPLES = {
     "shake": ((-0.042, 0.028, 1.0), (0.032, -0.019, 1.0), (-0.017, 0.008, 1.0), _REST),
     "snap_zoom": ((0.0, 0.0, 1.24), (0.0, 0.0, 1.18), (0.0, 0.0, 1.08), _REST),
 }
+PUNCH_ZOOM = 1.35
+PUNCH_F = (3, 12, 6)
+WHIP_DEG = 6.0
+WHIP_F = 4
+WHIP_OVERSHOOT = 0.2
+PUSH_ZOOM = 1.1
+DRIFT_ZOOM = 1.05
+DRIFT_PAN_SHARE = 0.9
+_STILL = (0.0, 0.0, 1.0, 0.0, 0.0)
 
 
 def camera_sensor(aspect: str) -> tuple[str, float]:
@@ -79,7 +96,7 @@ def camera_sensor(aspect: str) -> tuple[str, float]:
 
 def camera_framing(preset: str, bearing: float = 0.0, distance_scale: float = 1.0):
     """Return the world offset and lens. Bearing rotates about +Z in degrees."""
-    if preset not in CAMERAS:
+    if preset not in CAMERA_FRAMING:
         raise ValueError(f"unknown Roblox family camera: {preset!r}")
     if distance_scale <= 0:
         raise ValueError("camera distance scale must be positive")
@@ -108,6 +125,78 @@ def impulse_offsets(impulse: dict, frames: int, fps: int):
         else:
             value = samples[i]
         yield local_f, value
+
+
+def _ease(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _impulse_value(impulse: dict, f: int, frames: int, fps: int, step: int, short: dict):
+    at = impulse["at"]
+    u = (f - at) / step
+    if f < at:
+        return _STILL
+    kind = impulse["kind"]
+    if kind in _IMPULSE_SAMPLES:
+        return (*short.get(f, _REST), 0.0, 0.0)
+    if kind == "punch_in":
+        rise, hold, fall = PUNCH_F
+        if u < rise:
+            k = 1.0 - (1.0 - u / rise) ** 2
+        elif u < rise + hold:
+            k = 1.0
+        else:
+            k = 1.0 - _ease((u - rise - hold) / fall)
+        return (0.0, 0.0, 1.0 + (PUNCH_ZOOM - 1.0) * k, 0.0, 0.0)
+    if kind == "whip":
+        if u < WHIP_F:
+            k = math.sin(math.pi * u / WHIP_F)
+        elif u < WHIP_F * 1.5:
+            k = -WHIP_OVERSHOOT * math.sin(math.pi * (u - WHIP_F) / (WHIP_F / 2))
+        else:
+            k = 0.0
+        return (0.0, 0.0, 1.0, math.radians(WHIP_DEG) * k, 0.0)
+    span = max(1, frames - 1 - at)
+    return (0.0, 0.0, 1.0 + (PUSH_ZOOM - 1.0) * _ease((f - at) / span), 0.0, 0.0)
+
+
+def camera_track(shot: dict, fps: int, *, lens: float, aspect: float) -> dict:
+    """The camera's move over a shot: ``{local frame: (right, up, zoom, yaw, pitch)}`` for every frame, or ``{}``
+    for a locked camera. Right and up are metres along the camera's axes, zoom multiplies the lens, yaw and pitch
+    turn it in radians about its own up and right axes.
+
+    ``camera_move`` push closes in to PUSH_ZOOM over the shot; drift, the default on a wide, closes in to DRIFT_ZOOM
+    while it pans DRIFT_PAN_SHARE of the way the zoom leaves before the frame edge would pass its first frame's edge
+    (lens and aspect, the picture width over height, give that edge), so it never shows more of the room than
+    frame 0. ``impulses`` (or the single ``impulse``) add on top: shake and snap_zoom (impulse_offsets), punch_in
+    to PUNCH_ZOOM in PUNCH_F[0] frames at 30 fps, held PUNCH_F[1] and eased out over PUNCH_F[2], whip WHIP_DEG
+    out and back over WHIP_F frames, push to PUSH_ZOOM from its frame to the cut. Impulse zooms multiply,
+    offsets and turns add.
+    """
+    frames = shot["frames"]
+    impulses = shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else [])
+    move = shot.get("camera_move", "drift" if shot["camera"] == "wide" else "none")
+    if move == "none" and not impulses:
+        return {}
+    step = fps // FPS[0]
+    shorts = [dict(impulse_offsets(i, frames, fps)) if i["kind"] in _IMPULSE_SAMPLES else {} for i in impulses]
+    edge = math.atan(HALF_SENSOR_MM / lens * aspect)
+    side = 1.0 if zlib.crc32(shot["id"].encode()) % 2 else -1.0
+    track = {}
+    for f in range(frames):
+        t = _ease(f / max(1, frames - 1))
+        right, up, zoom, yaw, pitch = _STILL
+        if move == "push":
+            zoom = 1.0 + (PUSH_ZOOM - 1.0) * t
+        elif move == "drift":
+            zoom = 1.0 + (DRIFT_ZOOM - 1.0) * t
+            yaw = side * DRIFT_PAN_SHARE * (edge - math.atan(math.tan(edge) / zoom))
+        for impulse, short in zip(impulses, shorts):
+            dr, du, dz, dy, dp = _impulse_value(impulse, f, frames, fps, step, short)
+            right, up, zoom, yaw, pitch = right + dr, up + du, zoom * dz, yaw + dy, pitch + dp
+        track[f] = (right, up, zoom, yaw, pitch)
+    return track
 
 
 def cast_roles(shot: dict) -> dict:
@@ -142,7 +231,7 @@ def face_point(head, scale: float = 1.0):
 
 def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None, hands=None, faces=None,
                 pitches=None, bodies=None, origin=(0.0, 0.0, 0.0), bearing: float = 0.0,
-                distance_scale: float = 1.0) -> dict:
+                distance_scale: float = 1.0, aspect: float = 16 / 9) -> dict:
     """Resolve a shot's camera to {location, lens} plus either target or rotation (XYZ radians).
 
     Heads map cast handles to the world Head bone head and
@@ -156,7 +245,9 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     frontal, and takes the head's look line when the face pitches below DOWN_PITCH or the
     head looks more than BODY_TURN_DEG away from the body, back over the shoulder;
     it only drops, by how far the look pitches below DOWN_PITCH (down to LOWEST_PITCH),
-    so a face looking down hard is still seen from the front. Without
+    so a face looking down hard is still seen from the front; medium aims MEDIUM_DROP_M below
+    the head; two_shot frames the subject and the partner (_two_shot), aspect being the
+    picture width over height. Without
     one it frames target with bearing and distance_scale.
     A camera_override replaces the preset; its pos is room metres from origin.
     """
@@ -167,6 +258,9 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     preset = shot["camera"]
     roles = cast_roles(shot)
     subject = shot.get("subject")
+    if preset == "two_shot":
+        return _two_shot(heads[subject], heads[shot["partner"]], facings[subject], facings[shot["partner"]],
+                         max(ROLE_SCALE[roles[subject]], ROLE_SCALE[roles[shot["partner"]]]), origin, aspect)
     if preset == "ots":
         return _ots(heads[shot["over"]], heads[subject], ROLE_SCALE[roles[shot["over"]]],
                     ROLE_SCALE[roles[subject]])
@@ -184,6 +278,8 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
         distance_scale = ROLE_SCALE[roles[subject]]
         if preset == "face_xcu":
             target = faces[subject] if faces else face_point(head, distance_scale)
+        elif preset == "medium":
+            target = (head[0], head[1], head[2] - MEDIUM_DROP_M * distance_scale)
         else:
             target = (head[0], head[1], origin[2] + (head[2] - origin[2]) * BODY_AIM)
     if target is None:
@@ -215,6 +311,26 @@ def _ots(over, subject, scale, subject_scale):
             break
         side, up = side + OTS_STEP[0], up + OTS_STEP[1]
     return {"location": location, "target": subject_face, "lens": CAMERA_FRAMING["ots"][1]}
+
+
+def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect):
+    """Look at the pair across the line between their heads, from the side they face (from the room centre
+    when they face each other or away), far enough back that both heads with TWO_SHOT_BODY_M either side,
+    TWO_SHOT_ABOVE_M above and TWO_SHOT_BELOW_M below the lower one fill TWO_SHOT_MARGIN of the frame."""
+    line = _flat_unit(_sub(b, a))
+    across = (-line[1], line[0], 0.0)
+    looks = [(-math.sin(math.radians(h)), math.cos(math.radians(h))) for h in (facing_a, facing_b)]
+    facing = sum(l[0] * across[0] + l[1] * across[1] for l in looks)
+    centre = _mul(_add(a, b), 0.5)
+    toward = facing if abs(facing) > 0.2 else sum(x * y for x, y in zip(_sub(origin, centre)[:2], across[:2]))
+    if toward < 0:
+        across = _mul(across, -1.0)
+    top, low = max(a[2], b[2]) + TWO_SHOT_ABOVE_M * scale, min(a[2], b[2]) - TWO_SHOT_BELOW_M * scale
+    target = (centre[0], centre[1], (top + low) / 2)
+    tan_h = HALF_SENSOR_MM / TWO_SHOT_LENS * TWO_SHOT_MARGIN
+    half_w = math.dist(a[:2], b[:2]) / 2 + TWO_SHOT_BODY_M * scale
+    distance = max(half_w / (tan_h * aspect), (top - low) / 2 / tan_h)
+    return {"location": _add(target, _mul(across, distance)), "target": target, "lens": TWO_SHOT_LENS}
 
 
 def _pov(head, facing, scale, hands=None):
@@ -753,7 +869,7 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid, n
 def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, facings=None, doors=None,
                 origin=(0.0, 0.0, 0.0), bearing: float = 0.0, distance_scale: float = 1.0, collection=None,
                 solid=None, hands=None, faces=None, pitches=None, bodies=None, aspect: str = "vertical"):
-    """Create the locked camera of a shot dict and key its optional impulse.
+    """Create the camera of a shot dict and key its move and impulses (camera_track) on every frame of the shot.
 
     Heads and facings come from rig_heads over the shot; doors map door objects
     to world points, origin is the room floor centre in world metres (see
@@ -762,13 +878,15 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     the camera to the scene or bind it with clock.bind_cameras.
     """
     import bpy
-    from mathutils import Euler, Vector
+    from mathutils import Euler, Quaternion, Vector
 
+    width, height = preset(aspect)["resolution"]
     plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands, faces=faces,
-                       pitches=pitches, bodies=bodies, origin=origin, bearing=bearing, distance_scale=distance_scale)
+                       pitches=pitches, bodies=bodies, origin=origin, bearing=bearing, distance_scale=distance_scale,
+                       aspect=width / height)
     if solid is not None and "subject" in shot and shot["camera"] != "doorway":
         plan = clear_sightline(scene, plan, solid, FACE_SWING_DEG if shot["camera"] == "face_xcu" else SWING_DEG)
-    keys = list(impulse_offsets(shot["impulse"], shot["frames"], scene.render.fps)) if "impulse" in shot else []
+    keys = camera_track(shot, scene.render.fps, lens=plan["lens"], aspect=width / height)
     name = f'{shot["id"]} {shot["camera"]}'
     data = bpy.data.cameras.new(name)
     lens = plan["lens"]
@@ -789,12 +907,15 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
         rotation = (Vector(plan["target"]) - home).to_track_quat("-Z", "Y")
     camera.location = home
     camera.rotation_euler = rotation.to_euler()
-    for local_f, (right, up, zoom) in keys:
+    for local_f, (right, up, zoom, yaw, pitch) in keys.items():
+        turned = rotation @ Quaternion((0.0, 1.0, 0.0), yaw) @ Quaternion((1.0, 0.0, 0.0), pitch)
         camera.location = home + rotation @ Vector((right, up, 0))
+        camera.rotation_euler = turned.to_euler("XYZ", camera.rotation_euler)
         data.lens = lens * zoom
-        camera.keyframe_insert(data_path="location", frame=bf(start + local_f))
-        data.keyframe_insert(data_path="lens", frame=bf(start + local_f))
+        for owner, path in ((camera, "location"), (camera, "rotation_euler"), (data, "lens")):
+            owner.keyframe_insert(data_path=path, frame=bf(start + local_f))
     camera.location = home
+    camera.rotation_euler = rotation.to_euler()
     data.lens = lens
     return camera
 

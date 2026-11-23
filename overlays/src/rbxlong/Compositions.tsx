@@ -42,17 +42,17 @@ const ChapterCard = ({ text }: { text: string }) => {
   );
 };
 
-const PovCard = ({ text, still, ext, staged }: { text: string; still: number; ext: string; staged: boolean }) => {
+const PovCard = ({ text }: { text: string }) => {
   const content = text.trim();
   const emoji = pov.emoji.find((glyph) => content.endsWith(glyph));
   const font = fonts[pov.font as "card"];
   const emojiFamily = fonts[pov.emoji_font as "emoji"].family;
+  const blur = `blur(${pov.still_blur_px}px)`;
   return (
-    <AbsoluteFill style={{ background: family.layout.background }}>
-      {staged && <Img src={staticFile(frameAsset(still, ext))} style={{
-        width: "100%", height: "100%", objectFit: "cover", filter: `blur(${pov.still_blur_px}px)`, transform: "scale(1.03)",
-      }} />}
-      <AbsoluteFill style={{ background: `rgba(0, 0, 0, ${pov.still_dim})` }} />
+    <AbsoluteFill>
+      <AbsoluteFill style={{
+        background: `rgba(0, 0, 0, ${pov.still_dim})`, backdropFilter: blur, WebkitBackdropFilter: blur,
+      }} />
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
         <div style={{
           width: pov.width, textAlign: "center", fontFamily: `"${font.family}", "${emojiFamily}", sans-serif`,
@@ -106,7 +106,7 @@ const RbxLong = ({ cards, pov_cards: povCards = [], inserts, frame_ext, staged }
       {staged && <Img src={staticFile(frameAsset(frame, frame_ext))} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
       {inserts.filter(visible).map((insert, i) => <PictureInsert key={i} insert={insert} frame={frame} ext={frame_ext} />)}
       {cards.filter(visible).map((c) => <ChapterCard key={c.at} text={c.text} />)}
-      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} still={c.still} ext={frame_ext} staged={staged} />)}
+      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} />)}
     </AbsoluteFill>
   );
 };

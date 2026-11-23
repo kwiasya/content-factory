@@ -1,0 +1,108 @@
+import math
+
+import pytest
+
+from cf.rbx.blender.shots import camera_track
+
+WIDE_TAN = 18.0 / 24.0 * 16 / 9
+
+
+def _shot(camera="face_xcu", frames=60, **extra):
+    return {"id": "s01", "camera": camera, "frames": frames, **extra}
+
+
+def _zoom(track, f):
+    return track[f][2]
+
+
+def test_a_shot_without_moves_or_impulses_keeps_a_locked_camera():
+    assert camera_track(_shot(), 30, lens=54.0, aspect=16 / 9) == {}
+    assert camera_track(_shot("wide", camera_move="none"), 30, lens=24.0, aspect=16 / 9) == {}
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_a_punch_in_reaches_1_3_to_1_4_in_3_frames_holds_and_eases_out(fps):
+    step = fps // 30
+    track = camera_track(_shot(frames=60 * step, impulses=[{"kind": "punch_in", "at": 10 * step}]), fps,
+                         lens=54.0, aspect=16 / 9)
+    assert _zoom(track, 10 * step - 1) == 1.0
+    assert 1.0 < _zoom(track, 11 * step) < _zoom(track, 13 * step)
+    assert 1.3 <= _zoom(track, 13 * step) <= 1.4
+    assert _zoom(track, 20 * step) == _zoom(track, 13 * step)
+    assert _zoom(track, 40 * step) == 1.0
+    assert all(_zoom(track, f) >= _zoom(track, f + 1) for f in range(13 * step, 40 * step))
+
+
+def test_a_whip_swings_the_camera_away_and_back_within_6_frames():
+    track = camera_track(_shot(impulses=[{"kind": "whip", "at": 10}]), 30, lens=54.0, aspect=16 / 9)
+    assert track[9][3] == 0.0
+    assert math.degrees(max(abs(track[f][3]) for f in range(10, 16))) >= 4.0
+    assert all(track[f][3] == 0.0 for f in range(16, 60))
+
+
+def test_a_push_impulse_closes_in_to_1_1_by_the_cut():
+    track = camera_track(_shot(impulses=[{"kind": "push", "at": 20}]), 30, lens=54.0, aspect=16 / 9)
+    assert _zoom(track, 20) == 1.0
+    assert _zoom(track, 59) == pytest.approx(1.1)
+    assert all(_zoom(track, f) <= _zoom(track, f + 1) for f in range(59))
+
+
+def test_a_push_move_closes_in_from_1_0_to_1_1_over_the_shot():
+    track = camera_track(_shot(camera_move="push"), 30, lens=54.0, aspect=16 / 9)
+    assert (_zoom(track, 0), _zoom(track, 59)) == (1.0, pytest.approx(1.1))
+
+
+def test_a_wide_drifts_by_default_inside_its_first_frame():
+    track = camera_track(_shot("wide", frames=60), 30, lens=24.0, aspect=16 / 9)
+    assert len(track) == 60
+    assert max(abs(track[f][3]) for f in range(60)) > 0.0
+    assert _zoom(track, 59) > _zoom(track, 0)
+    for f, (right, up, zoom, yaw, pitch) in track.items():
+        edge = math.atan(WIDE_TAN / zoom) + abs(yaw)
+        assert edge <= math.atan(WIDE_TAN) + 1e-9, f
+        assert (right, up, pitch) == (0.0, 0.0, 0.0)
+
+
+def test_impulses_compose_with_each_other_and_the_old_single_impulse_still_works():
+    both = camera_track(_shot(impulses=[{"kind": "punch_in", "at": 0}, {"kind": "shake", "at": 8}]), 30,
+                        lens=54.0, aspect=16 / 9)
+    assert both[8][0] != 0.0 and both[8][2] > 1.3
+    single = camera_track(_shot(impulse={"kind": "shake", "at": 8}), 30, lens=54.0, aspect=16 / 9)
+    listed = camera_track(_shot(impulses=[{"kind": "shake", "at": 8}]), 30, lens=54.0, aspect=16 / 9)
+    assert single == listed and single[8][0] != 0.0 and single[20] == (0.0, 0.0, 1.0, 0.0, 0.0)
+
+
+def _in_picture(plan, point, aspect):
+    from cf.rbx.blender.shots import wide_spread
+
+    left, right, bottom, top = wide_spread(plan, [point], aspect)
+    return max(abs(left), abs(right), abs(bottom), abs(top))
+
+
+def test_a_medium_frames_its_subject_closer_than_a_wide_and_wider_than_a_face_xcu():
+    from cf.rbx.blender.shots import plan_camera
+
+    heads = {"big_bro": (0.0, 0.0, 1.5)}
+    shot = {"id": "s01", "camera": "medium", "subject": "big_bro", "frames": 30, "cast": [{"role": "big_bro"}]}
+    medium = plan_camera(shot, heads=heads, facings={"big_bro": 0.0})
+    xcu = plan_camera(dict(shot, camera="face_xcu"), heads=heads, facings={"big_bro": 0.0})
+    span = lambda plan: math.dist(plan["location"], plan["target"]) * 18.0 / plan["lens"]
+    assert span(xcu) < span(medium) < 1.2
+    assert medium["location"][1] > 1.0
+    assert _in_picture(medium, (0.0, 0.0, 1.5 + 0.65), 16 / 9) < 0.9
+    assert _in_picture(medium, (0.0, 0.0, 1.5 - 0.7), 16 / 9) < 1.0
+
+
+@pytest.mark.parametrize(("facings", "origin"), [((0.0, 0.0), (0.0, -3.0, 0.0)), ((270.0, 90.0), (0.0, 3.0, 0.0))])
+def test_a_two_shot_frames_both_heads_from_the_side_they_face_else_from_the_room_centre(facings, origin):
+    from cf.rbx.blender.shots import plan_camera
+
+    heads = {"big_bro": (-0.6, 0.0, 1.5), "lil_bro": (0.6, 0.2, 1.1)}
+    shot = {"id": "s01", "camera": "two_shot", "subject": "big_bro", "partner": "lil_bro", "frames": 30,
+            "cast": [{"role": "big_bro"}, {"role": "lil_bro"}]}
+    plan = plan_camera(shot, heads=heads, facings=dict(zip(heads, facings)), origin=origin,
+                       aspect=16 / 9)
+    for head in heads.values():
+        assert _in_picture(plan, head, 16 / 9) < 0.8
+        assert _in_picture(plan, (head[0], head[1], head[2] + 0.3), 16 / 9) < 0.95
+    assert plan["location"][1] > 0.5
