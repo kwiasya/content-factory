@@ -452,6 +452,11 @@ def keyed(entries: list[dict], f: int, field: str):
     return value
 
 
+def has_decal(key: str, faces: dict) -> bool:
+    """Whether a face key has a drawn decal: listed in ``faces`` (the faces manifest) with its file on disk."""
+    return key in faces and faces[key].is_file()
+
+
 def unbuildable(shots: list[dict], faces: dict) -> list[str]:
     """Why the builder cannot build these shots: guest roles, and face keys without a decal file.
 
@@ -460,7 +465,7 @@ def unbuildable(shots: list[dict], faces: dict) -> list[str]:
     guests = sorted({f'{shot["id"]} {entry["role"]}' for shot in shots for entry in shot["cast"]
                      if entry["role"] not in FAMILY_ROLES})
     keys = {face["key"] for shot in shots for entry in shot["cast"] for face in entry.get("faces", ())}
-    missing = sorted(key for key in keys if key not in faces or not faces[key].is_file())
+    missing = sorted(key for key in keys if not has_decal(key, faces))
     reasons = [f"guest role not buildable yet: {guest}" for guest in guests]
     if missing:
         reasons.append(f"no face decal drawn yet for: {', '.join(missing)}")

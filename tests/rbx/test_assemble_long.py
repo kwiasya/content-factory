@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -93,3 +94,25 @@ def test_a_compilation_names_its_chapters_by_pov_and_stills_each_card_on_its_fir
         {"text": "POV: lil bro knows Mom is watching 💀", "at": 0, "frames": 60, "still": 60},
         {"text": "When the WiFi dies for 5 minutes 😭", "at": 232, "frames": 54, "still": 286}]
     assert (props["cards"], props["inserts"]) == ([], [])
+
+
+def test_a_phone_insert_keeps_the_whole_phone_body_in_frame_under_a_punch_in_and_a_push(episode_dir):
+    doc = json.loads((episode_dir / "episode.json").read_text())
+    shot = doc["shots"][3]
+    shot["impulses"] = [{"kind": "punch_in", "at": 40}, {"kind": "push", "at": 48}]
+    shot["inserts"][1].update(at=40, frames=12)
+    (episode_dir / "episode.json").write_text(json.dumps(doc))
+    frames = episode_dir / "frames"
+    frames.mkdir()
+    for i in range(224):
+        (frames / f"{i:04}.webp").touch()
+    props = json.loads(long_props(episode_dir, frames, None, episode_dir / "rbxlong.json").read_text())
+    body = (668 * 1080 / 1290, 1170 * 1080 / 1290)
+    motion = props["inserts"][0]["motion"]
+    for dx, dy, scale, deg in motion:
+        turn = math.radians(deg)
+        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            px, py = x * body[0] / 2 * scale, y * body[1] / 2 * scale
+            assert 0 <= 960 + dx + px * math.cos(turn) - py * math.sin(turn) <= 1920
+            assert 0 <= 540 + dy + px * math.sin(turn) + py * math.cos(turn) <= 1080, (dy, scale, deg)
+    assert max(m[2] for m in motion) >= 1.05

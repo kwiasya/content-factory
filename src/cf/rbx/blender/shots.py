@@ -211,14 +211,14 @@ def camera_track(shot: dict, fps: int, *, lens: float, aspect: float) -> dict:
 
 
 def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
-                  screen: tuple[float, float]) -> list[tuple[float, float, float, float]]:
+                  phone: tuple[float, float]) -> list[tuple[float, float, float, float]]:
     """How a full-frame insert (a phone held up to the lens) moves on each of its frames, as (right px, down px,
     scale, clockwise degrees) on the 1920x1080 canvas: a hand-held float (INSERT_FLOAT_PX, INSERT_FLOAT_Y_PX,
     INSERT_FLOAT_DEG, amplitudes and periods in seconds, phases seeded by the shot id and ``at``), a push to
     INSERT_PUSH over the insert, and the shot's impulses (camera_track without its drift or push) on top: zoom
     multiplies the scale, metres and radians turn into pixels by INSERT_PX_PER_M and INSERT_PX_PER_RAD. The insert
-    turns and scales about the canvas centre, where its screen (``screen``, width and height in canvas pixels)
-    sits; the scale is capped and the offsets clamped so the turned screen stays INSERT_ROOM_PX inside the
+    turns and scales about the canvas centre, where the phone sits; the scale is capped and the offsets clamped so
+    the turned phone (``phone``, its body's width and height in canvas pixels) stays INSERT_ROOM_PX inside the
     canvas on every frame."""
     rng = random.Random(zlib.crc32(f"{shot['id']}:{at}".encode()))
     phases = [rng.uniform(0.0, 2.0 * math.pi) for _ in range(5)]
@@ -236,8 +236,8 @@ def insert_motion(shot: dict, at: int, frames: int, fps: int, *,
         scale = (1.0 + (INSERT_PUSH - 1.0) * _ease(k / max(1, frames - 1))) * zoom
         deg = wave((INSERT_FLOAT_DEG,), k, phases[4:5])
         turn = math.radians(abs(deg))
-        ex = screen[0] / 2 * math.cos(turn) + screen[1] / 2 * math.sin(turn)
-        ey = screen[0] / 2 * math.sin(turn) + screen[1] / 2 * math.cos(turn)
+        ex = phone[0] / 2 * math.cos(turn) + phone[1] / 2 * math.sin(turn)
+        ey = phone[0] / 2 * math.sin(turn) + phone[1] / 2 * math.cos(turn)
         half_w, half_h = INSERT_CANVAS[0] / 2 - INSERT_ROOM_PX, INSERT_CANVAS[1] / 2 - INSERT_ROOM_PX
         scale = min(scale, half_w / ex, half_h / ey)
         dx = max(-(half_w - scale * ex), min(half_w - scale * ex, dx))

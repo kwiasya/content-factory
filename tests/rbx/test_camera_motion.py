@@ -144,8 +144,8 @@ def test_a_medium_or_two_shot_that_does_not_zoom_in_leaves_little_empty_wall_ove
     assert 0.65 < _in_picture(plan, (-0.6, 0.0, 1.5 + 0.65), 16 / 9) < 0.95
 
 
-SMALL_SCREEN = (300.0, 500.0)
-PHONE_SCREEN = (520.7, 941.0)
+SMALL_PHONE = (300.0, 500.0)
+PHONE_BODY = (559.3, 979.5)
 
 
 def _insert_shot(**extra):
@@ -155,7 +155,7 @@ def _insert_shot(**extra):
 @pytest.mark.parametrize("fps", [30, 60])
 def test_a_phone_insert_floats_in_the_hand_and_pushes_in_but_stays_readable(fps):
     step = fps // 30
-    motion = insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps, screen=SMALL_SCREEN)
+    motion = insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps, phone=SMALL_PHONE)
     assert len(motion) == 40 * step
     assert all(a != b for a, b in zip(motion, motion[1:]))
     assert all(abs(dx) <= 20 and abs(dy) <= 20 and abs(deg) <= 1.5 for dx, dy, _, deg in motion)
@@ -163,17 +163,17 @@ def test_a_phone_insert_floats_in_the_hand_and_pushes_in_but_stays_readable(fps)
     scales = [scale for _, _, scale, _ in motion]
     assert scales[0] == 1.0 and 1.03 <= scales[-1] <= 1.06
     assert all(a <= b for a, b in zip(scales, scales[1:]))
-    assert insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps, screen=SMALL_SCREEN) == motion
+    assert insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps, phone=SMALL_PHONE) == motion
 
 
 def test_impulses_under_a_phone_insert_move_the_insert():
-    calm = insert_motion(_insert_shot(), 10, 40, 30, screen=SMALL_SCREEN)
-    punched = insert_motion(_insert_shot(impulses=[{"kind": "punch_in", "at": 5}]), 10, 40, 30, screen=SMALL_SCREEN)
+    calm = insert_motion(_insert_shot(), 10, 40, 30, phone=SMALL_PHONE)
+    punched = insert_motion(_insert_shot(impulses=[{"kind": "punch_in", "at": 5}]), 10, 40, 30, phone=SMALL_PHONE)
     assert all(1.3 <= p[2] / c[2] <= 1.4 for p, c in zip(punched, calm))
-    shaken = insert_motion(_insert_shot(impulses=[{"kind": "shake", "at": 20}]), 10, 40, 30, screen=SMALL_SCREEN)
+    shaken = insert_motion(_insert_shot(impulses=[{"kind": "shake", "at": 20}]), 10, 40, 30, phone=SMALL_PHONE)
     assert shaken[9] == calm[9]
     assert max(abs(s[0] - c[0]) + abs(s[1] - c[1]) for s, c in zip(shaken[10:14], calm[10:14])) >= 20
-    whipped = insert_motion(_insert_shot(impulses=[{"kind": "whip", "at": 12}]), 10, 40, 30, screen=SMALL_SCREEN)
+    whipped = insert_motion(_insert_shot(impulses=[{"kind": "whip", "at": 12}]), 10, 40, 30, phone=SMALL_PHONE)
     assert max(abs(w[0] - c[0]) for w, c in zip(whipped, calm)) >= 60
 
 
@@ -186,11 +186,11 @@ def _screen_corners(m, screen):
                540 + dy + px * math.sin(turn) + py * math.cos(turn))
 
 
-def test_a_phone_screen_stays_inside_the_frame_under_a_punch_in_a_shake_and_a_push():
+def test_a_phone_stays_inside_the_frame_under_a_punch_in_a_shake_and_a_push():
     shot = _insert_shot(camera_move="push", impulses=[{"kind": "punch_in", "at": 2}, {"kind": "shake", "at": 12},
                                                       {"kind": "push", "at": 24}])
-    motion = insert_motion(shot, 0, 60, 30, screen=PHONE_SCREEN)
+    motion = insert_motion(shot, 0, 60, 30, phone=PHONE_BODY)
     for m in motion:
-        assert all(0 <= x <= 1920 and 0 <= y <= 1080 for x, y in _screen_corners(m, PHONE_SCREEN)), m
-    assert max(m[2] for m in motion) >= 1.08
+        assert all(0 <= x <= 1920 and 0 <= y <= 1080 for x, y in _screen_corners(m, PHONE_BODY)), m
+    assert max(m[2] for m in motion) >= 1.05
     assert len({m[:2] for m in motion[12:16]}) > 1

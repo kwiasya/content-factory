@@ -1062,13 +1062,15 @@ def _clip_timing(c: _Check, d: dict, w: str) -> None:
 
 
 def _faces(c: _Check, faces: Any, where: str, frames: int | None) -> None:
+    from cf.rbx.plan import has_decal
+
     if not (isinstance(faces, list) and faces):
         c.bad(where, "faces must be a non-empty list of {key, at}")
         return
     for k, face in enumerate(faces):
         if c.obj(face, f"{where} faces[{k}]", FACE_ENTRY_KEYS):
             known = c.enum(face, "key", FACE_KEYS + FACE_VARIANTS, f"{where} faces[{k}]")
-            if known and c.faces is not None and not (face["key"] in c.faces and c.faces[face["key"]].is_file()):
+            if known and c.faces is not None and not has_decal(face["key"], c.faces):
                 c.bad(f"{where} faces[{k}]", f"face {face['key']!r} has no drawn decal in the faces manifest")
     c.keyed(faces, f"{where} faces", frames, first_zero=True, label="face key")
 
