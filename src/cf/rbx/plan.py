@@ -193,6 +193,7 @@ BLINK_F = 3
 BLINK_GAP_F = (60, 120)
 BLINK_FIRST_F = 60
 BLINK_CLEAR_F = 6
+BLINK_MIN_F = 36
 BREATH_S = (1.4, 1.6)
 SWAY_S = (4.2, 5.4)
 SWAY_EASE_F = 8
@@ -214,23 +215,29 @@ def face_fill_scale(camera: str) -> float | None:
     return FACE_FILL_SCALE.get(camera)
 
 
-def blink_faces(faces: list[dict], frames: int, fps: int, seed: int) -> list[dict]:
+def blink_faces(faces: list[dict], frames: int, fps: int, seed: int, quiet=()) -> list[dict]:
     """``faces`` with each face's blink (``BLINKS``) flashed for ``BLINK_F`` frames every 2–4 s (at 30 fps)
-    while that face shows, never within ``BLINK_CLEAR_F`` frames of a face switch. Each stretch of such a
-    face blinks first within ``BLINK_FIRST_F`` frames, so every stretch long enough to fit one blinks."""
+    while that face shows, never within ``BLINK_CLEAR_F`` frames of a face switch or of a ``quiet`` frame
+    (a punch_in), and never in a stretch shorter than ``BLINK_MIN_F``, where a blink reads as a face switch.
+    Each longer stretch blinks first within ``BLINK_FIRST_F`` frames, so every one that can fit a blink does."""
     rng = random.Random(seed)
     scale = fps / 30
     length, clear = round(BLINK_F * scale), round(BLINK_CLEAR_F * scale)
     first, gap = round(BLINK_FIRST_F * scale), [round(g * scale) for g in BLINK_GAP_F]
+    shortest = round(BLINK_MIN_F * scale)
     starts = sorted(face["at"] for face in faces)
     out = list(faces)
     for a, b in zip(starts, starts[1:] + [frames]):
         key = keyed(faces, a, "key")
         last = b - length - (clear if b < frames else 1)
-        if key not in BLINKS or last < a + clear:
+        if key not in BLINKS or b - a < shortest or last < a + clear:
             continue
         t = a + rng.randint(clear, min(first, last - a))
         while t <= last:
+            hit = [q for q in quiet if t - clear <= q <= t + length - 1 + clear]
+            if hit:
+                t = max(hit) + clear + 1
+                continue
             out += [{"key": BLINKS[key], "at": t}, {"key": key, "at": t + length}]
             t += rng.randint(*gap)
     return sorted(out, key=lambda face: face["at"])

@@ -128,7 +128,8 @@ CLASP = dict(right=(0.17, 0.38, 0.98), left=(-0.17, 0.38, 0.98))
 ON_HIPS = dict(right=(0.42, 0.04, 0.86), left=(-0.42, 0.04, 0.86))
 FISTS_UP = dict(right=(0.44, 0.26, 1.4), left=(-0.44, 0.26, 1.4))
 BOUNCE_DOWN = {**_leg("Right", -25, 50), **_leg("Left", -25, 50)}
-BOUNCE_HALF = {**_leg("Right", -12, 25), **_leg("Left", -12, 25)}
+BOUNCE_HALF = {**_leg("Right", (-25 + IDLE_TILT["Right"]) / 2, (50 + IDLE_KNEE) / 2),
+               **_leg("Left", (-25 + IDLE_TILT["Left"]) / 2, (50 + IDLE_KNEE) / 2)}
 
 
 def _fidget(frame, sway, glance):
@@ -323,11 +324,14 @@ GESTURES = {
                              "looks around; tap is a foot coming down."),
     "excited_bounce": Gesture((
         _beat(0, hips=(0.0, -0.025), Head=(-6, 0, 0), **BOUNCE_DOWN, **FISTS_UP),
-        _beat(3, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
-        _beat(6, Head=(-12, 0, 0), right=(0.48, 0.24, 1.5), left=(-0.48, 0.24, 1.5)),
-        _beat(9, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
+        _beat(2, hips=(0.0, -0.025), Head=(-6, 0, 0), **BOUNCE_DOWN, **FISTS_UP),
+        _beat(5, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
+        _beat(8, Head=(-12, 0, 0), right=(0.48, 0.24, 1.5), left=(-0.48, 0.24, 1.5)),
+        _beat(10, Head=(-12, 0, 0), right=(0.48, 0.24, 1.5), left=(-0.48, 0.24, 1.5)),
+        _beat(13, Head=(-9, 0, 0), **BOUNCE_HALF, **FISTS_UP),
     ), ("standing", "excited", "cheer"), (_marker("bounce", 0, "Hips"),), True,
-        "Both fists up, the knees bob the body down and up once a loop (12 f); bounce is the low point."),
+        "Both fists up, the knees bob the body down and up once a loop (15 f), resting 2 frames at the low point "
+        "and at the top so each turn eases instead of bouncing off one frame; bounce is the low point."),
     "floor_fidget": Gesture((_floor(0, 0, 0, 0), _floor(9, 0.15, 1, 0.05), _floor(18, 0, 0, 0.05),
                              _floor(27, -0.15, -1, 0)),
                             ("sit", "floor", "fidget", "background"), (_marker("seat", 0, "Hips"),), True,

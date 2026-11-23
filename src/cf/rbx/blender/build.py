@@ -390,7 +390,9 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
         key_idle_layer(character, plan.idle_layer(entry, segments, shot["frames"], fps, seed, shot["camera"],
                                                   library), start)
         if "faces" in entry:
-            switches.append((character, plan.blink_faces(entry["faces"], shot["frames"], fps, seed)))
+            punches = [i["at"] for i in shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else [])
+                       if i["kind"] == "punch_in"]
+            switches.append((character, plan.blink_faces(entry["faces"], shot["frames"], fps, seed, punches)))
     key_look_at(scene, shot, characters, start)
     key_set_state(shot, room, start, fps)
     key_screens(shot, room, start, episode_dir)

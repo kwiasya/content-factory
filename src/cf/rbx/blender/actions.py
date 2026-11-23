@@ -397,9 +397,12 @@ GESTURES = {
        notes="The body ends a short step behind the cast root."),
     "beg_kneel": Gesture((
         _beat(0, right=(-.03, -.17, .41), left=(.03, -.17, .41), Head=(-12, 0, 0), Spine2=(-4, 0, 0)),
-        _beat(4, right=(-.03, -.18, .45), left=(.03, -.18, .45), Head=(-20, 0, 0), Spine2=(-8, 0, 0)),
-    ), ("beg", "kneel", "reaction"), (_marker("plead", 4, "RightHand"),), True,
-       "Plays from the last frame of kneel_down; chain kneel_down then beg_kneel. Pair with the begging decal.",
+        _beat(2, right=(-.03, -.17, .41), left=(.03, -.17, .41), Head=(-12, 0, 0), Spine2=(-4, 0, 0)),
+        _beat(6, right=(-.03, -.18, .45), left=(.03, -.18, .45), Head=(-20, 0, 0), Spine2=(-8, 0, 0)),
+        _beat(8, right=(-.03, -.18, .45), left=(.03, -.18, .45), Head=(-20, 0, 0), Spine2=(-8, 0, 0)),
+    ), ("beg", "kneel", "reaction"), (_marker("plead", 6, "RightHand"),), True,
+       "Plays from the last frame of kneel_down; chain kneel_down then beg_kneel. Pair with the begging decal. "
+       "A 10-frame plead that rests 2 frames at each end, so each turn eases instead of bouncing off one frame.",
        base="kneel_down"),
     "stand": Gesture((_beat(0),), ("standing", "neutral")),
     "freeze": Gesture((_beat(0, right=(-.23, -.13, .66), left=(.22, -.16, .59),
