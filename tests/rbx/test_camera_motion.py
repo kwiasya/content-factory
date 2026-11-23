@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from cf.rbx.blender.shots import camera_track
+from cf.rbx.blender.shots import camera_track, insert_motion
 
 WIDE_TAN = 18.0 / 24.0 * 16 / 9
 
@@ -127,3 +127,32 @@ def test_a_two_shot_keeps_both_heads_with_headroom_under_a_punch_in():
     plan = plan_camera(shot, heads=heads, facings={"big_bro": 0.0, "lil_bro": 0.0}, aspect=16 / 9)
     for x, y, z in heads.values():
         assert _in_picture(plan, (x, y, z + 0.65), 16 / 9) * PUNCH < 0.95
+
+
+def _insert_shot(**extra):
+    return {"id": "s07", "camera": "medium", "frames": 60, **extra}
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_a_phone_insert_floats_in_the_hand_and_pushes_in_but_stays_readable(fps):
+    step = fps // 30
+    motion = insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps)
+    assert len(motion) == 40 * step
+    assert all(a != b for a, b in zip(motion, motion[1:]))
+    assert all(abs(dx) <= 20 and abs(dy) <= 20 and abs(deg) <= 1.5 for dx, dy, _, deg in motion)
+    assert max(dx for dx, *_ in motion) - min(dx for dx, *_ in motion) >= 6
+    scales = [scale for _, _, scale, _ in motion]
+    assert scales[0] == 1.0 and 1.03 <= scales[-1] <= 1.06
+    assert all(a <= b for a, b in zip(scales, scales[1:]))
+    assert insert_motion(_insert_shot(frames=60 * step), 10 * step, 40 * step, fps) == motion
+
+
+def test_impulses_under_a_phone_insert_move_the_insert():
+    calm = insert_motion(_insert_shot(), 10, 40, 30)
+    punched = insert_motion(_insert_shot(impulses=[{"kind": "punch_in", "at": 5}]), 10, 40, 30)
+    assert all(1.3 <= p[2] / c[2] <= 1.4 for p, c in zip(punched, calm))
+    shaken = insert_motion(_insert_shot(impulses=[{"kind": "shake", "at": 20}]), 10, 40, 30)
+    assert shaken[9] == calm[9]
+    assert max(abs(s[0] - c[0]) + abs(s[1] - c[1]) for s, c in zip(shaken[10:14], calm[10:14])) >= 20
+    whipped = insert_motion(_insert_shot(impulses=[{"kind": "whip", "at": 12}]), 10, 40, 30)
+    assert max(abs(w[0] - c[0]) for w, c in zip(whipped, calm)) >= 60

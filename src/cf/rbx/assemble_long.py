@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from cf.rbx import episode
+from cf.rbx.blender.shots import insert_motion
 
 
 def _frame_extension(frames_dir: Path, total: int) -> str:
@@ -55,6 +56,8 @@ def long_props(episode_dir: Path, frames_dir: Path, audio: Path | None, out: Pat
                 pov_cards.append({**item, "still": item["at"] + item["frames"]})
                 continue
             item["type"] = insert["type"]
+            if insert["type"] == "phone_screen":
+                item["motion"] = [list(m) for m in insert_motion(shot, insert["at"], insert["frames"], doc["fps"])]
             if "image" in insert:
                 image = (source.parent / insert["image"]).resolve()
                 if not image.is_file():

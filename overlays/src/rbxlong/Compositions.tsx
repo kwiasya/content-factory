@@ -4,7 +4,7 @@ import style from "../../../formats/roblox-family-long/style.json";
 import family from "../../../formats/roblox-family/style.json";
 import { loadFonts } from "../rbxshort/fonts";
 import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "../rbxshort/inserts";
-import { povCardStrength } from "./card.mjs";
+import { povCardLayers } from "./card.mjs";
 import type { Insert } from "../rbxshort/types";
 
 type Card = { text: string; at: number; frames: number };
@@ -15,7 +15,7 @@ type Props = {
   fps: number;
   cards: Card[];
   pov_cards?: PovCardSpan[];
-  inserts: Insert[];
+  inserts: LongInsert[];
   staged: boolean;
 };
 
@@ -23,7 +23,8 @@ const { canvas, chapter_card: card, pov_card: pov, fonts } = style;
 const cardFont = fonts[card.font as "card"];
 const emojiFont = fonts[card.emoji_font as "emoji"];
 const frameAsset = (frame: number, ext: string) => `frames/${frame}${ext}`;
-const POV_FADE_F = 5;
+type LongInsert = Insert & { motion?: [number, number, number, number][] };
+const INSERT_OVERSCAN_PX = 240;
 
 const ChapterCard = ({ text }: { text: string }) => {
   const content = text.trim();
@@ -49,14 +50,14 @@ const PovCard = ({ text, offset, frames }: { text: string; offset: number; frame
   const emoji = pov.emoji.find((glyph) => content.endsWith(glyph));
   const font = fonts[pov.font as "card"];
   const emojiFamily = fonts[pov.emoji_font as "emoji"].family;
-  const strength = povCardStrength(offset, frames, POV_FADE_F);
-  const blur = `blur(${pov.still_blur_px * strength}px)`;
+  const layers = povCardLayers(offset, frames, pov);
+  const blur = `blur(${layers.blur}px)`;
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{
-        background: `rgba(0, 0, 0, ${pov.still_dim * strength})`, backdropFilter: blur, WebkitBackdropFilter: blur,
+        background: `rgba(0, 0, 0, ${layers.dim})`, backdropFilter: blur, WebkitBackdropFilter: blur,
       }} />
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: layers.text }}>
         <div style={{
           width: pov.width, textAlign: "center", fontFamily: `"${font.family}", "${emojiFamily}", sans-serif`,
           fontSize: pov.font_size, fontWeight: font.weight, lineHeight: pov.line_height, color: pov.fill,
@@ -71,7 +72,7 @@ const PovCard = ({ text, offset, frames }: { text: string; offset: number; frame
   );
 };
 
-const PictureInsert = ({ insert, frame, ext }: { insert: Insert; frame: number; ext: string }) => {
+const PictureInsert = ({ insert, frame, ext }: { insert: LongInsert; frame: number; ext: string }) => {
   const offset = frame - insert.at;
   switch (insert.type) {
     case "shatter_card":
@@ -82,15 +83,25 @@ const PictureInsert = ({ insert, frame, ext }: { insert: Insert; frame: number; 
     case "day_night": {
       const scaleY = canvas.height / family.layout.picture.h;
       const scaleX = insert.type === "day_night" ? canvas.width / family.layout.picture.w : scaleY;
-      return (
+      const [dx, dy, scale, deg] = insert.motion?.[offset] ?? [0, 0, 1, 0];
+      const edge = insert.motion ? INSERT_OVERSCAN_PX : 0;
+      const picture = (
         <div style={{
-          position: "absolute", width: canvas.width / scaleX, height: family.layout.picture.h,
-          transformOrigin: "top left", transform: `scale(${scaleX}, ${scaleY})`,
+          position: "absolute", width: (canvas.width + 2 * edge) / scaleX,
+          height: (canvas.height + 2 * edge) / scaleY, transformOrigin: "top left", transform: `scale(${scaleX}, ${scaleY})`,
         }}>
           {insert.type === "phone_screen" ? <PhoneScreen {...insert} fill />
             : <DayNight offset={offset} frames={insert.frames} />}
         </div>
       );
+      return insert.motion ? (
+        <div style={{
+          position: "absolute", left: -edge, top: -edge, width: canvas.width + 2 * edge, height: canvas.height + 2 * edge,
+          transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotate(${deg}deg)`,
+        }}>
+          {picture}
+        </div>
+      ) : picture;
     }
   }
 };

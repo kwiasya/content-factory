@@ -39,9 +39,11 @@ def test_long_props_on_the_episode_clock(episode_dir, ext):
                   {"text": "Traffic Stop 😭", "at": 174, "frames": 36}],
         "pov_cards": [],
         "inserts": [{"type": "phone_screen", "at": 216, "frames": 8,
-                     "image": str((episode_dir / "phone.png").resolve())}],
+                     "image": str((episode_dir / "phone.png").resolve()), "motion": props["inserts"][0]["motion"]}],
         "audio": str(audio.resolve()),
     }
+    motion = props["inserts"][0]["motion"]
+    assert len(motion) == 8 and all(len(m) == 4 for m in motion) and motion[0] != motion[-1]
 
 
 @pytest.mark.parametrize(("bad_name", "error"), [

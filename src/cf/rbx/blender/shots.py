@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 import subprocess
 import zlib
 from pathlib import Path
@@ -86,6 +87,12 @@ PUSH_ZOOM = 1.1
 DRIFT_ZOOM = 1.05
 DRIFT_PAN_SHARE = 0.9
 _STILL = (0.0, 0.0, 1.0, 0.0, 0.0)
+INSERT_FLOAT_PX = ((9.0, 1.9), (4.0, 0.9))
+INSERT_FLOAT_Y_PX = ((7.0, 2.3), (3.0, 1.1))
+INSERT_FLOAT_DEG = (0.8, 2.7)
+INSERT_PUSH = 1.05
+INSERT_PX_PER_M = 1000.0
+INSERT_PX_PER_RAD = 1000.0
 
 
 def camera_sensor(aspect: str) -> tuple[str, float]:
@@ -191,6 +198,31 @@ def camera_track(shot: dict, fps: int, *, lens: float, aspect: float) -> dict:
             right, up, zoom, yaw, pitch = right + dr, up + du, zoom * dz, yaw + dy, pitch + dp
         track[f] = (right, up, zoom, yaw, pitch)
     return track
+
+
+def insert_motion(shot: dict, at: int, frames: int, fps: int) -> list[tuple[float, float, float, float]]:
+    """How a full-frame insert (a phone held up to the lens) moves on each of its frames, as (right px, down px,
+    scale, clockwise degrees) on the 1920x1080 canvas: a hand-held float (INSERT_FLOAT_PX, INSERT_FLOAT_Y_PX,
+    INSERT_FLOAT_DEG, amplitudes and periods in seconds, phases seeded by the shot id and ``at``), a push to
+    INSERT_PUSH over the insert, and the shot's impulses (camera_track without its drift or push) on top: zoom
+    multiplies the scale, metres and radians turn into pixels by INSERT_PX_PER_M and INSERT_PX_PER_RAD."""
+    rng = random.Random(zlib.crc32(f"{shot['id']}:{at}".encode()))
+    phases = [rng.uniform(0.0, 2.0 * math.pi) for _ in range(5)]
+    track = camera_track(dict(shot, camera_move="none"), fps, lens=35.0, aspect=16 / 9)
+
+    def wave(waves, f, phase):
+        return sum(a * math.sin(2.0 * math.pi * f / (period * fps) + p)
+                   for (a, period), p in zip(waves, phase))
+
+    out = []
+    for k in range(frames):
+        right, up, zoom, yaw, pitch = track.get(at + k, _STILL)
+        dx = wave(INSERT_FLOAT_PX, k, phases[0:2]) + right * INSERT_PX_PER_M - yaw * INSERT_PX_PER_RAD
+        dy = wave(INSERT_FLOAT_Y_PX, k, phases[2:4]) - up * INSERT_PX_PER_M + pitch * INSERT_PX_PER_RAD
+        scale = (1.0 + (INSERT_PUSH - 1.0) * _ease(k / max(1, frames - 1))) * zoom
+        deg = wave((INSERT_FLOAT_DEG,), k, phases[4:5])
+        out.append((round(dx, 2), round(dy, 2), round(scale, 4), round(deg, 3)))
+    return out
 
 
 def cast_roles(shot: dict) -> dict:
