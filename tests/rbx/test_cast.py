@@ -252,3 +252,36 @@ def test_the_fringe_is_lifted_clear_of_the_eyes_and_the_rest_of_the_hair_stays()
     assert [p[:2] for p in moved] == [p[:2] for p in lock + kept]
     assert moved[0][2] <= moved[2][2] < moved[3][2]
     assert moved[4:] == kept
+
+
+def test_dad_s_groom_is_stubble_and_a_moustache_clear_of_the_eyes():
+    groom = cast.paint_groom("dad")
+    assert groom.size == (512, 512) and groom.mode == "RGBA"
+    alpha = groom.getchannel("A")
+    assert alpha.crop((0, 0, 512, 228)).getbbox() is None
+    assert alpha.crop((0, 228, 204, 280)).getbbox() is None and alpha.crop((308, 228, 512, 280)).getbbox() is None
+    assert alpha.getpixel((256, 252)) == 255
+    assert 40 < alpha.getpixel((256, 470)) < 220 and 40 < alpha.getpixel((120, 430)) < 220
+    assert alpha.getpixel((256, 320)) < 255
+    assert cast.paint_groom("big_bro") is None
+
+
+def test_write_clothing_writes_dad_s_groom(tmp_path):
+    written = write_clothing("dad", cast_root=tmp_path)
+    assert [p.relative_to(tmp_path).as_posix() for p in written] == [
+        "characters/dad/textures/shirt.png", "characters/dad/textures/pants.png",
+        "characters/dad/textures/groom.png"]
+    assert Image.open(written[-1]).size == (512, 512)
+
+
+def test_a_face_under_layer_is_an_optional_face_sized_png(root):
+    path, doc = root
+    under = copy.deepcopy(doc)
+    under["face_set"]["under"] = "characters/big_bro/textures/groom.png"
+    with pytest.raises(CastError):
+        validate_character(under, path)
+    _png(path / "characters/big_bro/textures/groom.png", (256, 256))
+    with pytest.raises(CastError, match="512"):
+        validate_character(under, path)
+    _png(path / "characters/big_bro/textures/groom.png", (512, 512))
+    validate_character(under, path)

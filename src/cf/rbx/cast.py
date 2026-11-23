@@ -55,6 +55,10 @@ PALETTES = {
             "camo": ("#4b5733", "#343f2f", "#8b8b56", "#a49a6b")},
 }
 
+GROOM = {"dad": "#3a281c"}
+MOUSTACHE = ((256, 242), (284, 240), (302, 250), (306, 272), (292, 274), (276, 264), (256, 268),
+             (236, 264), (220, 274), (206, 272), (210, 250), (228, 240))
+
 BASE_MESH = "bases/bacon/roblox-bacon-hair.glb"
 FACE_CENTER_Z = .46
 FACE_SPAN = 1.04
@@ -191,7 +195,7 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
         _match(outfit_id, "skin.outfits", r"[a-z0-9][a-z0-9_-]*")
         outfit = _object(outfit, f"skin.outfits.{outfit_id}", "shirt pants")
         textures.extend((outfit["shirt"], outfit["pants"]))
-    face = _object(doc["face_set"], "face_set", "id uv_layer fallback")
+    face = _object(doc["face_set"], "face_set", "id uv_layer fallback", "under")
     _match(face["id"], "face_set.id", r"[a-z][a-z0-9_-]*")
     _equals(face["uv_layer"], "face_set.uv_layer", FACE_UV)
     if doc["voice_set"] is not None:
@@ -235,7 +239,8 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
         with base_path.open("rb") as file:
             if hashlib.file_digest(file, "sha256").hexdigest() != base["sha256"]:
                 raise CastError(f"{base_path}: rig hash differs from the calibrated Bacon source")
-        for value, size in [*((texture, CLOTHING_SIZE) for texture in textures), (face["fallback"], FACE_SIZE)]:
+        faces = [face[key] for key in ("fallback", "under") if key in face]
+        for value, size in [*((texture, CLOTHING_SIZE) for texture in textures), *((f, FACE_SIZE) for f in faces)]:
             _check_png(asset_path(cast_root, value), size)
         for value in attachments:
             path = asset_path(cast_root, value)
@@ -385,11 +390,53 @@ def paint_clothing(role: str) -> dict:
     return images
 
 
+def paint_groom(role: str):
+    """The role's facial hair as a face-decal-sized RGBA layer that sits under every face decal, or None.
+
+    Dad's is jaw stubble (partly transparent, flecked) and a solid moustache between the two eye columns,
+    above the top of an open mouth, so his face reads as an adult's in a close-up whatever expression is on top.
+    """
+    import random
+
+    from PIL import Image, ImageDraw, ImageFilter
+
+    color = GROOM.get(role)
+    if color is None:
+        return None
+    size = FACE_SIZE[0]
+    rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+    jaw = Image.new("L", FACE_SIZE)
+    draw = ImageDraw.Draw(jaw)
+    draw.rounded_rectangle((70, 352, size - 70, size + 48), radius=90, fill=150)
+    draw.ellipse((150, 300, size - 150, 420), fill=150)
+    draw.ellipse((200, 330, size - 200, 372), fill=0)
+    jaw = jaw.filter(ImageFilter.GaussianBlur(10))
+    flecks = Image.new("L", FACE_SIZE)
+    dots = ImageDraw.Draw(flecks)
+    rng = random.Random(3)
+    for _ in range(1400):
+        x, y = rng.randint(60, size - 60), rng.randint(300, size)
+        dots.ellipse((x - 2, y - 2, x + 2, y + 2), fill=90)
+    flecks = Image.composite(flecks, Image.new("L", FACE_SIZE), jaw.point(lambda a: 255 if a > 60 else 0))
+    image = Image.new("RGBA", FACE_SIZE)
+    for alpha in (jaw, flecks):
+        layer = Image.new("RGBA", FACE_SIZE, rgb + (0,))
+        layer.putalpha(alpha)
+        image.alpha_composite(layer)
+    ImageDraw.Draw(image).polygon(MOUSTACHE, fill=rgb + (255,))
+    return image
+
+
 def write_clothing(role: str, *, cast_root: Path | str | None = None) -> list[Path]:
-    """Write the default outfit, ``characters/<role>/textures/{shirt,pants}.png``, from ``paint_clothing``."""
+    """Write the default outfit, ``characters/<role>/textures/{shirt,pants}.png``, from ``paint_clothing``,
+    and the role's ``groom.png`` from ``paint_groom`` when it has one."""
     root = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
     written = []
-    for kind, image in paint_clothing(role).items():
+    images = paint_clothing(role)
+    groom = paint_groom(role)
+    if groom is not None:
+        images["groom"] = groom
+    for kind, image in images.items():
         path = asset_path(root, f"characters/{role}/textures/{kind}.png")
         path.parent.mkdir(parents=True, exist_ok=True)
         image.save(path)

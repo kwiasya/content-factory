@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import random
 
-from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, SET_STATE_TWEEN_S, SPIN_STATES
+from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, ROLE_SCALE, SET_STATE_TWEEN_S, SPIN_STATES
 from cf.rbx.motion import DESK_CHAIR_RPS, LP_RPS, spin
 
 BLEND_FRAMES = 3
@@ -394,7 +394,7 @@ def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None 
               fps: int = 30) -> list[float]:
     """Metres to raise a cast root on each shot frame so a seated or lying body rests on the furniture.
 
-    A seated clip (tagged ``sit``) puts the hips at SEATED_HIPS_M; on a seat mark of the set
+    A seated clip (tagged ``sit``) puts the hips at SEATED_HIPS_M times the role's ``ROLE_SCALE``; on a seat mark of the set
     (SEAT_HEIGHT_M), where the entry stands or its path ends, the root rises by the seat height
     minus that. A lying clip (tagged ``fall`` or ``floor``) lies at floor height; when the body lands
     on the seat mark, or (with the room) inside a seat footprint (SEAT_FOOTPRINT_M) at the end point
@@ -411,7 +411,7 @@ def seat_lift(entry: dict, set_id: str, library, frames: int, room: dict | None 
         kind = _pose_kind(spec.tags)
         lift = 0.0
         if kind == "sit" and seat is not None:
-            lift = seat - SEATED_HIPS_M
+            lift = seat - SEATED_HIPS_M * ROLE_SCALE.get(entry.get("role"), 1.0)
         elif kind == "lie":
             lift = seat or 0.0
             if room and set_id in SEAT_FOOTPRINT_M and ("mark" not in end or end["mark"] in marks):

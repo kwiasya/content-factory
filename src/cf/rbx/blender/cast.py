@@ -11,7 +11,8 @@ the imported bone orientations are kept. The torso follows the spine chain only,
 stays a rigid Roblox block when the arms or the head move.
 
 ``set_face(character, png_path)`` puts a 512×512 PNG on the head material's ``FaceDecal``
-image node; None restores the blank face. ``cast.blend`` holds one collection per role:
+image node; None restores the blank face. A manifest's ``face_set.under`` (Dad's groom) sits between the skin
+and that node, so every face decal draws over it. ``cast.blend`` holds one collection per role:
 append it (not link) when a shot changes faces or poses.
 
 Face rect: ``FaceDecalUV`` maps the 512×512 PNG onto an upright square in front of the
@@ -53,6 +54,7 @@ from cf.rbx.cast import (
 from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS, ROLE_SCALE
 
 FACE_NODE = "FaceDecal"
+UNDER_NODE = "Groom"
 BLANK_NODE = "BlankFace"
 PARTS = {
     "Object_46": "hair", "Object_49": "torso", "Object_52": "right_leg",
@@ -225,14 +227,17 @@ def _garment(role, part, skin, images):
     return material
 
 
-def _head(role, skin, blank):
+def _head(role, skin, blank, under=None):
     material, shader = _material(f"{role}.face", skin)
     tree = material.node_tree
     texture = _image_texture(tree, blank, FACE_UV, FACE_NODE)
     fallback = tree.nodes.new("ShaderNodeTexImage")
     fallback.name = fallback.label = BLANK_NODE
     fallback.image = blank
-    tree.links.new(_over(tree, texture, _rgba(skin)), shader.inputs["Base Color"])
+    base = _rgba(skin)
+    if under is not None:
+        base = _over(tree, _image_texture(tree, under, FACE_UV, UNDER_NODE), base)
+    tree.links.new(_over(tree, texture, base), shader.inputs["Base Color"])
     return material
 
 
@@ -383,7 +388,9 @@ def build_character(role: str, *, outfit: str | None = None, cast_root: Path | s
 
         head = parts["head"]
         blank = _load_image(asset_path(directory, doc["face_set"]["fallback"]), FACE_SIZE)
-        head.data.materials[0] = _head(collection.name, skin, blank)
+        under = doc["face_set"].get("under")
+        under = _load_image(asset_path(directory, under), FACE_SIZE) if under else None
+        head.data.materials[0] = _head(collection.name, skin, blank, under)
         head.data.materials.append(exposed)
         _face_projection(head.data, skin_slot=1)
         for part, obj in parts.items():

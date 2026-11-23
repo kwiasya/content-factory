@@ -37,7 +37,7 @@ ASPECTS = ("vertical", "landscape")
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
 ROLES = FAMILY_ROLES + GUEST_ROLES
-ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.0, "grandma": 1.0,
+ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.12, "grandma": 1.0,
               "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0}
 
 SKELETON = "bacon_hair"

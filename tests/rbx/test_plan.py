@@ -113,16 +113,16 @@ def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
                        sit_idle=(40, True, ("sit", "sofa")))
     lift = plan.SEAT_HEIGHT_M["family_home"]["sofa"] - plan.SEATED_HIPS_M
     assert lift == pytest.approx(0.049)
-    walk_in = {"role": "lil_bro", "mark": "rug", "path": [{"mark": "sofa", "at": 10}],
+    walk_in = {"role": "big_bro", "mark": "rug", "path": [{"mark": "sofa", "at": 10}],
                "clip": [{"clip": "walk", "at": 0}, {"clip": "sit_sofa", "at": 10}]}
     z = plan.seat_lift(walk_in, "family_home", library, 20)
     assert z[:10] == [0.0] * 10
     assert z[10] == pytest.approx(lift / 4) and z[13:] == pytest.approx([lift] * 7)
-    assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 3) == \
+    assert plan.seat_lift({"role": "big_bro", "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 3) == \
         pytest.approx([lift] * 3)
-    assert plan.seat_lift({"role": "dad", "mark": "rug", "clip": "sit_idle"}, "family_home", library, 2) == [0.0] * 2
-    assert plan.seat_lift({"role": "dad", "mark": "sofa", "clip": "sit_idle"}, "house", library, 2) == [0.0] * 2
-    out = {"role": "dad", "mark": "sofa", "clip": [{"clip": "sit_idle", "at": 0}, {"clip": "walk", "at": 4}]}
+    assert plan.seat_lift({"role": "big_bro", "mark": "rug", "clip": "sit_idle"}, "family_home", library, 2) == [0.0] * 2
+    assert plan.seat_lift({"role": "big_bro", "mark": "sofa", "clip": "sit_idle"}, "house", library, 2) == [0.0] * 2
+    out = {"role": "big_bro", "mark": "sofa", "clip": [{"clip": "sit_idle", "at": 0}, {"clip": "walk", "at": 4}]}
     assert plan.seat_lift(out, "family_home", library, 9)[8] == pytest.approx(0.0)
 
 
@@ -435,7 +435,7 @@ def test_a_seated_clip_after_a_one_shot_rises_onto_the_seat_with_the_body_s_cros
     library = _library(idle=(44, True, ("standing",)), point=(25, False, ("accuse", "point")),
                        sit_sofa=(24, False, ("sit", "sofa")), sit_idle=(40, True, ("sit", "sofa")))
     lift = plan.SEAT_HEIGHT_M["family_home"]["sofa"] - plan.SEATED_HIPS_M
-    entry = {"role": "dad", "mark": "sofa", "clip": [{"clip": "point", "at": 0}, {"clip": "sit_sofa", "at": 30}]}
+    entry = {"role": "big_bro", "mark": "sofa", "clip": [{"clip": "point", "at": 0}, {"clip": "sit_sofa", "at": 30}]}
     z = plan.seat_lift(entry, "family_home", library, 50, fps=30)
     assert z[29] == 0.0 and z[32] == pytest.approx(lift * 3 / 7) and z[36] == pytest.approx(lift)
 
@@ -469,3 +469,14 @@ def test_a_body_lying_still_only_breathes():
         segments = plan.settled_segments(entry, library, 30, 90)
         layer = plan.idle_layer(entry, segments, 90, 30, seed=4, camera="wide", library=library)
         assert max(abs(v[2]) for v in layer["Spine"]) == 0.0, entry
+
+
+def test_a_scaled_body_sits_with_its_own_hips_on_the_seat():
+    from cf.rbx.episode import ROLE_SCALE
+
+    assert ROLE_SCALE["dad"] == 1.12 and ROLE_SCALE["lil_bro"] == 0.72
+    library = _library(sit_idle=(40, True, ("sit", "sofa")))
+    seat = plan.SEAT_HEIGHT_M["family_home"]["sofa"]
+    for role in ("big_bro", "dad", "lil_bro"):
+        z = plan.seat_lift({"role": role, "mark": "sofa", "clip": "sit_idle"}, "family_home", library, 2)
+        assert z == pytest.approx([seat - plan.SEATED_HIPS_M * ROLE_SCALE[role]] * 2), role
