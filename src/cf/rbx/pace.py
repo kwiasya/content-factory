@@ -437,8 +437,6 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
         elif abs(len(c2) - (span[1] - span[0])) > 1:
             raise episode_mod.EpisodeError(f"{video}: {len(c2)} frames, neither the episode ({whole}) nor chapter "
                                            f"{chapter} ({span[1] - span[0]})")
-        else:
-            span = None
     frames = len(c2)
     measured = ep if ep else {"fps": 30, "shots": [{"id": "all", "frames": frames}]}
     lo, hi = tok["pacing"]["length_s"]
@@ -462,9 +460,15 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
     if skipped is None:
         samples = _mono(audio)
         seconds = None
-        if span is not None and len(samples) >= span[1] * ANALYSIS_RATE // ep["fps"]:
-            samples = samples[span[0] * ANALYSIS_RATE // ep["fps"]:span[1] * ANALYSIS_RATE // ep["fps"]]
-            seconds = (span[0] / ep["fps"], (span[1] - span[0]) / ep["fps"])
+        if span is not None:
+            ep_fps = ep["fps"]
+            heard = len(samples) * ep_fps / ANALYSIS_RATE
+            if abs(heard - whole) <= 1:
+                samples = samples[span[0] * ANALYSIS_RATE // ep_fps:span[1] * ANALYSIS_RATE // ep_fps]
+                seconds = (span[0] / ep_fps, (span[1] - span[0]) / ep_fps)
+            elif abs(heard - (span[1] - span[0])) > 1:
+                raise episode_mod.EpisodeError(f"{audio}: {heard:.1f} frames of sound, neither the episode ({whole}) "
+                                               f"nor chapter {chapter} ({span[1] - span[0]})")
         if ep and sheet is not None:
             snd = sound(samples, ANALYSIS_RATE, sheet, ep)
         elif ep:

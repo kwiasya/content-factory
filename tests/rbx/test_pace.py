@@ -272,3 +272,14 @@ def test_cli_pace_chapter_measures_loudness_on_that_chapter_only(tmp_path):
     whole_lufs = json.loads(whole.read_text())["sound"]["lufs"]["value"]
     gag_lufs = json.loads(gag.read_text())["sound"]["lufs"]["value"]
     assert gag_lufs < whole_lufs - 20
+
+
+@needs_ffmpeg
+def test_cli_pace_chapter_refuses_a_mix_that_is_neither_the_episode_nor_the_chapter_long(tmp_path, capsys):
+    video = tmp_path / "ep"
+    video.mkdir()
+    _two_gags(video)
+    _ff("-f", "lavfi", "-i", "anoisesrc=d=1.5:a=0.1", "-ar", "48000", "-ac", "2", str(video / "mix-v01.wav"))
+    assert main(["pace", str(video), "--chapter", "g02", "--out", str(tmp_path / "pace.json")]) == 2
+    assert "mix-v01.wav" in capsys.readouterr().out
+    assert not (tmp_path / "pace.json").exists()
