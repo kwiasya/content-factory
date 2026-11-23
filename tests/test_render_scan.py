@@ -64,3 +64,47 @@ def test_quotes_the_end_screen_and_the_tail_are_exempt_and_onsets_are_checked():
     # a section starting at frame 200 of the props clock sees only the diagram and the tag
     total, miss = scan.onsets(props, changed[200:], 200, FPS)
     assert total == 2 and miss == ["g"]
+
+
+def _scene(seed: int) -> np.ndarray:
+    """A smooth 270x480 picture (blurred noise), like a game frame at this scale."""
+    rng = np.random.default_rng(seed)
+    base = rng.integers(0, 255, (5, 9)).astype(np.float32)
+    big = np.kron(base, np.ones((60, 60), np.float32))[:270, :480]
+    k = np.ones(31, np.float32) / 31
+    for ax in (0, 1):
+        big = np.apply_along_axis(lambda v: np.convolve(v, k, mode="same"), ax, big)
+    return big.astype(np.int16)
+
+
+def _zoom(a: np.ndarray, z: float) -> np.ndarray:
+    """The same picture scaled by z about the centre (nearest)."""
+    h, w = a.shape
+    ys = np.clip(((np.arange(h) - h / 2) / z + h / 2).astype(int), 0, h - 1)
+    xs = np.clip(((np.arange(w) - w / 2) / z + w / 2).astype(int), 0, w - 1)
+    return a[ys][:, xs]
+
+
+def test_jump_cuts_tell_a_lag_from_a_cut_and_a_continuation():
+    a = _scene(1)
+    a0, a1 = np.roll(a, -3, axis=1), a  # a slow pan
+    b0, b1 = np.roll(a, 3, axis=1), np.roll(a, 6, axis=1)  # the pan goes on: seamless
+    assert not scan.judge_cut(a1, b0, a_prev=a0, b_next=b1)["jump"]
+    z0, z1 = _zoom(a, 0.9), _zoom(np.roll(a, 3, axis=1), 0.9)  # the same picture zoomed out: reads as a lag
+    r = scan.judge_cut(a1, z0, a_prev=a0, b_next=z1)
+    assert r["jump"], r
+    o0 = _scene(2)  # a different picture: a real cut
+    assert not scan.judge_cut(a1, o0, a_prev=a0, b_next=np.roll(o0, 3, axis=1))["jump"]
+    assert scan.judge_cut(a, a)["identical"] and not scan.judge_cut(a, a)["jump"]
+    dark = np.zeros_like(a)
+    assert not scan.judge_cut(dark, dark + 2)["jump"]  # a dip to black is not a jump
+
+
+def test_cut_pairs_from_props_with_owners():
+    props = {"shots": [
+        {"id": "a", "from_f": 0, "to_f": 30, "plate": {"src": "gl-media/plates/shots/a.mp4"}},
+        {"id": "b", "from_f": 30, "to_f": 60, "plate": {"src": "gl-media/plates/real/b.mp4"}},
+        {"id": "c", "from_f": 60, "to_f": 90, "plate": {"src": "gl-media/plates/diagrams/c.png"}},
+    ]}
+    cuts = scan.cut_pairs(props, offset_f=20, n=60)
+    assert [(c["f"], c["a"], c["b"], c["owner"]) for c in cuts] == [(10, "a", "b", "MR→REAL"), (40, "b", "c", "REAL→MG")]
