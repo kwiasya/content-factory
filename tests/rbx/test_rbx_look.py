@@ -491,8 +491,16 @@ def test_faces_stay_readable_in_the_dark():
     assert fill_power(lighting, "dark", hands=True) >= fill_power(lighting, "dark")
 
 
-def test_a_dark_face_fill_is_strong_enough_to_read_a_face():
-    assert 18 <= fill_power(load_preset()["lighting"], "dark") <= 24
+def test_the_dark_face_fill_lifts_the_cast_gently_above_the_old_moonlit_blue_fill_not_like_a_spotlight():
+    lighting = load_preset()["lighting"]
+
+    def luminance(color):
+        return sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), color))
+
+    old = 18 * luminance(hex_rgb("#5070F5"))
+    for hands in (False, True):
+        lift = fill_power(lighting, "dark", hands=hands) * luminance(light_rig(lighting, "dark")["face_fill"]["color"])
+        assert 1.5 <= lift / old <= 2.05
 
 
 def test_dark_wides_get_a_face_fill_as_strong_on_the_face_as_a_close_one_and_other_lights_keep_theirs():
@@ -539,19 +547,26 @@ def test_in_the_dark_the_face_fill_lights_only_the_cast_so_the_room_stays_moonli
 
     for camera in ("face_xcu", "medium", "two_shot", "wide", "doorway"):
         assert cast_only_fill(camera, "dark")
-    assert not cast_only_fill("pov_hands", "dark")
+    assert cast_only_fill("pov_hands", "dark")
     for light in ("day", "night"):
         assert not cast_only_fill("face_xcu", light) and not cast_only_fill("medium", light)
 
 
-def test_a_prop_held_by_the_cast_at_any_frame_shares_the_cast_face_fill():
-    from cf.rbx.blender.props import held_props
+def test_props_the_cast_holds_or_wears_at_any_frame_share_the_cast_face_fill():
+    from cf.rbx.blender.look import face_fill_props
 
-    shot = {"props": [
+    props = [
         {"id": "dualsense", "held_by": "lil_bro", "hand": "left"},
         {"id": "phone", "states": [{"at": 0, "slot": "table"}, {"at": 30, "held_by": "mom"}]},
         {"id": "couch", "mark": "sofa"},
         {"id": "hat", "worn_by": "dad", "spot": "head"},
-    ]}
-    assert held_props(shot) == {"dualsense", "phone"}
-    assert held_props({"id": "s"}) == set()
+    ]
+    assert face_fill_props({"camera": "wide", "props": props}) == {"dualsense", "phone", "hat"}
+    assert face_fill_props({"camera": "face_xcu"}) == set()
+
+
+def test_a_dark_pov_hands_fill_lights_every_prop_of_the_shot_but_not_the_room():
+    from cf.rbx.blender.look import face_fill_props
+
+    shot = {"camera": "pov_hands", "props": [{"id": "couch", "mark": "sofa"}, {"id": "cup", "held_by": "lil_bro"}]}
+    assert face_fill_props(shot) == {"couch", "cup"}

@@ -57,8 +57,8 @@ from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import PICTURE_SIZE, apply_look, cast_only_fill, face_fill, face_fill_share
-from cf.rbx.blender.props import held_props, hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
+from cf.rbx.blender.look import PICTURE_SIZE, apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share
+from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
@@ -345,7 +345,7 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     if share is not None:
         receivers = [bpy.data.objects[name] for character in characters.values()
                      for name in character.meshes] + [
-            obj for prop_id in held_props(shot) for obj in objects[prop_id].children_recursive
+            obj for prop_id in face_fill_props(shot) for obj in objects[prop_id].children_recursive
             if obj.type == "MESH"] if cast_only_fill(shot["camera"], light) else None
         face_fill(scene, camera, light, hands=shot["camera"] == "pov_hands", receivers=receivers).data.energy *= share
     scene.camera = camera

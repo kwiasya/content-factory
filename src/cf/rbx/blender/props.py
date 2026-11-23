@@ -40,12 +40,6 @@ def prop_states(prop: dict) -> list[dict]:
     return states
 
 
-def held_props(shot: dict) -> set[str]:
-    """Ids of the shot's props a cast member holds (held_by) at any frame."""
-    return {prop["id"] for prop in shot.get("props", ())
-            if any("held_by" in state for state in prop.get("states", [prop]))}
-
-
 def state_at(states: list[dict], local_f: int) -> dict:
     """Return the state that holds on a shot-local frame. States switch without a tween."""
     current = states[0]

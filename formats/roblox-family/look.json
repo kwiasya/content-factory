@@ -39,9 +39,9 @@
         "tint": "#2C4290"
       },
       "saturation_ratio": 0.6,
-      "face_fill_watts": 18,
-      "face_fill_tint": "#F0F2FF",
-      "hands_fill_watts": 18
+      "face_fill_watts": 9,
+      "face_fill_tint": "#E0E6FF",
+      "hands_fill_watts": 9
     },
     "night": {
       "key_strength_ratio": 0.18,

@@ -151,11 +151,21 @@ def face_fill_share(camera: str, light: str, distance: float | None = None) -> f
 
 
 def cast_only_fill(camera: str, light: str) -> bool:
-    """Whether a shot's face fill lights only the cast: a camera without a face fill of its own (a dark wide), and
-    in the dark every camera but pov_hands, whose fill must also light the props, so the room stays moonlit."""
+    """Whether a shot's face fill lights only the cast and face_fill_props: a camera without a face fill of its own
+    (a dark wide), and every camera in the dark, so the room stays moonlit."""
     from cf.rbx.plan import face_fill_scale
 
-    return face_fill_scale(camera) is None or (light == "dark" and camera != "pov_hands")
+    return face_fill_scale(camera) is None or light == "dark"
+
+
+def face_fill_props(shot: dict) -> set[str]:
+    """Ids of the props a cast-only face fill also lights: in a pov_hands shot all of its props, else the props a
+    cast member holds (held_by) or wears (worn_by) at any frame."""
+    props = shot.get("props", ())
+    if shot["camera"] == "pov_hands":
+        return {prop["id"] for prop in props}
+    return {prop["id"] for prop in props
+            if any("held_by" in state or "worn_by" in state for state in prop.get("states", [prop]))}
 
 
 def face_fill(scene, camera, light: str = "day", preset: dict | None = None, *, hands: bool = False,
