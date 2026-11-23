@@ -238,3 +238,13 @@ def test_the_library_builder_takes_the_self_made_gestures_with_their_travel(tmp_
     library = load_library(tmp_path)
     assert set(library.entries) == {"walk_backward", "faceplant"}
     assert library.resolve(clip="walk_backward").travel_mps == pytest.approx(0.471, abs=0.002)
+
+
+def test_quaternion_keys_are_flipped_onto_one_continuous_side_with_w_mostly_positive():
+    from cf.rbx.actions import quaternion_flips
+
+    track = [(-0.9, 0.1, 0.0, 0.0), (0.88, -0.2, 0.0, 0.0), (-0.85, 0.3, 0.0, 0.0), (-0.8, 0.4, 0.1, 0.0)]
+    assert quaternion_flips(track) == [True, False, True, True]
+    assert quaternion_flips([(0.7, 0.7, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0), (-0.7, 0.7, 0.0, 0.0)]) == [
+        False, False, False]
+    assert quaternion_flips([]) == []

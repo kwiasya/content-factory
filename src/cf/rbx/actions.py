@@ -148,3 +148,17 @@ def load_library(path: str | Path | None = None) -> ActionLibrary:
             raise ValueError(f"{path}: duplicate action id {entry.id!r}")
         entries[entry.id] = entry
     return ActionLibrary(path, MappingProxyType(entries))
+
+
+def quaternion_flips(keys: list[tuple[float, float, float, float]]) -> list[bool]:
+    """Which ``(w, x, y, z)`` keys of one bone to negate so that each is on the same side as the one before
+    and the first key has ``w`` positive, the side every other clip's start and the rest pose are on. Both signs are the same rotation, but a blend between
+    two clips mixes the numbers and turns the long way round where their signs disagree."""
+    flips, previous = [], None
+    for key in keys:
+        flip = previous is not None and sum(a * b for a, b in zip(key, previous)) < 0
+        flips.append(flip)
+        previous = tuple(-v for v in key) if flip else key
+    if keys and (-keys[0][0] if flips[0] else keys[0][0]) < 0:
+        flips = [not f for f in flips]
+    return flips

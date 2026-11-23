@@ -52,7 +52,7 @@ if __name__ == "__main__":
 from cf.rbx import motion, plan, series_root
 from cf.rbx.assemble import write_props
 from cf.rbx.actions import ActionLibrary, load_library
-from cf.rbx.blender.actions import bind_action
+from cf.rbx.blender.actions import bind_action, side_matched
 from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, mf
@@ -109,13 +109,19 @@ def key_root(character: Character, track, start: int, lift=None) -> None:
 def play_clips(character: Character, entry: dict, library: ActionLibrary, start: int, frames: int,
                fps: int) -> None:
     """Lay the entry's clips, each one-shot settling into its idle (``plan.settled_segments``), on NLA tracks
-    and key each strip's time and influence per frame."""
+    and key each strip's time and influence per frame. Each clip's bone quaternions are matched in sign to the
+    clip before it at the handover (``side_matched``), so a crossfade never turns a bone the long way round."""
     rig = bpy.data.objects[character.armature]
     segments = plan.settled_segments(entry, library, fps, frames)
     strips = []
     for i, segment in enumerate(segments):
         spec = library.resolve(clip=segment.get("clip"), pose=segment.get("pose"))
         action = bind_action(rig, library, spec)
+        if strips and segment["at"] < frames:
+            before, before_spec, before_segment = strips[-1]
+            action = side_matched(action, before.action,
+                                  before_spec.frame_at(plan.clip_elapsed(before_segment, segment["at"]), fps=fps),
+                                  spec.frame_at(0, fps=fps))
         rig.animation_data.action = None
         track = rig.animation_data.nla_tracks.new()
         track.name = f"{i:02d} {spec.id}"
@@ -369,7 +375,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
         characters[handle] = character
         track = plan.root_track(entry, room["floor_marks"], shot["frames"])
         lift = plan.seat_lift(entry, shot["set"], library, shot["frames"], room)
-        entry = derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"])
+        entry = plan.steady_entry(derive_speeds(entry, room["floor_marks"], library, fps, shot["frames"]), library,
+                                  shot["camera"])
         segments = plan.settled_segments(entry, library, fps, shot["frames"])
         scale = ROLE_SCALE[entry["role"]]
         carry = [(x * scale, y * scale) for x, y in plan.root_carry(segments, library, shot["frames"])]

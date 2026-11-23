@@ -375,3 +375,34 @@ def test_the_idle_layer_never_stalls_and_never_snaps_when_a_one_shot_ends():
 
             assert min(speed(f, (0, 1, 2)) for f in range(1, frames)) >= 0.15, (entry, seed)
             assert max(speed(f, (0, 2)) for f in range(1, frames)) <= 0.9, (entry, seed)
+
+
+def test_a_held_end_pose_starts_swaying_before_the_clip_ends():
+    entry = {"clip": [{"clip": "flex", "at": 0, "speed": 1.2}, {"clip": "walk_in", "at": 16}]}
+    segments = plan.settled_segments(entry, SETTLE_LIBRARY, 30, 46)
+    held = plan.held_weights(segments, SETTLE_LIBRARY, 46, 30)
+    assert held[10] > 0 and held[14] == 1.0
+    for seed in range(12):
+        layer = plan.idle_layer(entry, segments, 46, 30, seed=seed, camera="medium", library=SETTLE_LIBRARY)
+        roll = [abs(layer["Spine"][f][2] - layer["Spine"][f - 1][2]) for f in range(9, 16)]
+        assert sum(roll) >= 0.3, (seed, roll)
+
+
+def test_a_close_up_plays_a_fidget_loop_as_its_calm_idle_and_glances_only_a_little():
+    library = _library(idle=(44, True, ("standing",)), sit_idle=(40, True, ("sit", "sofa")),
+                       idle_fidget=(40, True, ("standing", "fidget", "background")),
+                       sit_fidget=(32, True, ("sit", "sofa", "fidget")),
+                       floor_fidget=(36, True, ("sit", "floor", "fidget")), point=(25, False, ("accuse", "point")),
+                       walk_in=(32, True, ("locomotion", "walk")))
+    entry = {"role": "mom", "clip": [{"clip": "walk_in", "at": 0}, {"clip": "sit_fidget", "at": 10},
+                                     {"clip": "point", "at": 20}, {"clip": "idle_fidget", "at": 40}]}
+    steady = plan.steady_entry(entry, library, "face_xcu")
+    assert [item["clip"] for item in steady["clip"]] == ["walk_in", "sit_idle", "point", "idle"]
+    assert plan.steady_entry({"clip": "idle_fidget"}, library, "face_xcu")["clip"] == "idle"
+    assert plan.steady_entry({"clip": "floor_fidget"}, library, "face_xcu")["clip"] == "floor_fidget"
+    assert plan.steady_entry(entry, library, "medium") == entry
+    assert plan.steady_entry({"pose": "stand"}, library, "face_xcu") == {"pose": "stand"}
+    segments = [{"clip": "idle", "at": 0, "from": 0, "speed": 1.0}]
+    for seed in range(10):
+        layer = plan.idle_layer({}, segments, 300, 30, seed=seed, camera="face_xcu")
+        assert max(abs(v[1]) for v in layer["Head"]) <= 4.0

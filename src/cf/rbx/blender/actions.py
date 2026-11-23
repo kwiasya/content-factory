@@ -28,7 +28,8 @@ from mathutils import Euler, Matrix, Quaternion, Vector
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from cf.rbx.actions import ACTION_FPS, GRAB, RELEASE, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir
+from cf.rbx.actions import (ACTION_FPS, GRAB, RELEASE, SCHEMA, ActionLibrary, ActionSpec, Marker, library_dir,
+                            quaternion_flips)
 from cf.rbx import series_root
 from cf.rbx.cast import BODY_HEIGHT_M
 from cf.research.store import local_root
@@ -86,6 +87,49 @@ def _set_action(armature, action):
     animation.action_slot = action.slots[0]
 
 
+def _quaternion_tracks(action) -> dict:
+    tracks = {}
+    for curve in (c for layer in action.layers for strip in layer.strips for bag in strip.channelbags
+                  for c in bag.fcurves):
+        if curve.data_path.endswith("rotation_quaternion"):
+            tracks.setdefault(curve.data_path, {})[curve.array_index] = curve
+    return {path: [curves[i] for i in range(4)] for path, curves in tracks.items() if len(curves) == 4}
+
+
+def _negate(curves, keys=None) -> None:
+    for curve in curves:
+        for k, point in enumerate(curve.keyframe_points):
+            if keys is None or k in keys:
+                point.co[1], point.handle_left[1], point.handle_right[1] = (
+                    -point.co[1], -point.handle_left[1], -point.handle_right[1])
+        curve.update()
+
+
+def _one_side_quaternions(action) -> None:
+    """Negate quaternion keys so each bone's track stays on one side (``quaternion_flips``)."""
+    for curves in _quaternion_tracks(action).values():
+        if len({len(c.keyframe_points) for c in curves}) != 1:
+            continue
+        keys = [tuple(c.keyframe_points[k].co[1] for c in curves) for k in range(len(curves[0].keyframe_points))]
+        _negate(curves, {k for k, flip in enumerate(quaternion_flips(keys)) if flip})
+
+
+def side_matched(action, before, before_time: float, time: float):
+    """``action``, or a copy of it with whole bone tracks negated, so that at ``time`` every bone's quaternion
+    is on the same side as in ``before`` at ``before_time``: the crossfade between them then turns each bone
+    the short way round."""
+    previous = _quaternion_tracks(before)
+    opposed = [path for path, curves in _quaternion_tracks(action).items() if path in previous
+               and sum(a.evaluate(time) * b.evaluate(before_time) for a, b in zip(curves, previous[path])) < 0]
+    if not opposed:
+        return action
+    copy = action.copy()
+    tracks = _quaternion_tracks(copy)
+    for path in opposed:
+        _negate(tracks[path])
+    return copy
+
+
 def bind_action(armature: bpy.types.Object, library: ActionLibrary,
                 entry: ActionSpec) -> bpy.types.Action:
     """Append a library action on first use and bind its object slot to this rig."""
@@ -104,6 +148,7 @@ def bind_action(armature: bpy.types.Object, library: ActionLibrary,
         action, = destination.actions
         action["cf_action_library"] = path
         action["cf_action_source"] = entry.action
+        _one_side_quaternions(action)
     for name in DRIVEN_BONES:
         armature.pose.bones[name].rotation_mode = "QUATERNION"
     _set_action(armature, action)

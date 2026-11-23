@@ -177,7 +177,10 @@ BLINK_FIRST_F = 60
 BLINK_CLEAR_F = 6
 BREATH_S = (1.4, 1.6)
 SWAY_S = (4.2, 5.4)
-SWAY_EASE_F = 15
+SWAY_EASE_F = 8
+HELD_LEAD_F = 4
+GLANCE_SCALE = {"face_xcu": 0.25}
+STEADY_CAMERAS = {"face_xcu"}
 TURN_GAP_F = (42, 68)
 TURN_EASE_F = 10
 TURN_DEG = (10.0, 15.0)
@@ -215,10 +218,31 @@ def blink_faces(faces: list[dict], frames: int, fps: int, seed: int) -> list[dic
     return sorted(out, key=lambda face: face["at"])
 
 
+def _calm_of(spec) -> str | None:
+    tags = set(spec.tags)
+    if not spec.loop or "fidget" not in tags or "floor" in tags:
+        return None
+    if "sit" in tags:
+        return "sit_chair_idle" if "chair" in tags else "sit_idle"
+    return "idle"
+
+
+def steady_entry(entry: dict, library, camera: str) -> dict:
+    """The cast entry as a close-up (``STEADY_CAMERAS``) plays it: a fidget loop gives way to its posture's
+    calm idle, whose head stays near the middle of the frame; other cameras and clips play as written."""
+    if camera not in STEADY_CAMERAS or "pose" in entry:
+        return entry
+    if isinstance(entry["clip"], str):
+        calm = _calm_of(library.entries[entry["clip"]])
+        return dict(entry, clip=calm) if calm else entry
+    items = [dict(item, clip=_calm_of(library.entries[item["clip"]]) or item["clip"]) for item in entry["clip"]]
+    return dict(entry, clip=items)
+
+
 def held_weights(segments: list[dict], library, frames: int, fps: int) -> list[float]:
     """How much of each frame's body is a one-shot held past its last frame (easing in over
-    ``SETTLE_BLEND_F`` frames at 30 fps), or a pose."""
-    blend = round(SETTLE_BLEND_F * fps / 30)
+    ``SETTLE_BLEND_F`` frames at 30 fps from ``HELD_LEAD_F`` frames before it), or a pose."""
+    blend, lead = round(SETTLE_BLEND_F * fps / 30), round(HELD_LEAD_F * fps / 30)
     out = []
     for f in range(frames):
         total, above = 0.0, 1.0
@@ -229,7 +253,7 @@ def held_weights(segments: list[dict], library, frames: int, fps: int) -> list[f
                 held = True
             else:
                 spec = library.entries[segment["clip"]]
-                held = 0.0 if spec.loop else _smoothstep((f - _one_shot_end(segment, spec, fps) + 1) / (blend + 1))
+                held = 0.0 if spec.loop else _smoothstep((f - _one_shot_end(segment, spec, fps) + lead + 1) / (blend + 1))
             total += held * w * above
             above *= 1.0 - w
         out.append(total)
@@ -262,7 +286,7 @@ def idle_layer(entry: dict, segments: list[dict], frames: int, fps: int, seed: i
     The chest breathes and the head nods a quarter beat later on every frame, one bob every 1.4–1.6 s
     (``BREATH_S``), so one of them is always moving; while a calm idle loop plays
     (``calm_weights``) the upper body sways its weight and the head glances to alternate sides by 10–15°
-    every 42–68 frames (at 30 fps); a held end pose or a pose (``held_weights``, given the ``library``) sways
+    every 42–68 frames (at 30 fps), in a close-up only a quarter as far (``GLANCE_SCALE``); a held end pose or a pose (``held_weights``, given the ``library``) sways
     too but does not glance. The sway eases in and out over ``SWAY_EASE_F`` frames. Amplitudes scale with the
     camera (``CAMERA_SCALE``) so the layer reads in a wide. ``"idle": false`` on the entry turns all of this off. A switch to a strong face
     (``STRONG_FACES``) after frame 0 throws the head and chest back over four frames (30 fps) either way.
@@ -282,7 +306,7 @@ def idle_layer(entry: dict, segments: list[dict], frames: int, fps: int, seed: i
         turns, side, t, previous = [], rng.choice((-1, 1)), 0, 0.0
         while t < frames:
             t += rng.randint(round(TURN_GAP_F[0] * scale), round(TURN_GAP_F[1] * scale))
-            target = side * rng.uniform(*TURN_DEG) * min(size, 1.3)
+            target = side * rng.uniform(*TURN_DEG) * GLANCE_SCALE.get(camera, min(size, 1.3))
             turns.append((t, previous, target))
             side, previous = -side, target
         for f in range(frames):
