@@ -34,11 +34,13 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 python -m cf.rbx props <episode | video> --frames <dir> [--audio mix.wav] --out <props.json> [--kind short|long]
 python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
 python -m cf.rbx screens <episode | video>
+python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--out <report.json>]
 ```
 
 - `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`): the chapters (named by `title`, or by `pov` in a compilation) with their start frames, the `chapter_card`s as `cards`, the `pov_card`s as `pov_cards` with the episode frame of their `still`, and the other inserts, all on the episode clock. It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
 - `render` runs the Blender builder (Episode builder, below) with `CF_BLENDER`, or `/Applications/Blender.app` when that is unset.
 - `screens` draws the screen library (`cf.rbx.screens_cli`) into `<video>/screens/`. A shot's `screens` and a `phone_screen` `image` then name `screens/<id>.png`.
+- `pace` measures a rendered long episode against its Format's acceptance numbers (Pace, below).
 - `mix` prints the Shorts' largest hit and bed gap lines only for a Short. A `roblox-family-long` mix is gated by its Format's `sound` tokens instead.
 
 ## Conventions
@@ -477,6 +479,8 @@ How `cues` drafts it:
   - a raw mix at or below `cf.render_check.SILENCE_LUFS`, before any gain is applied, so silence never becomes amplified noise.
 - **Graph.** Per cue: `atrim` from `src_start` for `dur`, 48 kHz stereo, `volume`, `afade`, `adelay` to its episode frame, then `amix normalize=0`, padded and trimmed to exactly the episode (`frames` × 48000 / `fps` samples). A cue that runs past the episode end stops there with a fade of at least 15 ms, and the last 15 ms of the mix fade out.
 - **Loudness.** The raw mix gets a gain to −14 LUFS and a 4× oversampled limiter at −2.5 dBFS, then two-pass linear `loudnorm` rounds until it is within ±0.5 LU (`cf.render_check`: `TARGET_LUFS`, `TARGET_TP` − `TP_MARGIN` = −1.5 dBTP, at most `MAX_ROUNDS`). `mix` prints each round's normalization type, and a `- WARN` line when the result is not within ±0.5 LU under −1.5 dBTP. loudnorm falls back to `dynamic` when the measured loudness range is 0 (a steady sound, however long) or when the gain it needs would push the true peak over −1.5 dBTP. The WAV is 16-bit stereo 48 kHz.
+- **Ducking.** With the Format's `bed_duck_db` token (`roblox-family-long`: 4 dB), the bed and the other cues are placed on two buses, the bed drops `bed_duck_db` from the start of every other cue for `bed_duck_s` (0.25 s), reached in 10 ms and left over 50 ms (`sound.duck_envelope`; overlapping ducks take the deeper one, and in a loop a duck past the end goes on at the start), and the two buses are summed before the loudness steps. A Format without the token mixes in one graph as before.
+- **Warnings.** After the checks, `mix` logs a `- WARN` line, without refusing, for each rolling 60 s with a hit count outside `hits_per_min`, each 1 s with more than `max_hits_per_s`, each gap between non-bed cues over `max_hit_gap_s` that no `silence` range covers, and each bed that runs longer than `bed_change_max_s` without a change (`sound.density_warnings`). After the mix, with `audible_rise_db`, one line names every non-bed cue that lifts the written WAV less than that many dB (`sound.audibility_warnings`; the measure is Pace's). A buried cue needs more gain or a sparser bed under it: ducking alone lowers the bed after the cue and so does not lift a cue that is quieter than the bed.
 - **Gap report.** The largest gap between hits (any cue but the bed) and between bed changes, from frame 0 to the end, against 1.5 s and 4 s; a longer gap prints `WARN`. A bed cue that goes on with the same song exactly where the cue before it stopped is not a change.
 - **Loop.** A sheet with `"loop": true` at the top makes a seamless loop; without it, `mix` writes the same bytes as before. In a loop:
   - a bed's `until` may come before its start: the bed plays through the episode end and goes on from frame 0, as one cue with one gain. `until` at the cue's own start, or a cue longer than the loop, is refused. `cues --upgrade` keeps a wrapped `until` and hand-set `src_start` values;
@@ -492,6 +496,33 @@ How `cues` drafts it:
   - `used_as`: the cue kinds.
 
 Then `python -m cf.rbx props … --audio audio/mix.wav` puts the mix into the assembler props.
+
+## Pace
+
+```
+python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--out <report.json>]
+```
+
+`pace` (`src/cf/rbx/pace.py`) measures a rendered long episode against the acceptance numbers of its Format, the `roblox-family-long` `pacing` and `sound` tokens in `style.json` (the long Format's when there is no episode). A Video folder gives its highest `*-vNN.mp4`, the `mix-vNN.wav` of the same version and its `sound.json` and `episode.json`; an MP4 gives the sheets beside it; a flag overrides each one, and a file that is missing is left out. It writes nothing beside the Video: without `--out` it prints the JSON report, with `--out` it writes it there and prints one `PASS`/`FAIL` line per criterion. Exit 0 when every criterion passes, 1 otherwise.
+
+The report has `video`, `mix`, `sound_sheet`, `episode`, `picture` and `sound` (each criterion `{value, min?, max?, pass}`, some with their detail), `failed` (the names that did not pass) and `pass`.
+
+How the picture is measured:
+
+- **Motion.** Every frame at 30 fps is scaled to 320×180 grey; frame `i` moves when more than `motion_pixel_share` (0.2%) of its pixels differ by more than `motion_pixel_level` (12) between frames `i + 1` and `i − 1`. The two frames on each side of a cut count as moving, and the frames under a `pov_card` are not measured.
+- **Still runs** are runs of at least `still_run_f` (15) frames that do not move, all measured: their rate per minute, the rate of those of 1 s or more, the longest, and their share of the measured frames.
+- `motion_share` over the whole episode, `gag_motion_share` the worst chapter (`gags` has each one), `card_motion_f` the most frames any card's end waits before the picture moves (the first frame after the card is skipped, as its difference still holds the card).
+- From the episode: `validate` (problems and warnings, as `python -m cf.rbx validate`), `median_shot_s`, `long_shot_share` (shots over `long_shot_s`), `shots_over_max` (shots over `max_hold_s`, apart from a shot with `hold` and a card shot within its card plus `card_shot_extra_f`), `impulses_per_shot` (an `impulses` list counts each entry, a single `impulse` one), `wide_share` (shots on `wide`), `pov_card_frames` and `end_face_f` (per chapter, its last shot without `hold`, held from its last face switch).
+- From the file: `length_s` (frames at 30 fps), `size` (1920×1080) and `fps`.
+
+How the sound is measured, on the mix (or the MP4's audio) decoded to 22.05 kHz mono:
+
+- **Audibility.** A non-bed cue's rise is the loudest 20 ms RMS in the 250 ms from its start against the median 20 ms RMS of the 300 ms before it (`sound.rise_db`); it is audible at `audible_rise_db` (3 dB) or more. `audible_share` and `audible_per_min`; `rise_db` lists every cue's rise in time order.
+- **From the sheet:** `hits_per_min` (the fewest and most non-bed cues in any rolling 60 s), `hits_per_s_max`, `max_hit_gap_s` (the longest gap between non-bed cues that no `silence` range covers; `gaps` lists those over the token), `interjections_per_min`, `interjections_per_gag` (the fewest in a chapter) and `bed_segment_median_s` (the median run between bed changes, as the gap report counts them).
+- **From the signal,** against the 95th percentile of 25 ms frames of 1024 samples: `dead_air_runs`, runs of at least `dead_air_s` (0.3 s) of 100 ms blocks more than 40 dB under it that no `silence` range covers, and `dead_air_share` for reading; `bed_present`, the share of 0.5 s windows whose 10th-percentile frame is within 25 dB of it; `bed_level_db`, the median over 0.5 s windows of the 10th percentile of 20 ms RMS, against the 95th percentile of those.
+- `lufs` and `true_peak_db`, from a loudnorm measurement of the mix.
+
+On `lbf-long-02` v05 it reports a still share of 0.263, a median shot of 1.80 s, motion 0.665, a longest still run of 3.33 s, 64% of the cues audible (33 a minute), 6.6 interjections a minute and 1.4% dead air.
 
 ## Episode builder
 

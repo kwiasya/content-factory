@@ -2,7 +2,7 @@
 
 - id: `roblox-family-long`; series Lil Bro Files (@lilbrofiles), the long-form sibling of `roblox-family`
 - Platform: YouTube long video (landscape), with YouTube chapters and an end screen
-- Length: 4:50–5:10, 1920×1080 at 30 fps (`style.json` `canvas`, `pacing`)
+- Length: 3:50–4:40 (230–280 s), 1920×1080 at 30 fps (`style.json` `canvas`, `pacing`); no padding: a gag is as long as its beats
 - Source: picture first, as in `roblox-family`: wordless family sitcom gags acted by Roblox models in the Family Home set, rendered in Blender from rig code; no footage, no AI video
 - Script: `episode.json` in the Video folder, `cf-rbx-episode/2` with `"format": "roblox-family-long"`, `"aspect": "landscape"`, `"layout": "full"` and `chapters` (`docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters react in interjections from a fixed palette each
@@ -23,11 +23,11 @@ There is no loop tail: a long video does not replay.
 
 ## Compilation
 
-The second structure (`"structure": "compilation"`, `docs/rbx-episode.md` Compilation), first used by `lbf-long-02` ("10 Things Every Little Brother Does 💀" in the upload only): about ten separate gags of about 27 s each, each one a chapter.
+The second structure (`"structure": "compilation"`, `docs/rbx-episode.md` Compilation), first used by `lbf-long-02` ("10 Things Every Little Brother Does 💀" in the upload only): about ten separate gags of 20–28 s each, each one a chapter.
 
-1. **POV card**: each gag opens on its full-frame POV card (`pov_card`, 54–75 frames, 2 s in `lbf-long-02`). The card shows the gag's `pov` line over a dimmed still of the gag's first frame after the card. The first card sits on frame 0.
-2. **Gag**: an establishing shot of at least 2.5 s that shows who and where, then the set-up, the escalation and a payoff that ends on a face held at least 1.5 s.
-3. **Closing**: after the last gag, one hold, marked with `hold`, for the end screen, as in a chain.
+1. **POV card**: each gag opens on its POV card (`pov_card`, 36–45 frames, `style.json` `pacing` `pov_card_frames`), drawn over the moving picture: the gag's action starts under it, and the picture moves within 6 frames of the card's end (`card_motion_f`). The first card sits on frame 0.
+2. **Gag**: an establishing shot of 30–45 frames, already moving, that shows who and where with the cast entering on action by frame 6; then the set-up, an escalation (one or two extra beats from the source are allowed) and the payoff. Cut at most 8 frames after the last key pose. Reaction close-ups run 12–24 frames, each punchline with a `punch_in`; the gag ends on a face held 24–36 frames (`end_face_f`) with an impulse.
+3. **Closing**: after the last gag, one shot of about 7 s, marked with `hold`, for the end screen: it keeps moving (the family goes to bed, the doors close) and leaves the right two-thirds of the frame empty.
 
 Each YouTube chapter is named by its gag's `pov` line and starts on its card.
 
@@ -35,7 +35,8 @@ Each YouTube chapter is named by its gag's `pov` line and starts on its card.
 
 The picture fills the whole frame (`full` layout). There is no burned title: the title lives in the upload. On screen go only:
 
-- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture; in a compilation, the POV cards instead, one per gag;
+- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture; in a compilation, the POV cards instead, one per gag, also over the running picture;
+- time cards ("5 minutes later"), about 1 s;
 - in-world screens (TV, easel canvas) set by `screens`;
 - phone screens.
 

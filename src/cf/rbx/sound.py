@@ -423,13 +423,26 @@ def _resolve_palettes(palettes, library) -> tuple[dict[str, set[str]], list[str]
 
 
 def density_warnings(sheet: dict, episode: dict) -> list[str]:
-    """Advisory rolling-window counts of non-bed cue starts in a checked sheet."""
+    """Advisory lines for a checked sheet: rolling-window counts of non-bed cue starts (``hits_per_min``,
+    ``max_hits_per_s``), gaps between them over ``max_hit_gap_s`` that no marked silence covers, and beds that run
+    longer than ``bed_change_max_s`` without a change."""
     tokens = _sound_tokens(episode)
-    if "hits_per_min" not in tokens and "max_hits_per_s" not in tokens:
-        return []
     hits = [c["at"] for c in placed(sheet, episode) if c["kind"] != "bed"]
     starts, fps = _starts(episode), episode["fps"]
     warnings = []
+    if "max_hit_gap_s" in tokens:
+        limit, quiet = tokens["max_hit_gap_s"], silence_ranges(sheet, episode)
+        for a, b in zip(hits, hits[1:]):
+            if (b - a) / fps > limit and not any(lo <= a and b <= hi for lo, hi in quiet):
+                warnings.append(f"sound.json: no hit for {(b - a) / fps:.3f} s (frames {a}-{b}); expected a hit "
+                                f"at least every {limit:g} s outside a marked silence")
+    if "bed_change_max_s" in tokens:
+        limit = tokens["bed_change_max_s"]
+        beds = [c for c in placed(sheet, episode) if c["kind"] == "bed"]
+        for at, n in zip(_bed_changes(beds, fps), bed_segments(sheet, episode)):
+            if n / fps > limit:
+                warnings.append(f"sound.json: the bed runs {n / fps:.3f} s from frame {at} without a change; "
+                                f"change it at least every {limit:g} s")
     if "hits_per_min" in tokens:
         low, high = tokens["hits_per_min"]
         warnings.extend(_hit_windows(hits, starts, fps, 60, low, high))
@@ -505,6 +518,12 @@ def _marked_silence(sheet: dict, starts: dict, lengths: dict) -> list[tuple[int,
         else:
             merged.append((start, end))
     return merged
+
+
+def silence_ranges(sheet: dict, episode: dict) -> list[tuple[int, int]]:
+    """The sheet's marked ``silence`` ranges at episode frames, merged; ``SheetError`` on a bad range."""
+    lengths = {s["id"]: s["frames"] for s in episode["shots"]}
+    return _marked_silence(sheet, _starts(episode), lengths)
 
 
 def _hit_windows(hits: list[int], shot_starts: dict, fps: int, seconds: int, low: int, high: int) -> list[str]:
@@ -663,6 +682,14 @@ def _bed_changes(beds: list[dict], fps: int, frames: int | None = None) -> list[
     return out
 
 
+def bed_segments(sheet: dict, episode: dict) -> list[int]:
+    """The frames each bed runs between changes (``_bed_changes``), from the first bed to the episode end."""
+    frames = _cuts(episode)[1]
+    beds = [c for c in placed(sheet, episode) if c["kind"] == "bed"]
+    marks = [*_bed_changes(beds, episode["fps"]), frames]
+    return [b - a for a, b in zip(marks, marks[1:])]
+
+
 def gaps(sheet: dict, episode: dict) -> dict:
     """The longest stretch without a hit (any cue but the bed) and without a bed change, from frame 0 to the end;
     in a loop, around the seam: frame 0 is no mark, a stretch may run from late in the loop to early in it
@@ -749,6 +776,64 @@ def _ffmpeg(args: list[str]) -> str:
     return done.stderr
 
 
+DUCK_ATTACK_S = 0.01
+DUCK_RELEASE_S = 0.05
+
+
+def duck_envelope(starts: list[int], total: int, depth_db: float, hold_s: float, loop: bool = False) -> np.ndarray:
+    """The bed's gain per sample of a mix ``total`` samples long: ``depth_db`` down from each start in
+    ``starts`` (samples) for ``hold_s``, reached in ``DUCK_ATTACK_S`` and left over ``DUCK_RELEASE_S``; ducks
+    that overlap take the deeper one, and in a ``loop`` a duck past the end goes on at the start."""
+    attack, hold, release = (round(RATE * x) for x in (DUCK_ATTACK_S, hold_s, DUCK_RELEASE_S))
+    shape = depth_db * np.r_[np.linspace(0, 1, attack, endpoint=False), np.ones(hold),
+                             np.linspace(1, 0, release, endpoint=False)]
+    down = np.zeros(total + len(shape))
+    for s in starts:
+        seg = down[s:s + len(shape)]
+        np.maximum(seg, shape[:len(seg)], out=seg)
+    if loop:
+        down[:len(shape)] = np.maximum(down[:len(shape)], down[total:])
+    return 10 ** (-down[:total] / 20)
+
+
+def _ducked_mix(cues: list[dict], frames: int, fps: int, library, loop: bool, tokens: dict, tmp: Path,
+                raw: Path) -> None:
+    """The raw mix with the bed ducked under every other cue by ``bed_duck_db`` for ``bed_duck_s``: the bed and
+    the rest are placed apart, the bed takes ``duck_envelope``, and the two are summed."""
+    total = frames * RATE // fps
+    buses = {}
+    for name, part in (("bed", [c for c in cues if c["kind"] == "bed"]),
+                       ("fx", [c for c in cues if c["kind"] != "bed"])):
+        files, graph = audio_graph(part, frames, fps, library, loop)
+        out = tmp / f"{name}.f32"
+        _ffmpeg([*(a for f in files for a in ("-i", f)), "-filter_complex", graph, "-map", "[aout]",
+                 "-f", "f32le", "-c:a", "pcm_f32le", str(out)])
+        buses[name] = np.fromfile(out, "<f4").reshape(-1, 2)[:total]
+    starts = [RATE * c["at"] // fps for c in cues if c["kind"] != "bed"]
+    gain = duck_envelope(starts, total, tokens["bed_duck_db"], tokens.get("bed_duck_s", 0.25), loop)
+    summed = (buses["bed"] * gain[:len(buses["bed"]), None]).astype("<f4")
+    summed[:len(buses["fx"])] += buses["fx"]
+    joined = tmp / "sum.f32"
+    summed.tofile(joined)
+    _ffmpeg(["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", str(joined), "-c:a", "pcm_f32le", str(raw)])
+
+
+def audibility_warnings(path: Path, sheet: dict, episode: dict, min_db: float) -> list[str]:
+    """One line naming the non-bed cues that lift the mixed WAV ``path`` less than ``min_db`` (``rise_db``);
+    none when every cue is heard."""
+    with wave.open(str(path)) as w:
+        rate = w.getframerate()
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, w.getnchannels()).mean(1) / 32768
+    starts = _starts(episode)
+    hits = [c for c in upgrade(sheet, episode)["cues"] if c.get("kind") != "bed"]
+    rises = rise_db(x, rate, [_abs(c, starts) / episode["fps"] for c in hits])
+    buried = [f"{c['shot']}+{c['at']} {c['ref']} ({r:+.1f} dB)" for c, r in zip(hits, rises) if r < min_db]
+    if not buried:
+        return []
+    return [f"{len(buried)} of {len(hits)} cues lift the mix less than {min_db:g} dB over the 300 ms before them: "
+            f"{', '.join(buried)}"]
+
+
 def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     """Mix ``sheet`` into the WAV ``out`` (16-bit, stereo, 48 kHz, exactly the episode long) at
     ``rc.TARGET_LUFS`` and at most ``MIX_TP`` dBTP: the raw mix is brought to the target by a gain and a 4x
@@ -776,14 +861,21 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     whole = total + 2 * side
     padded = f"aresample={RATE},apad=whole_len={whole},atrim=end_sample={whole}"
     trim = f"aresample={RATE},atrim=start_sample={side}:end_sample={side + total},asetpts=PTS-STARTPTS"
-    files, graph = audio_graph(placed(sheet, episode, library), frames, episode["fps"], library, loop)
+    cues = placed(sheet, episode, library)
+    tokens = _sound_tokens(episode)
+    duck = tokens.get("bed_duck_db") and any(c["kind"] == "bed" for c in cues) and any(
+        c["kind"] != "bed" for c in cues)
     rounds: list[dict] = []
     peak_trim_db = 0.0
     trim_peak = _sound_tokens(episode)["trim_peak_overshoot"]
     with tempfile.TemporaryDirectory(prefix="cf-rbx-mix-") as tmp:
         raw = Path(tmp) / "raw.wav"
-        args = [a for f in files for a in ("-i", f)]
-        _ffmpeg([*args, "-filter_complex", graph, "-map", "[aout]", "-c:a", "pcm_f32le", str(raw)])
+        if duck:
+            _ducked_mix(cues, frames, episode["fps"], library, loop, tokens, Path(tmp), raw)
+        else:
+            files, graph = audio_graph(cues, frames, episode["fps"], library, loop)
+            args = [a for f in files for a in ("-i", f)]
+            _ffmpeg([*args, "-filter_complex", graph, "-map", "[aout]", "-c:a", "pcm_f32le", str(raw)])
         meas = rc.measure_loudness(raw, rc.TARGET_LUFS, MIX_TP)
         if not meas["input_i"] > rc.SILENCE_LUFS:
             raise SheetError(f"sound.json: the mix is silent ({meas['input_i']} LUFS, at or below "
@@ -837,6 +929,10 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
         _ffmpeg(["-i", str(cur), "-af", end, "-c:a", "pcm_s16le", "-f", "wav", str(part)])
         part.replace(out)
     final = rc.measure_loudness(out, rc.TARGET_LUFS, MIX_TP)
+    if "audible_rise_db" in tokens:
+        for warning in audibility_warnings(out, sheet, episode, tokens["audible_rise_db"]):
+            logging.getLogger(__name__).warning("- WARN %s", warning)
+            warnings.append(warning)
     return {"loudness": {"i": final["input_i"], "tp": final["input_tp"], "lra": final["input_lra"]},
             "rounds": rounds, "samples": total, "converged": _converged(final), "loop": loop,
             "warnings": warnings}
@@ -860,6 +956,31 @@ def seam(path: Path) -> dict:
            "start_db": db(x[:edge]), "after_start_db": db(x[edge:edge + near])}
     out["ok"] = bool(out["jump"] <= out["p999"] and abs(out["end_db"] - out["before_end_db"]) <= SEAM_RMS_DB
                      and abs(out["start_db"] - out["after_start_db"]) <= SEAM_RMS_DB)
+    return out
+
+
+RISE_HOP_S = 0.01
+RISE_WINDOW_S = 0.02
+RISE_AFTER_S = 0.25
+RISE_BEFORE_S = 0.3
+
+
+def rise_db(samples: np.ndarray, rate: int, times_s: list[float]) -> list[float]:
+    """How far each cue at ``times_s`` lifts the mono ``samples``: the loudest ``RISE_WINDOW_S`` RMS in the
+    ``RISE_AFTER_S`` from it against the median of the ``RISE_BEFORE_S`` before it, in dB."""
+    hop = int(rate * RISE_HOP_S)
+    n = int(rate * RISE_WINDOW_S)
+    x = np.asarray(samples, np.float64)
+    if len(x) < n:
+        return [0.0 for _ in times_s]
+    frames = np.lib.stride_tricks.sliding_window_view(x, n)[::hop]
+    db = 10 * np.log10((frames ** 2).mean(1) + 1e-10)
+    after, before = round(RISE_AFTER_S / RISE_HOP_S), round(RISE_BEFORE_S / RISE_HOP_S)
+    out = []
+    for t in times_s:
+        i = min(int(round(t / RISE_HOP_S)), len(db) - 1)
+        base = db[max(0, i - before):i] if i > 0 else db[:1]
+        out.append(round(float(db[i:i + after].max() - np.median(base)), 2))
     return out
 
 

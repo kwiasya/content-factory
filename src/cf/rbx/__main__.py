@@ -1,4 +1,4 @@
-"""``python -m cf.rbx validate|props|cues|mix|screens|render`` (``docs/rbx-episode.md``)."""
+"""``python -m cf.rbx validate|props|cues|mix|screens|render|pace`` (``docs/rbx-episode.md``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 from cf import assets
-from cf.rbx import assemble, assemble_long, episode, sound, timing
+from cf.rbx import assemble, assemble_long, episode, pace, sound, timing
 from cf.rbx.screens_cli import build_screens
 from cf.research.store import default_db_path
 
@@ -200,6 +200,19 @@ def _render(args) -> int:
     return subprocess.run(cmd, env=env).returncode
 
 
+def _pace(args) -> int:
+    found = pace.inputs(Path(args.path), args.mix and Path(args.mix), args.sound and Path(args.sound),
+                        args.episode and Path(args.episode))
+    report = pace.run(found["video"], found["mix"], found["sound"], found["episode"])
+    text = json.dumps(report, indent=1, ensure_ascii=False) + "\n"
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print("\n".join(pace.lines(report)))
+    else:
+        print(text, end="")
+    return 0 if report["pass"] else 1
+
+
 def _library_args(p) -> None:
     p.add_argument("--shared-root", help="where the Library cache and factory.db live (default: the shared root)")
     p.add_argument("--db", help="factory.db, opened read-only (default: <shared root>/factory.db)")
@@ -246,6 +259,15 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--audio", help="WAV of the mix for the assembler props")
     r.add_argument("--blend", action="store_true", help="also save each built shot as <out>/<shot>.blend")
     r.set_defaults(func=_render)
+    pc = sub.add_parser("pace", help="measure a rendered long episode against the Format's pacing and sound "
+                                     "acceptance (a JSON report, pass or fail per criterion)")
+    pc.add_argument("path", help="a Video folder (its highest *-vNN.mp4) or an MP4")
+    pc.add_argument("--mix", help="mix WAV (default: mix-vNN.wav of the same version, else the MP4's audio)")
+    pc.add_argument("--sound", help="sound.json (default: beside the MP4)")
+    pc.add_argument("--episode", help="episode.json (default: beside the MP4)")
+    pc.add_argument("--out", help="write the JSON report here and print one line per criterion (default: print "
+                                  "the JSON)")
+    pc.set_defaults(func=_pace)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

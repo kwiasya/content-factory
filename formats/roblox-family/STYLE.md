@@ -10,7 +10,7 @@ Rules of the Format. Values live in `style.json` (layout, title, fonts, colours)
 2. Wordless. Nobody speaks a line; characters react with interjections. No captions.
 3. Faces are the punchline. Every reaction is a face key change, cut on.
 4. Everything is Roblox. Only Roblox models act; the house looks like a Roblox build.
-5. Fast and locked. A shot is short and its camera holds still; energy comes from cuts, faces and sound, not camera moves.
+5. Fast and alive. A shot is short and nothing in it stands still: every cast member moves (the idle layer breathes, looks round and blinks), and the camera may punch in, whip or push on a beat. Energy comes from cuts, faces, motion and sound.
 
 ## Cast
 
@@ -50,7 +50,8 @@ Letterbox layout (`style.json` `layout`): a black band on top holds the title, t
 
 ## Shot grammar
 
-- One locked camera per shot from a preset: `wide`, `floor`, `face_xcu`, `ots`, `pov_hands`, `doorway`. At most one impulse per shot: a shake or a snap-zoom.
+- One camera per shot from a preset: `wide`, `medium`, `two_shot`, `floor`, `face_xcu`, `ots`, `pov_hands`, `doorway`. It may move with the shot (`camera_move`: a slight `drift`, the default on a wide, or a `push`) and take up to 3 impulses at least 8 frames apart (`impulses`): `punch_in`, `whip`, `push`, a shake or a snap-zoom.
+- Enter on action, cut on the last key pose: a one-shot settles back to its idle, never freezes, and a shot of 45 frames or more carries two actions, a path or an impulse.
 - Frame 0 of the Video is a `face_xcu` already in motion.
 - Cut on action or on reaction. A face change lands on the cut or on the hit inside the shot.
 - 2D inserts cover the picture window only: `phone_screen` (a phone UI), `shatter_card` (the frame freezes and shatters), `day_night` (clouds wipe to the other time of day), `time_card` ("5 minutes later").
@@ -93,7 +94,7 @@ A finished Video passes all of these:
 - Length 38–45 s at 1080×1920; median shot 1.2–1.8 s; frame 0 a `face_xcu` in motion.
 - Title on every frame, at most two rows, inside the top band; no other text except time cards and phone screens.
 - No scene pixel outside the picture window; the watermark slot is empty.
-- Every shot has a locked camera with at most one impulse.
+- Every shot has at most 3 camera impulses, at least 8 frames apart.
 - Loudness −14 LUFS ±1, true peak ≤ −1 dBTP; a hit at least every 1.5 s and a bed change at least every 4 s.
 - The loop seam passes (Loop): SSIM at the seam, no face switch in the last 12 frames, `"loop": true` with the bed wrapping and no hit on frame 0; `seam-test.mp4` and `loop3.mp4` exist.
 - The Asset manifest credits every model (CC-BY) and records the source of every sound.

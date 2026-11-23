@@ -1104,13 +1104,15 @@ def gate_tokens(tmp_path, monkeypatch):
     monkeypatch.setattr(episode, "REPO_ROOT", tmp_path / "gate-formats")
 
 
-def test_the_long_format_keeps_the_short_density():
+def test_the_long_format_sets_the_v06_density_ducking_and_audibility():
     from cf.rbx import episode
 
-    assert episode.format_style("roblox-family-long")["sound"] == {
-        "hits_per_min": [35, 65], "max_hits_per_s": 4, "generic_repeat_s": 3, "no_repeat_s": 20,
-        "palette_repeat_s": 8, "bed_silence_max_s": 0.25, "bed_silence_marked_only": True, "allow_loop": False,
-        "trim_peak_overshoot": True}
+    tokens = episode.format_style("roblox-family-long")["sound"]
+    assert {k: tokens[k] for k in ("hits_per_min", "max_hits_per_s", "max_hit_gap_s", "bed_change_max_s",
+                                   "bed_duck_db", "bed_duck_s", "audible_rise_db")} == {
+        "hits_per_min": [60, 80], "max_hits_per_s": 4, "max_hit_gap_s": 1.5, "bed_change_max_s": 5,
+        "bed_duck_db": 4, "bed_duck_s": 0.25, "audible_rise_db": 3}
+    assert tokens["allow_loop"] is False and tokens["trim_peak_overshoot"] is True
 
 
 def test_an_unrelated_sound_token_keeps_shorts_defaults(long_mix, sound_format):
@@ -1170,7 +1172,8 @@ def test_ten_second_bed_loops_under_two_minutes_from_draft_to_wav(tmp_path, soun
     tone = _tone(tmp_path / "bed.wav", "sine=f=330:d=10")
     lib = FakeLibrary(SimpleNamespace(ref="@sfx/bed", path=tone, duration_s=10, loudness=None))
     hint = {"kind": "bed", "at": 0, "hint": "@sfx/bed"}
-    ep = {"format": sound_format("test-long", allow_loop=False, trim_peak_overshoot=True), "fps": 30,
+    fmt = sound_format("test-long", allow_loop=False, trim_peak_overshoot=True, bed_change_max_s=10)
+    ep = {"format": fmt, "fps": 30,
           "shots": [_shot("s01", 1800, hint), _shot("s02", 1800)]}
     sheet = sound.draft(ep, lib)
     assert len(sheet["cues"]) == 12 and all(c["src_start"] == 0 for c in sheet["cues"])
@@ -1261,3 +1264,60 @@ def test_a_bed_continues_when_its_duration_is_a_hand_rounded_frame_span(long_mix
     assert not any("@sfx/bed" in p for p in sound.check(sheet, ep, lib))
     sheet["cues"][-2]["at"] += 2
     assert any("@sfx/bed" in p for p in sound.check(sheet, ep, lib))
+
+
+def _rms_db(path, a_s, b_s):
+    import numpy as np
+
+    with wave.open(str(path)) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, 2) / 32768.0
+    part = x[int(a_s * 48000):int(b_s * 48000)]
+    return 20 * np.log10(np.sqrt(np.mean(part ** 2)))
+
+
+@needs_ffmpeg
+def test_the_bed_ducks_by_the_format_token_for_a_quarter_second_on_each_hit(tmp_path, sound_format):
+    song = _tone(tmp_path / "song.wav", "sine=f=220:d=5,volume=-12dB")
+    tick = _tone(tmp_path / "tick.wav", "sine=f=3000:d=0.03")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/song", path=song, duration_s=5.0, loudness=None),
+                      SimpleNamespace(ref="@sfx/tick", path=tick, duration_s=0.03, loudness=None))
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [
+        _cue("@sfx/song", 0, kind="bed", dur=4.0), _cue("@sfx/tick", 45, dur=0.03)]}
+    drops = {}
+    for name, tokens in (("plain", {}), ("duck", {"bed_duck_db": 4, "bed_duck_s": 0.25})):
+        ep = {"format": sound_format(name, inherit=False, **tokens), "fps": 30, "shots": [_shot("s01", 120)]}
+        out = tmp_path / f"{name}.wav"
+        sound.mix(sheet, lib, out, ep)
+        drops[name] = _rms_db(out, 1.58, 1.72) - _rms_db(out, 1.0, 1.4)
+        assert _rms_db(out, 2.2, 2.6) - _rms_db(out, 1.0, 1.4) == pytest.approx(0.0, abs=0.3)
+    assert drops["plain"] == pytest.approx(0.0, abs=0.3)
+    assert drops["duck"] == pytest.approx(-4.0, abs=0.4)
+
+
+def test_a_hit_gap_and_a_long_bed_outside_marked_silence_warn(sound_format):
+    ep = {"format": sound_format("gap-format", inherit=False, max_hit_gap_s=1.5, bed_change_max_s=5), "fps": 30,
+          "shots": [_shot("s01", 300), _shot("s02", 300)]}
+    hits = [_cue("@sfx/hit", at) for at in (0, 30, 120)] + [_cue("@sfx/hit", at, "s02") for at in (0, 100)]
+    beds = [_cue("@sfx/bed", 0, kind="bed", dur=4.0), _cue("@sfx/song", 120, kind="bed", until="end")]
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [*beds, *hits],
+             "silence": [{"from": {"shot": "s01", "at": 120}, "until": {"shot": "s02", "at": 100}}]}
+    gap, bed = sound.density_warnings(sheet, ep)
+    assert "no hit for 3.000 s" in gap and "frames 30-120" in gap and "1.5 s" in gap
+    assert "bed runs 16.000 s" in bed and "frame 120" in bed and "5 s" in bed
+
+
+@needs_ffmpeg
+def test_a_cue_buried_under_the_bed_warns_after_the_mix(tmp_path, sound_format):
+    song = _tone(tmp_path / "song.wav", "sine=f=220:d=5,volume=-6dB")
+    tick = _tone(tmp_path / "tick.wav", "anoisesrc=d=0.2:a=0.9")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/song", path=song, duration_s=5.0, loudness=None),
+                      SimpleNamespace(ref="@sfx/tick", path=tick, duration_s=0.2, loudness=None))
+    ep = {"format": sound_format("rise-format", inherit=False, audible_rise_db=3), "fps": 30,
+          "shots": [_shot("s01", 120)]}
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [
+        _cue("@sfx/song", 0, kind="bed", dur=4.0), _cue("@sfx/tick", 30, dur=0.2, gain_db=-40.0),
+        _cue("@sfx/tick", 75, dur=0.2, gain_db=0.0)]}
+    report = sound.mix(sheet, lib, tmp_path / "mix.wav", ep)
+    warning, = report["warnings"]
+    assert "1 of 2 cues" in warning and "s01+30 @sfx/tick" in warning and "s01+75" not in warning
+    assert "3 dB" in warning
