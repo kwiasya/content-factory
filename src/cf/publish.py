@@ -2,6 +2,7 @@
 
     python -m cf.publish <reel_dir> [--platform instagram|shorts] [--playlist NAME]
                          [--root ~/Movies/Готовые\\ ролики] [--variant NAME]
+    python -m cf.publish <video_dir> --platform youtube [--spec publish.json] [--copy] [--root …]
 
 Reads ``script.json``: ``title`` (what the video is, e.g. "Майорка — отель и пляж"),
 the caption, hashtags and location tag, and for Shorts ``youtube_playlist`` and the optional
@@ -12,6 +13,7 @@ The root is sorted by Platform:
     <root>/Instagram/Очередь/              not posted on Instagram yet (cf.publish writes here)
     <root>/Instagram/Выложено/             posted (the author or an agent moves files here, never cf.publish)
     <root>/YouTube Shorts/<playlist>/      one folder per YouTube playlist (PLAYLISTS)
+    <root>/YouTube/<channel>/<name>/       one YouTube upload set per Video (a Short: <name> (shorts)/)
     <root>/Разное/                         loose files that are not a published reel
 
 Writes, for one reel, two files side by side:
@@ -32,6 +34,18 @@ Shorts source: the music render ``out/<reel>.shorts.normalized.mp4`` (falls back
 timeline with the Track on A2); without it, the main render when an ``.ambience`` render exists beside
 it (then the main one is the music cut). Otherwise it stops: a no-music file is never published as
 a Short.
+``--platform youtube`` stages the upload set of a Video folder from its ``video.json`` (``channel``) and
+``publish.json`` (``docs/youtube.md``), after ``cf.youtube check`` finds no problem:
+
+    YouTube/<channel>/<name>/   <name>.mp4                      the upload (a Short: <name> (shorts).mp4)
+                                <name> — субтитры EN.srt        unless srt is false
+                                <name> — дорожка RU.wav         one per dub language
+                                <name> — обложка a.jpg          a, b, c (a per-language cover adds " DE")
+                                <name> — текст EN.txt           one per language: title, description, hashtags
+                                <name> — как загрузить.txt      which file goes where in Studio, notes, waivers
+
+Files are hard-linked (copied across volumes or with ``--copy``) into ``.<name>.partial/``, the old folder goes
+to the Trash, then the partial folder takes its name; a failure before that leaves the old folder as it was.
 Older copies of the same title go to the Trash (the author wants old versions recoverable), so the
 folder always holds the latest cut: for Instagram from ``Очередь``, ``Выложено`` and the root itself
 (the old flat layout); for Shorts from every playlist folder.
@@ -42,14 +56,16 @@ it the default no-music file is used and a note says so. For Shorts it reads ``o
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 DEFAULT_ROOT = Path.home() / "Movies" / "Готовые ролики"
-PLATFORMS = {"instagram": "Instagram", "shorts": "YouTube Shorts"}
+PLATFORMS = {"instagram": "Instagram", "shorts": "YouTube Shorts", "youtube": "YouTube"}
 QUEUE, POSTED, MISC = "Очередь", "Выложено", "Разное"
 # The author's YouTube playlists (2026-11-01); a Short goes straight into one of them.
 PLAYLISTS = {
@@ -160,15 +176,121 @@ def shorts_source(out: Path, reel: str, variant: str | None = None) -> Path | No
     return music if ambience is not None else None
 
 
+def _place(src: Path, dst: Path, copy: bool) -> None:
+    """Hard-link ``src`` at ``dst``; copy it across volumes, where linking is not permitted, or with ``copy``."""
+    if not copy:
+        try:
+            os.link(src, dst)
+            return
+        except PermissionError:
+            pass
+        except OSError as e:
+            if e.errno != errno.EXDEV:
+                raise
+    shutil.copy2(src, dst)
+
+
+def howto_text(spec: dict, channel: str, name: str, mp4: str, staged: dict[str, list[str]]) -> str:
+    """The upload checklist: which staged file goes where in YouTube Studio, the spec's notes, what was waived."""
+    rows = [f"Канал: {channel}", f"Видео: {mp4} — Studio → Создать → Загрузить видео."]
+    if staged["texts"]:
+        rows.append(f"Название и описание: {staged['texts'][0]}; на других языках — Studio → Языки, "
+                    f"из остальных «— текст XX.txt»: {', '.join(staged['texts'][1:]) or 'нет'}.")
+    if staged["covers"]:
+        rows.append(f"Обложки (Тест и сравнение, до 3): {', '.join(staged['covers'])}.")
+    if staged["srt"]:
+        rows.append(f"Субтитры: {staged['srt'][0]} — Studio → Субтитры → English → Загрузить файл (с таймкодами).")
+    if staged["dubs"]:
+        rows.append(f"Дорожки: {', '.join(staged['dubs'])} — Studio → Языки → язык → Аудиодорожка; "
+                    f"длина равна видео.")
+    waived = [w for w, on in (("srt: false (без субтитров)", spec.get("srt") is False),
+                              ("dubs: {} (без дорожек)", spec.get("dubs") == {})) if on]
+    if waived:
+        rows.append("Не нужны: " + "; ".join(waived) + ".")
+    if spec.get("chapters") is False:
+        rows.append("Это Short: вертикальное видео до 3 минут, #shorts в хэштегах.")
+    notes = spec.get("notes") or []
+    if notes:
+        rows.append("Заметки:\n" + "\n".join(f"- {n}" for n in notes))
+    return "\n\n".join(rows) + "\n"
+
+
+def stage_youtube(video_dir: Path, root: Path = DEFAULT_ROOT, spec_file: Path | None = None,
+                  copy: bool = False) -> list[Path]:
+    """The YouTube upload set of one Video under ``<root>/YouTube/<channel>/``; returns the staged files."""
+    from cf.youtube import chapters, check, texts
+    from cf.youtube import spec as sp
+
+    video_dir = video_dir.expanduser().resolve()
+    channel = sp.video_json(video_dir).get("channel")
+    if not channel:
+        raise SystemExit(f"{video_dir}/video.json needs a 'channel' to stage a YouTube upload")
+    try:
+        spec = sp.load(sp.spec_path(video_dir, spec_file))
+    except sp.SpecError as e:
+        raise SystemExit(str(e)) from e
+    problems = check.check(video_dir, spec)
+    if problems:
+        raise SystemExit("cf.youtube check:\n" + "\n".join(str(p) for p in problems))
+    name, short = sp.name(spec), sp.is_short(spec)
+    folder = f"{name} (shorts)" if short else name
+    fps = float(sp.video_json(video_dir).get("fps") or 30)
+    chs = chapters.from_spec(video_dir, spec, fps)
+    master = spec["master"]
+    files: list[tuple[Path, str, str]] = [(sp.resolve(video_dir, spec["video"]), f"{folder}.mp4", "video")]
+    if spec["srt"] is not False:
+        files.append((sp.resolve(video_dir, spec["srt"]["en"]), f"{name} — субтитры EN.srt", "srt"))
+    for lang, rel in sorted(spec["dubs"].items()):
+        src = sp.resolve(video_dir, rel)
+        files.append((src, f"{name} — дорожка {lang.upper()}{src.suffix}", "dubs"))
+    for lang, rels in sp.covers(spec).items():
+        tag = f" {lang.upper()}" if lang and lang != master else ""
+        for i, rel in enumerate(rels):
+            src = sp.resolve(video_dir, rel)
+            files.append((src, f"{name} — обложка {chr(ord('a') + i)}{tag}{src.suffix}", "covers"))
+    langs = [master, *sorted(k for k in spec["languages"] if k != master)]
+    text_files = {f"{name} — текст {lang.upper()}.txt": texts.upload_text(
+        lang, spec["languages"][lang], chapters.lines(chs, spec["languages"][lang].get("chapters") or {}), short)
+        for lang in langs}
+    staged = {"srt": [], "dubs": [], "covers": [], "texts": list(text_files)}
+    for _, dst, kind in files:
+        if kind != "video":
+            staged[kind].append(dst)
+    text_files[f"{name} — как загрузить.txt"] = howto_text(spec, channel, name, f"{folder}.mp4", staged)
+
+    base = root.expanduser() / PLATFORMS["youtube"] / channel
+    target, partial = base / folder, base / f".{folder}.partial"
+    base.mkdir(parents=True, exist_ok=True)
+    if partial.exists():
+        shutil.rmtree(partial)
+    partial.mkdir()
+    try:
+        for src, dst, _ in files:
+            _place(src, partial / dst, copy)
+        for dst, body in text_files.items():
+            (partial / dst).write_text(body, encoding="utf-8")
+        if target.exists():
+            _to_trash(target)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    partial.rename(target)
+    return sorted(target.iterdir())
+
+
 def publish(reel_dir: Path, root: Path = DEFAULT_ROOT, variant: str | None = None,
-            platform: str = "instagram", playlist: str | None = None) -> list[Path]:
+            platform: str = "instagram", playlist: str | None = None, spec: Path | None = None,
+            copy: bool = False) -> list[Path]:
     """Two files per reel, side by side: the video and its text (Instagram ``Очередь`` or the playlist).
 
     Instagram gets the no-music render (the author adds the sound in Instagram, 2026-10-12); Shorts
-    gets the music render (picking a track on YouTube is hard, 2026-11-01).
+    gets the music render (picking a track on YouTube is hard, 2026-11-01). ``youtube`` stages a
+    Video's upload set (``stage_youtube``).
     """
     if platform not in PLATFORMS:
         raise SystemExit(f"unknown platform {platform!r}; one of {', '.join(PLATFORMS)}")
+    if platform == "youtube":
+        return stage_youtube(reel_dir, root, spec, copy)
     reel_dir = reel_dir.expanduser().resolve()
     script = json.loads((reel_dir / "script.json").read_text())
     title = script.get("title")
@@ -222,9 +344,10 @@ def publish(reel_dir: Path, root: Path = DEFAULT_ROOT, variant: str | None = Non
     return [target, txt]
 
 
-def _to_trash(path: Path, trash: Path = Path.home() / ".Trash") -> Path:
-    """Move ``path`` into the user's Trash under a free name (never delete outright)."""
-    trash.mkdir(exist_ok=True)
+def _to_trash(path: Path, trash: Path | None = None) -> Path:
+    """Move ``path`` into the user's Trash (``CF_TRASH``, default ``~/.Trash``) under a free name (never delete outright)."""
+    trash = trash or Path(os.environ.get("CF_TRASH") or Path.home() / ".Trash").expanduser()
+    trash.mkdir(parents=True, exist_ok=True)
     dest, n = trash / path.name, 1
     while dest.exists():
         dest, n = trash / f"{path.stem} ({n}){path.suffix}", n + 1
@@ -236,13 +359,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cf.publish", description=__doc__.splitlines()[0])
     ap.add_argument("reel_dir", type=Path)
     ap.add_argument("--platform", choices=sorted(PLATFORMS), default="instagram",
-                    help="instagram: no-music video + caption; shorts: music video + YouTube text")
+                    help="instagram: no-music video + caption; shorts: music video + YouTube text; "
+                         "youtube: a Video's upload set from publish.json")
     ap.add_argument("--playlist", choices=list(PLAYLISTS),
                     help="YouTube playlist folder for a Short (default: youtube_playlist in script.json)")
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--variant", help="publish out/<reel>.<variant>[.normalized].mp4, e.g. hdr or sdr-bright")
+    ap.add_argument("--spec", type=Path, help="youtube: publish.json (default: <video_dir>/publish.json)")
+    ap.add_argument("--copy", action="store_true", help="youtube: copy the files instead of hard-linking them")
     a = ap.parse_args(argv)
-    for p in publish(a.reel_dir, a.root, a.variant, a.platform, a.playlist):
+    for p in publish(a.reel_dir, a.root, a.variant, a.platform, a.playlist, a.spec, a.copy):
         print(p)
     return 0
 

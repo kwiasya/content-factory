@@ -63,3 +63,11 @@ def problems(lang: str, block: dict, chapter_lines: list[str], short: bool) -> l
         if "<" in text or ">" in text:
             out.append(Problem(where, f"{field} holds < or >, which YouTube refuses"))
     return out
+
+
+def upload_text(lang: str, block: dict, chapter_lines: list[str], short: bool) -> str:
+    """The staged text of one language: language, title, description with its chapters, hashtags."""
+    tags = " ".join(hashtags(block, short))
+    parts = [f"Язык: {lang.upper()}", f"Название (до {YT_TITLE_MAX} знаков):\n{block['title'].strip()}",
+             f"Описание:\n{description(block, chapter_lines).strip()}", tags]
+    return "\n\n".join(p for p in parts if p) + "\n"

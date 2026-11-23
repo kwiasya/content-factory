@@ -1,9 +1,12 @@
 """cf.publish: Instagram queue, YouTube Shorts playlist folders, the Shorts text, older copies to the Trash."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from PIL import Image
 
 from cf import publish as pub
 
@@ -104,6 +107,148 @@ class PublishTest(unittest.TestCase):
         self.assertIn("Longer text for YouTube", text)
         self.assertNotIn("manifested", text)
         self.assertNotIn("Плейлист", text)
+
+
+NAME = "Duke Nukem 3D lies to you six times"
+PARTS = [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule", "order": 1, "card_f": 1873},
+         {"key": "lie1", "order": 2, "card_f": 5998}]
+TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
+
+
+class YouTubeStageTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.root, self.trash, self.v = base / "ready", base / "Trash", base / "videos" / "duke"
+        for d in ("renders", "subtitles", "dub/ru", "dub/de", "cover", "build"):
+            (self.v / d).mkdir(parents=True)
+        (self.v / "video.json").write_text(json.dumps({"slug": "duke", "fps": 30, "channel": "how-games-really-work"}))
+        (self.v / "renders" / "up.mp4").write_bytes(b"mp4")
+        for lang in ("ru", "de"):
+            (self.v / "dub" / lang / f"duke-dub-{lang}.wav").write_bytes(lang.encode())
+        (self.v / "subtitles" / "duke-en.srt").write_text("1\n00:00:00,600 --> 00:00:02,000\nHello.\n")
+        for k in "abc":
+            Image.new("RGB", (1280, 720)).save(self.v / "cover" / f"c-{k}.jpg")
+        (self.v / "build" / "props.json").write_text(json.dumps({"parts": PARTS}))
+        langs = {lang: {"title": NAME if lang == "en" else f"{NAME} {lang}",
+                        "description": f"About ({lang}).\n\nChapters\n{{chapters}}",
+                        "hashtags": ["#DukeNukem3D"], "chapters": {k: f"{t} {lang}" for k, t in TITLES.items()}}
+                 for lang in ("en", "ru", "de")}
+        self.spec = {"schema": "cf-youtube/1", "video": "renders/up.mp4", "master": "en",
+                     "srt": {"en": "subtitles/duke-en.srt", "names": {}},
+                     "dubs": {"ru": "dub/ru/duke-dub-ru.wav", "de": "dub/de/duke-dub-de.wav"},
+                     "covers": [f"cover/c-{k}.jpg" for k in "abc"],
+                     "chapters": {"props": "build/props.json"}, "languages": langs,
+                     "notes": ["End screen from 15:07"]}
+        self._write()
+        self.orientation, self.duration = "горизонталь", 919.0
+        self.patches = [mock.patch.object(pub, "_orientation", side_effect=lambda p: self.orientation),
+                        mock.patch.object(pub, "_duration_s", side_effect=lambda p: self.duration),
+                        mock.patch.dict(os.environ, {"CF_TRASH": str(self.trash)})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self._tmp.cleanup()
+
+    def _write(self):
+        (self.v / "publish.json").write_text(json.dumps(self.spec, ensure_ascii=False))
+
+    def _video_tree(self):
+        return sorted((str(p.relative_to(self.v)), p.stat().st_mtime_ns) for p in self.v.rglob("*"))
+
+    def stage(self, **kw):
+        return pub.publish(self.v, self.root, platform="youtube", **kw)
+
+    def test_long_layout_and_names(self):
+        before = self._video_tree()
+        staged = self.stage()
+        folder = self.root / "YouTube" / "how-games-really-work" / NAME
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted([
+            f"{NAME}.mp4", f"{NAME} — субтитры EN.srt", f"{NAME} — дорожка DE.wav", f"{NAME} — дорожка RU.wav",
+            f"{NAME} — обложка a.jpg", f"{NAME} — обложка b.jpg", f"{NAME} — обложка c.jpg",
+            f"{NAME} — текст EN.txt", f"{NAME} — текст RU.txt", f"{NAME} — текст DE.txt",
+            f"{NAME} — как загрузить.txt"]))
+        self.assertEqual(sorted(staged), sorted(folder.iterdir()))
+        self.assertEqual(sorted(p.name for p in folder.parent.iterdir()), [NAME])
+        en = (folder / f"{NAME} — текст EN.txt").read_text()
+        self.assertIn(f"Название (до 100 знаков):\n{NAME}\n", en)
+        self.assertIn("Chapters\n0:00 The mirror is a hole en\n1:02 The rule en\n3:19 Lie 1/6: Walls that move en", en)
+        self.assertTrue(en.rstrip().endswith("#DukeNukem3D"))
+        self.assertIn("1:02 The rule ru", (folder / f"{NAME} — текст RU.txt").read_text())
+        howto = (folder / f"{NAME} — как загрузить.txt").read_text()
+        for needle in (f"{NAME}.mp4", "субтитры EN.srt", "дорожка RU.wav", "обложка a.jpg", "End screen from 15:07"):
+            self.assertIn(needle, howto)
+        self.assertEqual((folder / f"{NAME} — дорожка RU.wav").read_bytes(), b"ru")
+        self.assertEqual(self._video_tree(), before)
+
+    def test_short_folder_and_mp4_suffix(self):
+        self.spec["chapters"] = False
+        self.spec["srt"] = False
+        self.spec["dubs"] = {}
+        self.spec["languages"] = {"en": {"title": NAME, "description": "Short.", "hashtags": ["#Duke"]}}
+        self._write()
+        self.orientation, self.duration = "вертикаль", 50.0
+        self.stage()
+        folder = self.root / "YouTube" / "how-games-really-work" / f"{NAME} (shorts)"
+        self.assertTrue((folder / f"{NAME} (shorts).mp4").is_file())
+        self.assertFalse(any("субтитры" in p.name or "дорожка" in p.name for p in folder.iterdir()))
+        self.assertTrue((folder / f"{NAME} — текст EN.txt").read_text().rstrip().endswith("#Duke #shorts"))
+        self.assertIn("srt: false", (folder / f"{NAME} — как загрузить.txt").read_text())
+
+    def test_hardlink_same_inode_and_copy_flag(self):
+        src = self.v / "renders" / "up.mp4"
+        self.stage()
+        mp4 = self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME}.mp4"
+        self.assertEqual(mp4.stat().st_ino, src.stat().st_ino)
+        self.stage(copy=True)
+        self.assertNotEqual(mp4.stat().st_ino, src.stat().st_ino)
+        self.assertEqual(mp4.read_bytes(), b"mp4")
+        with mock.patch.object(pub.os, "link", side_effect=OSError(18, "Cross-device link")):
+            self.stage()
+        self.assertNotEqual(mp4.stat().st_ino, src.stat().st_ino)
+        self.assertEqual(mp4.read_bytes(), b"mp4")
+
+    def test_rerun_trashes_old_folder(self):
+        self.stage()
+        self.stage()
+        self.assertEqual([p.name for p in self.trash.iterdir()], [NAME])
+        self.assertTrue((self.trash / NAME / f"{NAME}.mp4").is_file())
+        self.assertTrue((self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME}.mp4").is_file())
+
+    def test_failure_keeps_old_folder(self):
+        self.stage()
+        folder = self.root / "YouTube" / "how-games-really-work" / NAME
+        old = sorted(p.name for p in folder.iterdir())
+        real_link, calls = os.link, []
+
+        def flaky(src, dst):
+            calls.append(src)
+            if len(calls) == 3:
+                raise OSError(5, "Input/output error")
+            return real_link(src, dst)
+
+        with mock.patch.object(pub.os, "link", side_effect=flaky), self.assertRaises(OSError):
+            self.stage()
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), old)
+        self.assertEqual(sorted(p.name for p in folder.parent.iterdir()), [NAME])
+        self.assertFalse(self.trash.exists())
+
+    def test_long_must_be_horizontal(self):
+        self.orientation = "вертикаль"
+        with self.assertRaises(SystemExit) as e:
+            self.stage()
+        self.assertIn("wider", str(e.exception))
+        self.assertFalse(self.root.exists())
+
+    def test_needs_channel(self):
+        (self.v / "video.json").write_text(json.dumps({"slug": "duke", "fps": 30}))
+        with self.assertRaises(SystemExit) as e:
+            self.stage()
+        self.assertIn("channel", str(e.exception))
+        self.assertFalse(self.root.exists())
 
 
 class ShortsLoudnessRuleTest(unittest.TestCase):
