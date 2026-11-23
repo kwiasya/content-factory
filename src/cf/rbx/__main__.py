@@ -203,7 +203,8 @@ def _render(args) -> int:
 def _pace(args) -> int:
     found = pace.inputs(Path(args.path), args.mix and Path(args.mix), args.sound and Path(args.sound),
                         args.episode and Path(args.episode))
-    report = pace.run(found["video"], found["mix"], found["sound"], found["episode"])
+    report = pace.run(found["video"], found["mix"], found["sound"], found["episode"], with_sound=not args.no_sound,
+                      chapter=args.chapter)
     text = json.dumps(report, indent=1, ensure_ascii=False) + "\n"
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
@@ -265,6 +266,9 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--mix", help="mix WAV (default: mix-vNN.wav of the same version, else the MP4's audio)")
     pc.add_argument("--sound", help="sound.json (default: beside the MP4)")
     pc.add_argument("--episode", help="episode.json (default: beside the MP4)")
+    pc.add_argument("--no-sound", action="store_true", help="skip the sound criteria (a silent pilot)")
+    pc.add_argument("--chapter", help="measure only this chapter's shots and frames (the length is not judged); the "
+                                      "MP4 holds the whole episode or that chapter alone")
     pc.add_argument("--out", help="write the JSON report here and print one line per criterion (default: print "
                                   "the JSON)")
     pc.set_defaults(func=_pace)

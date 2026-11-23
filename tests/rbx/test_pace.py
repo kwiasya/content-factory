@@ -209,3 +209,50 @@ def test_validate_problems_fail_the_gate_and_warnings_are_counted_as_info(tmp_pa
     assert out["lines"] == ["WARN shots[2] s03: one-shot frozen 20 frames"]
     found.problems.append("shots[0]: missing field 'id'")
     assert pace.validation(tmp_path / "episode.json")["pass"] is False
+
+
+def _two_gags(video):
+    noise = "nullsrc=s=320x180:r=30:d=1,geq=lum=random(1)*255:cb=128:cr=128"
+    _ff("-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=1", "-f", "lavfi", "-i", noise,
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-pix_fmt", "yuv420p",
+        str(video / "ep-v01.mp4"))
+    ep = _episode(_shot("a1", 30, "g01", camera="wide"), _shot("b1", 12, "g02", camera="face_xcu"),
+                  _shot("b2", 18, "g02", camera="face_xcu"))
+    (video / "episode.json").write_text(json.dumps({**ep, "schema": "cf-rbx-episode/2"}))
+    return ep
+
+
+@needs_ffmpeg
+def test_cli_pace_skips_the_sound_of_a_silent_pilot_and_says_why(tmp_path, capsys):
+    video = tmp_path / "ep"
+    video.mkdir()
+    _two_gags(video)
+    out = tmp_path / "pace.json"
+    main(["pace", str(video), "--out", str(out)])
+    report = json.loads(out.read_text())
+    assert report["sound"] == {} and "no audio stream" in report["sound_skipped"]
+    assert "SKIP sound: " in capsys.readouterr().out
+    _ff("-i", str(video / "ep-v01.mp4"), "-f", "lavfi", "-i", "anoisesrc=d=2:a=0.1", "-shortest", "-c:v", "copy",
+        str(video / "ep-v02.mp4"))
+    main(["pace", str(video), "--no-sound", "--out", str(out)])
+    report = json.loads(out.read_text())
+    assert report["sound"] == {} and "--no-sound" in report["sound_skipped"]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("cut", ["episode", "chapter"])
+def test_cli_pace_chapter_measures_one_gag_from_the_whole_cut_or_its_own(tmp_path, cut):
+    video = tmp_path / "ep"
+    video.mkdir()
+    _two_gags(video)
+    if cut == "chapter":
+        _ff("-i", str(video / "ep-v01.mp4"), "-vf", "trim=start_frame=30,setpts=PTS-STARTPTS", "-pix_fmt",
+            "yuv420p", str(video / "ep-v02.mp4"))
+    out = tmp_path / "pace.json"
+    main(["pace", str(video), "--no-sound", "--chapter", "g02", "--out", str(out)])
+    pic = json.loads(out.read_text())["picture"]
+    assert pic["motion_share"]["value"] > 0.9
+    assert list(pic["gag_motion_share"]["gags"]) == ["g02"]
+    assert pic["median_shot_s"]["value"] == pytest.approx(0.5)
+    assert pic["wide_share"]["value"] == 0
+    assert "pass" not in pic["length_s"] and pic["length_s"]["skipped"] == "--chapter g02"

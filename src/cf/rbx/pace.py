@@ -371,21 +371,68 @@ def validation(path: Path) -> dict:
             "lines": lines}
 
 
+def chapter_part(episode: dict, sheet: dict | None, chapter: str) -> tuple[dict, dict | None, tuple[int, int]]:
+    """``episode`` cut down to the shots of ``chapter``, its cue ``sheet`` cut to the cues of those shots (a bed
+    that plays to a shot outside it plays to the chapter's end, and silence ranges outside it are dropped), and
+    the chapter's frame range in the whole episode."""
+    span = _chapters(episode).get(chapter)
+    if span is None:
+        raise episode_mod.EpisodeError(f"the episode has no chapter {chapter!r}")
+    part = {**episode, "shots": [s for s in episode["shots"] if s.get("chapter") == chapter]}
+    if sheet is None:
+        return part, None, span
+    ids = {s["id"] for s in part["shots"]}
+
+    def inside(anchor) -> bool:
+        return isinstance(anchor, dict) and anchor.get("shot") in ids
+
+    cues = []
+    for c in sheet.get("cues") or []:
+        if c.get("shot") in ids:
+            cues.append({**c, "until": "end"} if "until" in c and not inside(c["until"]) else c)
+    silence = [r for r in sheet.get("silence") or [] if inside(r.get("from")) and inside(r.get("until"))]
+    return part, {**sheet, "cues": cues, "silence": silence}, span
+
+
+def _has_audio(path: Path) -> bool:
+    return any(s["codec_type"] == "audio" for s in rc.ffprobe(path)["streams"])
+
+
 def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
-        episode_path: Path | None = None) -> dict:
+        episode_path: Path | None = None, *, with_sound: bool = True, chapter: str | None = None) -> dict:
     """The pace report of ``video``: picture criteria from its frames and the episode, sound criteria from the
-    mix (or the MP4's audio) and the cue sheet, with ``pass`` and the names that ``failed``."""
+    mix (or the MP4's audio) and the cue sheet, with ``pass`` and the names that ``failed``. Without
+    ``with_sound``, or with no mix and an MP4 without audio, the sound is skipped and ``sound_skipped`` says why.
+    With ``chapter``, only that chapter's shots and frames are measured, from an MP4 of the whole episode or of
+    that chapter alone, and the length is reported but not judged."""
     ep = episode_mod.load(episode_path) if episode_path else None
+    sheet = json.loads(Path(sheet_path).read_text(encoding="utf-8")) if sheet_path else None
     probe = rc.ffprobe(video)
     vs = next(s for s in probe["streams"] if s["codec_type"] == "video")
     num, den = (int(x) for x in vs["r_frame_rate"].split("/"))
     fps = round(num / den, 3)
     tok = tokens(ep)
     c2 = motion(video, tok["pacing"]["motion_pixel_level"])
+    span = None
+    if chapter is not None:
+        if ep is None:
+            raise episode_mod.EpisodeError("--chapter needs the episode")
+        whole = sum(s["frames"] for s in ep["shots"])
+        ep, sheet, span = chapter_part(ep, sheet, chapter)
+        if abs(len(c2) - whole) <= 1:
+            c2 = c2[span[0]:span[1]]
+        elif abs(len(c2) - (span[1] - span[0])) > 1:
+            raise episode_mod.EpisodeError(f"{video}: {len(c2)} frames, neither the episode ({whole}) nor chapter "
+                                           f"{chapter} ({span[1] - span[0]})")
+        else:
+            span = None
     frames = len(c2)
     measured = ep if ep else {"fps": 30, "shots": [{"id": "all", "frames": frames}]}
     lo, hi = tok["pacing"]["length_s"]
-    pic = {"length_s": criterion(round(frames / 30, 3), lo=lo, hi=hi),
+    length = criterion(round(frames / 30, 3), lo=lo, hi=hi)
+    if chapter is not None:
+        length = {"value": length["value"], "skipped": f"--chapter {chapter}"}
+    pic = {"length_s": length,
            "size": {"value": [vs["width"], vs["height"]], "expected": CANVAS,
                     "pass": [vs["width"], vs["height"]] == CANVAS},
            "fps": {"value": fps, "expected": 30, "pass": fps == 30},
@@ -393,21 +440,30 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
     if ep:
         pic = {"validate": validation(episode_path), **pic, **shots(ep)}
     audio = mix or video
-    samples = _mono(audio)
+    skipped = None
+    if not with_sound:
+        skipped = "--no-sound"
+    elif mix is None and not _has_audio(video):
+        skipped = f"{video.name} has no audio stream and no mix was found; pass --mix to measure the sound"
     snd: dict = {}
-    if ep and sheet_path:
-        snd = sound(samples, ANALYSIS_RATE, json.loads(Path(sheet_path).read_text(encoding="utf-8")), ep)
-    elif ep:
-        snd = _signal(samples.astype(np.float64), ANALYSIS_RATE, [], ep["fps"], tok["sound"])
-    loud = rc.measure_loudness(audio)
-    lo, hi = tok["sound"]["lufs"]
-    snd["lufs"] = criterion(loud["input_i"], lo=lo, hi=hi)
-    snd["true_peak_db"] = criterion(loud["input_tp"], hi=tok["sound"]["max_tp_db"])
+    if skipped is None:
+        samples = _mono(audio)
+        if span is not None and len(samples) >= span[1] * ANALYSIS_RATE // ep["fps"]:
+            samples = samples[span[0] * ANALYSIS_RATE // ep["fps"]:span[1] * ANALYSIS_RATE // ep["fps"]]
+        if ep and sheet is not None:
+            snd = sound(samples, ANALYSIS_RATE, sheet, ep)
+        elif ep:
+            snd = _signal(samples.astype(np.float64), ANALYSIS_RATE, [], ep["fps"], tok["sound"])
+        loud = rc.measure_loudness(audio)
+        lo, hi = tok["sound"]["lufs"]
+        snd["lufs"] = criterion(loud["input_i"], lo=lo, hi=hi)
+        snd["true_peak_db"] = criterion(loud["input_tp"], hi=tok["sound"]["max_tp_db"])
     failed = [k for part in (pic, snd) for k, v in part.items() if not v.get("pass", True)]
     return {"video": str(video), "mix": str(mix) if mix else None,
             "sound_sheet": str(sheet_path) if sheet_path else None,
-            "episode": str(episode_path) if episode_path else None,
-            "picture": pic, "sound": snd, "failed": failed, "pass": not failed}
+            "episode": str(episode_path) if episode_path else None, "chapter": chapter,
+            "picture": pic, "sound": snd, **({"sound_skipped": skipped} if skipped else {}),
+            "failed": failed, "pass": not failed}
 
 
 def lines(report: dict) -> list[str]:
@@ -415,11 +471,15 @@ def lines(report: dict) -> list[str]:
     out = []
     for part in ("picture", "sound"):
         for name, c in report[part].items():
-            if "pass" not in c:
+            if "skipped" in c:
+                verdict = "SKIP"
+            elif "pass" not in c:
                 verdict = "INFO"
             else:
                 verdict = "PASS" if c["pass"] else "FAIL"
             bounds = "".join(f" {k} {c[k]}" for k in ("min", "max", "expected") if k in c)
             out.append(f"{verdict} {name}: {c['value']}{bounds}")
+    if report.get("sound_skipped"):
+        out.append(f"SKIP sound: {report['sound_skipped']}")
     out.append(f"{'PASS' if report['pass'] else 'FAIL'}: {len(report['failed'])} failed")
     return out

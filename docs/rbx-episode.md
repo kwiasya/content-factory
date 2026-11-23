@@ -34,7 +34,7 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 python -m cf.rbx props <episode | video> --frames <dir> [--audio mix.wav] --out <props.json> [--kind short|long]
 python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
 python -m cf.rbx screens <episode | video>
-python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--out <report.json>]
+python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--no-sound] [--chapter <id>] [--out <report.json>]
 ```
 
 - `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`): the chapters (named by `title`, or by `pov` in a compilation) with their start frames, the `chapter_card`s as `cards`, the `pov_card`s as `pov_cards` with the episode frame of their `still`, and the other inserts, all on the episode clock. It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
@@ -516,12 +516,14 @@ Then `python -m cf.rbx props … --audio audio/mix.wav` puts the mix into the as
 ## Pace
 
 ```
-python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--out <report.json>]
+python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--no-sound] [--chapter <id>] [--out <report.json>]
 ```
 
 `pace` (`src/cf/rbx/pace.py`) measures a rendered long episode against the acceptance numbers of its Format, the `roblox-family-long` `pacing` and `sound` tokens in `style.json` (the long Format's when there is no episode). A Video folder gives its highest `*-vNN.mp4`, the `mix-vNN.wav` of the same version and its `sound.json` and `episode.json`; an MP4 gives the sheets beside it; a flag overrides each one, and a file that is missing is left out. It writes nothing beside the Video: without `--out` it prints the JSON report, with `--out` it writes it there and prints one `PASS`/`FAIL` line per criterion. Exit 0 when every criterion passes, 1 otherwise.
 
-The report has `video`, `mix`, `sound_sheet`, `episode`, `picture` and `sound` (each criterion `{value, min?, max?, pass}`, some with their detail), `failed` (the names that did not pass) and `pass`.
+`--no-sound` skips the sound criteria, and so does an MP4 without an audio stream when no mix is found; the report then has an empty `sound` and says why in `sound_skipped`, and the lines end with `SKIP sound:`. `--chapter <id>` measures one gag, for a pilot: only that chapter's shots, and its frames, from an MP4 of the whole episode or of that chapter alone (anything else is refused); the sheet keeps the cues of its shots, a bed that plays to a shot outside it plays to the chapter's end, and the length is reported as `skipped`.
+
+The report has `video`, `mix`, `sound_sheet`, `episode`, `chapter`, `picture` and `sound` (each criterion `{value, min?, max?, pass}`, some with their detail), `failed` (the names that did not pass) and `pass`.
 
 How the picture is measured:
 
