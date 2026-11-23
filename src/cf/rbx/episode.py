@@ -991,7 +991,9 @@ def _action_kinds(c: _Check, shot: dict, where: str, library) -> None:
             uses = [(f"{who} clip[{j}]", "clip", item["clip"]) for j, item in enumerate(clip or ())]
         for w, kind, action_id in uses:
             spec = library.entries.get(action_id)
-            if spec is not None and spec.kind != kind:
+            if spec is None:
+                c.bad(w, f"{action_id!r} is not in the action library")
+            elif spec.kind != kind:
                 c.bad(w, f"{action_id!r} is a {spec.kind}, not a {kind}; give it as {spec.kind}")
 
 
@@ -1027,9 +1029,6 @@ def _motion(c: _Check, shot: dict, where: str, library, fps: int) -> None:
                     moving[f] = True
             last = face["key"]
         if "pose" in entry:
-            continue
-        if any(segment["clip"] not in library.entries for segment in clip_segments(entry)):
-            moving = [True] * frames
             continue
         entry = steady_entry(entry, library, shot["camera"])
         items = [entry] if isinstance(entry["clip"], str) else entry["clip"]

@@ -1152,10 +1152,13 @@ def _library(**clips):
     from cf.rbx.actions import ActionLibrary, ActionSpec
 
     def spec(clip_id, length, loop, tags=()):
-        return ActionSpec(id=clip_id, kind="clip", action=clip_id, source_file="", source_action=None, licence="",
-                          frame_range=(0, length), loop=loop, markers=(), tags=tags, preview="")
+        return ActionSpec(id=clip_id, kind="clip" if length else "pose", action=clip_id, source_file="",
+                          source_action=None, licence="", frame_range=(0, length), loop=loop, markers=(), tags=tags,
+                          preview="")
 
-    entries = {"idle": spec("idle", 60, True), **{k: spec(k, *v) for k, v in clips.items()}}
+    fixture = {"idle": (60, True), "run": (20, True), "jump": (20, False), "faceplant": (30, False),
+               "hold_overhead": (0, False)}
+    entries = {k: spec(k, *v) for k, v in {**fixture, **clips}.items()}
     return ActionLibrary(Path("library.json"), entries)
 
 
@@ -1370,4 +1373,15 @@ def test_a_pose_played_as_a_clip_or_a_clip_held_as_a_pose_is_a_problem(long_doc)
     doc["shots"][1]["cast"][0]["pose"] = "lie_floor"
     assert ep.validate(doc, library=library).problems == []
     doc["shots"][1]["cast"][0]["pose"] = "beg_kneel"
+    assert ep.validate(doc).problems == []
+
+
+def test_an_action_id_missing_from_the_library_is_a_problem(long_doc):
+    library = _library(wave=(20, False))
+    doc, who = _still_shot(long_doc, [{"clip": "idle", "at": 0}, {"clip": "moonwalk", "at": 20}])
+    assert ep.validate(doc, library=library).problems == [
+        f"{who} clip[1]: 'moonwalk' is not in the action library"]
+    del doc["shots"][1]["cast"][0]["clip"]
+    doc["shots"][1]["cast"][0]["pose"] = "float_up"
+    assert ep.validate(doc, library=library).problems == [f"{who}: 'float_up' is not in the action library"]
     assert ep.validate(doc).problems == []
