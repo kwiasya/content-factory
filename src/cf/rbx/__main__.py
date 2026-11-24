@@ -210,8 +210,8 @@ def _zones(args) -> int:
         return 2
     framing = json.loads(path.read_text(encoding="utf-8"))
     style = zones.load_style(args.style) if args.style else zones.load_style()
-    failures = zones.check(framing, style)
-    for line in zones.lines(failures):
+    failures, exits = zones.classify(framing, style)
+    for line in zones.lines(failures) + zones.lines(exits):
         print(line)
     mp4 = Path(args.mp4).expanduser() if args.mp4 else video / f"{video.name}-{args.render}.mp4"
     mp4 = mp4 if mp4.is_file() else None
@@ -226,7 +226,9 @@ def _zones(args) -> int:
                 print(line)
         print(f"sheet: {out} (from {mp4 or render / 'frames'})")
     frames = len({e["frame"] for e in failures})
-    print(f"{len(failures)} problems on {frames} frames in {len(framing['shots'])} shots")
+    leaving = len({(e["frame"], e["handle"]) for e in exits})
+    print(f"{len(failures)} problems on {frames} frames in {len(framing['shots'])} shots; "
+          f"{leaving} exit frame{'' if leaving == 1 else 's'}")
     return 1 if failures else 0
 
 

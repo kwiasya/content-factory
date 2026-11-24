@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
+from cf.rbx.zones import exit_frames
 
 from .clock import bf
 from .look import WINDOW_PROP, camera_sensor_shift, face_aim_y, face_zone, frame_window, preset
@@ -30,6 +31,7 @@ FACE_AIMED = ("face_xcu", "medium", "ots")
 AIM_MARGIN_PX = 8.0
 AIM_PASSES = 8
 AIM_FIT_SLACK = 0.002
+OVERRIDE_MIN_LENS = 0.8
 AIM_TOLERANCE_PX = 0.5
 MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
@@ -1007,11 +1009,18 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
 
 
 def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
+    """Each head's box in render pixels on every frame of a shot (head_boxes_cut without the cut frames)."""
+    return head_boxes_cut(scene, camera, heads, start, frames)[0]
+
+
+def head_boxes_cut(scene, camera, heads: dict, start: int, frames: int) -> tuple[dict, dict]:
     """Each head's box in render pixels on every frame of a shot, after the camera's moves and impulses:
-    ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top. Heads map handles to a head
-    mesh object name or a tuple of them (cast.head_parts), boxed together. Only vertices past the camera's clip
-    start count, and the box is clipped to the render; a head behind the camera, hidden from it or wholly out
-    of the render is None. The scene is left at the shot's first frame."""
+    ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top, and the local frames on
+    which each head is cut at the render's edge (``{handle: [frame, …]}``). Heads map handles to a head mesh
+    object name or a tuple of them (cast.head_parts), boxed together. Only vertices past the camera's clip start
+    count, and the box is clipped to the render; a head behind the camera, hidden from it or wholly out of the
+    render is None, and a head with vertices behind the clip start or a box past an edge is cut. The scene is
+    left at the shot's first frame."""
     import bpy
     from bpy_extras.object_utils import world_to_camera_view
 
@@ -1019,6 +1028,7 @@ def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
     height = scene.render.resolution_y * scene.render.resolution_percentage / 100
     near = camera.data.clip_start
     boxes = {handle: [] for handle in heads}
+    cut = {handle: [] for handle in heads}
     for f in range(frames):
         scene.frame_set(bf(start + f))
         depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -1032,16 +1042,20 @@ def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
                 mesh = evaluated.to_mesh()
                 seen += [world_to_camera_view(scene, camera, evaluated.matrix_world @ v.co) for v in mesh.vertices]
                 evaluated.to_mesh_clear()
-            seen = [p for p in seen if p.z > near]
-            if not seen:
+            front = [p for p in seen if p.z > near]
+            if not front:
                 boxes[handle].append(None)
                 continue
-            xs, ys = [p.x * width for p in seen], [(1 - p.y) * height for p in seen]
+            xs, ys = [p.x * width for p in front], [(1 - p.y) * height for p in front]
             x0, y0, x1, y1 = max(min(xs), 0.0), max(min(ys), 0.0), min(max(xs), width), min(max(ys), height)
-            boxes[handle].append([round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)]
-                                 if x0 < x1 and y0 < y1 else None)
+            if x0 >= x1 or y0 >= y1:
+                boxes[handle].append(None)
+                continue
+            boxes[handle].append([round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)])
+            if len(front) < len(seen) or (x0, y0, x1, y1) != (min(xs), min(ys), max(xs), max(ys)):
+                cut[handle].append(f)
     scene.frame_set(bf(start))
-    return boxes
+    return boxes, cut
 
 
 def _place(lo: float, hi: float, low: float, high: float, aim: float | None) -> float:
@@ -1063,18 +1077,21 @@ def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
     scene.frame_set(bf(start))
 
 
-def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *, fitted: bool = False) -> dict:
+def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *, min_lens: float = 1.0) -> dict:
     """Keep a shot's heads in the face zone of a preset that frames a window (look.face_zone, AIM_MARGIN_PX
     inside it). Heads map handles to head meshes (head_boxes); the aimed heads are the subject of a face shot
-    (FACE_AIMED with a subject), else the ``frame`` list, else every head, over all the shot's frames. The camera
-    shifts (shift_y) so their span is centred on look.face_aim_y, moved just inside the zone when it needs room;
-    a face shot also shifts sideways (shift_x) by the least that keeps its subject in the zone. The view, moves
-    and impulses stay. A rig-planned camera (fitted) whose span is taller than the zone, or for a face shot wider,
-    first widens every lens key by one factor until it just fits; an authored camera keeps its lens and centres
-    a span too big on the zone. Returns
-    ``{"move": [x, y] canvas pixels, right and down, "lens": factor}``; nothing moves without a zone or heads."""
+    (FACE_AIMED with a subject, held in on every frame), else the ``frame`` list, else every head, over all the
+    shot's frames but their exits (zones.exit_frames: a head walking in or out past the canvas edge). The
+    camera shifts so their span is
+    centred on look.face_aim_y (shift_y), moved just inside the zone when it needs room, and slides sideways by
+    the least move that keeps it inside (shift_x); a span wider than the zone moves sideways only in a face shot,
+    since a head crossing the picture cannot be held in. The view, moves and impulses stay. A span taller than
+    the zone, or a face shot's wider, first widens every lens key by one factor until it just fits,
+    never below min_lens of the planned lens (0 for a camera the rig planned, OVERRIDE_MIN_LENS for an authored
+    one, 1 to keep it); one still too big centres on the zone. Returns ``{"move": [x, y] canvas pixels, right
+    and down, "lens": factor, "clamped": the lens stopped at min_lens}``; nothing moves without a zone or heads."""
     zone, aim = face_zone(aspect), face_aim_y(aspect)
-    result = {"move": [0.0, 0.0], "lens": 1.0}
+    result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False}
     if zone is None:
         return result
     face = shot["camera"] in FACE_AIMED and shot.get("subject") in heads
@@ -1086,18 +1103,25 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
     x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
     for _ in range(AIM_PASSES):
-        boxes = [box for found in head_boxes(scene, camera, aimed, start, shot["frames"]).values()
-                 for box in found if box is not None]
+        found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"])
+        boxes = []
+        for handle, seen in found.items():
+            outside = {f for f, b in enumerate(seen)
+                       if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
+            leaving = set() if face else exit_frames(cut[handle], outside, shot["frames"])
+            boxes += [b for f, b in enumerate(seen) if b is not None and f not in leaving]
         if not boxes:
             break
         left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
         right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
         fit = min([(y1 - y0) / (bottom - top)] + ([(x1 - x0) / (right - left)] if face else []))
-        if fitted and fit < 1.0 - AIM_FIT_SLACK:
-            result["lens"] *= fit
-            _scale_lens(scene, camera, start, shot["frames"], fit)
+        lens = max(result["lens"] * fit, min_lens) if fit < 1.0 - AIM_FIT_SLACK else result["lens"]
+        if lens < result["lens"] * (1.0 - AIM_FIT_SLACK):
+            _scale_lens(scene, camera, start, shot["frames"], lens / result["lens"])
+            result["lens"] = lens
             continue
-        move_x = _place(left, right, x0, x1, None) if face else 0.0
+        result["clamped"] = fit < 1.0 - AIM_FIT_SLACK
+        move_x = _place(left, right, x0, x1, None) if face or right - left <= x1 - x0 else 0.0
         move_y = _place(top, bottom, y0, y1, aim)
         if abs(move_x) < AIM_TOLERANCE_PX and abs(move_y) < AIM_TOLERANCE_PX:
             break

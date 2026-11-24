@@ -50,8 +50,13 @@ def scene_for(key, cubes):
     return scene
 
 
-def run(key, shot, cubes, **kw):
+def run(key, shot, cubes, moves=None, **kw):
     scene = scene_for(key, cubes)
+    for name, path in (moves or {}).items():
+        obj = bpy.data.objects[name]
+        for f, location in enumerate(path):
+            obj.location = location
+            obj.keyframe_insert(data_path="location", frame=bf(5 + f))
     camera = make_camera(scene, shot, start=5, aspect=key)
     scene.camera = camera
     heads = {name.removeprefix("head_"): name for name, _, _ in cubes}
@@ -78,14 +83,25 @@ out = {
     "face_full": run("vertical_full", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
     "face_letterbox": run("vertical", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
     "face_left": run("vertical_full", face, [("head_a", (-1.2, 1.0, 1.0), 0.4), ("head_b", (0.0, 1.0, 1.6), 0.2)]),
-    "face_big_fitted": run("vertical_full", face, [("head_a", (0.0, 0.5, 1.0), 2.0)], fitted=True),
+    "face_big_fitted": run("vertical_full", face, [("head_a", (0.0, 0.5, 1.0), 2.0)], min_lens=0.0),
     "wide_low": run("vertical_full", wide, [("head_a", (-0.6, 3.0, -1.0), 0.3), ("head_b", (0.6, 3.0, -0.6), 0.3)]),
     "wide_frame": run("vertical_full", dict(wide, frame=["a"]),
                       [("head_a", (-0.6, 3.0, -1.0), 0.3), ("head_b", (0.6, 3.0, 2.5), 0.3)]),
     "wide_tall_fitted": run("vertical_full", wide, [("head_a", (0.0, 3.0, -2.0), 0.3),
-                                                    ("head_b", (0.0, 3.0, 4.0), 0.3)], fitted=True),
+                                                    ("head_b", (0.0, 3.0, 4.0), 0.3)], min_lens=0.0),
     "wide_tall_override": run("vertical_full", wide, [("head_a", (0.0, 3.0, -2.0), 0.3),
                                                       ("head_b", (0.0, 3.0, 4.0), 0.3)]),
+    "wide_right": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (2.3, 3.0, 1.0), 0.3)]),
+    "override_fit": run("vertical_full", wide, [("head_a", (0.0, 3.0, -2.0), 0.3), ("head_b", (0.0, 3.0, 4.0), 0.3)],
+                        min_lens=0.8),
+    "override_floor": run("vertical_full", wide, [("head_a", (0.0, 3.0, -3.0), 0.3),
+                                                  ("head_b", (0.0, 3.0, 5.0), 0.3)], min_lens=0.8),
+    "wide_across": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (-2.5, 3.0, 0.8), 0.3)],
+                       moves={"head_b": [(-2.5 + 1.0 * f, 3.0, 0.8) for f in range(6)]}, min_lens=0.8),
+    "face_exit": run("vertical_full", dict(face, impulses=[], frames=8), [("head_a", (-0.4, 1.0, 1.0), 0.4)],
+                     moves={"head_a": [(-0.4, 1.0, 1.0)] * 6 + [(-2.1, 1.0, 1.0)] * 2}),
+    "wide_exit": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
+                     moves={"head_b": [(0.3, 3.0, 1.0)] * 4 + [(3.1, 3.0, 1.0)] * 2}),
 }
 print("RESULT" + json.dumps(out))
 """
@@ -172,3 +188,48 @@ def test_a_rig_planned_face_shot_wider_than_the_zone_widens_its_lens_until_its_s
     assert ax0 >= 60 + AIM_MARGIN_PX - 1 and ax1 <= 940 - AIM_MARGIN_PX + 1
     assert ax1 - ax0 == pytest.approx(940 - 60 - 2 * AIM_MARGIN_PX, abs=2.0)
     assert atop >= 476 + AIM_MARGIN_PX - 1 and abottom <= 1490 - AIM_MARGIN_PX + 1
+
+
+def test_every_shot_slides_sideways_by_the_least_move_into_the_keep_in(aimed):
+    right = aimed["wide_right"]
+    x0, _, x1, _ = _span(right["before"])
+    assert x1 > 940
+    ax0, _, ax1, _ = _span(right["after"])
+    assert ax1 == pytest.approx(940 - AIM_MARGIN_PX, abs=1.0)
+    assert ax1 - ax0 == pytest.approx(x1 - x0, abs=0.5)
+
+
+def test_an_override_widens_its_lens_by_the_least_factor_that_fits(aimed):
+    fit = aimed["override_fit"]
+    _, top, _, bottom = _span(fit["after"])
+    assert bottom - top == pytest.approx(1490 - 476 - 2 * AIM_MARGIN_PX, abs=2.0)
+    assert 0.8 < fit["result"]["lens"] < 1.0 and not fit["result"]["clamped"]
+
+
+def test_an_override_never_widens_past_its_floor_and_says_so(aimed):
+    floor = aimed["override_floor"]
+    ratios = [after / before for after, before in zip(floor["lenses"], floor["lenses_before"])]
+    assert ratios == pytest.approx([0.8] * len(ratios))
+    assert floor["result"]["lens"] == pytest.approx(0.8) and floor["result"]["clamped"]
+
+
+def test_exit_frames_do_not_drive_the_aim(aimed):
+    exit_ = aimed["wide_exit"]
+    assert any(b and b[2] >= 1080 for b in exit_["before"]["b"])
+    assert exit_["result"]["move"][0] == pytest.approx(0.0)
+    _, top, _, bottom = _span({"a": exit_["after"]["a"], "b": exit_["after"]["b"][:4]})
+    assert (top + bottom) / 2 == pytest.approx(900, abs=1.0)
+
+
+def test_a_head_crossing_the_whole_width_moves_nothing_sideways_and_widens_no_lens(aimed):
+    across = aimed["wide_across"]
+    x0, _, x1, _ = _span(across["before"])
+    assert x0 > 0 and x1 < 1080 and x1 - x0 > 940 - 60
+    assert across["result"]["move"][0] == pytest.approx(0.0)
+    assert across["result"]["lens"] == pytest.approx(1.0)
+
+
+def test_a_face_shot_holds_its_subject_in_even_on_frames_it_would_leave(aimed):
+    exit_ = aimed["face_exit"]
+    assert any(b and b[0] <= 0 for b in exit_["before"]["a"])
+    assert all(b and b[0] >= 60 for b in exit_["after"]["a"])

@@ -2,8 +2,9 @@
 
 A full render writes ``renders/vNN/framing.json``: the canvas, the frame window and, per shot, its first
 episode frame, length, camera and each cast member's head box ``[x0, y0, x1, y1]`` in canvas pixels (y down)
-on every local frame, or null where the head is not on screen. ``check`` fails a frame whose face box enters
-the title box (style.json ``layout_full.title_box``) or leaves the face keep-in (``safe_zone.face_keep_in``).
+on every local frame, or null where the head is not on screen, and ``cut``: per cast member, the local frames on
+which its head is cut at the canvas edge. ``check`` fails a frame whose face box enters the title box
+(style.json ``layout_full.title_box``) or leaves the face keep-in (``safe_zone.face_keep_in``), apart from exits.
 ``sheet`` draws one mid-frame per shot with the title box, the UI keep-outs (``safe_zone``) and the face boxes.
 """
 
@@ -62,25 +63,65 @@ def zones(style: dict, canvas=(1080, 1920)) -> dict:
     }
 
 
-def check(framing: dict, style: dict) -> list[dict]:
-    """Every frame on which a face box enters the title box or leaves the face keep-in, by episode frame."""
+def _order(e: dict) -> tuple:
+    return e["frame"], e["handle"], e["reason"]
+
+
+def exit_frames(cut: list[int], failing, frames: int) -> set[int]:
+    """The local frames on which a head is leaving or entering the frame: each run of consecutive failing frames
+    that holds a frame it is cut at the canvas edge on (``cut``), when those runs take at most half the shot's
+    frames; none for a head failing longer (sitting cut off)."""
+    if not cut or 2 * len(cut) > frames:
+        return set()
+    failing, found = set(failing), set()
+    for f in cut:
+        if f in failing and f not in found:
+            lo = hi = f
+            while lo - 1 in failing:
+                lo -= 1
+            while hi + 1 in failing:
+                hi += 1
+            found.update(range(lo, hi + 1))
+    return found if 2 * len(found) <= frames else set()
+
+
+def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
+    """Failures and exits by episode frame. A frame whose face box enters the title box or leaves the face keep-in
+    fails, unless exit_frames counts it as the head leaving or entering the frame (reason ``exit``, not a
+    problem)."""
     found = zones(style, framing["canvas"])
     tx0, ty0, tx1, ty1 = found["title"]
     kx0, ky0, kx1, ky1 = found["keep_in"]
-    failures = []
+    failures, exits = [], []
     for shot_id, shot in framing["shots"].items():
         for handle, boxes in shot["heads"].items():
+            found_reasons = {}
             for f, box in enumerate(boxes):
                 if box is None:
                     continue
                 x0, y0, x1, y1 = box
+                reasons = []
                 if x0 < kx0 or y0 < ky0 or x1 > kx1 or y1 > ky1:
-                    failures.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle,
-                                     "reason": "leaves the face keep-in", "box": box})
+                    reasons.append("leaves the face keep-in")
                 if min(x1, tx1) > max(x0, tx0) and min(y1, ty1) > max(y0, ty0):
-                    failures.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle,
-                                     "reason": "enters the title box", "box": box})
-    return sorted(failures, key=lambda e: (e["frame"], e["handle"], e["reason"]))
+                    reasons.append("enters the title box")
+                if reasons:
+                    found_reasons[f] = (box, reasons)
+            leaving = exit_frames(shot.get("cut", {}).get(handle, []), found_reasons, shot["frames"])
+            for f, (box, reasons) in sorted(found_reasons.items()):
+                if f in leaving:
+                    exits.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle, "reason": "exit",
+                                  "box": box})
+                    continue
+                failures += [{"shot": shot_id, "frame": shot["start"] + f, "handle": handle, "reason": reason,
+                              "box": box} for reason in reasons]
+    return sorted(failures, key=_order), sorted(exits, key=_order)
+
+
+def check(framing: dict, style: dict) -> list[dict]:
+    """Every frame on which a face box enters the title box or leaves the face keep-in, by episode frame, apart from
+    exits (classify)."""
+    return classify(framing, style)[0]
 
 
 def lines(failures: list[dict]) -> list[str]:

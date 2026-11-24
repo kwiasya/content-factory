@@ -107,7 +107,7 @@ import json
 import bpy
 from cf.rbx.blender import look
 from cf.rbx.blender.look import apply_look
-from cf.rbx.blender.shots import head_boxes, make_camera
+from cf.rbx.blender.shots import head_boxes_cut, make_camera
 
 look.STYLE_PATH = STYLE
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -121,20 +121,23 @@ shot = {"id": "s01", "camera": "wide", "frames": 3, "cast": [],
         "camera_override": {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}}
 camera = make_camera(scene, shot, start=0, aspect="vertical_full")
 scene.camera = camera
-print("RESULT" + json.dumps(head_boxes(scene, camera, {"off": "off_left", "near": "near",
-                                                       "a": ("face_a", "hair_a"), "face": "face_a"}, 0, 3)))
+boxes, cut = head_boxes_cut(scene, camera, {"off": "off_left", "near": "near", "a": ("face_a", "hair_a"),
+                                           "face": "face_a"}, 0, 3)
+print("RESULT" + json.dumps({"boxes": boxes, "cut": cut}))
 """
 
 
 @pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_head_boxes_drop_heads_off_the_canvas_clip_heads_across_the_camera_plane_and_join_head_parts(tmp_path):
+def test_head_boxes_drop_heads_off_the_canvas_clip_and_mark_cut_heads_and_join_head_parts(tmp_path):
     path = tmp_path / "probe.py"
     path.write_text(CLIP_SCRIPT.replace("STYLE_PATH = STYLE", f"STYLE_PATH = {str(STYLE)!r}"), encoding="utf-8")
     run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
                           "1", "--python", str(path)], capture_output=True, text=True, timeout=120,
                          env={**os.environ, "PYTHONPATH": str(SRC)})
     assert run.returncode == 0, run.stderr[-2000:]
-    boxes = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    result = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    boxes = result["boxes"]
+    assert result["cut"] == {"off": [], "near": [0, 1, 2], "a": [], "face": []}
     assert boxes["off"] == [None] * 3
     for x0, y0, x1, y1 in boxes["near"]:
         assert 0 <= x0 < x1 <= 1080 and 0 <= y0 < y1 <= 1920

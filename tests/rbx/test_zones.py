@@ -112,3 +112,41 @@ def test_a_sheet_from_still_frames_takes_each_shot_s_nearest_still_and_names_the
         assert image.getpixel((zones.TILE_W + int(540 * scale), int(1000 * scale))) == (60, 60, 60)
         edge = image.getpixel((int(380 * scale), int(702 * scale)))
         assert edge[1] > 150 and edge[0] < 120
+
+
+EDGE = [960, 700, 1080, 880]
+INSIDE_EDGE = [880, 700, 1000, 880]
+
+
+def test_a_head_cut_at_the_edge_on_at_most_half_the_shot_exits_over_its_failing_run_not_as_a_problem():
+    framing = _framing({
+        "s01": {"start": 0, "frames": 6, "camera": "wide",
+                "heads": {"mom": [INSIDE_EDGE, OK, INSIDE_EDGE, EDGE, EDGE, OK]}, "cut": {"mom": [3, 4]}},
+        "s02": {"start": 6, "frames": 3, "camera": "wide", "heads": {"dad": [EDGE, EDGE, OK]},
+                "cut": {"dad": [0, 1]}},
+        "s03": {"start": 9, "frames": 2, "camera": "wide", "heads": {"kid": [LEFT_OUT, OK]}},
+    })
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    failures, exits = zones.classify(framing, style)
+    assert [(f["shot"], f["frame"], f["handle"]) for f in failures] == [
+        ("s01", 0, "mom"), ("s02", 6, "dad"), ("s02", 7, "dad"), ("s03", 9, "kid")]
+    assert [(e["shot"], e["frame"], e["handle"], e["reason"]) for e in exits] == [
+        ("s01", 2, "mom", "exit"), ("s01", 3, "mom", "exit"), ("s01", 4, "mom", "exit")]
+    assert zones.check(framing, style) == failures
+
+
+def test_cli_lists_exits_apart_from_the_problems(tmp_path, capsys):
+    video = _video(tmp_path, {"s01": {"start": 0, "frames": 4, "camera": "wide",
+                                      "heads": {"mom": [OK, OK, OK, EDGE]}, "cut": {"mom": [3]}}})
+    assert cli.main(["zones", str(video), "--render", "v03", "--style", str(STYLE)]) == 0
+    out = capsys.readouterr().out
+    assert "s01 frame 3: mom exit" in out
+    assert "0 problems" in out and "1 exit frame" in out
+
+
+def test_exit_frames_are_the_failing_runs_through_a_cut_frame_of_a_head_cut_on_at_most_half_the_shot():
+    assert zones.exit_frames([3, 4], {2, 3, 4}, 6) == {2, 3, 4}
+    assert zones.exit_frames([3], {0, 3}, 6) == {3}
+    assert zones.exit_frames([0, 1, 2, 3], {0, 1, 2, 3}, 6) == set()
+    assert zones.exit_frames([], {1}, 6) == set()
+    assert zones.exit_frames([4, 5], {0, 1, 2, 3, 4, 5}, 6) == set()
