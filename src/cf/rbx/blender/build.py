@@ -65,8 +65,8 @@ from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
-from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, framed_cast,
-                                  head_boxes, make_camera, plan_camera, pov_framing, rig_heads)
+from cf.rbx.blender.shots import (aim_face, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
+                                  framed_cast, head_boxes, make_camera, plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
                             validate)
 from cf.rbx.zones import write_framing
@@ -314,7 +314,9 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     sees past the room; a wide whose cast walks out through a door keeps that door in
     frame (shots.exit_points); pov_hands frames the hands and props
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
-    get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale)."""
+    get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
+    preset with a frame window a face shot's camera is then shifted so its subject's head sits on the layout's
+    face_aim_y (shots.aim_face)."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
@@ -346,6 +348,10 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
                          hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid,
                          bodies=sampled["bodies"], aspect=aspect)
+    up = aim_face(scene, camera, shot, {handle: character.head for handle, character in characters.items()}, start,
+                  aspect)
+    if up:
+        print(f"face aim {shot['id']}: {shot['subject']} head span moved {up:+.0f} px up")
     heads = list(sampled["heads"].values())
     nearest = min(math.dist(camera.location, head) for head in heads) if heads else None
     share = face_fill_share(shot["camera"], light, nearest)

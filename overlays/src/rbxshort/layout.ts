@@ -19,3 +19,8 @@ export const phoneFit = (window: Box, titleBottom: number, gap: number, shrink: 
   if (top >= titleBottom + gap) return { scale: 1, top };
   return { scale: shrink, top: center - (shrink * PHONE.h) / 2 };
 };
+
+export const phoneFrame = (box: Box | undefined, scale: number | undefined): { flexShrink?: number; scale?: string } => ({
+  ...(box ? { flexShrink: 0 } : {}),
+  ...(scale === undefined || scale === 1 ? {} : { scale: String(scale) }),
+});

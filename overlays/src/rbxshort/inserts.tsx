@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, random, staticFile } from "remotion";
 import style from "../../../formats/roblox-family/style.json";
 import { fontStack } from "./fonts";
-import { PHONE } from "./layout";
+import { PHONE, phoneFrame } from "./layout";
 import type { Box } from "./layout";
 import type { Insert } from "./types";
 
@@ -30,8 +30,8 @@ export const PhoneScreen = ({ text, image, fill = false, box, scale }: PhoneInse
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", background: color.phone_backdrop }}>
       <InBox box={box}>
       <div style={{
-        position: "relative", width: PHONE.w, height: PHONE.h, padding: 18, boxSizing: "border-box", flexShrink: 0,
-        ...(scale === undefined || scale === 1 ? {} : { scale: String(scale) }),
+        position: "relative", width: PHONE.w, height: PHONE.h, padding: 18, boxSizing: "border-box",
+        ...phoneFrame(box, scale),
         background: color.phone_body, border: `5px solid ${color.phone_rim}`, borderRadius: 96,
         boxShadow: `0 30px 82px ${color.phone_shadow}`,
       }}>

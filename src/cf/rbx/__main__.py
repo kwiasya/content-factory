@@ -221,6 +221,9 @@ def _zones(args) -> int:
     if args.sheet or mp4 is not None:
         out = Path(args.sheet).expanduser() if args.sheet else render / "zones.png"
         zones.sheet(framing, style, out, mp4=mp4, frames_dir=render / "frames", failures=failures)
+        if mp4 is None:
+            for line in zones.tile_lines(zones.tiles(framing, render / "frames")):
+                print(line)
         print(f"sheet: {out} (from {mp4 or render / 'frames'})")
     frames = len({e["frame"] for e in failures})
     print(f"{len(failures)} problems on {frames} frames in {len(framing['shots'])} shots")

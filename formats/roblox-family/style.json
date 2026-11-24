@@ -1,5 +1,5 @@
 {
-  "$comment": "Title, layout and insert tokens of the Roblox family Format (STYLE.md has the rules), read by overlays/src/rbxshort; cf.rbx and the long read layout_full and layout. Layout in canvas px at 1080x1920; sizes tuned on rendered frames. canvas.fps is the default; an episode's own fps wins. layout_full (Blender renders the whole 1080x1920 frame; frame_window is the old 1290 px view inside it) is the default; layout and title are the superseded letterbox, kept for old props and for the long.",
+  "$comment": "Title, layout and insert tokens of the Roblox family Format (STYLE.md has the rules), read by overlays/src/rbxshort; cf.rbx and the long read layout_full and layout. Layout in canvas px at 1080x1920; sizes tuned on rendered frames. canvas.fps is the default; an episode's own fps wins. layout_full (Blender renders the whole 1080x1920 frame; frame_window is the old 1290 px view inside it; face_aim_y is the canvas y a face shot's subject head span is shifted to, so tight faces clear the title box and stay above the bottom UI) is the default; layout and title are the superseded letterbox, kept for old props and for the long.",
   "id": "roblox-family/full",
   "status": "v1",
   "canvas": {
@@ -18,7 +18,8 @@
     "kind": "full",
     "picture": { "x": 0, "y": 0, "w": 1080, "h": 1920 },
     "frame_window": { "x": 0, "y": 480, "w": 1080, "h": 1290 },
-    "title_box": { "x": 162, "y": 300, "w": 756, "h": 176 }
+    "title_box": { "x": 162, "y": 300, "w": 756, "h": 176 },
+    "face_aim_y": 960
   },
   "safe_zone": {
     "top": 288,

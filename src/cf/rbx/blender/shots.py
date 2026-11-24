@@ -14,7 +14,7 @@ from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
-from .look import WINDOW_PROP, camera_sensor_shift, frame_window, preset
+from .look import WINDOW_PROP, camera_sensor_shift, face_aim_y, frame_window, preset
 from .props import HAND_BONES
 
 CAMERA_FRAMING = {
@@ -26,6 +26,7 @@ CAMERA_FRAMING = {
     "doorway": ((0.38, -3.25, 0.12), 42),
     "medium": ((0.5, -2.1, 0.05), 40),
 }
+FACE_AIMED = ("face_xcu", "medium", "ots")
 MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
 TWO_SHOT_LENS = 32
@@ -1032,6 +1033,25 @@ def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
             boxes[handle].append([round(min(xs), 1), round(min(ys), 1), round(max(xs), 1), round(max(ys), 1)])
     scene.frame_set(bf(start))
     return boxes
+
+
+def aim_face(scene, camera, shot: dict, heads: dict, start: int, aspect: str) -> float:
+    """Shift a face shot's camera (FACE_AIMED, with a subject, camera_override or not) so the subject's head box,
+    from its top over the shot to its bottom, is centred on the preset's face_aim_y; returns the shift in canvas
+    pixels, up positive. The shift moves the picture without changing the view, lens or moves. Other shots,
+    presets without face_aim_y and a subject never on screen keep their camera."""
+    aim = face_aim_y(aspect)
+    subject = shot.get("subject")
+    if aim is None or shot["camera"] not in FACE_AIMED or subject not in heads:
+        return 0.0
+    boxes = [box for box in head_boxes(scene, camera, {subject: heads[subject]}, start, shot["frames"])[subject]
+             if box is not None]
+    if not boxes:
+        return 0.0
+    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    up = (min(box[1] for box in boxes) + max(box[3] for box in boxes)) / 2 - aim
+    camera.data.shift_y -= up / max(height, scene.render.resolution_x * scene.render.resolution_percentage / 100)
+    return up
 
 
 def contact_sheet(frames, out: Path | str, *, columns: int = 4, tile_width: int = 270) -> Path:

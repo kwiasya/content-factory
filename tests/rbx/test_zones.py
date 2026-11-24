@@ -89,3 +89,26 @@ def test_the_format_style_names_the_window_and_zones_the_engine_reads():
     assert found["title"] == (162, 300, 918, 476)
     assert found["keep_in"] == (60, 220, 940, 1490)
     assert (850, 1150, 1080, 1920) in found["keep_out"] and (0, 1248, 1080, 1920) in found["keep_out"]
+
+
+def test_a_sheet_from_still_frames_takes_each_shot_s_nearest_still_and_names_the_shots_without_one(tmp_path, capsys):
+    video = _video(tmp_path, {
+        "s01": {"start": 0, "frames": 5, "camera": "wide", "heads": {"mom": [None, [300, 700, 460, 880], None, None,
+                                                                             None]}},
+        "s02": {"start": 5, "frames": 4, "camera": "medium", "heads": {"mom": [OK, OK, OK, OK]}},
+    })
+    frames = video / "renders" / "v03" / "frames"
+    frames.mkdir()
+    Image.new("RGB", (1080, 1920), (200, 20, 20)).save(frames / "0001.png")
+    Image.new("RGB", (1080, 1920), (20, 20, 200)).save(frames / "0009.png")
+    sheet = tmp_path / "sheet.png"
+    assert cli.main(["zones", str(video), "--render", "v03", "--sheet", str(sheet), "--style", str(STYLE)]) == 0
+    out = capsys.readouterr().out
+    assert "s01 tile: frame 1 (nearest still to mid-frame 2)" in out
+    assert "s02 tile: no still in frames 5-8; render --frames 7 for it" in out
+    with Image.open(sheet) as image:
+        scale = zones.TILE_W / 1080
+        assert image.getpixel((int(540 * scale), int(1000 * scale))) == (200, 20, 20)
+        assert image.getpixel((zones.TILE_W + int(540 * scale), int(1000 * scale))) == (60, 60, 60)
+        edge = image.getpixel((int(380 * scale), int(702 * scale)))
+        assert edge[1] > 150 and edge[0] < 120

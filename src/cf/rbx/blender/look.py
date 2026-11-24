@@ -56,6 +56,20 @@ def frame_window(key: str, picture: dict | None = None) -> tuple[int, int, int, 
     return window
 
 
+def face_aim_y(key: str, picture: dict | None = None) -> float | None:
+    """The canvas y (down from the top) a face shot's subject head lands on in a preset that frames a window: its
+    layout's face_aim_y in style.json (STYLE_PATH). None for a preset without frame_window, whose face shots aim
+    at the face as the framing presets do."""
+    picture = preset(key) if picture is None else picture
+    if "frame_window" not in picture:
+        return None
+    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+    aim = style.get(picture["frame_window"], {}).get("face_aim_y")
+    if aim is None:
+        raise ValueError(f"{STYLE_PATH}: no {picture['frame_window']}.face_aim_y for look preset {key!r}")
+    return aim
+
+
 def camera_sensor_shift(key: str, picture: dict | None = None) -> tuple[str, float, float, float]:
     """Sensor fit, sensor size in mm and (shift_x, shift_y) of a preset's cameras: the window keeps sensor_mm
     across its fitted side, the sensor grows to the whole picture and shifts so the lens axis meets the window

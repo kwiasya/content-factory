@@ -1,7 +1,7 @@
 """Turn an episode and its rendered frames into props for ``overlays/rbxshort.mjs``.
 
 The props name the Short's layout: letterbox (a 1080x1290 picture between bands) or full (a 1080x1920 picture,
-with the frame window, the old 1290 px view inside it, from style.json ``layout_full``).
+whose frame window, the old 1290 px view inside it, rbxshort reads from style.json ``layout_full``).
 
 The builder renders one still per episode frame into one directory, named by the
 zero-based episode frame: PNG for the vertical preset (``0000.png``, ``0001.png`` …),
@@ -17,8 +17,7 @@ import json
 import re
 from pathlib import Path
 
-from cf.rbx.blender import look
-from cf.rbx.episode import full_short, is_long
+from cf.rbx.episode import is_long
 
 FRAME = re.compile(r"^(\d+)\.(?:png|webp)$")
 STILLS = (".png", ".webp")
@@ -60,13 +59,9 @@ def assembler_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: P
                 item["image"] = str(image)
             inserts.append(item)
         start += shot["frames"]
-    props = {"title": episode["title"], "layout": episode.get("layout", "letterbox"),
-             "frames": str(Path(frames_dir).resolve()), "fps": episode["fps"], "inserts": inserts,
-             "audio": str(Path(audio).resolve()) if audio else None}
-    if full_short(episode):
-        x, y, w, h = look.frame_window(look.picture_key(episode))
-        props["frame_window"] = {"x": x, "y": y, "w": w, "h": h}
-    return props
+    return {"title": episode["title"], "layout": episode.get("layout", "letterbox"),
+            "frames": str(Path(frames_dir).resolve()), "fps": episode["fps"], "inserts": inserts,
+            "audio": str(Path(audio).resolve()) if audio else None}
 
 
 def write_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None, out: Path) -> Path:

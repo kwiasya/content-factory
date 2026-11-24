@@ -5,7 +5,8 @@
     "kind": "full",
     "picture": { "x": 0, "y": 0, "w": 1080, "h": 1920 },
     "frame_window": { "x": 0, "y": 480, "w": 1080, "h": 1290 },
-    "title_box": { "x": 162, "y": 300, "w": 756, "h": 176 }
+    "title_box": { "x": 162, "y": 300, "w": 756, "h": 176 },
+    "face_aim_y": 900
   },
   "safe_zone": {
     "top": 288,

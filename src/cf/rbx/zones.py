@@ -100,41 +100,75 @@ def lines(failures: list[dict]) -> list[str]:
     return out
 
 
-def _stills(framing: dict, mids: list[int], mp4: Path | None, frames_dir: Path | None, tmp: Path) -> list[Path]:
-    if mp4 is not None:
-        select = "+".join(f"eq(n\\,{n})" for n in mids)
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", str(mp4), "-vf",
-                        f"select={select}", "-fps_mode", "passthrough", str(tmp / "%04d.png")],
-                       check=True, timeout=300)
-        stills = sorted(tmp.glob("*.png"))
-        if len(stills) != len(mids):
-            raise ValueError(f"{mp4}: holds {len(stills)} of the {len(mids)} shot mid-frames; is it this render?")
-        return stills
-    stills = []
-    for n in mids:
-        found = [frames_dir / f"{n:04d}{ext}" for ext in (".png", ".webp")] if frames_dir else []
-        stills.append(next((p for p in found if p.is_file()), None))
+def _still(frames_dir: Path | None, n: int) -> Path | None:
+    found = [frames_dir / f"{n:04d}{ext}" for ext in (".png", ".webp")] if frames_dir else []
+    return next((p for p in found if p.is_file()), None)
+
+
+def tiles(framing: dict, frames_dir: Path | None = None) -> list[dict]:
+    """Each shot's tile in order of start: ``{shot, start, frames, mid, frame, still}``. Without frames_dir the
+    tile is the mid-frame (still None, the mp4's frame); with it, the rendered still nearest the mid-frame within
+    the shot (an earlier one on a tie), or still None when the shot has none."""
+    out = []
+    for shot_id, shot in sorted(framing["shots"].items(), key=lambda item: item[1]["start"]):
+        start, frames = shot["start"], shot["frames"]
+        mid = start + frames // 2
+        frame, still = mid, None
+        if frames_dir is not None:
+            for n in sorted(range(start, start + frames), key=lambda n: (abs(n - mid), n)):
+                still = _still(frames_dir, n)
+                if still is not None:
+                    frame = n
+                    break
+        out.append({"shot": shot_id, "start": start, "frames": frames, "mid": mid, "frame": frame, "still": still})
+    return out
+
+
+def tile_lines(found: list[dict]) -> list[str]:
+    """What each still-frame tile shows: a still away from the mid-frame, or the frames a shot without one needs."""
+    out = []
+    for tile in found:
+        if tile["still"] is None:
+            out.append(f"{tile['shot']} tile: no still in frames {tile['start']}-{tile['start'] + tile['frames'] - 1}; "
+                       f"render --frames {tile['mid']} for it")
+        elif tile["frame"] != tile["mid"]:
+            out.append(f"{tile['shot']} tile: frame {tile['frame']} (nearest still to mid-frame {tile['mid']})")
+    return out
+
+
+def _mp4_stills(mids: list[int], mp4: Path, tmp: Path) -> list[Path]:
+    select = "+".join(f"eq(n\\,{n})" for n in mids)
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", str(mp4), "-vf",
+                    f"select={select}", "-fps_mode", "passthrough", str(tmp / "%04d.png")],
+                   check=True, timeout=300)
+    stills = sorted(tmp.glob("*.png"))
+    if len(stills) != len(mids):
+        raise ValueError(f"{mp4}: holds {len(stills)} of the {len(mids)} shot mid-frames; is it this render?")
     return stills
 
 
 def sheet(framing: dict, style: dict, out: Path, *, mp4: Path | None = None, frames_dir: Path | None = None,
           failures: list[dict] | None = None) -> Path:
-    """Draw the zone sheet: one tile per shot at its mid-frame, from the mp4 (or the render's stills, or grey),
+    """Draw the zone sheet: one tile per shot at its mid-frame from the mp4, or at its nearest rendered still
+    (tiles), grey when the shot has none,
     with the UI keep-outs shaded, the face keep-in, the title box and each face box, red on a failing frame."""
     from PIL import Image, ImageDraw
 
     width, height = framing["canvas"]
     found = zones(style, framing["canvas"])
     bad = {(e["frame"], e["handle"]) for e in failures or ()}
-    shots = sorted(framing["shots"].items(), key=lambda item: item[1]["start"])
-    mids = [shot["start"] + shot["frames"] // 2 for _, shot in shots]
+    found_tiles = tiles(framing, None if mp4 is not None else frames_dir)
     tile_h = round(TILE_W * height / width)
-    columns = min(COLUMNS, len(shots)) or 1
-    rows = -(-len(shots) // columns)
+    columns = min(COLUMNS, len(found_tiles)) or 1
+    rows = -(-len(found_tiles) // columns)
     board = Image.new("RGB", (columns * TILE_W, max(1, rows) * tile_h), (0, 0, 0))
     with TemporaryDirectory(prefix=".zones-") as tmp:
-        stills = _stills(framing, mids, mp4, frames_dir, Path(tmp)) if shots else []
-        for i, ((shot_id, shot), mid, still) in enumerate(zip(shots, mids, stills)):
+        if mp4 is not None and found_tiles:
+            stills = _mp4_stills([tile["frame"] for tile in found_tiles], mp4, Path(tmp))
+        else:
+            stills = [tile["still"] for tile in found_tiles]
+        for i, (tile, still) in enumerate(zip(found_tiles, stills)):
+            shot_id, shot, mid = tile["shot"], framing["shots"][tile["shot"]], tile["frame"]
             if still is None:
                 picture = Image.new("RGB", (width, height), (60, 60, 60))
             else:

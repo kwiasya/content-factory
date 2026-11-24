@@ -74,10 +74,7 @@ def test_rbxshort_refuses_a_long_episode(tmp_path):
         assembler_props({**EPISODE, "format": "roblox-family-long", "layout": "full"}, tmp_path, frames, None)
 
 
-def test_props_name_the_layout_and_a_full_short_carries_its_frame_window(tmp_path, monkeypatch):
-    from cf.rbx.blender import look
-
-    monkeypatch.setattr(look, "STYLE_PATH", Path(__file__).resolve().parent / "fixtures" / "style-full.json")
+def test_props_name_the_layout_and_leave_the_frame_window_to_style_json(tmp_path):
     (tmp_path / "phone").mkdir()
     (tmp_path / "phone" / "chat.png").write_bytes(b"png")
     frames = _frames(tmp_path / "frames", range(7))
@@ -86,7 +83,7 @@ def test_props_name_the_layout_and_a_full_short_carries_its_frame_window(tmp_pat
     full = assembler_props({**EPISODE, "format": "roblox-family", "aspect": "vertical", "layout": "full"},
                            tmp_path, frames, None)
     assert full["layout"] == "full"
-    assert full["frame_window"] == {"x": 0, "y": 480, "w": 1080, "h": 1290}
+    assert "frame_window" not in full
     assert full["title"] == EPISODE["title"]
 
 
