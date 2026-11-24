@@ -65,9 +65,9 @@ from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
-from cf.rbx.blender.shots import (OVERRIDE_MIN_LENS, aim_shot, body_meshes, cast_points, contact_sheet, exit_points,
-                                  frame_wide, framed_cast, head_boxes_cut, make_camera, plan_camera, pov_framing,
-                                  rig_heads)
+from cf.rbx.blender.shots import (aim_shot, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
+                                  framed_cast, head_boxes_cut, jolt_frames, lens_floor, make_camera, plan_camera,
+                                  pov_framing, rig_heads)
 from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
                             validate)
 from cf.rbx.zones import write_framing
@@ -318,13 +318,13 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
     preset with a frame window every camera is then shifted so the shot's heads, with their hair and
     accessories, stay in the face zone (shots.aim_shot); a camera the rig planned may widen its lens to fit, an
-    authored camera_override down to shots.OVERRIDE_MIN_LENS, pov_hands not at all."""
+    authored camera_override down to shots.lens_floor (×0.75 for a face shot, ×0.80 otherwise), pov_hands not at all."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
     solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
     pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
-    min_lens = 1.0 if pov else OVERRIDE_MIN_LENS if "camera_override" in shot else 0.0
+    min_lens = lens_floor(shot)
     doorway = "door" in shot and shot["door"] in room.get("doorways", {})
     if "camera_override" not in shot and "subject" not in shot and ("door" not in shot or doorway):
         preset = room["doorways"][shot["door"]] if doorway else shot["camera"]
@@ -489,7 +489,7 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
         if full_short(episode):
             boxes, cut = head_boxes_cut(scene, scene.camera, heads, start, shot["frames"])
             framing[shot_id] = {"start": start, "frames": shot["frames"], "camera": shot["camera"], "heads": boxes,
-                                "cut": cut}
+                                "cut": cut, "shake": sorted(jolt_frames(shot, scene.render.fps))}
         if save_blend:
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
         wanted = [f for f in range(start, end) if frames is None or f in frames]

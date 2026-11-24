@@ -224,3 +224,30 @@ def test_a_punch_in_inside_a_phone_insert_reads_and_the_hand_keeps_floating_thro
     assert scales[2] < scales[3] < scales[5]
     held = [m[1] for m in motion[6:30]]
     assert max(held) - min(held) >= 3
+
+
+def test_jolt_frames_are_the_frames_a_shake_or_whip_moves_the_camera_sideways():
+    from cf.rbx.blender.shots import jolt_frames
+
+    shot = {"frames": 40, "impulses": [{"kind": "shake", "at": 16}, {"kind": "punch_in", "at": 6}]}
+    assert jolt_frames(shot, 30) == {16, 17, 18}
+    assert jolt_frames(shot, 60) == set(range(16, 22))
+    assert jolt_frames({"frames": 12, "impulse": {"kind": "whip", "at": 5}}, 30) == set(range(5, 11))
+    assert jolt_frames({"frames": 18, "impulses": [{"kind": "shake", "at": 17}]}, 30) == {17}
+    assert jolt_frames({"frames": 20, "impulses": [{"kind": "snap_zoom", "at": 2}, {"kind": "push", "at": 0}]},
+                       30) == set()
+    assert jolt_frames({"frames": 20}, 30) == set()
+
+
+def test_the_lens_floor_lets_rig_cameras_widen_freely_face_overrides_to_075_other_overrides_to_080():
+    from cf.rbx.blender.shots import lens_floor
+
+    override = {"pos": [0, 0, 1], "rot": [90, 0, 0], "lens": 30}
+    assert lens_floor({"camera": "wide"}) == 0.0
+    assert lens_floor({"camera": "face_xcu", "subject": "a"}) == 0.0
+    assert lens_floor({"camera": "wide", "camera_override": override}) == 0.8
+    assert lens_floor({"camera": "two_shot", "camera_override": override}) == 0.8
+    for camera in ("face_xcu", "medium", "ots"):
+        assert lens_floor({"camera": camera, "subject": "a", "camera_override": override}) == 0.75
+    assert lens_floor({"camera": "pov_hands", "subject": "a"}) == 1.0
+    assert lens_floor({"camera": "pov_hands", "subject": "a", "camera_override": override}) == 0.8

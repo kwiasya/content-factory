@@ -32,6 +32,7 @@ AIM_MARGIN_PX = 8.0
 AIM_PASSES = 8
 AIM_FIT_SLACK = 0.002
 OVERRIDE_MIN_LENS = 0.8
+FACE_OVERRIDE_MIN_LENS = 0.75
 AIM_TOLERANCE_PX = 0.5
 MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
@@ -152,6 +153,26 @@ def impulse_offsets(impulse: dict, frames: int, fps: int):
         else:
             value = samples[i]
         yield local_f, value
+
+
+def jolt_frames(shot: dict, fps: int) -> set[int]:
+    """The shot-local frames a shake or whip impulse throws the camera sideways on, clipped at the cut."""
+    step = fps // FPS[0]
+    impulses = shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else [])
+    found = set()
+    for impulse in impulses:
+        span = {"shake": len(_IMPULSE_SAMPLES["shake"]) - 1, "whip": WHIP_F * 1.5}.get(impulse["kind"])
+        if span is not None:
+            found.update(range(impulse["at"], min(shot["frames"], impulse["at"] + int(span * step))))
+    return found
+
+
+def lens_floor(shot: dict) -> float:
+    """The least factor head aim may widen a shot's lens to: 1 for a pov_hands the rig planned, FACE_OVERRIDE_MIN_LENS
+    for an authored camera_override of a face shot (FACE_AIMED), OVERRIDE_MIN_LENS for any other override, else 0."""
+    if "camera_override" in shot:
+        return FACE_OVERRIDE_MIN_LENS if shot["camera"] in FACE_AIMED else OVERRIDE_MIN_LENS
+    return 1.0 if shot["camera"] == "pov_hands" and "subject" in shot else 0.0
 
 
 def _ease(t):
@@ -1080,12 +1101,13 @@ def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
 
 def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool) -> tuple[list, list]:
     found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"], clip=False)
+    shaking = jolt_frames(shot, scene.render.fps)
     tall, wide = [], []
     for handle, seen in found.items():
         outside = {f for f, b in enumerate(seen)
                    if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
         leaving = set() if face else exit_frames(cut[handle], outside, shot["frames"])
-        kept = [b for f, b in enumerate(seen) if b is not None and f not in leaving]
+        kept = [b for f, b in enumerate(seen) if b is not None and f not in leaving and f not in shaking]
         tall += kept
         if kept and (face or max(b[2] for b in kept) - min(b[0] for b in kept) <= zone[2] - zone[0]):
             wide += kept
@@ -1100,11 +1122,12 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     """Keep a shot's heads in the face zone of a preset that frames a window (look.face_zone). Heads map handles
     to head meshes (head_boxes); the aimed heads are the subject of a face shot (FACE_AIMED with a subject, held
     in on every frame), else the ``frame`` list, else every head, over all the shot's frames but their exits
-    (zones.exit_frames: a head walking in or out past the canvas edge), boxed whole even past the canvas edge.
+    (zones.exit_frames: a head walking in or out past the canvas edge) and its shake and whip frames (jolt_frames),
+    boxed whole even past the canvas edge.
     Outside a face shot, a head whose own sideways span over the shot is wider than the zone is crossing the
     picture: it counts for the height only. A span taller or wider than the zone first widens every lens key by
     one factor until it fits AIM_MARGIN_PX inside it, never below min_lens of the planned lens (0 for a camera the
-    rig planned, OVERRIDE_MIN_LENS for an authored one, 1 to keep it). The camera then shifts so the span is
+    rig planned, lens_floor for an authored one, 1 to keep it). The camera then shifts so the span is
     centred on look.face_aim_y (shift_y), moved just inside the margin when it needs room, and slides sideways by
     the least move into the margin (shift_x); a span wider than the room inside the margin but within the zone
     centres on the zone, and one still too big at the floor centres on it too. The view, moves and impulses stay.

@@ -226,9 +226,10 @@ def _zones(args) -> int:
                 print(line)
         print(f"sheet: {out} (from {mp4 or render / 'frames'})")
     frames = len({e["frame"] for e in failures})
-    leaving = len({(e["frame"], e["handle"]) for e in exits})
+    leaving = len({(e["frame"], e["handle"]) for e in exits if e["reason"] == "exit"})
+    shaking = len({(e["frame"], e["handle"]) for e in exits if e["reason"] == "shake"})
     print(f"{len(failures)} problems on {frames} frames in {len(framing['shots'])} shots; "
-          f"{leaving} exit frame{'' if leaving == 1 else 's'}")
+          f"{leaving} exit frame{'' if leaving == 1 else 's'}; {shaking} shake frame{'' if shaking == 1 else 's'}")
     return 1 if failures else 0
 
 

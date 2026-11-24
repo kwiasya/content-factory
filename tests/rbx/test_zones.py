@@ -150,3 +150,24 @@ def test_exit_frames_are_the_failing_runs_through_a_cut_frame_of_a_head_cut_on_a
     assert zones.exit_frames([0, 1, 2, 3], {0, 1, 2, 3}, 6) == set()
     assert zones.exit_frames([], {1}, 6) == set()
     assert zones.exit_frames([4, 5], {0, 1, 2, 3, 4, 5}, 6) == set()
+
+
+def test_frames_inside_a_shake_or_whip_are_listed_as_shake_not_as_problems():
+    framing = _framing({
+        "s01": {"start": 10, "frames": 6, "camera": "face_xcu",
+                "heads": {"kid": [OK, LEFT_OUT, LEFT_OUT, OK, LEFT_OUT, OK]}, "shake": [1, 2, 3]},
+    })
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    failures, listed = zones.classify(framing, style)
+    assert [(f["shot"], f["frame"], f["handle"]) for f in failures] == [("s01", 14, "kid")]
+    assert [(e["frame"], e["reason"]) for e in listed] == [(11, "shake"), (12, "shake")]
+
+
+def test_cli_counts_shake_frames_apart_from_problems_and_exits(tmp_path, capsys):
+    video = _video(tmp_path, {"s01": {"start": 0, "frames": 4, "camera": "wide",
+                                      "heads": {"mom": [OK, LEFT_OUT, OK, EDGE]}, "cut": {"mom": [3]},
+                                      "shake": [1]}})
+    assert cli.main(["zones", str(video), "--render", "v03", "--style", str(STYLE)]) == 0
+    out = capsys.readouterr().out
+    assert "s01 frame 1: mom shake" in out and "s01 frame 3: mom exit" in out
+    assert "0 problems" in out and "1 exit frame" in out and "1 shake frame" in out

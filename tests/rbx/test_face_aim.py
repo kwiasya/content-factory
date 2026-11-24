@@ -104,6 +104,10 @@ out = {
                                                        ("head_b", (2.15, 3.0, 1.0), 0.3)], min_lens=0.8),
     "face_cut_left": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 5.0, 1.0), 5.0)], min_lens=0.8),
     "face_cut_floor": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 8.0, 1.0), 8.0)], min_lens=0.8),
+    "face_still": run("vertical_full", dict(face, impulses=[], frames=10), [("head_a", (-0.4, 1.0, 1.0), 0.4)]),
+    "face_shake": run("vertical_full", dict(face, impulses=[{"kind": "shake", "at": 3}], frames=10),
+                      [("head_a", (-0.4, 1.0, 1.0), 0.4)],
+                      moves={"head_a": [(-0.4, 1.0, 1.0)] * 3 + [(-2.1, 1.0, 1.0)] * 3 + [(-0.4, 1.0, 1.0)] * 4}),
     "face_exit": run("vertical_full", dict(face, impulses=[], frames=8), [("head_a", (-0.4, 1.0, 1.0), 0.4)],
                      moves={"head_a": [(-0.4, 1.0, 1.0)] * 6 + [(-2.1, 1.0, 1.0)] * 2}),
     "wide_exit": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
@@ -273,3 +277,10 @@ def test_a_face_still_too_big_at_the_floor_is_centred_on_the_zone_and_clamped(ai
     assert (ax0 + ax1) / 2 == pytest.approx((60 + 940) / 2, abs=1.0)
     assert floor["result"]["move"][0] > 0
     assert floor["result"]["lens"] == pytest.approx(0.8) and floor["result"]["clamped"]
+
+
+def test_frames_inside_a_shake_do_not_drive_the_aim(aimed):
+    shake, still = aimed["face_shake"], aimed["face_still"]
+    assert any(b and b[0] <= 0 for b in shake["before"]["a"][3:6])
+    assert shake["result"]["move"] == pytest.approx(still["result"]["move"], abs=1.0)
+    assert shake["result"]["lens"] == pytest.approx(1.0) and not shake["result"]["clamped"]

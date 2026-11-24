@@ -86,9 +86,10 @@ def exit_frames(cut: list[int], failing, frames: int) -> set[int]:
 
 
 def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
-    """Failures and exits by episode frame. A frame whose face box enters the title box or leaves the face keep-in
-    fails, unless exit_frames counts it as the head leaving or entering the frame (reason ``exit``, not a
-    problem)."""
+    """Failures and listed frames by episode frame. A frame whose face box enters the title box or leaves the face
+    keep-in fails, unless it lies inside a shake or whip impulse (the shot's ``shake`` frames, reason ``shake``) or
+    exit_frames counts it as the head leaving or entering the frame (reason ``exit``); listed frames are not
+    problems."""
     found = zones(style, framing["canvas"])
     tx0, ty0, tx1, ty1 = found["title"]
     kx0, ky0, kx1, ky1 = found["keep_in"]
@@ -107,11 +108,12 @@ def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
                     reasons.append("enters the title box")
                 if reasons:
                     found_reasons[f] = (box, reasons)
+            shaking = set(shot.get("shake", []))
             leaving = exit_frames(shot.get("cut", {}).get(handle, []), found_reasons, shot["frames"])
             for f, (box, reasons) in sorted(found_reasons.items()):
-                if f in leaving:
-                    exits.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle, "reason": "exit",
-                                  "box": box})
+                if f in shaking or f in leaving:
+                    exits.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle,
+                                  "reason": "shake" if f in shaking else "exit", "box": box})
                     continue
                 failures += [{"shot": shot_id, "frame": shot["start"] + f, "handle": handle, "reason": reason,
                               "box": box} for reason in reasons]
