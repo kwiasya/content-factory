@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import subprocess
 from pathlib import Path
@@ -299,3 +300,41 @@ def test_cli_counts_shake_frames_apart_from_problems_and_exits(tmp_path, capsys)
     out = capsys.readouterr().out
     assert "s01 frame 1: mom shake" in out and "s01 frame 3: mom exit" in out
     assert "0 problems" in out and "1 exit frame" in out and "1 shake frame" in out
+
+
+WALK_IN = [[0, 700, x1, 880] for x1 in range(20, 121, 10)]
+
+
+def test_a_head_that_walks_in_and_then_jitters_cut_at_the_edge_fails_while_it_jitters():
+    for low, high in ((113, 127), (115, 125)):
+        jitter = [[0, 700, low if f % 2 else high, 880] for f in range(40)]
+        boxes = WALK_IN + jitter + [OK] * 60
+        found = zones.exit_frames(boxes, list(range(51)), _failing(boxes), CANVAS)
+        assert found == set(range(12)) | {49, 50}
+
+
+def test_a_head_that_walks_in_and_then_sways_cut_at_the_edge_exits_on_at_most_half_a_sway_from_each_end():
+    for period in (4, 8, 12, 24, 40):
+        sway = [[0, 700, 120 + 7 * math.sin(2 * math.pi * f / period), 880] for f in range(40)]
+        boxes = WALK_IN + sway + [OK] * 60
+        found = zones.exit_frames(boxes, list(range(51)), _failing(boxes), CANVAS)
+        assert set(range(11)) <= found
+        assert len(found & set(range(11, 51))) <= 2 * (period // 2 + 1)
+
+
+def test_a_head_that_walks_in_and_then_stands_cut_at_the_edge_under_a_pixel_of_noise_fails_while_it_stands():
+    for seed in range(50):
+        rng = random.Random(seed)
+        still = [[0, 700 + rng.uniform(-1, 1), 120 + rng.uniform(-1, 1), 880 + rng.uniform(-1, 1)]
+                 for _ in range(40)]
+        boxes = WALK_IN + still + [OK] * 60
+        found = zones.exit_frames(boxes, list(range(51)), _failing(boxes), CANVAS)
+        assert found & set(range(11, 51)) == set()
+        assert set(range(11)) <= found
+
+
+def test_a_head_sitting_cut_or_drifting_back_from_the_edge_exits_on_its_short_window():
+    sitting_cut = [OK, _at(0, 120), _at(0, 120), _at(0, 120), OK, OK, OK, OK]
+    assert zones.exit_frames(sitting_cut, [1, 2, 3], {1, 2, 3}, CANVAS) == {1, 2, 3}
+    drifting_back = [OK, _at(960, 1080), _at(930, 1080), _at(900, 1000), _at(905, 1006), _at(900, 1000), OK, OK]
+    assert zones.exit_frames(drifting_back, [1, 2], {1, 2, 3, 4, 5}, CANVAS) == {1, 2, 3}

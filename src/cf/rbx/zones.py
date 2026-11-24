@@ -114,6 +114,25 @@ def _parked(boxes: list, window: list[int], side: int | None) -> set[int]:
     return found
 
 
+def _approach(boxes: list, window: list[int], side: int | None) -> set[int]:
+    if side is None:
+        axis = max((0, 1), key=lambda a: (_span(boxes, window, a), -a))
+        p = [_centre(boxes[f], axis) for f in window]
+    else:
+        p = [boxes[f][side] for f in window]
+    kept: set[int] = set()
+    for order in (list(range(len(p))), list(range(len(p) - 1, -1, -1))):
+        way = 0
+        kept.add(order[0])
+        for a, b in zip(order, order[1:]):
+            if not way and abs(p[b] - p[order[0]]) >= 2:
+                way = 1 if p[b] > p[order[0]] else -1
+            if way and (p[b] - p[a]) * way < -EXIT_BACKTRACK_PX:
+                break
+            kept.add(b)
+    return {window[i] for i in kept}
+
+
 def exit_frames(boxes: list, cut: list[int], failing, canvas) -> set[int]:
     """The local frames on which a head is leaving or entering the frame. Boxes are the head's per-frame boxes
     (None off screen), ``cut`` the frames it is cut on, failing the frames it fails on. Each run of consecutive cut
@@ -128,8 +147,11 @@ def exit_frames(boxes: list, cut: list[int], failing, canvas) -> set[int]:
     two). Inside an exit, a stretch of
     PARKED_FRAMES or more frames over which the centre, from the frame before the stretch, stays within PARKED_SPAN_PX
     on both axes, as does the head's side away from the edge (a cut box's centre moves at half the head's speed), is
-    parked and does not count. None counts when the cut frames or the counted frames take more than
-    half the shot (a head sitting cut off)."""
+    parked and does not count, nor does a frame off both monotone approaches: from the window's first frame forward
+    and from its last frame backward, frames count while the head's side away from the edge (in a clip-start window
+    its centre on the axis it travels most on) keeps the way of its first move of 2 px or more, give or take
+    EXIT_BACKTRACK_PX a frame, up to the first frame that breaks it. None counts when the cut frames or the counted
+    frames take more than half the shot (a head sitting cut off)."""
     frames = len(boxes)
     if not cut or 2 * len(cut) > frames:
         return set()
@@ -161,7 +183,7 @@ def exit_frames(boxes: list, cut: list[int], failing, canvas) -> set[int]:
         travel = window if len(window) >= PARKED_FRAMES else window + [
             g for g in (window[0] - 1, window[-1] + 1) if 0 <= g < frames and boxes[g] is not None]
         if max(_span(boxes, travel, axis) for axis in (0, 1)) >= need:
-            found |= (failing & set(window)) - _parked(boxes, window, side)
+            found |= (failing & _approach(boxes, window, side)) - _parked(boxes, window, side)
     return found if 2 * len(found) <= frames else set()
 
 
