@@ -6,9 +6,11 @@ import json
 from math import radians
 from pathlib import Path
 
-from cf.rbx.episode import FPS, LIGHTS
+from cf.rbx.episode import FPS, LIGHTS, full_short
 
 LOOK_PATH = Path(__file__).resolve().parents[4] / "formats" / "roblox-family" / "look.json"
+STYLE_PATH = LOOK_PATH.with_name("style.json")
+WINDOW_PROP = "cf_frame_window"
 _EFFECT = "Roblox Family Look"
 _LIGHT_TAG = "cf_rbx_look_light"
 
@@ -28,6 +30,43 @@ PICTURE_SIZE = {aspect: tuple(spec["resolution"]) for aspect, spec in load_prese
 def preset(aspect: str) -> dict:
     """Picture, camera sensor and still format for an episode aspect."""
     return load_preset()["presets"][aspect]
+
+
+def picture_key(episode: dict) -> str:
+    """The look preset of an episode: vertical_full for a full-screen Short, else its aspect."""
+    return "vertical_full" if full_short(episode) else episode.get("aspect", "vertical")
+
+
+def frame_window(key: str, picture: dict | None = None) -> tuple[int, int, int, int]:
+    """The frame window of a preset in render pixels as (x, y, w, h), y down from the top: the view every camera
+    frames. A preset without frame_window frames its whole picture; one with it reads that layout's
+    frame_window from style.json (STYLE_PATH)."""
+    picture = preset(key) if picture is None else picture
+    if "frame_window" not in picture:
+        return (0, 0, *picture["resolution"])
+    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+    try:
+        box = style[picture["frame_window"]]["frame_window"]
+    except KeyError:
+        raise ValueError(f"{STYLE_PATH}: no {picture['frame_window']}.frame_window for look preset {key!r}") from None
+    window = (box["x"], box["y"], box["w"], box["h"])
+    width, height = picture["resolution"]
+    if box["x"] < 0 or box["y"] < 0 or box["x"] + box["w"] > width or box["y"] + box["h"] > height:
+        raise ValueError(f"{STYLE_PATH}: frame window {window} leaves the {width}x{height} picture")
+    return window
+
+
+def camera_sensor_shift(key: str, picture: dict | None = None) -> tuple[str, float, float, float]:
+    """Sensor fit, sensor size in mm and (shift_x, shift_y) of a preset's cameras: the window keeps sensor_mm
+    across its fitted side, the sensor grows to the whole picture and shifts so the lens axis meets the window
+    centre."""
+    picture = preset(key) if picture is None else picture
+    width, height = picture["resolution"]
+    x, y, w, h = frame_window(key, picture)
+    fit, sensor = picture["sensor_fit"], float(picture["sensor_mm"])
+    full = height if fit == "VERTICAL" else width
+    sensor *= full / (h if fit == "VERTICAL" else w)
+    return fit, sensor, (width / 2 - x - w / 2) / full, (y + h / 2 - height / 2) / full
 
 
 def resolve_fps(preset: dict, fps: int | None = None) -> int:
@@ -218,6 +257,7 @@ def apply_look(scene, light: str, fps: int | None, aspect: str = "vertical", *,
     """
     look = load_preset() if look is None else look
     picture = look["presets"][aspect] if "presets" in look else preset(aspect)
+    scene[WINDOW_PROP] = list(frame_window(aspect, picture))
     rate = resolve_fps(look, fps)
     render = scene.render
     render.engine = "BLENDER_EEVEE"
@@ -240,8 +280,10 @@ def apply_look(scene, light: str, fps: int | None, aspect: str = "vertical", *,
     scene.eevee.use_shadows = True
 
     if scene.camera:
-        scene.camera.data.sensor_fit = picture["sensor_fit"]
-        scene.camera.data.sensor_height = picture["sensor_mm"]
+        fit, sensor, shift_x, shift_y = camera_sensor_shift(aspect, picture)
+        scene.camera.data.sensor_fit = fit
+        scene.camera.data.sensor_height = sensor
+        scene.camera.data.shift_x, scene.camera.data.shift_y = shift_x, shift_y
 
     for setting, value in look["color_management"].items():
         setattr(scene.view_settings, setting, value)

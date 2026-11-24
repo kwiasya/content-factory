@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -69,8 +70,24 @@ def test_cli_writes_props_for_a_valid_episode(tmp_path, capsys):
 
 def test_rbxshort_refuses_a_long_episode(tmp_path):
     frames = _frames(tmp_path / "frames", range(7))
-    with pytest.raises(ValueError, match="rbxshort assembles letterbox Shorts; long uses rbxlong"):
-        assembler_props({**EPISODE, "layout": "full"}, tmp_path, frames, None)
+    with pytest.raises(ValueError, match="rbxshort assembles Shorts; long uses rbxlong"):
+        assembler_props({**EPISODE, "format": "roblox-family-long", "layout": "full"}, tmp_path, frames, None)
+
+
+def test_props_name_the_layout_and_a_full_short_carries_its_frame_window(tmp_path, monkeypatch):
+    from cf.rbx.blender import look
+
+    monkeypatch.setattr(look, "STYLE_PATH", Path(__file__).resolve().parent / "fixtures" / "style-full.json")
+    (tmp_path / "phone").mkdir()
+    (tmp_path / "phone" / "chat.png").write_bytes(b"png")
+    frames = _frames(tmp_path / "frames", range(7))
+    letterbox = assembler_props(EPISODE, tmp_path, frames, None)
+    assert letterbox["layout"] == "letterbox" and "frame_window" not in letterbox
+    full = assembler_props({**EPISODE, "format": "roblox-family", "aspect": "vertical", "layout": "full"},
+                           tmp_path, frames, None)
+    assert full["layout"] == "full"
+    assert full["frame_window"] == {"x": 0, "y": 480, "w": 1080, "h": 1290}
+    assert full["title"] == EPISODE["title"]
 
 
 def test_webp_frames_are_accepted_but_not_mixed_with_png(tmp_path):

@@ -1,10 +1,11 @@
 {
-  "$comment": "Roblox family picture-window render and look tokens. Glare size and mix are Blender 5.3 Size and Strength.",
+  "$comment": "Roblox family picture-window render and look tokens. Glare size and mix are Blender 5.3 Size and Strength. sensor_mm is the frame window's sensor: a preset with frame_window renders more picture around the window named in style.json (layout_full.frame_window), on a sensor grown to the full height and shifted, so every lens keeps the window's view.",
   "id": "roblox-family/look",
   "status": "ready",
   "engine": { "app": "blender", "version": "5.3", "render_engine": "EEVEE" },
   "presets": {
     "vertical": { "resolution": [1080, 1290], "sensor_fit": "VERTICAL", "sensor_mm": 36.0, "file_format": "PNG" },
+    "vertical_full": { "resolution": [1080, 1920], "sensor_fit": "VERTICAL", "sensor_mm": 36.0, "frame_window": "layout_full", "file_format": "PNG" },
     "landscape": { "resolution": [1920, 1080], "sensor_fit": "VERTICAL", "sensor_mm": 36.0, "file_format": "WEBP" }
   },
   "output": {

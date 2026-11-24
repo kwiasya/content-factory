@@ -1,5 +1,8 @@
 """Turn an episode and its rendered frames into props for ``overlays/rbxshort.mjs``.
 
+The props name the Short's layout: letterbox (a 1080x1290 picture between bands) or full (a 1080x1920 picture,
+with the frame window, the old 1290 px view inside it, from style.json ``layout_full``).
+
 The builder renders one still per episode frame into one directory, named by the
 zero-based episode frame: PNG for the vertical preset (``0000.png``, ``0001.png`` …),
 lossless WebP for landscape (``0000.webp`` …), never both in one directory. The assembler counts
@@ -13,6 +16,9 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+
+from cf.rbx.blender import look
+from cf.rbx.episode import full_short, is_long
 
 FRAME = re.compile(r"^(\d+)\.(?:png|webp)$")
 STILLS = (".png", ".webp")
@@ -38,8 +44,8 @@ def check_frames(frames_dir: Path, total: int) -> None:
 
 def assembler_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None) -> dict:
     """Props for rbxshort.mjs with absolute paths; checks the frames directory first."""
-    if episode.get("layout", "letterbox") != "letterbox":
-        raise ValueError("rbxshort assembles letterbox Shorts; long uses rbxlong")
+    if is_long(episode):
+        raise ValueError("rbxshort assembles Shorts; long uses rbxlong")
     check_frames(frames_dir, sum(shot["frames"] for shot in episode["shots"]))
     inserts, start = [], 0
     for shot in episode["shots"]:
@@ -54,8 +60,13 @@ def assembler_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: P
                 item["image"] = str(image)
             inserts.append(item)
         start += shot["frames"]
-    return {"title": episode["title"], "frames": str(Path(frames_dir).resolve()), "fps": episode["fps"],
-            "inserts": inserts, "audio": str(Path(audio).resolve()) if audio else None}
+    props = {"title": episode["title"], "layout": episode.get("layout", "letterbox"),
+             "frames": str(Path(frames_dir).resolve()), "fps": episode["fps"], "inserts": inserts,
+             "audio": str(Path(audio).resolve()) if audio else None}
+    if full_short(episode):
+        x, y, w, h = look.frame_window(look.picture_key(episode))
+        props["frame_window"] = {"x": x, "y": y, "w": w, "h": h}
+    return props
 
 
 def write_props(episode: dict, episode_dir: Path, frames_dir: Path, audio: Path | None, out: Path) -> Path:

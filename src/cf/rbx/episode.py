@@ -27,11 +27,12 @@ SCHEMA_VERSIONS = (SCHEMA_V1, SCHEMA_V2)
 SERIES = ("roblox-family",)
 FPS = (30, 60)
 LAYOUTS = ("letterbox", "full")
-FORMAT_LAYOUT = {"roblox-family": "letterbox", "roblox-family-long": "full"}
+FORMAT_LAYOUT = {"roblox-family": ("letterbox", "full"), "roblox-family-long": ("full",)}
 FORMAT_ASPECT = {"roblox-family": "vertical", "roblox-family-long": "landscape"}
 CHAPTER_FORMATS = ("roblox-family-long",)
 STRUCTURES = ("chain", "compilation")
 FORMATS = tuple(FORMAT_LAYOUT)
+LONG_FORMATS = ("roblox-family-long",)
 ASPECTS = ("vertical", "landscape")
 
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
@@ -529,13 +530,13 @@ def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
     if v2:
         fmt = c.fmt = _format(c, doc, layout_ok)
         _structure(c, doc)
-    if v2 and doc.get("layout") == "letterbox" and "title" not in doc:
-        c.bad("", "missing field 'title' (the letterbox layout burns it)")
-    if not v2 or doc.get("layout") == "letterbox":
+    burned = not v2 or doc.get("layout") == "letterbox" or (doc.get("layout") == "full" and not is_long(doc))
+    if v2 and burned and "title" not in doc:
+        c.bad("", f"missing field 'title' (the {doc.get('layout')} Short burns it)")
+    if burned:
         _title(c, doc.get("title"))
     elif "title" in doc:
-        c.bad("", f"title is burned only in the letterbox layout; layout {doc['layout']!r} has none "
-                  "(the upload carries the title)")
+        c.bad("", "title is burned only in a Short; a long episode has none (the upload carries the title)")
     chapters = _chapters(c, doc) if v2 else None
     shots = doc.get("shots")
     if "shots" in doc and not (isinstance(shots, list) and shots):
@@ -571,6 +572,16 @@ def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
     return c.f
 
 
+def is_long(doc: dict) -> bool:
+    """Whether an episode is a long one (format roblox-family-long), not a Short in either layout."""
+    return doc.get("format") in LONG_FORMATS
+
+
+def full_short(doc: dict) -> bool:
+    """Whether an episode is a full-screen vertical Short: layout full on a Short format."""
+    return doc.get("layout") == "full" and not is_long(doc)
+
+
 def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
     c.enum(doc, "aspect", ASPECTS, "")
     if "part" in doc and not (isinstance(doc["part"], str) and doc["part"].strip()):
@@ -578,8 +589,8 @@ def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
     if not c.enum(doc, "format", FORMATS, ""):
         return None
     fmt = doc["format"]
-    if layout_ok and doc["layout"] != FORMAT_LAYOUT[fmt]:
-        c.bad("", f"layout {doc['layout']!r} must be {FORMAT_LAYOUT[fmt]!r} for format {fmt}")
+    if layout_ok and doc["layout"] not in FORMAT_LAYOUT[fmt]:
+        c.bad("", f"layout {doc['layout']!r} must be {' or '.join(repr(v) for v in FORMAT_LAYOUT[fmt])} for format {fmt}")
     if doc.get("layout") == "letterbox" and doc.get("aspect") == "landscape":
         c.bad("", "the letterbox layout is vertical; aspect must be 'vertical'")
     if doc.get("aspect") in ASPECTS and doc["aspect"] != FORMAT_ASPECT[fmt]:

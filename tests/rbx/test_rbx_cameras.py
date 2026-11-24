@@ -401,10 +401,13 @@ def test_face_xcu_follows_the_look_line_when_the_face_pitches_hard_down():
 
 
 def test_the_camera_sensor_comes_from_the_aspect_look_preset(monkeypatch):
-    from cf.rbx.blender import shots
+    from cf.rbx.blender import look, shots
 
     assert shots.camera_sensor("landscape") == ("VERTICAL", 36.0)
-    monkeypatch.setattr(shots, "preset", lambda aspect: {"sensor_fit": "HORIZONTAL", "sensor_mm": 24.0})
+    monkeypatch.setattr(look, "STYLE_PATH", Path(__file__).resolve().parent / "fixtures" / "style-full.json")
+    assert shots.camera_sensor("vertical_full") == ("VERTICAL", pytest.approx(36.0 * 1920 / 1290))
+    monkeypatch.setattr(look, "preset", lambda aspect: {"sensor_fit": "HORIZONTAL", "sensor_mm": 24.0,
+                                                        "resolution": [1920, 1080]})
     assert shots.camera_sensor("landscape") == ("HORIZONTAL", 24.0)
 
 

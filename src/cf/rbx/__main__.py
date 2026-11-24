@@ -1,4 +1,4 @@
-"""``python -m cf.rbx validate|props|cues|mix|screens|render|pace`` (``docs/rbx-episode.md``)."""
+"""``python -m cf.rbx validate|props|cues|mix|screens|render|zones|pace`` (``docs/rbx-episode.md``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 from cf import assets
-from cf.rbx import assemble, assemble_long, episode, pace, sound, timing
+from cf.rbx import assemble, assemble_long, episode, pace, sound, timing, zones
 from cf.rbx.screens_cli import build_screens
 from cf.research.store import default_db_path
 
@@ -182,8 +182,8 @@ def _screens(args) -> int:
 
 def _render(args) -> int:
     path = episode.episode_path(args.path)
-    if args.audio and episode.load(path).get("layout") == "full":
-        print("render --audio writes rbxshort.json for a letterbox Short; for a long episode render without it, "
+    if args.audio and episode.is_long(episode.load(path)):
+        print("render --audio writes rbxshort.json for a Short; for a long episode render without it, "
               "then run python -m cf.rbx props <episode> --kind long --frames <out>/frames --audio <mix.wav> "
               "--out <rbxlong.json>")
         return 2
@@ -198,6 +198,33 @@ def _render(args) -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO / "src"), env.get("PYTHONPATH")) if p)
     return subprocess.run(cmd, env=env).returncode
+
+
+def _zones(args) -> int:
+    video = Path(args.path).expanduser()
+    render = video / "renders" / args.render
+    path = render / "framing.json"
+    if not path.is_file():
+        print(f"{path} does not exist; a full-screen Short's render writes it: python -m cf.rbx render {video} "
+              f"--out {render}")
+        return 2
+    framing = json.loads(path.read_text(encoding="utf-8"))
+    style = zones.load_style(args.style) if args.style else zones.load_style()
+    failures = zones.check(framing, style)
+    for line in zones.lines(failures):
+        print(line)
+    mp4 = Path(args.mp4).expanduser() if args.mp4 else video / f"{video.name}-{args.render}.mp4"
+    mp4 = mp4 if mp4.is_file() else None
+    if args.mp4 and mp4 is None:
+        print(f"{args.mp4} does not exist")
+        return 2
+    if args.sheet or mp4 is not None:
+        out = Path(args.sheet).expanduser() if args.sheet else render / "zones.png"
+        zones.sheet(framing, style, out, mp4=mp4, frames_dir=render / "frames", failures=failures)
+        print(f"sheet: {out} (from {mp4 or render / 'frames'})")
+    frames = len({e["frame"] for e in failures})
+    print(f"{len(failures)} problems on {frames} frames in {len(framing['shots'])} shots")
+    return 1 if failures else 0
 
 
 def _pace(args) -> int:
@@ -230,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
                                      "an episode and its frames")
     p.add_argument("path", help="episode.json or a Video folder holding it")
     p.add_argument("--kind", choices=("short", "long"), default="short",
-                   help="short: rbxshort.json for a letterbox Short; long: rbxlong.json for a full long episode")
+                   help="short: rbxshort.json for a Short (letterbox or full); long: rbxlong.json for a long episode")
     p.add_argument("--frames", required=True, help="directory of NNNN.png (or .webp, long) by episode frame")
     p.add_argument("--audio", help="WAV of the mix (omit for a silent picture); long refuses one more than a frame "
                                    "off the episode length")
@@ -256,10 +283,19 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("path", help="episode.json or a Video folder holding it")
     r.add_argument("--out", required=True, help="render directory (frames/ inside)")
     r.add_argument("--shots", help="comma-separated shot ids (default: all)")
-    r.add_argument("--frames", help="episode frames to render, e.g. 0-59")
+    r.add_argument("--frames", help="episode frames to render, e.g. 0-59 or 0,15,40-45 (stills for a sheet)")
     r.add_argument("--audio", help="WAV of the mix for the assembler props")
     r.add_argument("--blend", action="store_true", help="also save each built shot as <out>/<shot>.blend")
     r.set_defaults(func=_render)
+    z = sub.add_parser("zones", help="check a full-screen Short's face boxes (renders/vNN/framing.json) against the "
+                                     "title box and the face keep-in, and draw the zone sheet")
+    z.add_argument("path", help="the Video folder")
+    z.add_argument("--render", required=True, help="render version, e.g. v03 (renders/v03/framing.json)")
+    z.add_argument("--mp4", help="MP4 to take each shot's mid-frame from (default: <video>/<name>-vNN.mp4 when it "
+                                 "exists, else the render's stills)")
+    z.add_argument("--sheet", help="zone sheet PNG (default: renders/vNN/zones.png, drawn when an MP4 is found)")
+    z.add_argument("--style", help="style.json (default: formats/roblox-family/style.json)")
+    z.set_defaults(func=_zones)
     pc = sub.add_parser("pace", help="measure a rendered long episode against the Format's pacing and sound "
                                      "acceptance (a JSON report, pass or fail per criterion)")
     pc.add_argument("path", help="a Video folder (its highest *-vNN.mp4) or an MP4")

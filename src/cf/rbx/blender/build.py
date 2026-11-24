@@ -22,8 +22,10 @@ holder); the camera is the room's manifest camera unless the shot names a subjec
 door or a ``camera_override``; a ``wide`` with a cast moves in to frame it
 (``shots.frame_wide``), and a subject camera sees past the room's walls and
 furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
-so the numbering has no gaps. Frames render with the episode aspect's look preset to ``DIR/frames/NNNN.png`` (``.webp`` in landscape), numbered by
-zero-based episode frame. Once the directory holds every frame of the episode,
+so the numbering has no gaps. Frames render with the episode's look preset (``look.picture_key``: vertical_full for
+a full-screen Short, else its aspect) to ``DIR/frames/NNNN.png`` (``.webp`` in landscape), numbered by
+zero-based episode frame. A full-screen Short also writes ``DIR/framing.json`` (``cf.rbx.zones``): each cast
+member's head box in canvas pixels on every frame of the built shots, merged into an earlier one. Once the directory holds every frame of the episode,
 ``DIR/rbxshort.json`` gets the props for ``overlays/rbxshort.mjs``
 (``cf.rbx.assemble``); a partial render skips it.
 
@@ -55,16 +57,19 @@ from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action, side_matched
 from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
-from cf.rbx.blender.clock import Clock, bf, mf
+from cf.rbx.blender.clock import Clock, bf, frame_list, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import PICTURE_SIZE, apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share
+from cf.rbx.blender.look import (apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share, frame_window,
+                                 picture_key, preset)
 from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
 from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, framed_cast,
-                                  make_camera, plan_camera, pov_framing, rig_heads)
-from cf.rbx.episode import ROLE_SCALE, episode_path as episode_file, load, screen_image, validate
+                                  head_boxes, make_camera, plan_camera, pov_framing, rig_heads)
+from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
+                            validate)
+from cf.rbx.zones import write_framing
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
 from cf.rbx.timing import SET_MANIFESTS, derive_speeds
@@ -299,7 +304,7 @@ def key_cables(scene, shot: dict, objects: dict, start: int) -> list[str]:
     return lines
 
 
-def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: dict, characters: dict,
+def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: dict, characters: dict,
                 objects: dict, light: str, aspect: str = "vertical"):
     """The shot's camera. A wide without a subject frames its cast from the room's wide
     camera, kept clear of the walls and the whole cast in frame (shots.frame_wide), or only
@@ -318,9 +323,9 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
     doorway = "door" in shot and shot["door"] in room.get("doorways", {})
     if "camera_override" not in shot and "subject" not in shot and ("door" not in shot or doorway):
         preset = room["doorways"][shot["door"]] if doorway else shot["camera"]
-        placement = plan.room_camera(room["cameras"][preset], tuple(picture_size))
+        placement = plan.room_camera(room["cameras"][preset], tuple(window_size))
         if shot["camera"] == "wide" and rigs:
-            width, height = picture_size
+            width, height = window_size
             fitted = [obj for prop_id, obj in objects.items() if prop_id in plan.wide_props(shot)]
             framed = framed_cast(shot, rigs)
             points = cast_points(scene, framed, start, shot["frames"], props=fitted) + exit_points(shot, room)
@@ -367,9 +372,10 @@ def key_screens(shot: dict, room: dict, start: int, episode_dir: Path) -> None:
 
 def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionLibrary,
                faces: dict[str, Path], props: dict[str, PropSpec], episode_dir: Path):
-    """Build one shot into an empty scene, with a frame handler that switches its faces."""
+    """Build one shot into an empty scene, with a frame handler that switches its faces; return its cast's
+    head mesh names by handle."""
     fps = episode["fps"]
-    aspect = episode.get("aspect", "vertical")
+    aspect = picture_key(episode)
     room = append_room(scene, shot["set"], shot["room"])
     apply_look(scene, fps=fps, light=shot.get("light", "day"), aspect=aspect, practicals=practical_objects(room))
     scene.frame_start, scene.frame_end = bf(start), bf(start + shot["frames"] - 1)
@@ -428,7 +434,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
                 drive_vehicle(objects[prop["id"]], prop, vehicle, marks,
                               lambda f: clock.at(shot["id"], f), fps)
     key_cables(scene, shot, objects, start)
-    shot_camera(scene, shot, room, PICTURE_SIZE[aspect], start, rigs, characters, objects, shot.get("light", "day"),
+    shot_camera(scene, shot, room, frame_window(aspect)[2:], start, rigs, characters, objects, shot.get("light", "day"),
                 aspect)
 
     def apply_faces(scene, *_):
@@ -438,6 +444,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
             set_face(character, faces[key], faces.get(plan.blink_pair(key)))
 
     bpy.app.handlers.frame_change_pre.append(apply_faces)
+    return {handle: character.head for handle, character in characters.items()}
 
 
 def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None, save_blend=False) -> list[Path]:
@@ -456,7 +463,7 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     total = sum(1 for shot_id in clock.order if not shots or shot_id in shots
                 for f in range(*clock.span(shot_id)) if frames is None or f in frames)
     check_render_space(out, total)
-    rendered = []
+    rendered, framing = [], {}
     for shot_id in clock.order:
         if shots and shot_id not in shots:
             continue
@@ -464,13 +471,20 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
         start, end = clock.span(shot_id)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
-        build_shot(scene, episode, shot, start, library=library, faces=faces, props=props,
-                   episode_dir=episode_file(episode_path).parent)
+        heads = build_shot(scene, episode, shot, start, library=library, faces=faces, props=props,
+                           episode_dir=episode_file(episode_path).parent)
+        if full_short(episode):
+            framing[shot_id] = {"start": start, "frames": shot["frames"], "camera": shot["camera"],
+                                "heads": head_boxes(scene, scene.camera, heads, start, shot["frames"])}
         if save_blend:
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
         wanted = [f for f in range(start, end) if frames is None or f in frames]
         rendered += render_frames(scene, wanted, out / "frames")
-    if episode.get("layout") == "full":
+    if framing:
+        key = picture_key(episode)
+        written = write_framing(out / "framing.json", preset(key)["resolution"], frame_window(key), framing)
+        print(f"framing: {written}")
+    if is_long(episode):
         print("long episode: write rbxlong.json with python -m cf.rbx props <episode> --kind long "
               f"--frames {out / 'frames'} [--audio mix.wav] --out <rbxlong.json>")
     else:
@@ -484,17 +498,12 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     return rendered
 
 
-def _frames(value: str):
-    first, _, last = value.partition("-")
-    return set(range(int(first), int(last or first) + 1))
-
-
 def main(argv):
     parser = argparse.ArgumentParser(description="Build and render cf-rbx-episode/1 shots.")
     parser.add_argument("episode", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--shots", default="", help="comma-separated shot ids (default: all)")
-    parser.add_argument("--frames", type=_frames, help="episode frames to render, e.g. 0-59")
+    parser.add_argument("--frames", type=frame_list, help="episode frames to render, e.g. 0-59 or 0,15,40-45")
     parser.add_argument("--audio", type=Path, help="WAV of the mix for rbxshort.json")
     parser.add_argument("--blend", action="store_true", help="also save each built shot as DIR/<shot>.blend")
     args = parser.parse_args(argv)

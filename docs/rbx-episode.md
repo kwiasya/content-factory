@@ -32,13 +32,15 @@ Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro
 
 ```
 python -m cf.rbx props <episode | video> --frames <dir> [--audio mix.wav] --out <props.json> [--kind short|long]
-python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
+python -m cf.rbx render <episode | video> --out <dir> [--shots s01,s02] [--frames 0-59|0,15,40-45] [--audio mix.wav] [--blend]
+python -m cf.rbx zones <video folder> --render vNN [--mp4 <mp4>] [--sheet <png>] [--style <style.json>]
 python -m cf.rbx screens <episode | video>
 python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] [--episode <episode.json>] [--no-sound] [--chapter <id>] [--out <report.json>]
 ```
 
-- `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a letterbox Short. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`): the chapters (named by `title`, or by `pov` in a compilation) with their start frames, the `chapter_card`s as `cards`, the `pov_card`s as `pov_cards` with the episode frame of their `still`, and the other inserts, all on the episode clock. It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
-- `render` runs the Blender builder (Episode builder, below) with `CF_BLENDER`, or `/Applications/Blender.app` when that is unset.
+- `props --kind short` (the default) writes the `overlays/rbxshort.mjs` props of a Short, letterbox or full. `--kind long` writes `rbxlong.json` for `overlays/rbxlong.mjs` (`cf.rbx.assemble_long.long_props`): the chapters (named by `title`, or by `pov` in a compilation) with their start frames, the `chapter_card`s as `cards`, the `pov_card`s as `pov_cards` with the episode frame of their `still`, and the other inserts, all on the episode clock. It refuses `--audio` that is not a WAV, or that runs more than one frame longer or shorter than the episode's frames at its `fps`.
+- `render` runs the Blender builder (Episode builder, below) with `CF_BLENDER`, or `/Applications/Blender.app` when that is unset. `--frames` takes single frames, first-last ranges or a comma list of both (`0,15,40-45`), so a still sheet renders only the frames it shows.
+- `zones` checks a full-screen Short's render (Zones, below): it reads `<video>/renders/vNN/framing.json`, prints each shot, cast member and run of episode frames whose face box enters the title box or leaves the face keep-in, and exits 1 when there is one (2 when `framing.json` is missing). It draws the zone sheet to `--sheet`, or to `renders/vNN/zones.png` when it finds the MP4 (`--mp4`, else `<video>/<name>-vNN.mp4`); without an MP4 the tiles come from the render's stills.
 - `screens` draws the screen library (`cf.rbx.screens_cli`) into `<video>/screens/`. A shot's `screens` and a `phone_screen` `image` then name `screens/<id>.png`.
 - `pace` measures a rendered long episode against its Format's acceptance numbers (Pace, below).
 - `mix` prints the Shorts' largest hit and bed gap lines only for a Short. A `roblox-family-long` mix is gated by its Format's `sound` tokens instead.
@@ -71,7 +73,7 @@ python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] 
 | `series` | yes | `roblox-family` |
 | `title` | yes | the one-line burned title, e.g. `"POV: lil bro hides the last burger from big bro 💀"` |
 | `fps` | yes | the whole number `30` or `60` (60 is the look preset flag) |
-| `layout` | yes | `letterbox`: black title band, picture window, black band with the watermark slot (`formats/roblox-family/style.json`) |
+| `layout` | yes | `letterbox` only in version 1: black title band, picture window, black band with the watermark slot (`formats/roblox-family/style.json` `layout`). The full-screen layout, now the Shorts' default, needs version 2 |
 | `shots` | yes | non-empty list of shots, in cut order |
 | `notes` | no | free text |
 
@@ -86,10 +88,10 @@ python -m cf.rbx pace <video folder | mp4> [--mix <wav>] [--sound <sound.json>] 
 | `schema` | yes | `"cf-rbx-episode/2"` |
 | `series` | yes | `roblox-family` |
 | `format` | yes | `roblox-family` (the vertical Short) or `roblox-family-long` (the long video); the Format sets the layout and, from its `style.json` `pacing`, the length and median-shot ranges (Warnings) |
-| `aspect` | yes | `vertical` or `landscape`, fixed by the Format (`FORMAT_ASPECT`): `roblox-family` is `vertical`, `roblox-family-long` is `landscape`; the `letterbox` layout is `vertical` |
+| `aspect` | yes | `vertical` or `landscape`, fixed by the Format (`FORMAT_ASPECT`): `roblox-family` is `vertical`, `roblox-family-long` is `landscape`; the `letterbox` layout is `vertical`, and so is a Short in the `full` layout |
 | `fps` | yes | as in version 1 |
-| `layout` | yes | the Format's layout: `letterbox` for `roblox-family`, `full` for `roblox-family-long`. `full` gives the whole frame to the picture and burns no title |
-| `title` | `letterbox` only | as in version 1. In the `full` layout it is a problem: nothing is burned, and the upload carries the title |
+| `layout` | yes | `roblox-family`: `full` (new Shorts) or `letterbox` (old renders); `roblox-family-long`: `full`. A full Short is 1080×1920: Blender renders the room above and below the old 1080×1290 view, which becomes the frame window (`style.json` `layout_full.frame_window`, x 0, y 480), and the POV title sits over the picture in `layout_full.title_box`. A long's `full` gives the whole landscape frame to the picture and burns no title |
+| `title` | Shorts | as in version 1: a Short burns it in either layout. On a `roblox-family-long` episode it is a problem: nothing is burned, and the upload carries the title |
 | `chapters` | no, `roblox-family-long` only (`CHAPTER_FORMATS`) | non-empty list of chapters (below), in cut order |
 | `structure` | no | `chain` (the default: one premise played as a chain of chapters) or `compilation` (separate gags, one chapter each; Compilation below) (`STRUCTURES`) |
 | `part` | no | free text saying which part of an episode this file holds (a test cut, one chapter); a part skips the total-length warning only |
@@ -555,8 +557,9 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 ```
 
 - **Render output.** One directory per episode, `<dir>/frames/`, holds one still per episode frame, named by the zero-based episode frame: `0000.png`, `0001.png` … (`.webp` in landscape) A shot with an empty cast still renders its room, so the numbering has no gaps. The builder also writes a contact sheet.
-- **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. It refuses an episode whose layout is not `letterbox`: rbxshort assembles letterbox Shorts, and a `full` long episode goes to rbxlong (lane L-C). The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
-- **Aspect.** Shots render at the episode's `aspect` with the look preset `look.preset(aspect)`. `vertical` gives 1080×1290 PNG; `landscape` gives 1920×1080 lossless WebP (`0000.webp` …). Both use a vertical 36 mm sensor, so a face is the same fraction of the picture height. The room's `practicals` light at night.
+- **Assembler props.** `cf.rbx.assemble` turns the episode and its frames into the props of `overlays/rbxshort.mjs`: title, `layout` (`letterbox` or `full`; a full Short also carries `frame_window` `{x, y, w, h}` from `style.json` `layout_full`), fps, the frames directory, the mix WAV, and the inserts with `at` made absolute and `image` resolved against the episode folder. It refuses a frames directory that does not hold exactly frames 0 to N − 1, where N is the sum of the shots' `frames`, and never renumbers. It refuses a `roblox-family-long` episode: rbxshort assembles Shorts, and a long goes to rbxlong. The builder writes `<dir>/rbxshort.json` once the directory is complete; after a partial render, or to change the audio, run `python -m cf.rbx props <episode.json | video folder> --frames <dir>/frames [--audio mix.wav] --out <props.json>`.
+- **Aspect.** Shots render with the look preset `look.picture_key(episode)`: `vertical_full` for a full Short, else the episode's `aspect`. `vertical` gives 1080×1290 PNG; `vertical_full` 1080×1920 PNG; `landscape` 1920×1080 lossless WebP (`0000.webp` …). All use a vertical 36 mm sensor across the frame window (`look.frame_window`: the whole picture, or for `vertical_full` the 1080×1290 window at y 480 from `style.json`), so a face is the same fraction of the window height. In `vertical_full` every camera grows its sensor to the full height (36 × 1920 / 1290 ≈ 53.58 mm) and shifts it (`shift_y` 165 / 1920) so the window holds exactly the letterbox view at the same lens: every preset, fit, `camera_override`, move and impulse keeps its horizontal view and framing, and the extra rows show the wall and ceiling above and the floor below. All framing math (fits, `frame`, two_shot, pov_hands, drift, room cameras) works in the window. The room's `practicals` light at night.
+- **Framing.** A full Short's render also writes `<dir>/framing.json` (`cf-rbx-framing/1`, `cf.rbx.zones`): the canvas, the frame window and, per built shot, its start frame, length, camera and each cast member's head-mesh box `[x0, y0, x1, y1]` in canvas pixels (y down) on every local frame after the camera's moves and impulses, or null when the head is behind the camera or hidden from it. A render of some shots replaces only their entries.
 - **Disk.** Before the first frame, the builder needs 1.19 MiB a frame plus 10 GiB free under `--out` (`render.check_render_space`), and stops with the numbers when that is not free.
 - **Seats.** The seated clips (tagged `sit`: `sit_sofa`, `sit_idle`, `sit_enter`, `sit_chair_idle`, `pocket_out_seated`) put the hips 0.42 m up at scale 1.0, scaled by the role's `ROLE_SCALE` (Dad 0.47 m, Lil 0.30 m). On a seat mark (`plan.SEAT_HEIGHT_M`: `family_home` `sofa` 0.469 m, kitchen `seat_*` 0.459 m), where the entry stands or its path ends, the root rises by the seat height minus those hips, never below the floor (Dad's hips sit up to 1.1 cm above a seat). The rise eases in and out with the seated clip's weight. The sofa poses fit the dining chairs. A lying clip (tagged `fall` or `floor`: `faceplant`, `lie_floor`) whose body lands on a seat mark, or inside a seat footprint (`plan.SEAT_FOOTPRINT_M`: the `Lounge sofa`) at the path's end plus the clip's `root_offset`, rests on the seat top (0.469 m), so the 1.06 faceplant lands in the cushions.
 - **Screens.** Each screen of the room (`screens.<surface>` in the set manifest) shows `episode.screen_image` from the shot's first frame and switches on each of the shot's `screens` entries (`cf.rbx.blender.screens.set_image`), lit as an emissive surface.
@@ -571,6 +574,10 @@ PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exi
 - **Heights.** The family body is 1.8 m at role scale 1.0 (`cf.rbx.cast.BODY_HEIGHT_M`); the house manifest's `scale` states the same height.
 - **Not built yet:** guest roles (the cast lane builds the family roles only). Sound hints are mixed by `cf.rbx mix` (Mix, above), not by the builder.
 - **Refusals.** Before rendering anything, the builder refuses shots with a guest role or a face key whose decal is not drawn yet, and lists them. `validate` already reports such a face key as a problem (Face keys, above), or warns when it cannot read the faces manifest.
+
+## Zones
+
+`python -m cf.rbx zones <video> --render vNN` checks a full Short's `framing.json` against `formats/roblox-family/style.json`: a face box fails a frame when it overlaps the title box (`layout_full.title_box`, x 162–918, y 300–476; touching its edge is fine) or leaves the face keep-in (`safe_zone.face_keep_in`, x 60–940, y 220–1490); a head that is off screen does not count. The zone sheet has one tile per shot at its middle frame with the UI keep-outs shaded (`safe_zone`: top 288, bottom 672, left and right 130, and the right rail 230 wide from y 1150), the keep-in in blue, the title box in yellow and the face boxes in green, red on a failing frame.
 
 ## Prop library
 

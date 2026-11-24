@@ -14,7 +14,7 @@ from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
-from .look import preset
+from .look import WINDOW_PROP, camera_sensor_shift, frame_window, preset
 from .props import HAND_BONES
 
 CAMERA_FRAMING = {
@@ -101,9 +101,17 @@ INSERT_PX_PER_RAD = 1000.0
 
 
 def camera_sensor(aspect: str) -> tuple[str, float]:
-    """The camera sensor fit and size in mm of the aspect's look preset."""
-    picture = preset(aspect)
-    return picture["sensor_fit"], float(picture["sensor_mm"])
+    """The camera sensor fit and size in mm of the aspect's look preset, grown to the whole picture when the
+    preset frames a window (look.camera_sensor_shift)."""
+    return camera_sensor_shift(aspect)[:2]
+
+
+def window_aspect(scene) -> float:
+    """The width over height of the frame window the scene's look framed (apply_look), else of its picture."""
+    window = scene.get(WINDOW_PROP)
+    if window is None:
+        return scene.render.resolution_x / scene.render.resolution_y
+    return window[2] / window[3]
 
 
 def camera_framing(preset: str, bearing: float = 0.0, distance_scale: float = 1.0):
@@ -810,7 +818,7 @@ def _fit(scene, location, points):
     turn = (target - location).to_track_quat("-Z", "Y")
     back = turn.inverted()
     half_h = HALF_SENSOR_MM
-    half_w = half_h * scene.render.resolution_x / scene.render.resolution_y
+    half_w = half_h * window_aspect(scene)
     spread_x = spread_y = 1e-6
     for point in points:
         seen = back @ (point - location)
@@ -870,7 +878,7 @@ def pov_framing(scene, plan: dict, rig, props, start: int, frames: int, solid, n
     def from_below(location, turn, lens):
         back = turn.inverted()
         tan_h = HALF_SENSOR_MM / lens
-        tan_w = tan_h * scene.render.resolution_x / scene.render.resolution_y
+        tan_w = tan_h * window_aspect(scene)
         for hand, shoulder in arms:
             path = []
             for i in range(ARM_STEPS + 1):
@@ -953,7 +961,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     import bpy
     from mathutils import Euler, Quaternion, Vector
 
-    width, height = preset(aspect)["resolution"]
+    _, _, width, height = frame_window(aspect)
     plan = plan_camera(shot, target=target, heads=heads, facings=facings, doors=doors, hands=hands, faces=faces,
                        pitches=pitches, bodies=bodies, origin=origin, bearing=bearing, distance_scale=distance_scale,
                        aspect=width / height)
@@ -964,7 +972,7 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     data = bpy.data.cameras.new(name)
     lens = plan["lens"]
     data.lens = lens
-    data.sensor_fit, sensor = camera_sensor(aspect)
+    data.sensor_fit, sensor, data.shift_x, data.shift_y = camera_sensor_shift(aspect)
     if data.sensor_fit == "HORIZONTAL":
         data.sensor_width = sensor
     else:
@@ -991,6 +999,39 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
     camera.rotation_euler = rotation.to_euler()
     data.lens = lens
     return camera
+
+
+def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
+    """Each head mesh's box in render pixels on every frame of a shot, after the camera's moves and impulses:
+    ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top. Heads map handles to
+    head mesh object names; a head behind the camera, hidden from it or out of the render is None. The scene
+    is left at the shot's first frame."""
+    import bpy
+    from bpy_extras.object_utils import world_to_camera_view
+
+    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
+    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    boxes = {handle: [] for handle in heads}
+    for f in range(frames):
+        scene.frame_set(bf(start + f))
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for handle, name in heads.items():
+            obj = bpy.data.objects[name]
+            if obj.hide_render or not obj.visible_camera:
+                boxes[handle].append(None)
+                continue
+            evaluated = obj.evaluated_get(depsgraph)
+            mesh = evaluated.to_mesh()
+            seen = [world_to_camera_view(scene, camera, evaluated.matrix_world @ v.co) for v in mesh.vertices]
+            evaluated.to_mesh_clear()
+            seen = [p for p in seen if p.z > 0]
+            if not seen:
+                boxes[handle].append(None)
+                continue
+            xs, ys = [p.x * width for p in seen], [(1 - p.y) * height for p in seen]
+            boxes[handle].append([round(min(xs), 1), round(min(ys), 1), round(max(xs), 1), round(max(ys), 1)])
+    scene.frame_set(bf(start))
+    return boxes
 
 
 def contact_sheet(frames, out: Path | str, *, columns: int = 4, tile_width: int = 270) -> Path:

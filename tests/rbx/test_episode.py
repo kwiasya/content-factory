@@ -545,12 +545,21 @@ def test_format_sets_layout_and_title(long_doc):
     has(long_doc, "the letterbox layout is vertical")
     long_doc["layout"] = "full"
     long_doc["title"] = "POV: GTA 6 drops \U0001F480"
-    has(long_doc, "title is burned only in the letterbox layout")
+    has(long_doc, "title is burned only in a Short")
     del long_doc["title"]
     long_doc["format"] = "roblox-family-tall"
     long_doc["aspect"] = "square"
     has(long_doc, "format 'roblox-family-tall' is not one of roblox-family, roblox-family-long")
     has(long_doc, "aspect 'square' is not one of vertical, landscape")
+
+
+def test_short_full_layout_is_vertical_with_a_burned_title(doc):
+    doc.update(schema=ep.SCHEMA_V2, format="roblox-family", aspect="vertical", layout="full")
+    assert ep.validate(doc).problems == [] and ep.validate(doc).warnings == []
+    del doc["title"]
+    has(doc, "missing field 'title'")
+    doc.update(title="POV: lil bro hides the burger \U0001F480", aspect="landscape")
+    has(doc, "aspect 'landscape' must be 'vertical' for format roblox-family")
 
 
 def test_short_format_in_version2_keeps_the_burned_title(doc):

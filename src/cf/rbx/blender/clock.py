@@ -10,6 +10,20 @@ def bf(master_f: int) -> int:
     return master_f + 1
 
 
+def frame_list(value: str) -> set[int]:
+    """Episode frames from a comma-separated list of frames and first-last ranges, e.g. ``0,15,40-45``."""
+    frames = set()
+    for part in value.split(","):
+        first, dash, last = part.strip().partition("-")
+        if not first.isdecimal() or (dash and not last.isdecimal()):
+            raise ValueError(f"frames {value!r}: expected frames and ranges like 0,15,40-45")
+        first, last = int(first), int(last) if dash else int(first)
+        if last < first:
+            raise ValueError(f"frames {value!r}: range {first}-{last} runs backwards")
+        frames.update(range(first, last + 1))
+    return frames
+
+
 def mf(blender_f: int) -> int:
     """Convert a Blender frame to an episode frame."""
     return blender_f - 1
