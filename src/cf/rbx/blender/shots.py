@@ -33,6 +33,7 @@ AIM_PASSES = 8
 AIM_FIT_SLACK = 0.002
 OVERRIDE_MIN_LENS = 0.8
 FACE_OVERRIDE_MIN_LENS = 0.75
+RIG_MIN_LENS = 0.6
 AIM_TOLERANCE_PX = 0.5
 MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
@@ -169,10 +170,11 @@ def jolt_frames(shot: dict, fps: int) -> set[int]:
 
 def lens_floor(shot: dict) -> float:
     """The least factor head aim may widen a shot's lens to: 1 for a pov_hands the rig planned, FACE_OVERRIDE_MIN_LENS
-    for an authored camera_override of a face shot (FACE_AIMED), OVERRIDE_MIN_LENS for any other override, else 0."""
+    for an authored camera_override of a face shot (FACE_AIMED), OVERRIDE_MIN_LENS for any other override, else
+    RIG_MIN_LENS for a camera the rig planned."""
     if "camera_override" in shot:
         return FACE_OVERRIDE_MIN_LENS if shot["camera"] in FACE_AIMED else OVERRIDE_MIN_LENS
-    return 1.0 if shot["camera"] == "pov_hands" and "subject" in shot else 0.0
+    return 1.0 if shot["camera"] == "pov_hands" and "subject" in shot else RIG_MIN_LENS
 
 
 def _ease(t):
@@ -1092,21 +1094,26 @@ def _place(lo: float, hi: float, low: float, high: float, aim: float | None) -> 
 
 def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
     data = camera.data
+    planned = []
     for f in range(frames):
         scene.frame_set(bf(start + f))
-        data.lens *= k
+        planned.append(data.lens)
+    for f, lens in enumerate(planned):
+        data.lens = lens * k
         data.keyframe_insert(data_path="lens", frame=bf(start + f))
     scene.frame_set(bf(start))
 
 
 def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool) -> tuple[list, list]:
     found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"], clip=False)
+    canvas = tuple(getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100
+                   for axis in "xy")
     shaking = jolt_frames(shot, scene.render.fps)
     tall, wide = [], []
     for handle, seen in found.items():
         outside = {f for f, b in enumerate(seen)
                    if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
-        leaving = set() if face else exit_frames(cut[handle], outside, shot["frames"])
+        leaving = set() if face else exit_frames(seen, cut[handle], outside, canvas)
         kept = [b for f, b in enumerate(seen) if b is not None and f not in leaving and f not in shaking]
         tall += kept
         if kept and (face or max(b[2] for b in kept) - min(b[0] for b in kept) <= zone[2] - zone[0]):
@@ -1126,8 +1133,8 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     boxed whole even past the canvas edge.
     Outside a face shot, a head whose own sideways span over the shot is wider than the zone is crossing the
     picture: it counts for the height only. A span taller or wider than the zone first widens every lens key by
-    one factor until it fits AIM_MARGIN_PX inside it, never below min_lens of the planned lens (0 for a camera the
-    rig planned, lens_floor for an authored one, 1 to keep it). The camera then shifts so the span is
+    one factor until it fits AIM_MARGIN_PX inside it, never below min_lens of the planned lens (lens_floor: RIG_MIN_LENS
+    for a camera the rig planned, an override's floor for an authored one, 1 to keep it). The camera then shifts so the span is
     centred on look.face_aim_y (shift_y), moved just inside the margin when it needs room, and slides sideways by
     the least move into the margin (shift_x); a span wider than the room inside the margin but within the zone
     centres on the zone, and one still too big at the floor centres on it too. The view, moves and impulses stay.

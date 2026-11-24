@@ -239,12 +239,12 @@ def test_jolt_frames_are_the_frames_a_shake_or_whip_moves_the_camera_sideways():
     assert jolt_frames({"frames": 20}, 30) == set()
 
 
-def test_the_lens_floor_lets_rig_cameras_widen_freely_face_overrides_to_075_other_overrides_to_080():
+def test_the_lens_floor_lets_rig_cameras_widen_to_060_face_overrides_to_075_other_overrides_to_080():
     from cf.rbx.blender.shots import lens_floor
 
     override = {"pos": [0, 0, 1], "rot": [90, 0, 0], "lens": 30}
-    assert lens_floor({"camera": "wide"}) == 0.0
-    assert lens_floor({"camera": "face_xcu", "subject": "a"}) == 0.0
+    assert lens_floor({"camera": "wide"}) == 0.6
+    assert lens_floor({"camera": "face_xcu", "subject": "a"}) == 0.6
     assert lens_floor({"camera": "wide", "camera_override": override}) == 0.8
     assert lens_floor({"camera": "two_shot", "camera_override": override}) == 0.8
     for camera in ("face_xcu", "medium", "ots"):

@@ -213,8 +213,12 @@ def _zones(args) -> int:
     failures, exits = zones.classify(framing, style)
     for line in zones.lines(failures) + zones.lines(exits):
         print(line)
-    mp4 = Path(args.mp4).expanduser() if args.mp4 else video / f"{video.name}-{args.render}.mp4"
-    mp4 = mp4 if mp4.is_file() else None
+    if args.mp4:
+        mp4 = Path(args.mp4).expanduser()
+        mp4 = mp4 if mp4.is_file() else None
+    else:
+        named = f"{video.name}-{args.render}.mp4"
+        mp4 = next((p for p in (video / named, video / "renders" / named) if p.is_file()), None)
     if args.mp4 and mp4 is None:
         print(f"{args.mp4} does not exist")
         return 2
@@ -297,8 +301,8 @@ def main(argv: list[str] | None = None) -> int:
                                      "title box and the face keep-in, and draw the zone sheet")
     z.add_argument("path", help="the Video folder")
     z.add_argument("--render", required=True, help="render version, e.g. v03 (renders/v03/framing.json)")
-    z.add_argument("--mp4", help="MP4 to take each shot's mid-frame from (default: <video>/<name>-vNN.mp4 when it "
-                                 "exists, else the render's stills)")
+    z.add_argument("--mp4", help="MP4 to take each shot's mid-frame from (default: <video>/<name>-vNN.mp4 or "
+                                 "<video>/renders/<name>-vNN.mp4 when one exists, else the render's stills)")
     z.add_argument("--sheet", help="zone sheet PNG (default: renders/vNN/zones.png, drawn when an MP4 is found)")
     z.add_argument("--style", help="style.json (default: formats/roblox-family/style.json)")
     z.set_defaults(func=_zones)

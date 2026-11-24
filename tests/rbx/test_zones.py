@@ -121,7 +121,8 @@ INSIDE_EDGE = [880, 700, 1000, 880]
 def test_a_head_cut_at_the_edge_on_at_most_half_the_shot_exits_over_its_failing_run_not_as_a_problem():
     framing = _framing({
         "s01": {"start": 0, "frames": 6, "camera": "wide",
-                "heads": {"mom": [INSIDE_EDGE, OK, INSIDE_EDGE, EDGE, EDGE, OK]}, "cut": {"mom": [3, 4]}},
+                "heads": {"mom": [INSIDE_EDGE, OK, [860, 700, 1020, 880], [940, 700, 1080, 880], [990, 700, 1080, 880],
+                                  OK]}, "cut": {"mom": [3, 4]}},
         "s02": {"start": 6, "frames": 3, "camera": "wide", "heads": {"dad": [EDGE, EDGE, OK]},
                 "cut": {"dad": [0, 1]}},
         "s03": {"start": 9, "frames": 2, "camera": "wide", "heads": {"kid": [LEFT_OUT, OK]}},
@@ -144,12 +145,69 @@ def test_cli_lists_exits_apart_from_the_problems(tmp_path, capsys):
     assert "0 problems" in out and "1 exit frame" in out
 
 
-def test_exit_frames_are_the_failing_runs_through_a_cut_frame_of_a_head_cut_on_at_most_half_the_shot():
-    assert zones.exit_frames([3, 4], {2, 3, 4}, 6) == {2, 3, 4}
-    assert zones.exit_frames([3], {0, 3}, 6) == {3}
-    assert zones.exit_frames([0, 1, 2, 3], {0, 1, 2, 3}, 6) == set()
-    assert zones.exit_frames([], {1}, 6) == set()
-    assert zones.exit_frames([4, 5], {0, 1, 2, 3, 4, 5}, 6) == set()
+CANVAS = (1080, 1920)
+
+
+def _at(x0, x1):
+    return [x0, 700, x1, 880]
+
+
+def test_exit_frames_are_the_failing_frames_a_head_cut_at_the_edge_moves_toward_or_away_from_it_on():
+    walking_out = [OK, _at(860, 1020), _at(940, 1080), _at(990, 1080), None, None]
+    assert zones.exit_frames(walking_out, [2, 3], {1, 2, 3}, CANVAS) == {1, 2, 3}
+    walking_in = [_at(0, 60), _at(0, 140), _at(30, 190), _at(70, 230), OK, OK]
+    assert zones.exit_frames(walking_in, [0, 1], {0, 1, 2}, CANVAS) == {0, 1, 2}
+    assert zones.exit_frames(walking_out, [], {1}, CANVAS) == set()
+    cut_off = [_at(960, 1080)] * 4 + [OK, OK]
+    assert zones.exit_frames(cut_off, [0, 1, 2, 3], {0, 1, 2, 3}, CANVAS) == set()
+
+
+def test_a_head_parked_by_the_edge_or_cut_without_moving_is_no_exit():
+    parked = [_at(0, 60), _at(0, 140), _at(20, 180), _at(20, 180), _at(20, 180), OK, OK, OK, OK, OK]
+    assert zones.exit_frames(parked, [0, 1], {0, 1, 2, 3, 4}, CANVAS) == {0, 1, 2}
+    sitting_cut = [OK, _at(0, 120), _at(0, 120), _at(0, 120), OK, OK, OK, OK]
+    assert zones.exit_frames(sitting_cut, [1, 2, 3], {1, 2, 3}, CANVAS) == {1, 3}
+    drifting_back = [OK, _at(960, 1080), _at(930, 1080), _at(900, 1000), _at(905, 1006), _at(900, 1000), OK, OK]
+    assert zones.exit_frames(drifting_back, [1, 2], {1, 2, 3, 4, 5}, CANVAS) == {1, 2, 3}
+
+
+def test_a_head_cut_briefly_then_sitting_in_the_title_box_fails_there():
+    falling_in = [[400, 0, 560, 120], [400, 0, 560, 200], [400, 0, 560, 280]] + [[400, 320, 560, 470]] * 17
+    framing = _framing({"s01": {"start": 0, "frames": 40, "camera": "wide",
+                                "heads": {"kid": falling_in + [OK] * 20}, "cut": {"kid": [0, 1, 2]}}})
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    failures, exits = zones.classify(framing, style)
+    assert [(f["frame"], f["reason"]) for f in failures] == [(f, "enters the title box") for f in range(3, 20)]
+    assert [(e["frame"], e["reason"]) for e in exits] == [(0, "exit"), (1, "exit"), (2, "exit")]
+
+
+def test_a_head_that_walks_in_and_parks_by_the_edge_fails_while_parked():
+    walk = [_at(0, 60), _at(0, 140)] + [_at(20, 180)] * 19
+    framing = _framing({"s01": {"start": 0, "frames": 60, "camera": "wide", "heads": {"kid": walk + [OK] * 39},
+                                "cut": {"kid": [0, 1]}}})
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    failures, exits = zones.classify(framing, style)
+    assert [f["frame"] for f in failures] == list(range(3, 21))
+    assert {f["reason"] for f in failures} == {"leaves the face keep-in"}
+    assert [e["frame"] for e in exits] == [0, 1, 2]
+
+
+def test_a_head_cut_while_in_the_title_box_exits_there():
+    framing = _framing({"s01": {"start": 0, "frames": 6, "camera": "wide",
+                                "heads": {"kid": [[400, 0, 560, 400], [400, 0, 560, 450], OK, OK, OK, OK]},
+                                "cut": {"kid": [0, 1]}}})
+    style = json.loads(STYLE.read_text(encoding="utf-8"))
+    failures, exits = zones.classify(framing, style)
+    assert failures == []
+    assert [e["frame"] for e in exits] == [0, 1]
+
+
+def test_cli_without_mp4_takes_the_render_from_the_video_renders_folder(tmp_path, capsys):
+    video = _video(tmp_path, {"s01": {"start": 0, "frames": 3, "camera": "wide", "heads": {"mom": [OK, OK, OK]}}})
+    _mp4(video / "renders" / "lbf-short-09-v03.mp4", 3)
+    assert cli.main(["zones", str(video), "--render", "v03", "--style", str(STYLE)]) == 0
+    out = capsys.readouterr().out
+    assert f"sheet: {video / 'renders' / 'v03' / 'zones.png'} (from {video / 'renders' / 'lbf-short-09-v03.mp4'})" in out
 
 
 def test_frames_inside_a_shake_or_whip_are_listed_as_shake_not_as_problems():

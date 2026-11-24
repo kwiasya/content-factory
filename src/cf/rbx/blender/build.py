@@ -317,8 +317,9 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
     preset with a frame window every camera is then shifted so the shot's heads, with their hair and
-    accessories, stay in the face zone (shots.aim_shot); a camera the rig planned may widen its lens to fit, an
-    authored camera_override down to shots.lens_floor (×0.75 for a face shot, ×0.80 otherwise), pov_hands not at all."""
+    accessories, stay in the face zone (shots.aim_shot); a camera the rig planned may widen its lens to fit down to
+    ×0.60, an authored camera_override down to ×0.75 for a face shot and ×0.80 otherwise (shots.lens_floor), pov_hands
+    not at all."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}

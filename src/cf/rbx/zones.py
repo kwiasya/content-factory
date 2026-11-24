@@ -25,6 +25,7 @@ KEEP_IN_COLOR = (80, 160, 255)
 FACE_OK = (40, 230, 90)
 FACE_BAD = (255, 40, 40)
 LINE_PX = 4
+EXIT_MOVE_PX = 3.0
 
 
 def load_style(path: Path | str = STYLE_PATH) -> dict:
@@ -67,29 +68,58 @@ def _order(e: dict) -> tuple:
     return e["frame"], e["handle"], e["reason"]
 
 
-def exit_frames(cut: list[int], failing, frames: int) -> set[int]:
-    """The local frames on which a head is leaving or entering the frame: each run of consecutive failing frames
-    that holds a frame it is cut at the canvas edge on (``cut``), when those runs take at most half the shot's
-    frames; none for a head failing longer (sitting cut off)."""
+def _edge(box, canvas) -> int:
+    """The canvas edge a box lies nearest, or past: 0 left, 1 top, 2 right, 3 bottom."""
+    x0, y0, x1, y1 = box
+    width, height = canvas
+    gaps = (x0, y0, width - x1, height - y1)
+    return gaps.index(min(gaps))
+
+
+def _gap(box, edge: int, canvas) -> float:
+    return box[edge] if edge < 2 else canvas[edge - 2] - box[edge]
+
+
+def exit_frames(boxes: list, cut: list[int], failing, canvas) -> set[int]:
+    """The local frames on which a head is leaving or entering the frame. Boxes are the head's per-frame boxes
+    (None off screen), ``cut`` the frames it is cut at the canvas edge on, failing the frames it fails on. A
+    failing cut frame counts when the head's side away from the edge it is cut at (zones._edge) moves at least
+    EXIT_MOVE_PX from a neighbouring frame; from each run of cut frames the failing frames before it count while
+    the head closes on that edge by at least EXIT_MOVE_PX a frame, and the failing frames after it while the head
+    draws away by as much. A head parked by the edge or sitting cut off does not count, and none counts when the
+    cut frames or the counted frames take more than half the shot (a head sitting cut off)."""
+    frames = len(boxes)
     if not cut or 2 * len(cut) > frames:
         return set()
-    failing, found = set(failing), set()
-    for f in cut:
-        if f in failing and f not in found:
-            lo = hi = f
-            while lo - 1 in failing:
-                lo -= 1
-            while hi + 1 in failing:
-                hi += 1
-            found.update(range(lo, hi + 1))
+    failing, cut_at, found = set(failing), set(cut), set()
+
+    def moved(f: int, edge: int) -> bool:
+        side = edge + 2 if edge < 2 else edge - 2
+        near = [boxes[g] for g in (f - 1, f + 1) if 0 <= g < frames and boxes[g] is not None]
+        return any(abs(b[side] - boxes[f][side]) >= EXIT_MOVE_PX for b in near)
+
+    def closing(f: int, g: int, edge: int) -> bool:
+        return boxes[f] is not None and _gap(boxes[f], edge, canvas) - _gap(boxes[g], edge, canvas) >= EXIT_MOVE_PX
+
+    for f in sorted(cut_at & failing):
+        if boxes[f] is None:
+            continue
+        edge = _edge(boxes[f], canvas)
+        if moved(f, edge):
+            found.add(f)
+        for step in (-1, 1):
+            g = f
+            while g + step in failing and g + step not in cut_at and closing(g + step, g, edge):
+                g += step
+                found.add(g)
     return found if 2 * len(found) <= frames else set()
 
 
 def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
     """Failures and listed frames by episode frame. A frame whose face box enters the title box or leaves the face
     keep-in fails, unless it lies inside a shake or whip impulse (the shot's ``shake`` frames, reason ``shake``) or
-    exit_frames counts it as the head leaving or entering the frame (reason ``exit``); listed frames are not
-    problems."""
+    exit_frames counts it as the head leaving or entering the frame (reason ``exit``); an exit frame still fails for
+    entering the title box unless the head is cut on it. Listed frames are not problems."""
     found = zones(style, framing["canvas"])
     tx0, ty0, tx1, ty1 = found["title"]
     kx0, ky0, kx1, ky1 = found["keep_in"]
@@ -109,12 +139,18 @@ def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
                 if reasons:
                     found_reasons[f] = (box, reasons)
             shaking = set(shot.get("shake", []))
-            leaving = exit_frames(shot.get("cut", {}).get(handle, []), found_reasons, shot["frames"])
+            cut = shot.get("cut", {}).get(handle, [])
+            leaving = exit_frames(boxes, cut, found_reasons, framing["canvas"])
             for f, (box, reasons) in sorted(found_reasons.items()):
-                if f in shaking or f in leaving:
+                if f in shaking:
                     exits.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle,
-                                  "reason": "shake" if f in shaking else "exit", "box": box})
+                                  "reason": "shake", "box": box})
                     continue
+                if f in leaving:
+                    if "leaves the face keep-in" in reasons or f in cut:
+                        exits.append({"shot": shot_id, "frame": shot["start"] + f, "handle": handle,
+                                      "reason": "exit", "box": box})
+                    reasons = [] if f in cut else [r for r in reasons if r == "enters the title box"]
                 failures += [{"shot": shot_id, "frame": shot["start"] + f, "handle": handle, "reason": reason,
                               "box": box} for reason in reasons]
     return sorted(failures, key=_order), sorted(exits, key=_order)

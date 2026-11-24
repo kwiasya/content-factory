@@ -34,7 +34,7 @@ import bpy
 from cf.rbx.blender import look
 from cf.rbx.blender.clock import bf
 from cf.rbx.blender.look import apply_look
-from cf.rbx.blender.shots import aim_shot, head_boxes, make_camera
+from cf.rbx.blender.shots import aim_shot, head_boxes, lens_floor, make_camera
 
 look.STYLE_PATH = STYLE
 OVERRIDE = {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}
@@ -103,6 +103,8 @@ out = {
     "wide_inside_keep_in": run("vertical_full", wide, [("head_a", (-2.06, 3.0, 1.0), 0.3),
                                                        ("head_b", (2.15, 3.0, 1.0), 0.3)], min_lens=0.8),
     "face_cut_left": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 5.0, 1.0), 5.0)], min_lens=0.8),
+    "rig_floor": run("vertical_full", dict(face, impulses=[]), [("head_a", (0.0, 0.5, 1.0), 6.0)],
+                     min_lens=lens_floor({"camera": "face_xcu", "subject": "a"})),
     "face_cut_floor": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 8.0, 1.0), 8.0)], min_lens=0.8),
     "face_still": run("vertical_full", dict(face, impulses=[], frames=10), [("head_a", (-0.4, 1.0, 1.0), 0.4)]),
     "face_shake": run("vertical_full", dict(face, impulses=[{"kind": "shake", "at": 3}], frames=10),
@@ -111,7 +113,10 @@ out = {
     "face_exit": run("vertical_full", dict(face, impulses=[], frames=8), [("head_a", (-0.4, 1.0, 1.0), 0.4)],
                      moves={"head_a": [(-0.4, 1.0, 1.0)] * 6 + [(-2.1, 1.0, 1.0)] * 2}),
     "wide_exit": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
-                     moves={"head_b": [(0.3, 3.0, 1.0)] * 4 + [(3.1, 3.0, 1.0)] * 2}),
+                     moves={"head_b": [(0.3, 3.0, 1.0)] * 4 + [(3.1, 3.0, 1.0), (3.5, 3.0, 1.0)]}),
+    "wide_parked": run("vertical_full", dict(wide, frames=12),
+                       [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
+                       moves={"head_b": [(3.1, 3.0, 1.0)] + [(2.3, 3.0, 1.0)] * 5 + [(0.3, 3.0, 1.0)] * 6}),
 }
 print("RESULT" + json.dumps(out))
 """
@@ -231,6 +236,14 @@ def test_exit_frames_do_not_drive_the_aim(aimed):
     assert (top + bottom) / 2 == pytest.approx(900, abs=1.0)
 
 
+def test_a_head_cut_at_the_edge_then_parked_by_it_drives_the_aim(aimed):
+    parked = aimed["wide_parked"]
+    assert parked["before"]["b"][0][2] == 1080
+    assert all(940 < b[2] < 1080 for b in parked["before"]["b"][1:6])
+    assert parked["result"]["move"][0] < 0
+    assert all(b[2] <= 940 + 0.5 for b in parked["after"]["b"][1:6])
+
+
 def test_a_head_crossing_the_whole_width_moves_nothing_sideways_and_widens_no_lens(aimed):
     across = aimed["wide_across"]
     x0, _, x1, _ = _span(across["before"])
@@ -277,6 +290,13 @@ def test_a_face_still_too_big_at_the_floor_is_centred_on_the_zone_and_clamped(ai
     assert (ax0 + ax1) / 2 == pytest.approx((60 + 940) / 2, abs=1.0)
     assert floor["result"]["move"][0] > 0
     assert floor["result"]["lens"] == pytest.approx(0.8) and floor["result"]["clamped"]
+
+
+def test_a_rig_planned_shot_never_widens_past_its_floor_and_says_so(aimed):
+    floor = aimed["rig_floor"]
+    ratios = [after / before for after, before in zip(floor["lenses"], floor["lenses_before"])]
+    assert ratios == pytest.approx([0.6] * len(ratios))
+    assert floor["result"]["lens"] == pytest.approx(0.6) and floor["result"]["clamped"]
 
 
 def test_frames_inside_a_shake_do_not_drive_the_aim(aimed):
