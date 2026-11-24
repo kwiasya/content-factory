@@ -142,6 +142,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `camera` | yes | a camera preset (below); `medium` and `two_shot` are `/2` only (`SHOT_CAMERAS`) |
 | `camera_move` | no | `drift`, `push` or `none` (`CAMERA_MOVES`): how the camera moves over the shot. `drift` closes to a lens of ×1.05 while it pans within that margin, so it never shows more than frame 0 does; `push` closes the lens slowly over the shot. When it is left out, a `wide` drifts and every other camera stays still |
 | `partner` | `two_shot`, unless `camera_override` | handle of the second cast member a `two_shot` frames; it must differ from `subject`, and it is used only with `two_shot` |
+| `frame` | no, `/2` | for `wide` and `two_shot` only: a non-empty list of cast handles, each once, that the camera fits (Framing a part of the cast, below) |
 | `subject` | `face_xcu`, `ots`, `pov_hands`, `medium`, `two_shot`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
 | `over` | `ots`, unless `camera_override` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
 | `door` | `doorway`, unless `camera_override` | the door object the preset frames (`DOORS`); used only with `doorway` |
@@ -173,6 +174,8 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
 | `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens, aimed 0.05 m below the head bone; in a shot that zooms in (a `punch_in` or `push` impulse, or `camera_move` `push`: `shots.zooms_in`) it aims 0.2 m above the head bone, so the zoom keeps the hair in frame (`/2`) |
 | `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame, with 0.45 m over the taller head; in a shot that zooms in (`shots.zooms_in`) it leaves 0.8 m, so the zoom keeps the hair in frame (`/2`) |
+
+Framing a part of the cast: a `wide` (without a `subject`) or `two_shot` with `frame` fits only the listed cast members, and the rest of the cast may fall out of the picture, as in a vertical Short where a wide on the whole cast would leave the faces small (`shots.framed_cast`). The `wide` then fits only the framed members' meshes, the door exits of their paths and the props they hold or wear (with the props carried on those; a prop on a `path` no longer counts), and only their faces must be seen past the room. The `two_shot` still looks across the line between `subject` and `partner`, but spans the framed heads, which may leave out the partner or add a third member. Without `frame` both fit as described above.
 
 With a `subject`, the builder places the camera from the subject over the whole shot:
 

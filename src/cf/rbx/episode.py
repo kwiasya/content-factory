@@ -172,6 +172,7 @@ LIGHTS_V1 = LIGHTS[:2]
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
 SHOT_CAMERAS = CAMERAS + ("medium", "two_shot")
 CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands", "medium", "two_shot")
+FRAMED_CAMERAS = ("wide", "two_shot")
 CAMERA_MOVES = ("drift", "push", "none")
 IMPULSES = ("shake", "snap_zoom", "punch_in", "whip", "push")
 MAX_IMPULSES = 3
@@ -208,7 +209,7 @@ SHOT_KEYS = (
      "notes"},
 )
 SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables", "impulses",
-                                                       "camera_move", "partner"})
+                                                       "camera_move", "partner", "frame"})
 CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
@@ -859,6 +860,17 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
             c.bad(where, "camera two_shot needs partner (the second cast member it frames)")
     elif "partner" in shot:
         c.bad(where, "partner is only for camera two_shot")
+    if "frame" in shot:
+        if cam not in FRAMED_CAMERAS:
+            c.bad(where, f"frame is only for camera {' or '.join(FRAMED_CAMERAS)}")
+        named = set()
+        for handle in c.lst(shot, "frame", where, nonempty=True):
+            if not isinstance(handle, str) or handle not in s.cast:
+                c.bad(where, f"frame {handle!r} is not in this shot's cast ({_one_of(sorted(s.cast)) or 'empty'})")
+            elif handle in named:
+                c.bad(where, f"frame names {handle!r} twice")
+            else:
+                named.add(handle)
 
 
 def _impulses(c: _Check, shot: dict, s: _Shot) -> None:

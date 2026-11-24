@@ -12,6 +12,7 @@ from cf.rbx.blender.look import (LOOK_PATH, face_fill_share, fill_power, hex_rgb
 from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
 from cf.rbx.blender.shots import (
+    framed_cast,
     CAMERA_FRAMING,
     OTS_CLEARANCE_M,
     OTS_OFFSET,
@@ -360,6 +361,35 @@ def test_wide_never_rises_above_the_room_camera_for_a_spread_cast():
     cast = _body(-2.6, 2.0) + _body(2.6, 2.0)
     plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
     assert plan["location"][2] <= _ROOM_WIDE["location"][2] + 1e-9
+
+
+
+_FRAMED_SHOT = {"camera": "wide", "cast": [{"role": "big_bro"}, {"role": "lil_bro"}, {"role": "dad", "id": "dad"}]}
+_FRAMED_BODIES = {"big_bro": _body(-1.7, 0.88), "lil_bro": _body(-2.15, -0.76, 1.3), "dad": _body(2.6, 2.4)}
+
+
+@pytest.mark.parametrize("aspect", [_ASPECT, 16 / 9])
+def test_a_wide_with_frame_fits_only_the_framed_cast_and_lets_the_rest_fall_out(aspect):
+    shot = dict(_FRAMED_SHOT, frame=["big_bro", "lil_bro"])
+    framed = framed_cast(shot, _FRAMED_BODIES)
+    assert sorted(framed) == ["big_bro", "lil_bro"]
+    plan = wide_framing(_ROOM_WIDE, [p for points in framed.values() for p in points], aspect)
+    everyone = wide_framing(_ROOM_WIDE, [p for points in _FRAMED_BODIES.values() for p in points], aspect)
+    pair = _FRAMED_BODIES["big_bro"] + _FRAMED_BODIES["lil_bro"]
+
+    def picture(plan, point):
+        x, y, depth = _seen(plan, point)
+        return x * _ASPECT / aspect, y, depth
+
+    assert all(abs(x) <= 1 and abs(y) <= 1 and depth > 0 for x, y, depth in (picture(plan, p) for p in pair))
+    assert any(abs(x) > 1 for x, _, _ in (picture(plan, p) for p in _FRAMED_BODIES["dad"]))
+    assert all(abs(x) <= 1 for x, _, _ in (picture(everyone, p) for p in _FRAMED_BODIES["dad"]))
+    heights = [max(picture(p, q)[1] for q in pair) - min(picture(p, q)[1] for q in pair) for p in (plan, everyone)]
+    assert heights[0] > 1.2 * heights[1]
+
+
+def test_a_wide_without_frame_fits_the_whole_cast():
+    assert framed_cast(_FRAMED_SHOT, _FRAMED_BODIES) == _FRAMED_BODIES
 
 
 _FRAME_MARGIN = 0.85

@@ -62,8 +62,8 @@ from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
-from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, make_camera,
-                                  plan_camera, pov_framing, rig_heads)
+from cf.rbx.blender.shots import (body_meshes, cast_points, contact_sheet, exit_points, frame_wide, framed_cast,
+                                  make_camera, plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import ROLE_SCALE, episode_path as episode_file, load, screen_image, validate
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
@@ -302,7 +302,8 @@ def key_cables(scene, shot: dict, objects: dict, start: int) -> list[str]:
 def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: dict, characters: dict,
                 objects: dict, light: str, aspect: str = "vertical"):
     """The shot's camera. A wide without a subject frames its cast from the room's wide
-    camera, kept clear of the walls and the whole cast in frame (shots.frame_wide). A
+    camera, kept clear of the walls and the whole cast in frame (shots.frame_wide), or only
+    the cast its ``frame`` lists (shots.framed_cast). A
     subject camera aims by
     head facing (face_xcu by the body's heading unless the face pitches hard down) and
     sees past the room; a wide whose cast walks out through a door keeps that door in
@@ -321,9 +322,10 @@ def shot_camera(scene, shot: dict, room: dict, picture_size, start: int, rigs: d
         if shot["camera"] == "wide" and rigs:
             width, height = picture_size
             fitted = [obj for prop_id, obj in objects.items() if prop_id in plan.wide_props(shot)]
-            points = cast_points(scene, rigs, start, shot["frames"], props=fitted) + exit_points(shot, room)
-            placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"],
-                                   sights=sampled["sights"])
+            framed = framed_cast(shot, rigs)
+            points = cast_points(scene, framed, start, shot["frames"], props=fitted) + exit_points(shot, room)
+            sights = sampled["sights"] if framed is rigs else rig_heads(scene, framed, start, shot["frames"])["sights"]
+            placement = frame_wide(scene, placement, points, width / height, solid, name=shot["id"], sights=sights)
         aim = (Vector(placement["target"]) - Vector(placement["location"])).to_track_quat("-Z", "Y").to_euler()
         shot = dict(shot, camera_override={"pos": list(placement["location"]),
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})

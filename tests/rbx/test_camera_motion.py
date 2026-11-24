@@ -106,6 +106,26 @@ def test_a_two_shot_frames_both_heads_from_the_side_they_face_else_from_the_room
     assert plan["location"][1] > 0.5
 
 
+
+@pytest.mark.parametrize("aspect", [1080 / 1290, 16 / 9])
+def test_a_two_shot_with_frame_fits_the_heads_of_the_framed_cast(aspect):
+    from cf.rbx.blender.shots import plan_camera
+
+    heads = {"big_bro": (-0.6, 0.0, 1.5), "lil_bro": (0.6, 0.2, 1.1), "dad": (2.4, 0.4, 1.7)}
+    shot = {"id": "s01", "camera": "two_shot", "subject": "big_bro", "partner": "lil_bro", "frames": 30,
+            "cast": [{"role": "big_bro"}, {"role": "lil_bro"}, {"role": "dad"}]}
+    facings = dict.fromkeys(heads, 0.0)
+    pair = plan_camera(shot, heads=heads, facings=facings, aspect=aspect)
+    assert _in_picture(pair, heads["dad"], aspect) > 1.0
+    same = plan_camera(dict(shot, frame=["big_bro", "lil_bro"]), heads=heads, facings=facings, aspect=aspect)
+    assert same["lens"] == pair["lens"]
+    assert same["location"] == pytest.approx(pair["location"]) and same["target"] == pytest.approx(pair["target"])
+    trio = plan_camera(dict(shot, frame=["big_bro", "lil_bro", "dad"]), heads=heads, facings=facings, aspect=aspect)
+    for x, y, z in heads.values():
+        assert _in_picture(trio, (x, y, z), aspect) < 0.8
+        assert _in_picture(trio, (x, y, z + 0.3), aspect) < 0.95
+
+
 PUNCH = 1.35
 
 

@@ -512,12 +512,17 @@ def set_state_keys(shot: dict, objects: dict, fps: int) -> dict:
 def wide_props(shot: dict) -> set[str]:
     """Ids of the props a wide fits along with the cast: those a cast member holds or wears in
     any state, those that move on a path, and those carried (on) by one of these. A prop that
-    only sits on a mark or slot is set dressing and cannot pull the wide off the cast."""
+    only sits on a mark or slot is set dressing and cannot pull the wide off the cast. A shot with
+    ``frame`` fits only the props its framed cast holds or wears and those carried by these."""
     props = shot.get("props", ())
+    framed = shot.get("frame")
     chosen = set()
     for prop in props:
         states = prop.get("states", [prop])
-        if "path" in prop or any("held_by" in s or "worn_by" in s for s in states):
+        if framed is not None:
+            if any(s.get("held_by") in framed or s.get("worn_by") in framed for s in states):
+                chosen.add(prop["id"])
+        elif "path" in prop or any("held_by" in s or "worn_by" in s for s in states):
             chosen.add(prop["id"])
     grown = True
     while grown:

@@ -182,6 +182,18 @@ def test_a_wide_fits_props_the_cast_holds_wears_or_carries_and_props_on_a_path_n
     assert plan.wide_props(shot) == {"dualsense", "transmitter", "toy", "cup"}
 
 
+
+def test_a_framed_wide_fits_only_props_the_framed_cast_holds_wears_or_carries():
+    shot = {"frame": ["dad"], "props": [
+        {"id": "dualsense", "held_by": "big_bro", "hand": "both"},
+        {"id": "transmitter", "states": [{"at": 0, "mark": "rug"}, {"at": 9, "worn_by": "dad", "spot": "belt"}]},
+        {"id": "toy", "pos": [0, 0], "vehicle": True, "path": [{"pos": [1, 0], "at": 5}]},
+        {"id": "antenna", "states": [{"at": 0, "on": "transmitter"}]},
+        {"id": "cup", "states": [{"at": 0, "on": "toy"}]},
+    ]}
+    assert plan.wide_props(shot) == {"transmitter", "antenna"}
+
+
 def _library(**clips):
     from types import SimpleNamespace
 

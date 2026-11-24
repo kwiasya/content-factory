@@ -253,6 +253,14 @@ def cast_roles(shot: dict) -> dict:
     return {entry.get("id", entry["role"]): entry["role"] for entry in shot["cast"]}
 
 
+def framed_cast(shot: dict, by_handle: dict) -> dict:
+    """The entries of a handle-keyed mapping that a wide or two_shot fits: those of the
+    shot's ``frame`` handles when it lists them, else all of them."""
+    if "frame" not in shot:
+        return by_handle
+    return {handle: value for handle, value in by_handle.items() if handle in shot["frame"]}
+
+
 def _sub(a, b):
     return tuple(x - y for x, y in zip(a, b))
 
@@ -309,9 +317,12 @@ def plan_camera(shot: dict, *, target=None, heads=None, facings=None, doors=None
     roles = cast_roles(shot)
     subject = shot.get("subject")
     if preset == "two_shot":
+        fitted = framed_cast(shot, {subject: heads[subject], shot["partner"]: heads[shot["partner"]]}
+                             if "frame" not in shot else heads)
         return _two_shot(heads[subject], heads[shot["partner"]], facings[subject], facings[shot["partner"]],
-                         max(ROLE_SCALE[roles[subject]], ROLE_SCALE[roles[shot["partner"]]]), origin, aspect,
-                         TWO_SHOT_ZOOM_ABOVE_M if zooms_in(shot) else TWO_SHOT_ABOVE_M)
+                         max(ROLE_SCALE[roles[handle]] for handle in fitted), origin, aspect,
+                         TWO_SHOT_ZOOM_ABOVE_M if zooms_in(shot) else TWO_SHOT_ABOVE_M,
+                         list(fitted.values()) if "frame" in shot else None)
     if preset == "ots":
         return _ots(heads[shot["over"]], heads[subject], ROLE_SCALE[roles[shot["over"]]],
                     ROLE_SCALE[roles[subject]])
@@ -365,23 +376,31 @@ def _ots(over, subject, scale, subject_scale):
     return {"location": location, "target": subject_face, "lens": CAMERA_FRAMING["ots"][1]}
 
 
-def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect, above):
+def _two_shot(a, b, facing_a, facing_b, scale, origin, aspect, above, framed=None):
     """Look at the pair across the line between their heads, from the side they face (from the room centre
     when they face each other or away), far enough back that both heads with TWO_SHOT_BODY_M either side,
     ``above`` metres over the taller and TWO_SHOT_BELOW_M below the lower one fill TWO_SHOT_MARGIN of the
-    frame."""
+    frame. Framed heads, when given, take the pair's place in that fit; the camera still looks across the
+    line between the pair."""
     line = _flat_unit(_sub(b, a))
     across = (-line[1], line[0], 0.0)
     looks = [(-math.sin(math.radians(h)), math.cos(math.radians(h))) for h in (facing_a, facing_b)]
     facing = sum(l[0] * across[0] + l[1] * across[1] for l in looks)
-    centre = _mul(_add(a, b), 0.5)
+    if framed is None:
+        centre, half_span, fitted = _mul(_add(a, b), 0.5), math.dist(a[:2], b[:2]) / 2, (a, b)
+    else:
+        along = [sum(x * y for x, y in zip(_sub(head, a)[:2], line[:2])) for head in framed]
+        side = sum(sum(x * y for x, y in zip(_sub(head, a)[:2], across[:2])) for head in framed) / len(framed)
+        centre = _add(a, _mul(line, (min(along) + max(along)) / 2), _mul(across, side))
+        half_span, fitted = (max(along) - min(along)) / 2, framed
     toward = facing if abs(facing) > 0.2 else sum(x * y for x, y in zip(_sub(origin, centre)[:2], across[:2]))
     if toward < 0:
         across = _mul(across, -1.0)
-    top, low = max(a[2], b[2]) + above * scale, min(a[2], b[2]) - TWO_SHOT_BELOW_M * scale
+    top = max(head[2] for head in fitted) + above * scale
+    low = min(head[2] for head in fitted) - TWO_SHOT_BELOW_M * scale
     target = (centre[0], centre[1], (top + low) / 2)
     tan_h = HALF_SENSOR_MM / TWO_SHOT_LENS * TWO_SHOT_MARGIN
-    half_w = math.dist(a[:2], b[:2]) / 2 + TWO_SHOT_BODY_M * scale
+    half_w = half_span + TWO_SHOT_BODY_M * scale
     distance = max(half_w / (tan_h * aspect), (top - low) / 2 / tan_h)
     return {"location": _add(target, _mul(across, distance)), "target": target, "lens": TWO_SHOT_LENS}
 
@@ -581,7 +600,8 @@ DOOR_HEIGHT_M = 2.1
 
 
 def exit_points(shot: dict, room: dict) -> list:
-    """Points a wide keeps in frame for each cast member whose path ends on a door's mark of the room.
+    """Points a wide keeps in frame for each cast member it fits (framed_cast) whose path ends on a door's mark
+    of the room.
 
     A door with an ``aperture`` (centre, width, height, normal) gives the corners of its
     opening; without one, the mark and the door leaf's pivot, each from the floor to
@@ -590,7 +610,7 @@ def exit_points(shot: dict, room: dict) -> list:
     doors = {door["marks"][shot["room"]]: door for door in room.get("doors", {}).values()
              if shot["room"] in door.get("marks", {})}
     points = []
-    for entry in shot["cast"]:
+    for entry in framed_cast(shot, {entry.get("id", entry["role"]): entry for entry in shot["cast"]}).values():
         mark = (entry.get("path") or [{}])[-1].get("mark")
         aperture = doors.get(mark, {}).get("aperture")
         if aperture is not None:

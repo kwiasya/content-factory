@@ -1148,6 +1148,27 @@ def test_a_medium_frames_its_subject_and_a_two_shot_its_subject_with_a_partner(l
     has(long_doc, "s005", "partner is only for camera two_shot")
 
 
+
+def test_a_wide_or_two_shot_frames_only_the_cast_members_it_lists(long_doc):
+    wide, close = long_doc["shots"][2], long_doc["shots"][4]
+    handles = [entry.get("id", entry["role"]) for entry in wide["cast"]]
+    wide["frame"] = handles[:1]
+    assert problems(long_doc) == []
+    close.update(camera="two_shot", subject=handles[0], partner=handles[1], frame=handles)
+    assert problems(long_doc) == []
+    wide["frame"] = []
+    has(long_doc, "s003", "frame must be a non-empty list")
+    wide["frame"] = "big_bro"
+    has(long_doc, "s003", "frame must be a non-empty list")
+    wide["frame"] = [handles[0], "grandma"]
+    has(long_doc, "s003", "frame 'grandma' is not in this shot's cast")
+    wide["frame"] = [handles[0], handles[0]]
+    has(long_doc, "s003", f"frame names {handles[0]!r} twice")
+    close["camera"] = "face_xcu"
+    close.pop("partner")
+    has(long_doc, "s005", "frame is only for camera wide or two_shot")
+
+
 def _library(**clips):
     from cf.rbx.actions import ActionLibrary, ActionSpec
 
