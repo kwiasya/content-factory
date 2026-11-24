@@ -38,7 +38,7 @@ a Short.
 ``publish.json`` (``docs/youtube.md``), after ``cf.youtube check`` finds no problem:
 
     YouTube/<channel>/<name>/   <name>.mp4                      the upload (a Short: <name> (shorts).mp4)
-                                <name> — субтитры EN.srt        unless srt is false
+                                <name> — субтитры EN.srt        unless srt is false; then one per srt language
                                 <name> — дорожка RU.wav         one per dub language
                                 <name> — обложка a.jpg          a, b, c (a per-language cover adds " DE")
                                 <name> — текст EN.txt           one per language: title, description, hashtags
@@ -199,7 +199,15 @@ def howto_text(spec: dict, channel: str, name: str, mp4: str, staged: dict[str, 
     if staged["covers"]:
         rows.append(f"Обложки (Тест и сравнение, до 3): {', '.join(staged['covers'])}.")
     if staged["srt"]:
-        rows.append(f"Субтитры: {staged['srt'][0]} — Studio → Субтитры → English → Загрузить файл (с таймкодами).")
+        from cf.youtube import spec as sp
+
+        langs = sp.srt_langs(spec)
+        row = ("Субтитры — Studio → Субтитры → Добавить язык → язык → Загрузить файл (с таймкодами): "
+               + "; ".join(f"{lang.upper()} — {f}" for lang, f in zip(langs, staged["srt"])) + ".")
+        missing = sorted(set(spec.get("languages") or {}) - set(langs))
+        if missing:
+            row += " Без субтитров: " + ", ".join(m.upper() for m in missing) + "."
+        rows.append(row)
     if staged["dubs"]:
         rows.append(f"Дорожки: {', '.join(staged['dubs'])} — Studio → Языки → язык → Аудиодорожка; "
                     f"длина равна видео.")
@@ -238,8 +246,8 @@ def stage_youtube(video_dir: Path, root: Path = DEFAULT_ROOT, spec_file: Path | 
     chs = chapters.from_spec(video_dir, spec, fps)
     master = spec["master"]
     files: list[tuple[Path, str, str]] = [(sp.resolve(video_dir, spec["video"]), f"{folder}.mp4", "video")]
-    if spec["srt"] is not False:
-        files.append((sp.resolve(video_dir, spec["srt"]["en"]), f"{name} — субтитры EN.srt", "srt"))
+    for lang in sp.srt_langs(spec):
+        files.append((sp.resolve(video_dir, spec["srt"][lang]), f"{name} — субтитры {lang.upper()}.srt", "srt"))
     for lang, rel in sorted(spec["dubs"].items()):
         src = sp.resolve(video_dir, rel)
         files.append((src, f"{name} — дорожка {lang.upper()}{src.suffix}", "dubs"))

@@ -113,10 +113,10 @@ In `videos/<slug>/`:
 | `vo-lines-<lang>.json` | Same shape as Duke v3: id `cNN.lNN` or `cNN.qNN`, chapter, part, beat, speaker, text, `say`, tag, `gap_before_s`, `needs`, quote source; parts with `card` and the end screen |
 | `vo-est-<lang>.json` | The writer's estimated clock |
 | `beats.md` | Per line: shot, source (real clip id, `capture:T#`, render, diagram kind) and honesty icon |
-| GameLong files, after the writer | `cues/chNN-<lang>.json`, `sound-*.json`, `publish-<lang>.md`, `subtitles/<slug>-en.srt`, stems |
+| GameLong files, after the writer | `cues/chNN-<lang>.json`, `sound-*.json`, `publish-<lang>.md`, `subtitles/<slug>-<lang>.srt`, stems |
 
 A later version adds `-v<n>` to these names and keeps the earlier files.
 
 ## Languages
 
-English is the master. RU, UK and DE are dub audio tracks over the same picture, made from the voice stem's line ids with the same beats and gaps. Only the spoken words and the per-language title, description and chapters change; the picture does not.
+English is the master. Dub audio tracks run over the same picture, made from the voice stem's line ids with the same beats and gaps, from ElevenLabs or locally from Fish S2 Pro. RU, UK and DE exist; duke-build-long adds es, pt, fr, it, ja, ko, tr, pl, hi and ar. Each Dub language may have its own SRT, built from its display clock (`docs/youtube.md`). Only the spoken words and the per-language title, description and chapters change; the picture does not.

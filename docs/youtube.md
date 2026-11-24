@@ -4,7 +4,7 @@ How a Video becomes an **Upload set** (`GLOSSARY.md`): the folder the author upl
 
 Order for a YouTube Video, after a verified render:
 
-1. `python -m cf.youtube srt <video>`: the EN SRT from the final clock.
+1. `python -m cf.youtube srt <video>`: the EN SRT from the final clock; then `--lang <l>` for each Dub language with a display clock.
 2. `python -m cf.youtube cover <video>`: the Covers from `cover/cover.json`.
 3. `python -m cf.youtube chapters <video>`: the chapter lines of every language, to read over.
 4. `python -m cf.youtube check <video>`: `ok`, or one problem a line and exit 1.
@@ -35,7 +35,7 @@ One per Video, at `<video>/publish.json`. The writer writes `languages` (and the
 
 - `name`: the name in Готовые ролики; defaults to the master language's title. `/` becomes `-`, `:` becomes ` -`.
 - Required keys: `schema`, `video`, `master`, `srt`, `dubs`, `covers`, `chapters`, `languages`. A missing key is a problem.
-- `srt`: `{"en": PATH, "names": {speaker-key: NAME}}`, or `false` for a wordless Video. `names` maps quote speakers to their on-screen names.
+- `srt`: `{"en": PATH, "<lang>": PATH, …, "names": {speaker-key: NAME}}`, or `false` for a wordless Video. `en` is required; any other language is optional and must have texts in `languages`; a language without one gets no SRT. `names` maps quote speakers to their on-screen names, one Latin spelling shared by every language.
 - `dubs`: language → full-mix Dub track, `{}` for none. The `languages` keys must equal the master plus the dub languages.
 - `covers`: one list for every language, or language → list (`{"en": […], "de": […]}`) for per-language Covers. At most 3 per language.
 - `chapters`: `{"props": PATH, "first": KEY}` from GameLong props, `{"list": [{"at_s": 0, "key": "intro"}, …]}` for other Formats, or `false` for a Short.
@@ -44,14 +44,45 @@ One per Video, at `<video>/publish.json`. The writer writes `languages` (and the
 
 ## SRT
 
-`cf.youtube srt <video> [--lang en] [--clock REL] [--spec] [--out PATH] [--force]`. Clock: `video.json paths.vo.<lang>`; output: `<video>/subtitles/<slug>-<lang>.srt`. It refuses to overwrite an existing file without `--force`; regenerate over a file the author has seen only with her go.
+`cf.youtube srt <video> [--lang en] [--clock REL] [--spec] [--out PATH] [--force]`. Clock: `--clock`, else `video.json paths.vo_display.<lang>`, else (EN only) `paths.vo.en`; output: `<video>/subtitles/<slug>-<lang>.srt`. Any language other than EN takes a display clock (below); a dub clock such as `dub/<lang>/vo-<lang>-on-en.json` holds the spoken words and is refused. It refuses to overwrite an existing file without `--force`; regenerate over a file the author has seen only with her go.
 
 - Text is the clock's display words `words[].w`, never `say`.
-- Each cue at most 2 lines of 42 characters; cues break at sentence ends, then clause punctuation; about 7 s at most; no tiny cues.
+- Each cue holds at most 2 lines of the language's width; cues break only between words (tokens), at sentence ends, then clause punctuation; about 7 s at most; no tiny cues.
 - Every cue of a quote line starts with the speaker's name: `names[speaker]`, else the key upper-cased with hyphens as spaces, then `:`.
 - A cue starts on its first word and ends 0.35 s after its last word, at least 0.05 s before the next cue.
 - `HH:MM:SS,mmm` rounded half up, LF, UTF-8 without BOM, trailing newline.
-- A clock line without words, a word over 42 characters or a line that cannot be laid out is one error line and exit 1.
+- A clock line without words, a word wider than a line or a line that cannot be laid out is one error line and exit 1.
+
+Layout profile per language (`srt.profile`):
+
+| Language | Tokens join with | Line width | Sentence ends | Clause marks (comma) | Tiny cue below |
+|---|---|---|---|---|---|
+| en | space | 42 characters | `.?!` | `,:;` (`,`) | 32 |
+| ru, uk, de, es, pt, fr, it, tr, pl, any other | space | 42 characters | `.?!…`, also before closing `»"”’)` | `,:;—–`, also before a closing mark (`,`) | 32 |
+| ja | nothing | 32 cells, a full-width character is 2 | `。！？!?…`, also before `」』）)` | `、，,：:；;` (`、，,`) | 24 cells |
+| ko | space | 32 cells, a full-width character is 2 | `.?!…`, also before `"”)` | `,:;` (`,`) | 24 cells |
+| ar | space | 42 characters | `.!?؟…` | `،؛,:` (`،,`) | 32 |
+| hi | space | 42 characters | `।॥.?!` | `,;:` (`,`) | 32 |
+
+A line break after a sentence end or a clause mark is preferred over one after a comma. Arabic stays in logical order without direction marks; Hindi counts code points.
+
+## Display clock (`cf-display-clock/1`)
+
+The written subtitle words of one Dub language on the master clock, at `dub/<lang>/vo-<lang>-display.json`; `video.json paths.vo_display.<lang>` points at it. video-sound writes it for each Dub language that gets subtitles.
+
+```json
+{"schema": "cf-display-clock/1", "language": "ru", "source_clock": "dub/ru/vo-ru-on-en.json",
+ "master_clock": "plates/vo-en-v3-final.json", "words_from": "dub clock words, respellings undone by hand",
+ "lines": [{"id": "c01.l01", "speaker": "narrator", "text": "Зеркало в Duke Nukem 3D — не зеркало.",
+            "words": [{"w": "Зеркало", "s": 0.789, "e": 1.269}, {"w": "в", "s": 1.349, "e": 1.389}, …]}]}
+```
+
+- Lines in master-clock order, with the same ids as the dub clock. `speaker` and `quote` come from the EN master clock line with the same id.
+- `text` is the written form: `written-<lang>.json[id]` where it exists, else the dub text with the TTS respellings undone (digits, names as written, no U+0301 stress marks, typographic quotes kept).
+- `words[].w` are written tokens. Where tokens join with a space, no token holds whitespace and the tokens joined with one space equal `text` with its whitespace collapsed. In ja, the tokens joined with nothing equal `text`; a space between Latin words sits at the end of a token; tokens are phrase-sized (a bunsetsu with its particle and punctuation), at most 8 full-width characters.
+- No token is wider than a line. Punctuation sticks to the token next to it; a standalone `—` or `«…»` token is allowed and takes the time of the token before it.
+- Times are seconds on the master clock as placed in the Dub mix (the timebase of `vo-<lang>-on-en.json`): `s ≤ e`, `s` never decreasing within a line, the first `s` is the line's `placed_first_word`, the last `e` its `placed_last_word_end`. A written token that stands for several spoken ones spans the first one's `s` to the last one's `e`. For ja, ko, hi and ar, align by characters, then group into tokens; `words_from` records how the words were made.
+- `cf.youtube srt --lang <l>` refuses the clock (one line, exit 1) when `schema` is not `cf-display-clock/1`, `language` is not `<l>`, a line's tokens do not join back to its `text`, or a time runs backwards.
 
 ## Chapters
 
@@ -93,7 +124,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 `cf.youtube check` reads only. Besides the spec, chapters and texts above:
 
 - video exists; with chapters it is wider than tall; a Short (`chapters: false`) is vertical and at most 180 s;
-- the SRT parses; cues ascend without overlap, at most 2 lines of 42 characters, the last ends by the video's end;
+- every SRT named in `srt` exists and parses; cues ascend without overlap, at most 2 lines of its language's width (42 characters; 32 cells for ja and ko), the last ends by the video's end;
 - each Dub is as long as the video within one frame;
 - each Cover is a JPEG, 1280×720 or 1080×1920, under 2 MB.
 
@@ -104,7 +135,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 ```
 <root>/YouTube/<channel>/<folder>/          <folder> = <name>; a Short: <name> (shorts)
     <name>.mp4                              a Short: <name> (shorts).mp4
-    <name> — субтитры EN.srt                unless srt is false
+    <name> — субтитры EN.srt                unless srt is false; then one per srt language (субтитры RU.srt, …)
     <name> — дорожка RU.wav                 one per Dub language
     <name> — обложка a.jpg                  a, b, c; a per-language Cover adds " DE"
     <name> — текст EN.txt                   one per language: Язык, Название, Описание with chapters, hashtags

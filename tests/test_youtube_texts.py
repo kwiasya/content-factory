@@ -201,5 +201,53 @@ class CheckTest(Fixture):
             self.assertEqual(main(["check", str(self.v)]), 1)
 
 
+class MultiSrtTest(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.spec["languages"]["ja"] = copy.deepcopy(self.spec["languages"]["ru"])
+        self.spec["dubs"]["ja"] = "dub/ru/dub-ru.wav"
+        (self.v / "subtitles" / "ru.srt").write_text("1\n00:00:00,600 --> 00:00:06,200\nЗеркало в Duke Nukem 3D —\nне зеркало.\n",
+                                                      encoding="utf-8")
+        self.ja_srt("あ" * 16)
+        self.spec["srt"].update({"ru": "subtitles/ru.srt", "ja": "subtitles/ja.srt"})
+
+    def ja_srt(self, text):
+        (self.v / "subtitles" / "ja.srt").write_text(f"1\n00:00:00,600 --> 00:00:06,200\n{text}\n", encoding="utf-8")
+
+    def test_srt_needs_en(self):
+        self.assertEqual(self.problems(), [])
+        spec = copy.deepcopy(self.spec)
+        del spec["srt"]["en"]
+        self.assertProblem("srt: must be false or name the EN SRT as srt.en", spec)
+
+    def test_srt_language_must_have_texts(self):
+        spec = copy.deepcopy(self.spec)
+        spec["srt"]["fr"] = "subtitles/ru.srt"
+        self.assertProblem("srt.fr: no texts for this language in languages", spec)
+        spec = copy.deepcopy(self.spec)
+        spec["srt"]["ru"] = 3
+        self.assertProblem("srt.ru: must be a path", spec)
+
+    def test_srt_names_must_be_object(self):
+        spec = copy.deepcopy(self.spec)
+        spec["srt"]["names"] = ["KEN"]
+        self.assertProblem("srt.names: must be an object", spec)
+
+    def test_every_srt_is_checked_with_its_profile(self):
+        self.ja_srt("あ" * 17)
+        self.assertProblem("srt.ja ja.srt: cue 1 is over 2 lines of 32 cells (a full-width character is 2)")
+        self.ja_srt("a" * 32)
+        self.assertEqual(self.problems(), [])
+        self.ja_srt("a" * 33)
+        self.assertProblem("srt.ja ja.srt")
+        (self.v / "subtitles" / "ru.srt").write_text("1\n00:00:00,600 --> 00:00:06,200\n" + "ж" * 43 + "\n", encoding="utf-8")
+        self.assertProblem("srt.ru ru.srt: cue 1 is over 2 lines of 42 characters")
+
+    def test_missing_other_language_srt_file(self):
+        (self.v / "subtitles" / "ru.srt").unlink()
+        self.assertProblem("srt.ru: ")
+        self.assertTrue(any("ru.srt does not exist" in p for p in self.problems()))
+
+
 if __name__ == "__main__":
     unittest.main()

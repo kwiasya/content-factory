@@ -1,7 +1,9 @@
 """``publish.json`` (``cf-youtube/1``): the one source of a Video's YouTube upload texts and files.
 
 Paths are relative to the Video folder or absolute. ``srt: false`` and ``dubs: {}`` are explicit waivers; a missing
-key is a problem, so the EN SRT cannot be skipped by accident. ``chapters: false`` marks a Short. ``docs/youtube.md``.
+key is a problem, so the EN SRT cannot be skipped by accident. ``srt`` names the EN SRT as ``srt.en`` and may name one
+SRT per other language that has texts in ``languages``; ``srt.names`` maps speakers for every language.
+``chapters: false`` marks a Short. ``docs/youtube.md``.
 """
 from __future__ import annotations
 
@@ -67,6 +69,14 @@ def covers(spec: dict) -> dict[str | None, list[str]]:
     return dict(c) if isinstance(c, dict) else {}
 
 
+def srt_langs(spec: dict) -> list[str]:
+    """The languages with an SRT, EN first; [] when ``srt`` is false."""
+    srt = spec.get("srt")
+    if not isinstance(srt, dict):
+        return []
+    return ["en", *sorted(k for k in srt if k not in ("en", "names"))]
+
+
 def problems(spec: dict) -> list[Problem]:
     """Structural problems: schema, required keys and their shapes, languages against dubs."""
     out: list[Problem] = []
@@ -81,6 +91,12 @@ def problems(spec: dict) -> list[Problem]:
     srt = spec["srt"]
     if srt is not False and not (isinstance(srt, dict) and isinstance(srt.get("en"), str)):
         out.append(Problem("srt", "must be false or name the EN SRT as srt.en"))
+    elif srt is not False:
+        if "names" in srt and not isinstance(srt["names"], dict):
+            out.append(Problem("srt.names", "must be an object of speaker key → name"))
+        for lang in srt_langs(spec)[1:]:
+            if not isinstance(srt[lang], str):
+                out.append(Problem(f"srt.{lang}", "must be a path"))
     if not isinstance(spec["dubs"], dict):
         out.append(Problem("dubs", "must be an object of language → dub track ({} for none)"))
     if not isinstance(spec["covers"], (list, dict)):
@@ -91,6 +107,9 @@ def problems(spec: dict) -> list[Problem]:
     langs = spec["languages"]
     if not isinstance(langs, dict):
         return out + [Problem("languages", "must be an object of language → texts")]
+    for lang in srt_langs(spec):
+        if lang not in langs:
+            out.append(Problem(f"srt.{lang}", "no texts for this language in languages"))
     master = spec["master"]
     if master not in langs:
         out.append(Problem("languages", f"the master language {master!r} is missing"))

@@ -1,6 +1,7 @@
-"""cf.youtube.srt: EN SRT cues from the final clock's display words, 2 lines of 42, tail and gap, half-up timestamps."""
+"""cf.youtube.srt: SRT cues from a clock's display words, per-language layout profiles, tail and gap, half-up timestamps."""
 import io
 import json
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -16,6 +17,14 @@ def words(text, start=0.0, step=0.4, dur=0.3):
         out.append({"w": w, "s": round(t, 3), "e": round(t + dur, 3)})
         t += step
     return out
+
+
+def tokens(toks, start=0.0, step=0.4, dur=0.3):
+    return [{"w": w, "s": round(start + k * step, 3), "e": round(start + k * step + dur, 3)} for k, w in enumerate(toks)]
+
+
+def ja_line(lid, toks, start=0.0):
+    return {"id": lid, "speaker": "narrator", "text": "".join(toks), "words": tokens(toks, start)}
 
 
 def line(lid, text, start=0.0, speaker="narrator", quote=False, **kw):
@@ -84,6 +93,106 @@ class CueTest(unittest.TestCase):
             srt.cues({"lines": [{"id": "l9", "speaker": "narrator", "words": [{"w": "x" * 43, "s": 0, "e": 1}]}]}, {})
 
 
+class ProfileTest(unittest.TestCase):
+    def test_cells_count_wide_as_two(self):
+        ja, en = srt.profile("ja"), srt.profile("en")
+        self.assertEqual(srt.cells("鏡じゃない。", ja), 12)
+        self.assertEqual(srt.cells("Duke 3Dの鏡", ja), 11)
+        self.assertEqual(srt.cells("鏡じゃない。", en), 6)
+        self.assertTrue(srt.fits("あ" * 16, ja))
+        self.assertFalse(srt.fits("あ" * 17, ja))
+
+    def test_ja_joins_without_spaces_breaks_between_tokens(self):
+        toks = ["デューク・ニューケム3Dの", "鏡は", "本物の", "鏡じゃない。", "壁に", "あいた", "ただの", "穴で、", "その", "向こうに",
+                "部屋が", "もう一つ", "描かれて", "いるだけだ。", "エンジンは", "同じ", "部屋を", "二度", "描いている。"]
+        cues = srt.cues({"lines": [ja_line("l1", toks)]}, {}, prof=srt.profile("ja"))
+        self.assertGreater(len(cues), 1)
+        self.assertEqual("".join("".join(c.lines) for c in cues), "".join(toks))
+        bounds = {sum(len(t) for t in toks[:k]) for k in range(len(toks) + 1)}
+        pos = 0
+        for c in cues:
+            self.assertLessEqual(len(c.lines), 2)
+            for x in c.lines:
+                self.assertTrue(srt.fits(x, srt.profile("ja")), x)
+                self.assertIn(pos, bounds)
+                pos += len(x)
+                self.assertIn(pos, bounds)
+
+    def test_ja_latin_space_inside_token_stripped_at_line_edge(self):
+        toks = ["あいうえおかきくけこ", "Duke ", "Nukem ", "さしすせそたちつてと。"]
+        cues = srt.cues({"lines": [ja_line("l1", toks)]}, {}, prof=srt.profile("ja"))
+        self.assertEqual([c.lines for c in cues], [["あいうえおかきくけこDuke", "Nukem さしすせそたちつてと。"]])
+
+    def test_ja_prefers_break_after_kuten(self):
+        toks = ["鏡じゃない。", "これは", "壁にあいた", "穴だ。"]
+        cues = srt.cues({"lines": [ja_line("l1", toks)]}, {}, prof=srt.profile("ja"))
+        self.assertEqual([c.lines for c in cues], [["鏡じゃない。", "これは壁にあいた穴だ。"]])
+
+    def test_ru_sentence_ends_inside_guillemets_and_dash_is_a_clause(self):
+        ru = srt.profile("ru")
+        text = "Кен Силверман сказал: «Это не зеркало.» Это просто дыра в стене."
+        self.assertEqual(srt.cues({"lines": [line("l1", text)]}, {}, prof=ru)[0].lines,
+                         ["Кен Силверман сказал: «Это не зеркало.»", "Это просто дыра в стене."])
+        self.assertNotEqual(srt.cues({"lines": [line("l1", text)]}, {})[0].lines[0][-1], "»")
+        text = "Зеркало в этой игре вовсе не зеркало — это дыра в стене за ним."
+        self.assertTrue(srt.cues({"lines": [line("l1", text)]}, {}, prof=ru)[0].lines[0].endswith("—"))
+        self.assertFalse(srt.cues({"lines": [line("l1", text)]}, {})[0].lines[0].endswith("—"))
+
+    def test_ar_question_and_comma_marks(self):
+        ar = srt.profile("ar")
+        self.assertTrue(re.search(ar.sentence, "اللعبة؟") and re.search(ar.comma, "لا،"))
+        text = "هل هذه مرآة حقيقية في اللعبة؟ لا، إنها مجرد فتحة في الجدار."
+        self.assertEqual(srt.cues({"lines": [line("l1", text)]}, {}, prof=ar)[0].lines[0], "هل هذه مرآة حقيقية في اللعبة؟")
+
+    def test_hi_danda_ends_sentence(self):
+        hi = srt.profile("hi")
+        text = "यह दर्पण असली नहीं है। यह दीवार में एक छेद है, बस इतना।"
+        self.assertEqual(srt.cues({"lines": [line("l1", text)]}, {}, prof=hi)[0].lines[0], "यह दर्पण असली नहीं है।")
+        self.assertNotEqual(srt.cues({"lines": [line("l1", text)]}, {})[0].lines[0], "यह दर्पण असली नहीं है।")
+
+    def test_unknown_language_uses_spaced_42(self):
+        self.assertEqual(srt.profile("xx"), srt.profile("ru"))
+        self.assertEqual((srt.profile("xx").joiner, srt.profile("xx").width, srt.profile("xx").wide), (" ", 42, False))
+
+    def test_ja_token_wider_than_line_is_an_error(self):
+        with self.assertRaises(srt.SrtError) as e:
+            srt.cues({"lines": [ja_line("l7", ["あ" * 17])]}, {}, prof=srt.profile("ja"))
+        self.assertIn("l7", str(e.exception))
+        self.assertIn("32 cells", str(e.exception))
+
+
+def display(lang="ru", lines=None):
+    return {"schema": "cf-display-clock/1", "language": lang, "source_clock": "dub/ru/vo-ru-on-en.json",
+            "master_clock": "plates/vo-en.json", "words_from": "test",
+            "lines": lines if lines is not None else [line("l1", "Привет, мир.")]}
+
+
+class DisplayClockTest(unittest.TestCase):
+    def test_display_problems_schema_language_text_and_times(self):
+        self.assertEqual(srt.display_problems(display(), "ru"), [])
+        no_schema = display()
+        del no_schema["schema"]
+        found = srt.display_problems(no_schema, "ru")
+        self.assertEqual(len(found), 1)
+        self.assertIn("cf-display-clock/1", found[0])
+        self.assertTrue(any("language" in p for p in srt.display_problems(display("uk"), "ru")))
+        bad_text = line("l2", "Привет, мир.")
+        bad_text["text"] = "Привет, мир!"
+        self.assertTrue(any("l2" in p for p in srt.display_problems(display(lines=[bad_text]), "ru")))
+        spaced = line("l3", "Привет,  мир.")
+        self.assertEqual(srt.display_problems(display(lines=[spaced]), "ru"), [])
+        back = line("l4", "Раз два три.")
+        back["words"][1]["s"] = back["words"][0]["s"] - 0.1
+        self.assertTrue(any("l4" in p for p in srt.display_problems(display(lines=[back]), "ru")))
+        inv = line("l5", "Раз два.")
+        inv["words"][0]["e"] = inv["words"][0]["s"] - 0.1
+        self.assertTrue(any("l5" in p for p in srt.display_problems(display(lines=[inv]), "ru")))
+        ja = ja_line("l6", ["鏡じゃない。", "Duke ", "Nukem"])
+        self.assertEqual(srt.display_problems(display("ja", [ja]), "ja"), [])
+        ja["text"] = "鏡じゃない。 Duke Nukem"
+        self.assertTrue(any("l6" in p for p in srt.display_problems(display("ja", [ja]), "ja")))
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -115,6 +224,38 @@ class CliTest(unittest.TestCase):
             self.assertEqual(main(["srt", str(self.v)]), 1)
         self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
         self.assertIn("l1", err.getvalue())
+
+    def _ru(self, clock):
+        (self.v / "dub" / "ru").mkdir(parents=True, exist_ok=True)
+        (self.v / "dub" / "ru" / "vo-ru.json").write_text(json.dumps(clock, ensure_ascii=False))
+
+    def test_cli_non_en_refuses_spoken_dub_clock(self):
+        self._ru({"language": "ru", "lines": [line("l1", "Зеркало в Duke Nukem три-дэ.")]})
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(main(["srt", str(self.v), "--lang", "ru", "--clock", "dub/ru/vo-ru.json"]), 1)
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+        self.assertIn("cf-display-clock/1", err.getvalue())
+        self.assertFalse((self.v / "subtitles" / "vid-ru.srt").exists())
+
+    def test_cli_non_en_uses_paths_vo_display(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(main(["srt", str(self.v), "--lang", "ru"]), 1)
+        self.assertIn("paths.vo_display.ru", err.getvalue())
+        self._ru(display(lines=[line("l1", "Зеркало в Duke Nukem 3D.")]))
+        (self.v / "video.json").write_text(json.dumps({"slug": "vid", "paths": {
+            "vo": {"en": "plates/vo-en.json"}, "vo_display": {"ru": "dub/ru/vo-ru.json"}}}))
+        self.assertEqual(main(["srt", str(self.v), "--lang", "ru"]), 0)
+        self.assertIn("Зеркало в Duke Nukem 3D.", (self.v / "subtitles" / "vid-ru.srt").read_text(encoding="utf-8"))
+
+    def test_cli_ja_writes_srt(self):
+        (self.v / "dub" / "ja").mkdir(parents=True)
+        (self.v / "dub" / "ja" / "vo-ja.json").write_text(json.dumps(
+            display("ja", [ja_line("l1", ["鏡じゃない。", "これは", "壁にあいた", "穴だ。"])]), ensure_ascii=False))
+        self.assertEqual(main(["srt", str(self.v), "--lang", "ja", "--clock", "dub/ja/vo-ja.json"]), 0)
+        body = (self.v / "subtitles" / "vid-ja.srt").read_text(encoding="utf-8")
+        self.assertTrue(body.endswith("鏡じゃない。\nこれは壁にあいた穴だ。\n"), body)
 
 
 if __name__ == "__main__":

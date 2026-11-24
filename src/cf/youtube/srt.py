@@ -1,24 +1,67 @@
-"""The EN SRT of a YouTube upload, built from the final clock's display words (``words[].w``, never ``say``).
+"""The SRT of one language of a YouTube upload, built from a clock's display words (``words[].w``, never ``say``).
 
-Each cue holds at most ``max_lines`` lines of ``width`` characters; cues break at sentence ends, then at clause
-punctuation, and run about ``soft_max_s`` at most. Every cue of a quote line starts with the speaker's name
-(``KEN SILVERMAN:``). A cue starts on its first word and ends ``tail_s`` after its last word, never later than
-``gap_s`` before the next cue. Rules from ``duke-bugs-long/audio/src/make_srt_v3.py``; ``docs/youtube.md``.
+The language's ``Profile`` sets the layout: how tokens join (``" "``, or ``""`` for Japanese), the line width in
+cells (a full-width character is 2 where ``wide``), and the punctuation that ends a sentence or a clause. Each cue
+holds at most ``max_lines`` lines; cues break only between tokens, at sentence ends, then at clause punctuation, and
+run about ``soft_max_s`` at most. Every cue of a quote line starts with the speaker's name (``KEN SILVERMAN:``). A cue
+starts on its first word and ends ``tail_s`` after its last word, never later than ``gap_s`` before the next cue.
+Other languages than EN take a display clock (``cf-display-clock/1``). Rules from
+``duke-bugs-long/audio/src/make_srt_v3.py``; ``docs/youtube.md``.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import pairwise
 
 INF = float("inf")
-WINDOW_WORDS = 30
-MIN_BODY = 32
+DISPLAY_SCHEMA = "cf-display-clock/1"
 
 
 class SrtError(ValueError):
     """A clock line the SRT cannot be built from (no words, a word wider than a line, no layout)."""
+
+
+@dataclass(frozen=True)
+class Profile:
+    joiner: str
+    width: int
+    wide: bool
+    sentence: str
+    clause: str
+    comma: str
+    min_body: int
+    window: int = 30
+    max_lines: int = 2
+
+
+_CLOSE = "[»\"”’)]*"
+SPACED = Profile(" ", 42, False, f"[.?!…]{_CLOSE}$", f"[,:;—–]{_CLOSE}$", f",{_CLOSE}$", 32)
+PROFILES = {
+    "en": Profile(" ", 42, False, r"[.?!]$", r"[,:;]$", r",$", 32),
+    "ja": Profile("", 32, True, r"[。！？!?…][」』）)]*$", r"[、，,：:；;]$", r"[、，,]$", 24, window=64),
+    "ko": Profile(" ", 32, True, r"[.?!…][\"”)]*$", r"[,:;]$", r",$", 24),
+    "ar": Profile(" ", 42, False, r"[.!?؟…]$", r"[،؛,:]$", r"[،,]$", 32),
+    "hi": Profile(" ", 42, False, r"[।॥.?!]$", r"[,;:]$", r",$", 32),
+}
+
+
+def profile(lang: str) -> Profile:
+    """The layout profile of a language; one not listed gets the spaced 42-character profile."""
+    return PROFILES.get(lang, SPACED)
+
+
+def cells(text: str, prof: Profile) -> int:
+    """The width of ``text``: its length, or with East Asian wide and full-width characters as 2 where ``wide``."""
+    if not prof.wide:
+        return len(text)
+    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
+
+
+def fits(line: str, prof: Profile) -> bool:
+    return cells(line, prof) <= prof.width
 
 
 @dataclass
@@ -34,38 +77,50 @@ def speaker_name(key: str, names: dict[str, str]) -> str:
     return (names.get(key) or key.replace("-", " ").upper()) + ":"
 
 
-def _layout(text: str, width: int, max_lines: int) -> list[str] | None:
-    if len(text) <= width:
+def _join(tokens: list[str], prof: Profile) -> str:
+    return prof.joiner.join(tokens).strip()
+
+
+def _tokens(words: list[dict], prefix: str | None, prof: Profile) -> list[str]:
+    ws = [w["w"] for w in words]
+    if prof.joiner:
+        return prof.joiner.join(([prefix] if prefix else []) + ws).split(prof.joiner)
+    return ([prefix + " "] if prefix else []) + ws
+
+
+def _layout(tokens: list[str], prof: Profile) -> list[str] | None:
+    text = _join(tokens, prof)
+    if fits(text, prof):
         return [text]
-    if max_lines < 2:
+    if prof.max_lines < 2:
         return None
-    ws, best = text.split(" "), None
-    for k in range(1, len(ws)):
-        a, b = " ".join(ws[:k]), " ".join(ws[k:])
-        if len(a) <= width and len(b) <= width:
-            sc = abs(len(a) - len(b)) - (14 if re.search(r"[.?!:;]$", a) else 10 if a.endswith(",") else 0)
+    best = None
+    for k in range(1, len(tokens)):
+        a, b = _join(tokens[:k], prof), _join(tokens[k:], prof)
+        if fits(a, prof) and fits(b, prof):
+            bonus = (10 if re.search(prof.comma, a) else
+                     14 if re.search(prof.sentence, a) or re.search(prof.clause, a) else 0)
+            sc = abs(cells(a, prof) - cells(b, prof)) - bonus
             if best is None or sc < best[0]:
                 best = (sc, [a, b])
     return best[1] if best else None
 
 
-def _chunks(words: list[dict], prefix: str | None, width: int, max_lines: int, soft_max_s: float):
+def _chunks(words: list[dict], prefix: str | None, prof: Profile, soft_max_s: float):
     n = len(words)
-
-    def text(i: int, j: int) -> str:
-        return (prefix + " " if prefix else "") + " ".join(w["w"] for w in words[i:j])
+    head = cells(prefix + " ", prof) if prefix else 0
 
     def cost(i: int, j: int) -> float:
-        t = text(i, j)
-        if _layout(t, width, max_lines) is None:
+        toks = _tokens(words[i:j], prefix, prof)
+        if _layout(toks, prof) is None:
             return INF
         c = 100.0
-        body = len(t) - (len(prefix) + 1 if prefix else 0)
-        if body < MIN_BODY and not (i == 0 and j == n):
-            c += 3 * (MIN_BODY - body)
+        body = cells(_join(toks, prof), prof) - head
+        if body < prof.min_body and not (i == 0 and j == n):
+            c += 3 * (prof.min_body - body)
         if j < n:
-            end = words[j - 1]["w"]
-            c += -20 if re.search(r"[.?!]$", end) else -10 if re.search(r"[,:;]$", end) else 15
+            end = words[j - 1]["w"].strip()
+            c += -20 if re.search(prof.sentence, end) else -10 if re.search(prof.clause, end) else 15
         d = words[j - 1]["e"] - words[i]["s"]
         if d > soft_max_s:
             c += 10 * (d - soft_max_s)
@@ -73,7 +128,7 @@ def _chunks(words: list[dict], prefix: str | None, width: int, max_lines: int, s
 
     best, back = [0.0] + [INF] * n, [0] * (n + 1)
     for j in range(1, n + 1):
-        for i in range(max(0, j - WINDOW_WORDS), j):
+        for i in range(max(0, j - prof.window), j):
             if best[i] < INF:
                 c = best[i] + cost(i, j)
                 if c < best[j]:
@@ -84,25 +139,27 @@ def _chunks(words: list[dict], prefix: str | None, width: int, max_lines: int, s
     while j > 0:
         cuts.append((back[j], j))
         j = back[j]
-    return [(words[i:j], _layout(text(i, j), width, max_lines)) for i, j in reversed(cuts)]
+    return [(words[i:j], _layout(_tokens(words[i:j], prefix, prof), prof)) for i, j in reversed(cuts)]
 
 
-def cues(clock: dict, names: dict[str, str], *, width: int = 42, max_lines: int = 2, tail_s: float = 0.35,
+def cues(clock: dict, names: dict[str, str], *, prof: Profile | None = None, tail_s: float = 0.35,
          gap_s: float = 0.05, soft_max_s: float = 7.0) -> list[Cue]:
-    """The cues of every clock line in order; raises ``SrtError`` naming the line it cannot lay out."""
+    """The cues of every clock line in order (``prof`` defaults to EN); raises ``SrtError`` naming the line."""
+    prof = prof or profile("en")
+    unit = "cells" if prof.wide else "characters"
     out: list[Cue] = []
     for ln in clock.get("lines") or []:
         lid = ln.get("id", "?")
         words = ln.get("words") or []
         if not words:
             raise SrtError(f"{lid}: no words in the clock line")
-        wide = next((w["w"] for w in words if len(w["w"]) > width), None)
+        wide = next((w["w"] for w in words if not fits(w["w"].strip(), prof)), None)
         if wide is not None:
-            raise SrtError(f"{lid}: word {wide!r} is longer than {width} characters")
+            raise SrtError(f"{lid}: word {wide!r} is wider than {prof.width} cells")
         prefix = speaker_name(ln.get("speaker", ""), names) if ln.get("quote") else None
-        chunks = _chunks(words, prefix, width, max_lines, soft_max_s)
+        chunks = _chunks(words, prefix, prof, soft_max_s)
         if chunks is None:
-            raise SrtError(f"{lid}: does not fit {max_lines} lines of {width} characters")
+            raise SrtError(f"{lid}: does not fit {prof.max_lines} lines of {prof.width} {unit}")
         for ws, lines in chunks:
             out.append(Cue(start=ws[0]["s"], end=ws[-1]["e"] + tail_s, lines=lines, line_id=lid))
     for a, b in pairwise(out):
@@ -110,6 +167,30 @@ def cues(clock: dict, names: dict[str, str], *, width: int = 42, max_lines: int 
     bad = next((c for c in out if c.end <= c.start), None)
     if bad is not None:
         raise SrtError(f"{bad.line_id}: cue at {bad.start:.3f} s has no room before the next cue")
+    return out
+
+
+def display_problems(clock: dict, lang: str) -> list[str]:
+    """Why ``clock`` is not a display clock of ``lang`` (``cf-display-clock/1``); [] when it is one."""
+    if clock.get("schema") != DISPLAY_SCHEMA:
+        return [f"not a display clock ({DISPLAY_SCHEMA}); a dub clock holds spoken words, see docs/youtube.md"]
+    out: list[str] = []
+    if clock.get("language") != lang:
+        out.append(f"language is {clock.get('language')!r}, not {lang!r}")
+    prof = profile(lang)
+    for ln in clock.get("lines") or []:
+        lid, words = ln.get("id", "?"), ln.get("words") or []
+        joined = prof.joiner.join(w["w"] for w in words)
+        text = ln.get("text", "")
+        if prof.joiner:
+            joined, text = " ".join(joined.split()), " ".join(text.split())
+        if joined != text:
+            out.append(f"{lid}: words[].w do not join back to the text")
+        for k, w in enumerate(words):
+            if w["s"] > w["e"]:
+                out.append(f"{lid}: word {k} ({w['w']!r}) ends before it starts")
+            if k and w["s"] < words[k - 1]["s"]:
+                out.append(f"{lid}: word {k} ({w['w']!r}) starts before the word before it")
     return out
 
 

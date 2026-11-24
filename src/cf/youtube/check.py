@@ -1,7 +1,8 @@
 """The read-only pre-upload check of a Video's ``publish.json`` against its files.
 
-Video: present; a long (chapters set) wider than tall, a Short vertical and at most ``SHORTS_MAX_S``. SRT: parses,
-cues ascend without overlap, at most 2 lines of 42 characters, ends by the video's end. Dubs: each as long as the video
+Video: present; a long (chapters set) wider than tall, a Short vertical and at most ``SHORTS_MAX_S``. SRT: each
+language's file parses, cues ascend without overlap, at most 2 lines of its profile's width (42 characters; 32 cells
+for ja and ko), ends by the video's end. Dubs: each as long as the video
 within one frame. Covers: JPEG, 1280×720 or 1080×1920, under 2 MB, at most 3 per language. Chapters and texts per
 language. ffprobe goes through ``cf.publish`` so tests can patch it.
 """
@@ -17,15 +18,16 @@ from cf.youtube import chapters, srt, texts
 from cf.youtube import spec as sp
 from cf.youtube.spec import Problem
 
-SRT_WIDTH, SRT_LINES = 42, 2
 COVER_SIZES = ((1280, 720), (1080, 1920))
 COVER_MAX_BYTES = 2_000_000
 COVERS_MAX = 3
 JPEG_MAGIC = b"\xff\xd8\xff"
 
 
-def _srt_problems(path: Path, end_s: float) -> list[Problem]:
-    where = f"srt {path.name}"
+def _srt_problems(path: Path, end_s: float, lang: str) -> list[Problem]:
+    where, prof = f"srt.{lang} {path.name}", srt.profile(lang)
+    limit = f"{prof.max_lines} lines of " + (f"{prof.width} cells (a full-width character is 2)" if prof.wide
+                                             else f"{prof.width} characters")
     try:
         cues = srt.parse(path.read_text(encoding="utf-8"))
     except (srt.SrtError, UnicodeDecodeError) as e:
@@ -34,8 +36,8 @@ def _srt_problems(path: Path, end_s: float) -> list[Problem]:
     for c in cues:
         if c.end <= c.start:
             out.append(Problem(where, f"cue {c.line_id} ends before it starts"))
-        if len(c.lines) > SRT_LINES or any(len(x) > SRT_WIDTH for x in c.lines):
-            out.append(Problem(where, f"cue {c.line_id} is over {SRT_LINES} lines of {SRT_WIDTH} characters"))
+        if len(c.lines) > prof.max_lines or not all(srt.fits(x, prof) for x in c.lines):
+            out.append(Problem(where, f"cue {c.line_id} is over {limit}"))
     for a, b in pairwise(cues):
         if b.start < a.end:
             out.append(Problem(where, f"cue {b.line_id} starts before cue {a.line_id} ends"))
@@ -86,12 +88,12 @@ def check(video_dir: Path, spec: dict) -> list[Problem]:
             out.append(Problem("video", f"{video.name} is a long (chapters set) and must be wider than tall"))
         if short and end_s > pub.SHORTS_MAX_S:
             out.append(Problem("video", f"{video.name} runs {end_s:.1f} s; a Short is at most {pub.SHORTS_MAX_S:g} s"))
-    if spec["srt"] is not False:
-        p = sp.resolve(video_dir, spec["srt"]["en"])
+    for lang in sp.srt_langs(spec):
+        p = sp.resolve(video_dir, spec["srt"][lang])
         if not p.is_file():
-            out.append(Problem("srt", f"{p} does not exist"))
+            out.append(Problem(f"srt.{lang}", f"{p} does not exist"))
         elif end_s is not None:
-            out.extend(_srt_problems(p, end_s))
+            out.extend(_srt_problems(p, end_s, lang))
     for lang, rel in sorted(spec["dubs"].items()):
         p = sp.resolve(video_dir, rel)
         if not p.is_file():

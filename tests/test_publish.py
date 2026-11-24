@@ -163,11 +163,14 @@ class YouTubeStageTest(unittest.TestCase):
         return pub.publish(self.v, self.root, platform="youtube", **kw)
 
     def test_long_layout_and_names(self):
+        (self.v / "subtitles" / "duke-ru.srt").write_text("1\n00:00:00,600 --> 00:00:02,000\nПривет.\n", encoding="utf-8")
+        self.spec["srt"]["ru"] = "subtitles/duke-ru.srt"
+        self._write()
         before = self._video_tree()
         staged = self.stage()
         folder = self.root / "YouTube" / "how-games-really-work" / NAME
         self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted([
-            f"{NAME}.mp4", f"{NAME} — субтитры EN.srt", f"{NAME} — дорожка DE.wav", f"{NAME} — дорожка RU.wav",
+            f"{NAME}.mp4", f"{NAME} — субтитры EN.srt", f"{NAME} — субтитры RU.srt", f"{NAME} — дорожка DE.wav", f"{NAME} — дорожка RU.wav",
             f"{NAME} — обложка a.jpg", f"{NAME} — обложка b.jpg", f"{NAME} — обложка c.jpg",
             f"{NAME} — текст EN.txt", f"{NAME} — текст RU.txt", f"{NAME} — текст DE.txt",
             f"{NAME} — как загрузить.txt"]))
@@ -181,6 +184,11 @@ class YouTubeStageTest(unittest.TestCase):
         howto = (folder / f"{NAME} — как загрузить.txt").read_text()
         for needle in (f"{NAME}.mp4", "субтитры EN.srt", "дорожка RU.wav", "обложка a.jpg", "End screen from 15:07"):
             self.assertIn(needle, howto)
+        self.assertIn(f"Субтитры — Studio → Субтитры → Добавить язык → язык → Загрузить файл (с таймкодами): "
+                      f"EN — {NAME} — субтитры EN.srt; RU — {NAME} — субтитры RU.srt.", howto)
+        self.assertIn("Без субтитров: DE.", howto)
+        self.assertEqual((folder / f"{NAME} — субтитры RU.srt").read_text(encoding="utf-8"),
+                         "1\n00:00:00,600 --> 00:00:02,000\nПривет.\n")
         self.assertEqual((folder / f"{NAME} — дорожка RU.wav").read_bytes(), b"ru")
         self.assertEqual(self._video_tree(), before)
 
@@ -197,6 +205,15 @@ class YouTubeStageTest(unittest.TestCase):
         self.assertFalse(any("субтитры" in p.name or "дорожка" in p.name for p in folder.iterdir()))
         self.assertTrue((folder / f"{NAME} — текст EN.txt").read_text().rstrip().endswith("#Duke #shorts"))
         self.assertIn("srt: false", (folder / f"{NAME} — как загрузить.txt").read_text())
+
+    def test_no_srt_row_when_waived(self):
+        self.spec["srt"] = False
+        self._write()
+        self.stage()
+        howto = (self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME} — как загрузить.txt").read_text()
+        self.assertNotIn("Субтитры —", howto)
+        self.assertNotIn("Без субтитров", howto)
+        self.assertIn("srt: false (без субтитров)", howto)
 
     def test_hardlink_same_inode_and_copy_flag(self):
         src = self.v / "renders" / "up.mp4"
