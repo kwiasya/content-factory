@@ -106,7 +106,6 @@ def test_a_two_shot_frames_both_heads_from_the_side_they_face_else_from_the_room
     assert plan["location"][1] > 0.5
 
 
-
 @pytest.mark.parametrize("aspect", [1080 / 1290, 16 / 9])
 def test_a_two_shot_with_frame_fits_the_heads_of_the_framed_cast(aspect):
     from cf.rbx.blender.shots import plan_camera

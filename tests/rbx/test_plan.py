@@ -182,7 +182,6 @@ def test_a_wide_fits_props_the_cast_holds_wears_or_carries_and_props_on_a_path_n
     assert plan.wide_props(shot) == {"dualsense", "transmitter", "toy", "cup"}
 
 
-
 def test_a_framed_wide_fits_only_props_the_framed_cast_holds_wears_or_carries():
     shot = {"frame": ["dad"], "props": [
         {"id": "dualsense", "held_by": "big_bro", "hand": "both"},

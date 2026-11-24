@@ -863,6 +863,10 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
     if "frame" in shot:
         if cam not in FRAMED_CAMERAS:
             c.bad(where, f"frame is only for camera {' or '.join(FRAMED_CAMERAS)}")
+        elif override:
+            c.bad(where, "frame does nothing with camera_override")
+        elif cam == "wide" and "subject" in shot:
+            c.bad(where, "frame needs a wide without a subject")
         named = set()
         for handle in c.lst(shot, "frame", where, nonempty=True):
             if not isinstance(handle, str) or handle not in s.cast:

@@ -1148,7 +1148,6 @@ def test_a_medium_frames_its_subject_and_a_two_shot_its_subject_with_a_partner(l
     has(long_doc, "s005", "partner is only for camera two_shot")
 
 
-
 def test_a_wide_or_two_shot_frames_only_the_cast_members_it_lists(long_doc):
     wide, close = long_doc["shots"][2], long_doc["shots"][4]
     handles = [entry.get("id", entry["role"]) for entry in wide["cast"]]
@@ -1167,6 +1166,19 @@ def test_a_wide_or_two_shot_frames_only_the_cast_members_it_lists(long_doc):
     close["camera"] = "face_xcu"
     close.pop("partner")
     has(long_doc, "s005", "frame is only for camera wide or two_shot")
+
+
+def test_a_frame_that_would_do_nothing_is_a_problem(long_doc):
+    wide, close = long_doc["shots"][2], long_doc["shots"][4]
+    handles = [entry.get("id", entry["role"]) for entry in wide["cast"]]
+    wide.update(frame=handles[:1], subject=handles[0])
+    has(long_doc, "s003", "frame needs a wide without a subject")
+    wide.pop("subject")
+    wide["camera_override"] = {"pos": [0, 0, 1.5], "rot": [90, 0, 0], "lens": 24}
+    has(long_doc, "s003", "frame does nothing with camera_override")
+    close.update(camera="two_shot", subject=handles[0], partner=handles[1], frame=handles,
+                 camera_override={"pos": [0, 0, 1.5], "rot": [90, 0, 0], "lens": 24})
+    has(long_doc, "s005", "frame does nothing with camera_override")
 
 
 def _library(**clips):

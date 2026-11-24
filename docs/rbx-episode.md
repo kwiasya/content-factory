@@ -142,7 +142,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `camera` | yes | a camera preset (below); `medium` and `two_shot` are `/2` only (`SHOT_CAMERAS`) |
 | `camera_move` | no | `drift`, `push` or `none` (`CAMERA_MOVES`): how the camera moves over the shot. `drift` closes to a lens of ×1.05 while it pans within that margin, so it never shows more than frame 0 does; `push` closes the lens slowly over the shot. When it is left out, a `wide` drifts and every other camera stays still |
 | `partner` | `two_shot`, unless `camera_override` | handle of the second cast member a `two_shot` frames; it must differ from `subject`, and it is used only with `two_shot` |
-| `frame` | no, `/2` | for `wide` and `two_shot` only: a non-empty list of cast handles, each once, that the camera fits (Framing a part of the cast, below) |
+| `frame` | no, `/2` | for `wide` (without a `subject`) and `two_shot` only, never with `camera_override`: a non-empty list of cast handles, each once, that the camera fits (Framing a part of the cast, below) |
 | `subject` | `face_xcu`, `ots`, `pov_hands`, `medium`, `two_shot`, unless `camera_override` | handle of the cast member the preset frames; allowed on every preset |
 | `over` | `ots`, unless `camera_override` | handle of the cast member whose shoulder is in the foreground; it must differ from `subject`, and `over` is used only with `ots` |
 | `door` | `doorway`, unless `camera_override` | the door object the preset frames (`DOORS`); used only with `doorway` |

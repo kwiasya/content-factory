@@ -439,7 +439,6 @@ def test_an_exit_without_an_aperture_frames_the_mark_and_the_door_pivot():
     assert exit_points(_exit_shot("rug"), EXIT_ROOM) == []
 
 
-
 def test_an_exit_wide_with_frame_keeps_only_the_framed_cast_exits():
     from cf.rbx.blender.shots import exit_points
 

@@ -12,7 +12,6 @@ from cf.rbx.blender.look import (LOOK_PATH, face_fill_share, fill_power, hex_rgb
 from cf.rbx.blender.props import HAND_BONES, prop_anchor, prop_states, room_anchors, state_at
 from cf.rbx.blender.render import frame_path, render_frames, render_shot
 from cf.rbx.blender.shots import (
-    framed_cast,
     CAMERA_FRAMING,
     OTS_CLEARANCE_M,
     OTS_OFFSET,
@@ -25,6 +24,7 @@ from cf.rbx.blender.shots import (
     wide_candidates,
     wide_spread,
     frame_wide,
+    framed_cast,
     plan_camera,
     wide_framing,
 )
@@ -361,7 +361,6 @@ def test_wide_never_rises_above_the_room_camera_for_a_spread_cast():
     cast = _body(-2.6, 2.0) + _body(2.6, 2.0)
     plan = wide_framing(_ROOM_WIDE, cast, _ASPECT)
     assert plan["location"][2] <= _ROOM_WIDE["location"][2] + 1e-9
-
 
 
 _FRAMED_SHOT = {"camera": "wide", "cast": [{"role": "big_bro"}, {"role": "lil_bro"}, {"role": "dad", "id": "dad"}]}
