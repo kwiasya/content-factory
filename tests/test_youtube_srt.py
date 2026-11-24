@@ -138,6 +138,13 @@ class ProfileTest(unittest.TestCase):
         self.assertTrue(srt.cues({"lines": [line("l1", text)]}, {}, prof=ru)[0].lines[0].endswith("—"))
         self.assertFalse(srt.cues({"lines": [line("l1", text)]}, {})[0].lines[0].endswith("—"))
 
+    def test_de_sentence_ends_inside_german_quotes(self):
+        de = srt.profile("de")
+        self.assertTrue(re.search(de.sentence, "Wände.“") and re.search(de.sentence, "ab.‘"))
+        text = "Er sagte: „Es gibt hier keine Wände.“ Danach war es einfach ein Loch."
+        self.assertEqual(srt.cues({"lines": [line("l1", text)]}, {}, prof=de)[0].lines,
+                         ["Er sagte: „Es gibt hier keine Wände.“", "Danach war es einfach ein Loch."])
+
     def test_ar_question_and_comma_marks(self):
         ar = srt.profile("ar")
         self.assertTrue(re.search(ar.sentence, "اللعبة؟") and re.search(ar.comma, "لا،"))
@@ -191,6 +198,13 @@ class DisplayClockTest(unittest.TestCase):
         self.assertEqual(srt.display_problems(display("ja", [ja]), "ja"), [])
         ja["text"] = "鏡じゃない。 Duke Nukem"
         self.assertTrue(any("l6" in p for p in srt.display_problems(display("ja", [ja]), "ja")))
+
+    def test_display_word_missing_a_field_is_a_problem(self):
+        for key in ("w", "s", "e"):
+            ln = line("l7", "Раз два.")
+            del ln["words"][1][key]
+            found = srt.display_problems(display(lines=[ln]), "ru")
+            self.assertTrue(any("l7" in p and repr(key) in p for p in found), found)
 
 
 class CliTest(unittest.TestCase):
@@ -248,6 +262,46 @@ class CliTest(unittest.TestCase):
             "vo": {"en": "plates/vo-en.json"}, "vo_display": {"ru": "dub/ru/vo-ru.json"}}}))
         self.assertEqual(main(["srt", str(self.v), "--lang", "ru"]), 0)
         self.assertIn("Зеркало в Duke Nukem 3D.", (self.v / "subtitles" / "vid-ru.srt").read_text(encoding="utf-8"))
+
+    def test_cli_non_en_takes_speaker_and_quote_from_master(self):
+        (self.v / "plates" / "vo-en.json").write_text(json.dumps({"lines": [
+            line("l1", "Hello there."), line("l2", "It is a hole.", 2.0, speaker="ken", quote=True)]}))
+        (self.v / "publish.json").write_text(json.dumps({"srt": {"en": "subtitles/vid-en.srt",
+                                                                  "names": {"ken": "KEN SILVERMAN"}}}))
+        bare = line("l2", "Это дыра.", 2.0)
+        del bare["speaker"]
+        self._ru(display(lines=[line("l1", "Привет.", quote=True), bare]))
+        self.assertEqual(main(["srt", str(self.v), "--lang", "ru", "--clock", "dub/ru/vo-ru.json"]), 0)
+        body = (self.v / "subtitles" / "vid-ru.srt").read_text(encoding="utf-8")
+        self.assertIn("\nПривет.\n", body)
+        self.assertIn("KEN SILVERMAN: Это дыра.", body)
+
+    def test_cli_non_en_master_from_video_json_when_display_names_none(self):
+        (self.v / "plates" / "vo-en.json").write_text(json.dumps({"lines": [
+            line("l1", "It is a hole.", speaker="ken", quote=True)]}))
+        clock = display(lines=[line("l1", "Это дыра.")])
+        del clock["master_clock"]
+        self._ru(clock)
+        self.assertEqual(main(["srt", str(self.v), "--lang", "ru", "--clock", "dub/ru/vo-ru.json"]), 0)
+        self.assertIn("KEN: Это дыра.", (self.v / "subtitles" / "vid-ru.srt").read_text(encoding="utf-8"))
+
+    def test_cli_non_en_without_master_clock_fails(self):
+        (self.v / "plates" / "vo-en.json").unlink()
+        self._ru(display(lines=[line("l1", "Это дыра.")]))
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(main(["srt", str(self.v), "--lang", "ru", "--clock", "dub/ru/vo-ru.json"]), 1)
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+        self.assertIn("master clock", err.getvalue())
+        self.assertFalse((self.v / "subtitles" / "vid-ru.srt").exists())
+
+    def test_cli_non_en_line_missing_from_master_fails(self):
+        self._ru(display(lines=[line("l9", "Это дыра.")]))
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(main(["srt", str(self.v), "--lang", "ru", "--clock", "dub/ru/vo-ru.json"]), 1)
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+        self.assertIn("l9", err.getvalue())
 
     def test_cli_ja_writes_srt(self):
         (self.v / "dub" / "ja").mkdir(parents=True)

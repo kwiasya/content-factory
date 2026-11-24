@@ -58,7 +58,7 @@ Layout profile per language (`srt.profile`):
 | Language | Tokens join with | Line width | Sentence ends | Clause marks (comma) | Tiny cue below |
 |---|---|---|---|---|---|
 | en | space | 42 characters | `.?!` | `,:;` (`,`) | 32 |
-| ru, uk, de, es, pt, fr, it, tr, pl, any other | space | 42 characters | `.?!…`, also before closing `»"”’)` | `,:;—–`, also before a closing mark (`,`) | 32 |
+| ru, uk, de, es, pt, fr, it, tr, pl, any other | space | 42 characters | `.?!…`, also before closing `»"”’“‘)` (de closes with `“ ‘`) | `,:;—–`, also before a closing mark (`,`) | 32 |
 | ja | nothing | 32 cells, a full-width character is 2 | `。！？!?…`, also before `」』）)` | `、，,：:；;` (`、，,`) | 24 cells |
 | ko | space | 32 cells, a full-width character is 2 | `.?!…`, also before `"”)` | `,:;` (`,`) | 24 cells |
 | ar | space | 42 characters | `.!?؟…` | `،؛,:` (`،,`) | 32 |
@@ -77,12 +77,12 @@ The written subtitle words of one Dub language on the master clock, at `dub/<lan
             "words": [{"w": "Зеркало", "s": 0.789, "e": 1.269}, {"w": "в", "s": 1.349, "e": 1.389}, …]}]}
 ```
 
-- Lines in master-clock order, with the same ids as the dub clock. `speaker` and `quote` come from the EN master clock line with the same id.
+- Lines in master-clock order, with the same ids as the dub clock. `cf.youtube srt` takes each line's `speaker` and `quote` from the EN master clock line with the same id (the clock at `master_clock`, else `video.json paths.vo.en`, relative to the Video); the display clock may carry them, but the master wins. It refuses the clock (one line, exit 1) when the master clock file is missing or lacks a line id.
 - `text` is the written form: `written-<lang>.json[id]` where it exists, else the dub text with the TTS respellings undone (digits, names as written, no U+0301 stress marks, typographic quotes kept).
-- `words[].w` are written tokens. Where tokens join with a space, no token holds whitespace and the tokens joined with one space equal `text` with its whitespace collapsed. In ja, the tokens joined with nothing equal `text`; a space between Latin words sits at the end of a token; tokens are phrase-sized (a bunsetsu with its particle and punctuation), at most 8 full-width characters.
+- `words[].w` are written tokens. Where tokens join with a space, no token holds whitespace and the tokens joined with one space equal `text` with its whitespace collapsed. In fr, a mark French typography spaces off (`?`, `!`, `:`, `;`, `»`, `«`) may be a token of its own, as the text has it (`Pourquoi ?`); a standalone `?` or `!` still ends a sentence and `:` or `;` is still a clause mark, a standalone `»` is neither. In ja, the tokens joined with nothing equal `text`; a space between Latin words sits at the end of a token; tokens are phrase-sized (a bunsetsu with its particle and punctuation), at most 8 full-width characters.
 - No token is wider than a line. Punctuation sticks to the token next to it; a standalone `—` or `«…»` token is allowed and takes the time of the token before it.
 - Times are seconds on the master clock as placed in the Dub mix (the timebase of `vo-<lang>-on-en.json`): `s ≤ e`, `s` never decreasing within a line, the first `s` is the line's `placed_first_word`, the last `e` its `placed_last_word_end`. A written token that stands for several spoken ones spans the first one's `s` to the last one's `e`. For ja, ko, hi and ar, align by characters, then group into tokens; `words_from` records how the words were made.
-- `cf.youtube srt --lang <l>` refuses the clock (one line, exit 1) when `schema` is not `cf-display-clock/1`, `language` is not `<l>`, a line's tokens do not join back to its `text`, or a time runs backwards.
+- `cf.youtube srt --lang <l>` refuses the clock (one line, exit 1) when `schema` is not `cf-display-clock/1`, `language` is not `<l>`, a word lacks `w`, `s` or `e`, a line's tokens do not join back to its `text`, or a time runs backwards.
 
 ## Chapters
 
@@ -135,7 +135,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 ```
 <root>/YouTube/<channel>/<folder>/          <folder> = <name>; a Short: <name> (shorts)
     <name>.mp4                              a Short: <name> (shorts).mp4
-    <name> — субтитры EN.srt                unless srt is false; then one per srt language (субтитры RU.srt, …)
+    <name> — субтитры EN.srt                one per language in srt (EN, then RU, …); none when srt is false
     <name> — дорожка RU.wav                 one per Dub language
     <name> — обложка a.jpg                  a, b, c; a per-language Cover adds " DE"
     <name> — текст EN.txt                   one per language: Язык, Название, Описание with chapters, hashtags

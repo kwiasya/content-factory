@@ -38,7 +38,7 @@ a Short.
 ``publish.json`` (``docs/youtube.md``), after ``cf.youtube check`` finds no problem:
 
     YouTube/<channel>/<name>/   <name>.mp4                      the upload (a Short: <name> (shorts).mp4)
-                                <name> — субтитры EN.srt        unless srt is false; then one per srt language
+                                <name> — субтитры EN.srt        one per language in srt (EN, RU, …); none when srt is false
                                 <name> — дорожка RU.wav         one per dub language
                                 <name> — обложка a.jpg          a, b, c (a per-language cover adds " DE")
                                 <name> — текст EN.txt           one per language: title, description, hashtags

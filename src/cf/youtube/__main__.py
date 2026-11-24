@@ -51,7 +51,15 @@ def cmd_srt(a: argparse.Namespace) -> int:
         if found:
             print(f"{rel}: " + "; ".join(found), file=sys.stderr)
             return 1
+        master_rel = clock.get("master_clock") or (paths.get("vo") or {}).get("en")
+        if not master_rel or not (video_dir / master_rel).is_file():
+            print(f"{rel}: no master clock (master_clock {clock.get('master_clock')!r}, "
+                  f"paths.vo.en {(paths.get('vo') or {}).get('en')!r}); speaker and quote come from it",
+                  file=sys.stderr)
+            return 1
     try:
+        if a.lang != "en":
+            clock = srt.with_master(clock, json.loads((video_dir / master_rel).read_text()))
         cues = srt.cues(clock, names, prof=srt.profile(a.lang))
     except srt.SrtError as e:
         print(e, file=sys.stderr)

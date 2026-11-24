@@ -37,7 +37,7 @@ class Profile:
     max_lines: int = 2
 
 
-_CLOSE = "[»\"”’)]*"
+_CLOSE = "[»\"”’“‘)]*"
 SPACED = Profile(" ", 42, False, f"[.?!…]{_CLOSE}$", f"[,:;—–]{_CLOSE}$", f",{_CLOSE}$", 32)
 PROFILES = {
     "en": Profile(" ", 42, False, r"[.?!]$", r"[,:;]$", r",$", 32),
@@ -180,6 +180,11 @@ def display_problems(clock: dict, lang: str) -> list[str]:
     prof = profile(lang)
     for ln in clock.get("lines") or []:
         lid, words = ln.get("id", "?"), ln.get("words") or []
+        torn = [f"{lid}: word {k} has no {', '.join(repr(f) for f in 'wse' if f not in w)}"
+                for k, w in enumerate(words) if not all(f in w for f in "wse")]
+        if torn:
+            out.extend(torn)
+            continue
         joined = prof.joiner.join(w["w"] for w in words)
         text = ln.get("text", "")
         if prof.joiner:
@@ -192,6 +197,19 @@ def display_problems(clock: dict, lang: str) -> list[str]:
             if k and w["s"] < words[k - 1]["s"]:
                 out.append(f"{lid}: word {k} ({w['w']!r}) starts before the word before it")
     return out
+
+
+def with_master(clock: dict, master: dict) -> dict:
+    """``clock`` with each line's ``speaker`` and ``quote`` taken from the ``master`` line of the same id."""
+    by_id = {ln.get("id"): ln for ln in master.get("lines") or []}
+    missing = [ln.get("id", "?") for ln in clock.get("lines") or [] if ln.get("id") not in by_id]
+    if missing:
+        raise SrtError(f"not in the master clock: {', '.join(missing)}")
+    lines = []
+    for ln in clock.get("lines") or []:
+        m = by_id[ln["id"]]
+        lines.append({**ln, "speaker": m.get("speaker", ""), "quote": bool(m.get("quote"))})
+    return {**clock, "lines": lines}
 
 
 def timestamp(t: float) -> str:
