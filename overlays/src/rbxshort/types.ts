@@ -12,6 +12,7 @@ export type Insert = FrameRange & (
 
 export type RbxShortProps = {
   title: string;
+  layout?: "letterbox" | "full";
   frames: string[];
   fps: 30 | 60;
   inserts: Insert[];

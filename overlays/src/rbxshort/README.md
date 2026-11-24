@@ -19,6 +19,7 @@ node overlays/rbxshort.mjs studio --props /path/to/props.json
 ```json
 {
   "title": "POV: lil bro hides the last burger from big bro 💀",
+  "layout": "full",
   "frames": "frames",
   "fps": 30,
   "inserts": [
@@ -31,10 +32,12 @@ node overlays/rbxshort.mjs studio --props /path/to/props.json
 }
 ```
 
-- Paths resolve relative to the JSON file. The sequence is one directory of numbered PNGs with a shared prefix and consecutive numbers. The first file in numeric order is episode frame 0. Blender's window is 1080×1290. Other input sizes scale to fill it, preserving aspect.
+- `layout` is `full` (the Format default) or `letterbox`; props without it render as `letterbox`, so older props re-render unchanged. `full` fills the 1080×1920 canvas with the PNGs (`style.json` `layout_full`) and draws the title over the picture in `layout_full.title_box` (`title_full`). `letterbox` draws the PNGs in the 1080×1290 window between black bands with the title on the top band (`layout`, `title`).
+- Paths resolve relative to the JSON file. The sequence is one directory of numbered PNGs with a shared prefix and consecutive numbers. The first file in numeric order is episode frame 0. Input sizes other than the layout's picture scale to fill it, preserving aspect.
 - Use 30 or 60 fps: pass the episode's own fps, which wins over `style.json` `canvas.fps` (that value is only the Studio default). For an insert from `episode.json`, add the lengths of all preceding shots to its shot-local `at`. An insert covers `[at, at + frames)`. Later entries paint over earlier ones when spans overlap.
+- Inserts cover the picture (the window in letterbox, the whole canvas in full). In full, the phone and the time card centre on `layout_full.frame_window`, the phone shrinks to `insert_full.phone_shrink` when its top would come within `insert_full.title_gap_px` of the title box, and the clouds span the full height.
 - The phone accepts optional text and an optional local image. Shatter freezes the plate at `at` and breaks that image into shards. For the cloud wipe, cut the PNG sequence to the new time of day at `at + floor(frames / 2)`. Clouds cover the window on that frame.
-- The title wraps to at most two rows and shrinks to fit the band width (`style.json` `title`). The font cache lives at `${CF_LOCAL_ROOT:-~/Movies/content-factory}/channels/roblox-family/assembler/fonts`. On the first run the CLI fetches the pinned OFL fonts listed in `font-sources.json` (variable Noto Sans from google/fonts, full Noto Color Emoji v2.047) and checks each against its sha256; a cached file that does not match stops the run. [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) · [Noto Color Emoji](https://github.com/googlefonts/noto-emoji)
+- The title wraps to at most two rows and shrinks to fit the title box width (`title_full`) or, in letterbox, the band width (`title`). The font cache lives at `${CF_LOCAL_ROOT:-~/Movies/content-factory}/channels/roblox-family/assembler/fonts`. On the first run the CLI fetches the pinned OFL fonts listed in `font-sources.json` (variable Noto Sans from google/fonts, full Noto Color Emoji v2.047) and checks each against its sha256; a cached file that does not match stops the run. [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic) · [Noto Color Emoji](https://github.com/googlefonts/noto-emoji)
 - Colours, sizes and font files come from `formats/roblox-family/style.json`; no hex literal in this folder (`tokens.test.ts`).
 - Each command bundles once into its temporary work folder, which is removed when it ends.
 

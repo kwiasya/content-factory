@@ -34,7 +34,7 @@ One set, `house`, with rooms `living_room`, `kitchen`, `bedroom`, `bathroom`, `h
 
 ## Look
 
-Roblox's own renderer, made a little punchier: saturated colour, a flat key and a soft fill with no deep shadows, bloom on highlights (compositor Glare), no depth of field, no motion blur. Each shot is lit `day` (default) or `night`. Values: `look.json`. The picture is rendered at the picture window size and composited into the 1080×1920 frame.
+Roblox's own renderer, made a little punchier: saturated colour, a flat key and a soft fill with no deep shadows, bloom on highlights (compositor Glare), no depth of field, no motion blur. Each shot is lit `day` (default) or `night`. Values: `look.json`. Blender renders the whole 1080×1920 frame (`style.json` `layout_full.picture`): the old 1080×1290 view is the frame window inside it (`layout_full.frame_window`, x 0, y 480), and the room above and below it is more wall, ceiling and floor.
 
 ## Faces
 
@@ -42,11 +42,14 @@ Faces are decals from our own meme-style library: 512×512 transparent PNG, one 
 
 ## Title and layout
 
-Letterbox layout (`style.json` `layout`): a black band on top holds the title, the picture window sits below it, and a black band under the window holds the watermark slot.
+Full layout (`style.json` `layout_full`), the default: the picture fills the 1080×1920 frame, the title sits over it, and no band is drawn. Props carry `"layout": "full"`.
 
-- Title: one line of copy that opens with "POV: " or "When " and ends with 💀 or 😭, e.g. "POV: lil bro hides the last burger from big bro 💀". Bold sans, white with a dark outline, centred in the band, wrapped to at most two rows (`style.json` `title`). Emoji from Noto Color Emoji. It is on screen from frame 0 to the last frame and never moves.
-- Picture window: 1080×1290, centred (`style.json` `layout.picture`); nothing from the scene draws outside it.
-- Watermark slot: in the bottom band, empty until the author asks for a watermark (`style.json` `watermark`).
+- Title: one line of copy that opens with "POV: " or "When " and ends with 💀 or 😭, e.g. "POV: lil bro hides the last burger from big bro 💀". Mashles27 style: bold sans, white with a 6 px black outline and a soft shadow, top-centred in the title box just under the Shorts top bar (`layout_full.title_box`, x 162–918, y 300–476), wrapped to at most two rows at 72 px, shrunk to no less than 56 px (`style.json` `title_full`). Emoji from Noto Color Emoji. It is on screen from frame 0 to the last frame, over the picture and the inserts, and never moves.
+- Safe zone (`style.json` `safe_zone`): text stays inside x 162–918, y 288–1248; faces inside x 60–940, y 220–1490; keep clear of the top 288 px, the bottom 672 px, 130 px at each side and the right rail (230 px wide from y 1150).
+- Frame window: 1080×1290 at y 480 (`layout_full.frame_window`). Framing keeps the action in it; inserts centre their content on it.
+- Watermark slot: inside the text-safe box (`style.json` `watermark.full_center`), empty until the author asks for a watermark.
+
+Superseded: the letterbox layout (`style.json` `layout` and `title`): a black band on top held the title, the 1080×1290 picture window sat below it and a black band under the window held the watermark slot. On a phone the Shorts UI covered that title. Props without `layout` still render as letterbox, so older Videos re-render unchanged; the long reads `layout` too.
 
 ## Shot grammar
 
@@ -54,7 +57,7 @@ Letterbox layout (`style.json` `layout`): a black band on top holds the title, t
 - Enter on action, cut on the last key pose: a one-shot settles back to its idle, never freezes, and a shot of 45 frames or more carries two actions, a path or an impulse.
 - Frame 0 of the Video is a `face_xcu` already in motion.
 - Cut on action or on reaction. A face change lands on the cut or on the hit inside the shot.
-- 2D inserts cover the picture window only: `phone_screen` (a phone UI), `shatter_card` (the frame freezes and shatters), `day_night` (clouds wipe to the other time of day), `time_card` ("5 minutes later").
+- 2D inserts cover the whole picture under the title and centre their content on the frame window: `phone_screen` (a phone UI; its top stays at least 16 px below the title box, else it shrinks to 0.9, `style.json` `insert_full`), `shatter_card` (the frame freezes and shatters), `day_night` (clouds wipe to the other time of day across the full height), `time_card` ("5 minutes later").
 
 ## Sound recipe
 
@@ -92,8 +95,8 @@ A finished Video passes all of these:
 
 - `python -m cf.rbx validate` reports no problems and no warnings.
 - Length 38–45 s at 1080×1920; median shot 1.2–1.8 s; frame 0 a `face_xcu` in motion.
-- Title on every frame, at most two rows, inside the top band; no other text except time cards and phone screens.
-- No scene pixel outside the picture window; the watermark slot is empty.
+- Title on every frame, at most two rows, inside the title box; no other text except time cards and phone screens.
+- Faces and action inside the safe zone; the watermark slot is empty.
 - Every shot has at most 3 camera impulses, at least 8 frames apart.
 - Loudness −14 LUFS ±1, true peak ≤ −1 dBTP; a hit at least every 1.5 s and a bed change at least every 4 s.
 - The loop seam passes (Loop): SSIM at the seam, no face switch in the last 12 frames, `"loop": true` with the bed wrapping and no hit on frame 0; `seam-test.mp4` and `loop3.mp4` exist.

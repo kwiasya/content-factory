@@ -34,11 +34,12 @@ export function filePath(directory, input, label) {
 
 export function readInputs(data, directory, insertKinds) {
   if (!isObject(data)) throw new Error("Props must be an object");
-  const { title, fps, frames: framesDir, inserts, audio } = data;
+  const { title, fps, frames: framesDir, inserts, audio, layout = "letterbox" } = data;
   if (!isText(title) || /[\r\n\u2028\u2029]/u.test(title)) throw new Error("title must be non-empty and on one line");
   if (fps !== 30 && fps !== 60) throw new Error("fps must be 30 or 60");
   if (!isText(framesDir)) throw new Error("frames must name the PNG sequence directory");
   if (!Array.isArray(inserts)) throw new Error("inserts must be an array");
+  if (layout !== "letterbox" && layout !== "full") throw new Error("layout must be letterbox or full");
 
   const frames = listFrames(resolve(directory, framesDir));
   const resolvedInserts = inserts.map((insert, index) => {
@@ -62,6 +63,7 @@ export function readInputs(data, directory, insertKinds) {
   return {
     title,
     fps,
+    layout,
     frames,
     inserts: resolvedInserts,
     audio: audio == null ? null : filePath(directory, audio, "audio"),

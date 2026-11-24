@@ -74,7 +74,7 @@ function stageProps(inputs, work, studio) {
     : insert);
   const audio = studio && inputs.audio ? stageFile(inputs.audio, publicDir, "audio/mix.wav") : null;
   const propsPath = join(work, "props.json");
-  writeFileSync(propsPath, JSON.stringify({ title: inputs.title, fps: inputs.fps, frames, inserts, audio, localFonts: true }));
+  writeFileSync(propsPath, JSON.stringify({ title: inputs.title, fps: inputs.fps, layout: inputs.layout, frames, inserts, audio, localFonts: true }));
   return { publicDir, flags: [`--props=${propsPath}`, config] };
 }
 

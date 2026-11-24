@@ -35,3 +35,12 @@ test("validates half-open episode ranges and resolves optional phone media", (t)
   assert.throws(() => readInputs({ ...props, inserts: [{ ...insert, at: 2 }] }, dir, ["phone_screen"]), /within 0\.\.2/);
   assert.throws(() => readInputs(props, dir, ["time_card"]), /must be one of time_card/);
 });
+
+test("reads the layout and treats old props without one as letterbox", (t) => {
+  const dir = fixture(t, ["1.png"]);
+  const props = { title: "When Mom finds out 😭", frames: "frames", fps: 30, audio: null, inserts: [] };
+  assert.equal(readInputs(props, dir, []).layout, "letterbox");
+  assert.equal(readInputs({ ...props, layout: "full" }, dir, []).layout, "full");
+  assert.equal(readInputs({ ...props, layout: "letterbox" }, dir, []).layout, "letterbox");
+  assert.throws(() => readInputs({ ...props, layout: "wide" }, dir, []), /layout must be letterbox or full/);
+});

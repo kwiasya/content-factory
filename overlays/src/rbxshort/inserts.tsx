@@ -1,19 +1,37 @@
 import { useId } from "react";
+import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, random, staticFile } from "remotion";
 import style from "../../../formats/roblox-family/style.json";
 import { fontStack } from "./fonts";
+import { PHONE } from "./layout";
+import type { Box } from "./layout";
 import type { Insert } from "./types";
 
 const { color } = style;
 
 type PhoneInsert = Extract<Insert, { type: "phone_screen" }>;
 
-export const PhoneScreen = ({ text, image, fill = false }: PhoneInsert & { fill?: boolean }) => {
+const InBox = ({ box, children }: { box?: Box; children: ReactNode }) => box ? (
+  <div style={{
+    position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h,
+    display: "flex", alignItems: "center", justifyContent: "center",
+  }}>
+    {children}
+  </div>
+) : children;
+
+export const PhoneScreen = ({ text, image, fill = false, box, scale }: PhoneInsert & {
+  fill?: boolean;
+  box?: Box;
+  scale?: number;
+}) => {
   const imageHeight = text ? 580 : 790;
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", background: color.phone_backdrop }}>
+      <InBox box={box}>
       <div style={{
-        position: "relative", width: 668, height: 1170, padding: 18, boxSizing: "border-box",
+        position: "relative", width: PHONE.w, height: PHONE.h, padding: 18, boxSizing: "border-box", flexShrink: 0,
+        ...(scale === undefined || scale === 1 ? {} : { scale: String(scale) }),
         background: color.phone_body, border: `5px solid ${color.phone_rim}`, borderRadius: 96,
         boxShadow: `0 30px 82px ${color.phone_shadow}`,
       }}>
@@ -52,6 +70,7 @@ export const PhoneScreen = ({ text, image, fill = false }: PhoneInsert & { fill?
           }} />
         </div>
       </div>
+      </InBox>
     </AbsoluteFill>
   );
 };
@@ -129,7 +148,9 @@ export const ShatterCard = ({ source, offset, frames }: { source: string | undef
   );
 };
 
-export const DayNight = ({ offset, frames }: { offset: number; frames: number }) => {
+const DAY_NIGHT_H = 1290;
+
+export const DayNight = ({ offset, frames, height = DAY_NIGHT_H }: { offset: number; frames: number; height?: number }) => {
   const gradient = useId();
   const cut = Math.floor(frames / 2);
   const progress = offset < cut
@@ -137,7 +158,7 @@ export const DayNight = ({ offset, frames }: { offset: number; frames: number })
     : 0.5 + 0.5 * (offset - cut) / Math.max(1, frames - 1 - cut);
   const x = interpolate(progress, [0, 0.5, 1], [-1830, -365, 1110], { easing: Easing.inOut(Easing.quad) });
   return (
-    <svg width="100%" height="100%" viewBox="0 0 1080 1290" style={{ position: "absolute", inset: 0 }}>
+    <svg width="100%" height="100%" viewBox={`0 0 1080 ${height}`} style={{ position: "absolute", inset: 0 }}>
       <defs>
         <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
           <stop offset="0%" stopColor={color.cloud_top} />
@@ -145,7 +166,8 @@ export const DayNight = ({ offset, frames }: { offset: number; frames: number })
           <stop offset="100%" stopColor={color.cloud_bottom} />
         </linearGradient>
       </defs>
-      <g transform={`translate(${x} 0)`}>
+      <g transform={height === DAY_NIGHT_H ? `translate(${x} 0)`
+        : `translate(540 0) scale(${height / DAY_NIGHT_H}) translate(${x - 540} 0)`}>
         <path d="M260 -220H1450C1665 -168 1695 -38 1595 86C1785 133 1820 347 1670 460C1835 587 1804 796 1637 845C1796 921 1772 1117 1603 1172C1705 1270 1659 1402 1450 1500H240C64 1441 24 1310 152 1190C-8 1119 -25 947 122 846C-25 738 -17 577 118 479C-25 351 7 168 172 96C43 -20 82 -159 260 -220Z"
           fill={color.cloud_shade} />
         <path d="M273 -250H1436C1654 -194 1680 -64 1584 59C1771 105 1806 319 1656 431C1818 558 1789 775 1622 825C1783 894 1758 1092 1594 1144C1697 1242 1640 1376 1442 1474H254C79 1415 39 1283 168 1164C8 1092 -8 922 137 820C-7 715 2 552 133 451C-9 325 22 142 188 69C60 -46 98 -187 273 -250Z"
@@ -157,12 +179,13 @@ export const DayNight = ({ offset, frames }: { offset: number; frames: number })
   );
 };
 
-export const TimeCard = ({ text }: { text: string }) => (
+export const TimeCard = ({ text, box }: { text: string; box?: Box }) => (
   <AbsoluteFill style={{
     alignItems: "center", justifyContent: "center",
     backgroundColor: color.time_card_fill,
     backgroundImage: [35, 145].map((angle) => `repeating-linear-gradient(${angle}deg, transparent 0 64px, ${color.time_card_stripe} 66px 75px, transparent 77px 122px)`).join(", "),
   }}>
+    <InBox box={box}>
     <div style={{
       display: "grid", placeItems: "center", width: 930, minHeight: 316,
       padding: "64px 72px", boxSizing: "border-box", background: color.time_card_fill,
@@ -177,5 +200,6 @@ export const TimeCard = ({ text }: { text: string }) => (
         {text}
       </span>
     </div>
+    </InBox>
   </AbsoluteFill>
 );

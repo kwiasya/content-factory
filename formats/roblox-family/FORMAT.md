@@ -6,7 +6,7 @@
 - Source: picture first. Wordless family sitcom gags acted by Roblox models in a Roblox-style house, rendered in Blender 5.3 (EEVEE) from rig code; no footage, no AI video
 - Script: `episode.json` in the Video folder (`cf-rbx-episode/1`, `docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters speak in interjections only (meme sounds and one ElevenLabs interjection set per character), so there is nothing to caption or dub
-- Look and series bible: `STYLE.md` (rules); tokens in `style.json` (title band, picture window, watermark slot, fonts, colours) and `look.json` (render and look)
+- Look and series bible: `STYLE.md` (rules); tokens in `style.json` (full layout, frame window, title box, safe zone, watermark slot, fonts, colours; the superseded letterbox band and window) and `look.json` (render and look)
 - Reference channel: @Mashles27 (YouTube Shorts); analysis sheets of ten of its Shorts were the ground for `STYLE.md`
 - Pipeline: `/produce`, Rig episode (picture-first) chain: video-planner → video-writer → video-motion (locks the cut list) → video-sound → video-finish → video-checker (`docs/agents/video-chain.md`)
 - First Video: episode 1, "POV: lil bro hides the last burger from big bro 💀"; before it, the pilot shot (two characters in the kitchen, face swaps, title, bed) is the integration gate
@@ -25,11 +25,11 @@ Beats are new per episode; a Reference's gag order is never copied.
 
 ## On screen
 
-Inside the picture window: the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card). Above it: the one-line title for the whole Video. Below it: black, with the watermark slot (empty until the author asks for a watermark). Nothing else: no captions, no subtitles, no stickers, no end card.
+Full screen, 1080×1920 (the default, `STYLE.md` Title and layout): the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card) fill the frame, with the action framed in the frame window. Over the picture at the top: the one-line title for the whole Video, with no band. The watermark slot sits inside the safe zone, empty until the author asks for a watermark. Nothing else: no captions, no subtitles, no stickers, no end card. The earlier letterbox (title on a black top band, picture window, black bottom band) is superseded; old props without a layout still render that way.
 
 ## Deviations from author-wide rules
 
-- **Burned title.** The author-wide rule keeps burned text off YouTube Videos (no burned captions, minimal on-screen words for dubs). This Format burns its one-line title into the top band for the whole Video: the title is the premise, the band is part of the look, and the Video reads without sound.
+- **Burned title.** The author-wide rule keeps burned text off YouTube Videos (no burned captions, minimal on-screen words for dubs). This Format burns its one-line title over the top of the picture for the whole Video: the title is the premise, it is part of the look, and the Video reads without sound.
 - **No dubs, no subtitle file.** The author-wide rule gives every YouTube Video RU/UK/DE dub tracks and an EN SRT. A wordless Video has no lines to dub or caption, so it ships with neither; the title stays English.
 - **Meme sounds.** Meme sound licences are not checked; each sound's source is still recorded in the Video's Asset manifest. Models carry a CC-BY credit line each.
 
