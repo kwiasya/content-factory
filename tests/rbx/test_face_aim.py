@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from cf.rbx.blender import look
+from cf.rbx import zones
 from cf.rbx.blender.shots import AIM_MARGIN_PX
 
 BLENDER = Path(os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
@@ -34,7 +35,8 @@ import bpy
 from cf.rbx.blender import look
 from cf.rbx.blender.clock import bf
 from cf.rbx.blender.look import apply_look
-from cf.rbx.blender.shots import aim_shot, head_boxes, lens_floor, make_camera
+from cf.rbx.blender.shots import aim_shot, face_zone, head_boxes, head_boxes_cut, lens_floor, make_camera
+from cf.rbx.zones import exit_frames
 
 look.STYLE_PATH = STYLE
 OVERRIDE = {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}
@@ -61,10 +63,17 @@ def run(key, shot, cubes, moves=None, **kw):
     scene.camera = camera
     heads = {name.removeprefix("head_"): name for name, _, _ in cubes}
     before = head_boxes(scene, camera, heads, 5, shot["frames"])
+    whole, cut = head_boxes_cut(scene, camera, heads, 5, shot["frames"], clip=False)
+    zone = face_zone(key)
+    leaving = {} if zone is None else {
+        handle: sorted(exit_frames(boxes, cut[handle], {f for f, b in enumerate(boxes) if b is not None and (
+            b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}, (1080, 1920)))
+        for handle, boxes in whole.items()}
     lenses_before = lenses(scene, camera, shot)
     result = aim_shot(scene, camera, shot, heads, 5, key, **kw)
     after = head_boxes(scene, camera, heads, 5, shot["frames"])
-    return {"before": before, "after": after, "shift": [camera.data.shift_x, camera.data.shift_y],
+    return {"before": before, "after": after, "shift": [camera.data.shift_x, camera.data.shift_y], "leaving": leaving,
+            "whole": whole, "cut": cut,
             "result": result, "lenses_before": lenses_before, "lenses": lenses(scene, camera, shot)}
 
 
@@ -114,9 +123,12 @@ out = {
                      moves={"head_a": [(-0.4, 1.0, 1.0)] * 6 + [(-2.1, 1.0, 1.0)] * 2}),
     "wide_exit": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
                      moves={"head_b": [(0.3, 3.0, 1.0)] * 4 + [(3.1, 3.0, 1.0), (3.5, 3.0, 1.0)]}),
-    "wide_parked": run("vertical_full", dict(wide, frames=12),
+    "wide_parked": run("vertical_full", dict(wide, frames=16),
                        [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
-                       moves={"head_b": [(3.1, 3.0, 1.0)] + [(2.3, 3.0, 1.0)] * 5 + [(0.3, 3.0, 1.0)] * 6}),
+                       moves={"head_b": [(3.1, 3.0, 1.0)] + [(2.3, 3.0, 1.0)] * 7 + [(0.3, 3.0, 1.0)] * 8}),
+    "wide_slow_exit": run("vertical_full", dict(wide, frames=280),
+                          [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (1.8, 3.0, 1.0), 0.3)],
+                          moves={"head_b": [(1.8, 3.0, 1.0)] * 140 + [(1.8 + 0.01 * k, 3.0, 1.0) for k in range(1, 141)]}),
 }
 print("RESULT" + json.dumps(out))
 """
@@ -239,9 +251,24 @@ def test_exit_frames_do_not_drive_the_aim(aimed):
 def test_a_head_cut_at_the_edge_then_parked_by_it_drives_the_aim(aimed):
     parked = aimed["wide_parked"]
     assert parked["before"]["b"][0][2] == 1080
-    assert all(940 < b[2] < 1080 for b in parked["before"]["b"][1:6])
+    assert all(940 < b[2] < 1080 for b in parked["before"]["b"][1:8])
     assert parked["result"]["move"][0] < 0
-    assert all(b[2] <= 940 + 0.5 for b in parked["after"]["b"][1:6])
+    assert all(b[2] <= 940 + 0.5 for b in parked["after"]["b"][1:8])
+
+
+def test_a_head_walking_slowly_out_past_the_edge_is_left_out_of_the_aim_on_the_frames_zones_excuses(aimed):
+    slow = aimed["wide_slow_exit"]
+    whole = slow["whole"]["b"]
+    steps = [w[2] - v[2] for v, w in zip(whole[140:], whole[141:]) if v and w]
+    assert steps and max(steps) <= 2.0
+    outside = [f for f, b in enumerate(whole) if b is not None and b[2] > 940]
+    assert outside and slow["leaving"]["b"] == outside
+    assert -AIM_MARGIN_PX - 0.5 <= slow["result"]["move"][0] <= 0.0
+    kept = [b for f, b in enumerate(slow["after"]["b"]) if b is not None and f not in set(outside)]
+    assert max(b[2] for b in kept) <= 940 - AIM_MARGIN_PX + 0.5
+    before = slow["before"]["b"]
+    keep_in = {f for f, b in enumerate(before) if b is not None and b[2] > 940}
+    assert zones.exit_frames(before, slow["cut"]["b"], keep_in, (1080, 1920)) == keep_in
 
 
 def test_a_head_crossing_the_whole_width_moves_nothing_sideways_and_widens_no_lens(aimed):

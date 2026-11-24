@@ -11,6 +11,7 @@ which its head is cut at the canvas edge. ``check`` fails a frame whose face box
 from __future__ import annotations
 
 import json
+import statistics
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,7 +26,12 @@ KEEP_IN_COLOR = (80, 160, 255)
 FACE_OK = (40, 230, 90)
 FACE_BAD = (255, 40, 40)
 LINE_PX = 4
-EXIT_MOVE_PX = 3.0
+CLIPPED_PX = 0.5
+EXIT_BACKTRACK_PX = 1.0
+EXIT_SPAN_PX = 24.0
+EXIT_SPAN_HEIGHTS = 0.15
+PARKED_FRAMES = 6
+PARKED_SPAN_PX = 6.0
 
 
 def load_style(path: Path | str = STYLE_PATH) -> dict:
@@ -68,50 +74,94 @@ def _order(e: dict) -> tuple:
     return e["frame"], e["handle"], e["reason"]
 
 
-def _edge(box, canvas) -> int:
-    """The canvas edge a box lies nearest, or past: 0 left, 1 top, 2 right, 3 bottom."""
-    x0, y0, x1, y1 = box
-    width, height = canvas
-    gaps = (x0, y0, width - x1, height - y1)
-    return gaps.index(min(gaps))
-
-
 def _gap(box, edge: int, canvas) -> float:
     return box[edge] if edge < 2 else canvas[edge - 2] - box[edge]
 
 
+def _centre(box, axis: int) -> float:
+    return (box[axis] + box[axis + 2]) / 2
+
+
+def _span(boxes: list, frames: list[int], axis: int) -> float:
+    values = [_centre(boxes[f], axis) for f in frames]
+    return max(values) - min(values)
+
+
+def _runs(frames: list[int]) -> list[list[int]]:
+    runs: list[list[int]] = []
+    for f in frames:
+        if runs and runs[-1][-1] == f - 1:
+            runs[-1].append(f)
+        else:
+            runs.append([f])
+    return runs
+
+
+def _parked(boxes: list, window: list[int], side: int | None) -> set[int]:
+    def still(first: int, last: int) -> bool:
+        frames = window[max(first - 1, 0):last + 1]
+        sides = [] if side is None else [boxes[f][side] for f in frames]
+        return (all(_span(boxes, frames, axis) < PARKED_SPAN_PX for axis in (0, 1))
+                and (not sides or max(sides) - min(sides) < PARKED_SPAN_PX))
+
+    found: set[int] = set()
+    for i in range(len(window)):
+        j = i
+        while j + 1 < len(window) and still(i, j + 1):
+            j += 1
+        if j - i + 1 >= PARKED_FRAMES:
+            found.update(window[i:j + 1])
+    return found
+
+
 def exit_frames(boxes: list, cut: list[int], failing, canvas) -> set[int]:
     """The local frames on which a head is leaving or entering the frame. Boxes are the head's per-frame boxes
-    (None off screen), ``cut`` the frames it is cut at the canvas edge on, failing the frames it fails on. A
-    failing cut frame counts when the head's side away from the edge it is cut at (zones._edge) moves at least
-    EXIT_MOVE_PX from a neighbouring frame; from each run of cut frames the failing frames before it count while
-    the head closes on that edge by at least EXIT_MOVE_PX a frame, and the failing frames after it while the head
-    draws away by as much. A head parked by the edge or sitting cut off does not count, and none counts when the
-    cut frames or the counted frames take more than half the shot (a head sitting cut off)."""
+    (None off screen), ``cut`` the frames it is cut on, failing the frames it fails on. Each run of consecutive cut
+    frames with boxes opens a window, which takes in the failing uncut frames next to it while the head's gap to the
+    edge it is clipped at (a gap of CLIPPED_PX or less; at a corner the edge across which its centre travels most over
+    the run and the frames next to it) shrinks toward the run, give or take EXIT_BACKTRACK_PX a frame. A run cut only
+    by the camera's clip start, at no canvas edge, is judged by its centre's travel alone: its window takes in the
+    failing uncut frames next to it while the centre keeps travelling the run's way along the axis it travels most on,
+    give or take as much. The window is an exit when the head's centre travels at least EXIT_SPAN_PX, or
+    EXIT_SPAN_HEIGHTS of the head's median height, along the axis it travels most on, over the window, or over the
+    window and the frames next to it when it is shorter than PARKED_FRAMES (a head crossing the edge in a frame or
+    two). Inside an exit, a stretch of
+    PARKED_FRAMES or more frames over which the centre, from the frame before the stretch, stays within PARKED_SPAN_PX
+    on both axes, as does the head's side away from the edge (a cut box's centre moves at half the head's speed), is
+    parked and does not count. None counts when the cut frames or the counted frames take more than
+    half the shot (a head sitting cut off)."""
     frames = len(boxes)
     if not cut or 2 * len(cut) > frames:
         return set()
-    failing, cut_at, found = set(failing), set(cut), set()
+    failing, cut_at = set(failing), set(cut)
+    need = max(EXIT_SPAN_PX, EXIT_SPAN_HEIGHTS * statistics.median(b[3] - b[1] for b in boxes if b is not None))
+    found: set[int] = set()
+    for run in _runs([f for f in sorted(cut_at) if 0 <= f < frames and boxes[f] is not None]):
+        edges = sorted({e for f in run for e in range(4) if _gap(boxes[f], e, canvas) <= CLIPPED_PX})
+        around = sorted(run + [g for g in (run[0] - 1, run[-1] + 1) if 0 <= g < frames and boxes[g] is not None])
+        side = None
+        if edges:
+            edge = max(edges, key=lambda e: (_span(boxes, around, e % 2), -e))
+            side = edge + 2 if edge < 2 else edge - 2
 
-    def moved(f: int, edge: int) -> bool:
-        side = edge + 2 if edge < 2 else edge - 2
-        near = [boxes[g] for g in (f - 1, f + 1) if 0 <= g < frames and boxes[g] is not None]
-        return any(abs(b[side] - boxes[f][side]) >= EXIT_MOVE_PX for b in near)
+            def steady(g: int, step: int) -> bool:
+                return _gap(boxes[g + step], edge, canvas) - _gap(boxes[g], edge, canvas) >= -EXIT_BACKTRACK_PX
+        else:
+            axis = max((0, 1), key=lambda a: (_span(boxes, around, a), -a))
+            way = 1 if _centre(boxes[around[-1]], axis) >= _centre(boxes[around[0]], axis) else -1
 
-    def closing(f: int, g: int, edge: int) -> bool:
-        return boxes[f] is not None and _gap(boxes[f], edge, canvas) - _gap(boxes[g], edge, canvas) >= EXIT_MOVE_PX
-
-    for f in sorted(cut_at & failing):
-        if boxes[f] is None:
-            continue
-        edge = _edge(boxes[f], canvas)
-        if moved(f, edge):
-            found.add(f)
-        for step in (-1, 1):
-            g = f
-            while g + step in failing and g + step not in cut_at and closing(g + step, g, edge):
+            def steady(g: int, step: int) -> bool:
+                return step * way * (_centre(boxes[g + step], axis) - _centre(boxes[g], axis)) >= -EXIT_BACKTRACK_PX
+        window = list(run)
+        for step, g in ((-1, run[0]), (1, run[-1])):
+            while g + step in failing and g + step not in cut_at and boxes[g + step] is not None and steady(g, step):
                 g += step
-                found.add(g)
+                window.append(g)
+        window.sort()
+        travel = window if len(window) >= PARKED_FRAMES else window + [
+            g for g in (window[0] - 1, window[-1] + 1) if 0 <= g < frames and boxes[g] is not None]
+        if max(_span(boxes, travel, axis) for axis in (0, 1)) >= need:
+            found |= (failing & set(window)) - _parked(boxes, window, side)
     return found if 2 * len(found) <= frames else set()
 
 

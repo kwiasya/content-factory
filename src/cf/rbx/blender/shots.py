@@ -1104,16 +1104,19 @@ def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
     scene.frame_set(bf(start))
 
 
-def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool) -> tuple[list, list]:
+def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool,
+                 exits: dict) -> tuple[list, list]:
     found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"], clip=False)
     canvas = tuple(getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100
                    for axis in "xy")
     shaking = jolt_frames(shot, scene.render.fps)
     tall, wide = [], []
     for handle, seen in found.items():
-        outside = {f for f, b in enumerate(seen)
-                   if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
-        leaving = set() if face else exit_frames(seen, cut[handle], outside, canvas)
+        if handle not in exits:
+            outside = {f for f, b in enumerate(seen)
+                       if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
+            exits[handle] = set() if face else exit_frames(seen, cut[handle], outside, canvas)
+        leaving = exits[handle]
         kept = [b for f, b in enumerate(seen) if b is not None and f not in leaving and f not in shaking]
         tall += kept
         if kept and (face or max(b[2] for b in kept) - min(b[0] for b in kept) <= zone[2] - zone[0]):
@@ -1129,7 +1132,9 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     """Keep a shot's heads in the face zone of a preset that frames a window (look.face_zone). Heads map handles
     to head meshes (head_boxes); the aimed heads are the subject of a face shot (FACE_AIMED with a subject, held
     in on every frame), else the ``frame`` list, else every head, over all the shot's frames but their exits
-    (zones.exit_frames: a head walking in or out past the canvas edge) and its shake and whip frames (jolt_frames),
+    (zones.exit_frames: a head walking in or out past the canvas edge, found again on every lens pass and once before
+    the shifts, so a shift that pulls an exit frame back into the zone does not make it count) and its shake and whip
+    frames (jolt_frames),
     boxed whole even past the canvas edge.
     Outside a face shot, a head whose own sideways span over the shot is wider than the zone is crossing the
     picture: it counts for the height only. A span taller or wider than the zone first widens every lens key by
@@ -1153,7 +1158,7 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
     x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
     for _ in range(AIM_PASSES):
-        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face)
+        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, {})
         if not tall:
             return result
         fit = _span_fit(min(b[1] for b in tall), max(b[3] for b in tall), zone[1], zone[3], y1 - y0)
@@ -1164,8 +1169,9 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
             break
         _scale_lens(scene, camera, start, shot["frames"], lens / result["lens"])
         result["lens"] = lens
+    exits: dict = {}
     for _ in range(AIM_PASSES):
-        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face)
+        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits)
         if not tall:
             break
         move_x = _place(min(b[0] for b in wide), max(b[2] for b in wide), x0, x1, None) if wide else 0.0
@@ -1175,7 +1181,7 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
         camera.data.shift_x -= move_x / size
         camera.data.shift_y += move_y / size
         result["move"] = [result["move"][0] + move_x, result["move"][1] + move_y]
-    tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face)
+    tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits)
     slack = AIM_TOLERANCE_PX
     result["clamped"] = any(b[1] < zone[1] - slack or b[3] > zone[3] + slack for b in tall) or any(
         b[0] < zone[0] - slack or b[2] > zone[2] + slack for b in wide)

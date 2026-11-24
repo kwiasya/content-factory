@@ -1,4 +1,5 @@
 import json
+import random
 import subprocess
 from pathlib import Path
 
@@ -152,23 +153,92 @@ def _at(x0, x1):
     return [x0, 700, x1, 880]
 
 
-def test_exit_frames_are_the_failing_frames_a_head_cut_at_the_edge_moves_toward_or_away_from_it_on():
-    walking_out = [OK, _at(860, 1020), _at(940, 1080), _at(990, 1080), None, None]
-    assert zones.exit_frames(walking_out, [2, 3], {1, 2, 3}, CANVAS) == {1, 2, 3}
-    walking_in = [_at(0, 60), _at(0, 140), _at(30, 190), _at(70, 230), OK, OK]
-    assert zones.exit_frames(walking_in, [0, 1], {0, 1, 2}, CANVAS) == {0, 1, 2}
-    assert zones.exit_frames(walking_out, [], {1}, CANVAS) == set()
-    cut_off = [_at(960, 1080)] * 4 + [OK, OK]
-    assert zones.exit_frames(cut_off, [0, 1, 2, 3], {0, 1, 2, 3}, CANVAS) == set()
+def _failing(boxes):
+    return {f for f, b in enumerate(boxes) if b is not None and (b[0] < 60 or b[1] < 220 or b[2] > 940 or b[3] > 1490)}
 
 
-def test_a_head_parked_by_the_edge_or_cut_without_moving_is_no_exit():
-    parked = [_at(0, 60), _at(0, 140), _at(20, 180), _at(20, 180), _at(20, 180), OK, OK, OK, OK, OK]
-    assert zones.exit_frames(parked, [0, 1], {0, 1, 2, 3, 4}, CANVAS) == {0, 1, 2}
-    sitting_cut = [OK, _at(0, 120), _at(0, 120), _at(0, 120), OK, OK, OK, OK]
-    assert zones.exit_frames(sitting_cut, [1, 2, 3], {1, 2, 3}, CANVAS) == {1, 3}
-    drifting_back = [OK, _at(960, 1080), _at(930, 1080), _at(900, 1000), _at(905, 1006), _at(900, 1000), OK, OK]
-    assert zones.exit_frames(drifting_back, [1, 2], {1, 2, 3, 4, 5}, CANVAS) == {1, 2, 3}
+def _clipped(x0, y0, x1, y1):
+    if x1 <= 0 or y1 <= 0 or x0 >= CANVAS[0] or y0 >= CANVAS[1]:
+        return None
+    return [max(x0, 0), max(y0, 0), min(x1, CANVAS[0]), min(y1, CANVAS[1])]
+
+
+def _cut(boxes, whole):
+    return [f for f, (b, w) in enumerate(zip(boxes, whole)) if b is not None and b != list(w)]
+
+
+def _noisy(boxes, seed, amp=1.0):
+    rng = random.Random(seed)
+    noisy = [None if b is None else [v + rng.uniform(-amp, amp) for v in b] for b in boxes]
+    return [None if b is None else [max(0.0, b[0]), max(0.0, b[1]), min(CANVAS[0], b[2]), min(CANVAS[1], b[3])]
+            for b in noisy]
+
+
+def test_a_slow_walk_out_past_the_edge_at_2_px_a_frame_is_an_exit():
+    whole = [(760, 700, 920, 880)] * 40 + [(760 + 2 * k, 700, 920 + 2 * k, 880) for k in range(160)]
+    boxes = [_clipped(*w) for w in whole] + [None] * 100
+    cut = _cut(boxes, whole)
+    failing = _failing(boxes)
+    assert len(failing) == 149
+    assert zones.exit_frames(boxes, cut, failing, CANVAS) == failing
+    for seed in range(50):
+        noisy = _noisy(boxes, seed)
+        assert zones.exit_frames(noisy, cut, _failing(noisy), CANVAS) == _failing(noisy)
+
+
+def test_a_head_peeking_in_past_the_edge_and_back_out_is_an_exit_on_every_frame_with_its_apex():
+    peek = [[0, 700, x1, 880] for x1 in (20, 50, 80, 100, 112, 118, 120, 118, 112, 100, 80, 50, 20)]
+    boxes = [None] * 10 + peek + [None] * 10
+    assert zones.exit_frames(boxes, list(range(10, 23)), _failing(boxes), CANVAS) == set(range(10, 23))
+
+
+def test_a_head_leaving_through_a_corner_is_an_exit_under_a_pixel_of_noise():
+    whole = [(100 - 12 * f, 240 - 12 * f, 260 - 12 * f, 420 - 12 * f) for f in range(30)]
+    boxes = [_clipped(*w) for w in whole] + [None] * 30
+    cut = _cut(boxes, whole + [None] * 30)
+    assert zones.exit_frames(boxes, cut, _failing(boxes), CANVAS) == _failing(boxes)
+    for seed in range(50):
+        noisy = _noisy(boxes, seed)
+        assert zones.exit_frames(noisy, cut, _failing(noisy), CANVAS) == _failing(noisy)
+
+
+def test_at_a_corner_the_exit_follows_the_clipped_edge_the_head_travels_most_across():
+    whole = [(700 + 25 * f, 0 if f == 10 else 40 - 20 * (f % 2), 860 + 25 * f, 200) for f in range(16)]
+    boxes = [_clipped(*w) for w in whole] + [None] * 20
+    cut = _cut(boxes, whole + [None] * 20)
+    assert cut[0] == 9 and boxes[10][1] == 0
+    assert zones.exit_frames(boxes, cut, _failing(boxes), CANVAS) == set(range(16))
+
+
+def test_big_bro_lunging_into_the_left_edge_and_back_out_on_g03s12_is_an_exit_under_a_pixel_of_noise():
+    shot = json.loads((Path(__file__).resolve().parent / "fixtures" / "exit-g03s12-big_bro.json").read_text())
+    boxes, cut = shot["boxes"], shot["cut"]
+    assert _failing(boxes) == set(range(23, 35))
+    assert zones.exit_frames(boxes, cut, _failing(boxes), CANVAS) == set(range(23, 35))
+    for seed in range(50):
+        noisy = _noisy(boxes, seed)
+        assert zones.exit_frames(noisy, cut, _failing(noisy), CANVAS) == _failing(noisy)
+
+
+def test_a_head_cut_only_by_the_camera_clip_start_exits_by_how_far_its_centre_travels():
+    passing = [[200 + 25 * f, 600, 700 + 25 * f, 1600] for f in range(16)]
+    boxes = passing + [OK] * 20
+    assert zones.exit_frames(boxes, list(range(4, 12)), _failing(boxes), CANVAS) == set(range(16))
+    standing = [[300, 600, 800, 1600]] * 16 + [OK] * 20
+    assert zones.exit_frames(standing, list(range(4, 12)), _failing(standing), CANVAS) == set()
+
+
+def test_a_head_parked_cut_at_the_edge_and_swaying_is_no_exit():
+    swaying = [[0, 700, 113 if f % 2 else 127, 880] for f in range(20)]
+    boxes = [OK] * 20 + swaying + [OK] * 20
+    assert zones.exit_frames(boxes, list(range(20, 40)), _failing(boxes), CANVAS) == set()
+
+
+def test_a_head_that_walks_in_parks_cut_and_walks_out_fails_only_while_parked():
+    edges = [20, 40, 60, 80, 100, 120] + [120] * 10 + [100, 80, 60, 40, 20]
+    boxes = [[0, 700, x1, 880] for x1 in edges] + [None] * 29
+    found = zones.exit_frames(boxes, list(range(21)), _failing(boxes), CANVAS)
+    assert found == set(range(6)) | set(range(16, 21))
 
 
 def test_a_head_cut_briefly_then_sitting_in_the_title_box_fails_there():
