@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, Composition, Img, staticFile, useCurrentFrame, useDelayRender } from "remotion";
 import style from "../../../formats/roblox-family-long/style.json";
 import family from "../../../formats/roblox-family/style.json";
-import { loadFonts } from "../rbxshort/fonts";
+import { fontStack, loadFonts, textMeasure } from "../rbxshort/fonts";
 import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "../rbxshort/inserts";
-import { povCardLayers } from "./card.mjs";
+import { fitTitle } from "../rbxshort/titleFit";
+import { povBarTop } from "./card.mjs";
 import type { Insert } from "../rbxshort/types";
 
 type Card = { text: string; at: number; frames: number };
@@ -46,29 +47,24 @@ const ChapterCard = ({ text }: { text: string }) => {
 };
 
 const PovCard = ({ text, offset, frames }: { text: string; offset: number; frames: number }) => {
-  const content = text.trim();
-  const emoji = pov.emoji.find((glyph) => content.endsWith(glyph));
-  const font = fonts[pov.font as "card"];
-  const emojiFamily = fonts[pov.emoji_font as "emoji"].family;
-  const layers = povCardLayers(offset, frames, pov);
-  const blur = `blur(${layers.blur}px)`;
+  const { rows, size } = useMemo(() => fitTitle(
+    text, pov.max_w - 2 * pov.outline_px, pov.size, pov.size_min, pov.max_rows, textMeasure("title"),
+  ), [text]);
   return (
-    <AbsoluteFill>
-      <AbsoluteFill style={{
-        background: `rgba(0, 0, 0, ${layers.dim})`, backdropFilter: blur, WebkitBackdropFilter: blur,
-      }} />
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: layers.text }}>
-        <div style={{
-          width: pov.width, textAlign: "center", fontFamily: `"${font.family}", "${emojiFamily}", sans-serif`,
-          fontSize: pov.font_size, fontWeight: font.weight, lineHeight: pov.line_height, color: pov.fill,
-          WebkitTextStroke: `${pov.outline_px}px ${pov.outline}`, paintOrder: "stroke fill",
-          maxHeight: pov.font_size * pov.line_height * pov.max_rows, overflow: "hidden", textWrap: "balance",
-        }}>
-          {emoji ? content.slice(0, -emoji.length) : content}
-          {emoji && <span style={{ fontFamily: `"${emojiFamily}"`, WebkitTextStroke: 0 }}>{emoji}</span>}
-        </div>
-      </AbsoluteFill>
-    </AbsoluteFill>
+    <div style={{
+      position: "absolute", left: 0, top: povBarTop(offset, frames, pov.bar.h), width: canvas.width,
+      height: pov.bar.h, background: pov.bar.fill,
+    }}>
+      <div style={{
+        position: "absolute", top: pov.center_y, left: "50%", translate: "-50% -50%",
+        width: pov.max_w, textAlign: "center", fontFamily: fontStack("title"),
+        fontWeight: fonts[pov.font as "title"].weight, fontSize: size, lineHeight: pov.line_height,
+        color: pov.fill, WebkitTextStroke: `${pov.outline_px}px ${pov.outline}`,
+        paintOrder: "stroke fill", whiteSpace: "pre",
+      }}>
+        {rows.map((row, index) => <div key={index}>{row}</div>)}
+      </div>
+    </div>
   );
 };
 
@@ -111,9 +107,13 @@ const RbxLong = ({ cards, pov_cards: povCards = [], inserts, frame_ext, staged }
   const frame = useCurrentFrame();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const [handle] = useState(() => delayRender("Load chapter card fonts"));
+  const [fontsReady, setFontsReady] = useState(false);
   useEffect(() => {
-    loadFonts(staged).then(() => continueRender(handle)).catch(cancelRender);
-  }, [staged, handle, continueRender, cancelRender]);
+    loadFonts(staged).then(() => setFontsReady(true)).catch(cancelRender);
+  }, [staged, cancelRender]);
+  useEffect(() => {
+    if (fontsReady) continueRender(handle);
+  }, [fontsReady, continueRender, handle]);
   const visible = ({ at, frames }: { at: number; frames: number }) => at <= frame && frame < at + frames;
 
   return (
@@ -121,7 +121,7 @@ const RbxLong = ({ cards, pov_cards: povCards = [], inserts, frame_ext, staged }
       {staged && <Img src={staticFile(frameAsset(frame, frame_ext))} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
       {inserts.filter(visible).map((insert, i) => <PictureInsert key={i} insert={insert} frame={frame} ext={frame_ext} />)}
       {cards.filter(visible).map((c) => <ChapterCard key={c.at} text={c.text} />)}
-      {povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} offset={frame - c.at} frames={c.frames} />)}
+      {fontsReady && povCards.filter(visible).map((c) => <PovCard key={c.at} text={c.text} offset={frame - c.at} frames={c.frames} />)}
     </AbsoluteFill>
   );
 };

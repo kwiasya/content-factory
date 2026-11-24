@@ -25,7 +25,7 @@ There is no loop tail: a long video does not replay.
 
 The second structure (`"structure": "compilation"`, `docs/rbx-episode.md` Compilation), first used by `lbf-long-02` ("10 Things Every Little Brother Does 💀" in the upload only): about ten separate gags of 20–28 s each, each one a chapter.
 
-1. **POV card**: each gag opens on its POV card (`pov_card`, 36–45 frames, `style.json` `pacing` `pov_card_frames`), drawn over the moving picture: the gag's action starts under it, and the picture moves within 6 frames of the card's end (`card_motion_f`). The first card sits on frame 0.
+1. **POV card**: each gag opens on its POV card (`pov_card`, 36–45 frames, `style.json` `pacing` `pov_card_frames`), a black bar with the `pov` across the top of the moving picture: the gag's action starts under it, and the picture moves within 6 frames of the card's end (`card_motion_f`). The first card sits on frame 0.
 2. **Gag**: an establishing shot of 30–45 frames, already moving, that shows who and where with the cast entering on action by frame 6; then the set-up, an escalation (one or two extra beats from the source are allowed) and the payoff. Cut at most 8 frames after the last key pose. Reaction close-ups run 12–24 frames, each punchline with a `punch_in`; the gag ends on a face held 24–36 frames (`end_face_f`) with an impulse.
 3. **Closing**: after the last gag, one shot of about 7 s, marked with `hold`, for the end screen: it keeps moving (the family goes to bed, the doors close) and leaves the right two-thirds of the frame empty.
 
@@ -35,7 +35,7 @@ Each YouTube chapter is named by its gag's `pov` line and starts on its card.
 
 The picture fills the whole frame (`full` layout). There is no burned title: the title lives in the upload. On screen go only:
 
-- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture; in a compilation, the POV cards instead, one per gag, also over the running picture;
+- the chapter cards, one per chapter, 4 words or fewer plus 💀 or 😭, drawn for 36 frames over the running picture; in a compilation, the POV cards instead, one per gag, a black bar at the top over the running picture for the card's frames only;
 - time cards ("5 minutes later"), about 1 s;
 - in-world screens (TV, easel canvas) set by `screens`;
 - phone screens.

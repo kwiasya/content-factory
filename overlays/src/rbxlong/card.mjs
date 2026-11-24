@@ -1,10 +1,9 @@
-export const POV_FADE_F = 5;
+export const POV_SLIDE_F = 5;
 
-export function povCardStrength(offset, frames, fadeFrames) {
-  return Math.min(1, Math.max(0, (frames - offset) / (fadeFrames + 1)));
+export function povCardStrength(offset, frames, slideFrames) {
+  return Math.min(1, Math.max(0, Math.min(offset + 1, frames - offset) / (slideFrames + 1)));
 }
 
-export function povCardLayers(offset, frames, token) {
-  const strength = povCardStrength(offset, frames, POV_FADE_F);
-  return { dim: token.still_dim * strength, blur: token.still_blur_px * strength, text: strength };
+export function povBarTop(offset, frames, height) {
+  return height * (povCardStrength(offset, frames, POV_SLIDE_F) - 1);
 }

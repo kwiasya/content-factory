@@ -22,7 +22,7 @@ A compilation (`"structure": "compilation"`) is a run of separate gags, one chap
 
 - Each chapter is `{id, pov}`. The `pov` is one line of at most 8 words after an optional `POV:`, then 💀 or 😭 (`style.json` `pov_card` `max_words`, `emoji`). It is also the YouTube chapter name.
 - Each gag opens on one `pov_card` insert at frame 0 of its first shot, 36–45 frames long (`pacing` `pov_card_frames`; `validate` accepts `pov_card` `frames`, 30–75). The first card is frame 0 of the Video.
-- The card shows the `pov` in at most 2 rows (`max_rows`), white with a dark outline (`fill`, `outline`, `outline_px`), the emoji in colour, over the moving picture, dimmed (`still_dim`) and lightly blurred (`still_blur_px`): the gag's action starts under the card, and the picture moves within 6 frames of its end (`card_motion_f`).
+- The card is a black bar across the top of the frame (`bar`, 200 px high) with the `pov` in it, the look of the Short's burned title band (`formats/roblox-family/style.json` `title`): Noto Sans Bold 72 px, shrunk to 56 px or wrapped to at most 2 rows (`size`, `size_min`, `max_rows`, `max_w`), white with a black outline (`fill`, `outline`, `outline_px`), the emoji in colour. Unlike the Short's title it shows only while the card does: it slides down from the top over the card's first 5 frames and back up over its last 5. The picture is not dimmed; the bar simply covers its top while on screen. The gag's action starts under the card, and the picture moves within 6 frames of its end (`card_motion_f`).
 - The first shot after the card establishes who and where; frame 0 is the card, not a `face_xcu`.
 
 ## Length and pacing
