@@ -98,6 +98,12 @@ out = {
                                                   ("head_b", (0.0, 3.0, 5.0), 0.3)], min_lens=0.8),
     "wide_across": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (-2.5, 3.0, 0.8), 0.3)],
                        moves={"head_b": [(-2.5 + 1.0 * f, 3.0, 0.8) for f in range(6)]}, min_lens=0.8),
+    "wide_wider_override": run("vertical_full", wide, [("head_a", (-2.35, 3.0, 1.0), 0.3), ("head_b", (2.35, 3.0, 1.0), 0.3)],
+                               min_lens=0.8),
+    "wide_inside_keep_in": run("vertical_full", wide, [("head_a", (-2.06, 3.0, 1.0), 0.3),
+                                                       ("head_b", (2.15, 3.0, 1.0), 0.3)], min_lens=0.8),
+    "face_cut_left": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 5.0, 1.0), 5.0)], min_lens=0.8),
+    "face_cut_floor": run("vertical_full", dict(face, impulses=[]), [("head_a", (-1.5, 8.0, 1.0), 8.0)], min_lens=0.8),
     "face_exit": run("vertical_full", dict(face, impulses=[], frames=8), [("head_a", (-0.4, 1.0, 1.0), 0.4)],
                      moves={"head_a": [(-0.4, 1.0, 1.0)] * 6 + [(-2.1, 1.0, 1.0)] * 2}),
     "wide_exit": run("vertical_full", wide, [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (0.3, 3.0, 1.0), 0.3)],
@@ -233,3 +239,37 @@ def test_a_face_shot_holds_its_subject_in_even_on_frames_it_would_leave(aimed):
     exit_ = aimed["face_exit"]
     assert any(b and b[0] <= 0 for b in exit_["before"]["a"])
     assert all(b and b[0] >= 60 for b in exit_["after"]["a"])
+
+
+def test_a_wide_wider_than_the_zone_but_inside_the_keep_in_slides_without_a_lens_change(aimed):
+    inside = aimed["wide_inside_keep_in"]
+    x0, _, x1, _ = _span(inside["before"])
+    assert 940 - 60 - 2 * AIM_MARGIN_PX < x1 - x0 <= 940 - 60 and x1 > 940
+    ax0, _, ax1, _ = _span(inside["after"])
+    assert ax0 >= 60 - 0.5 and ax1 <= 940 + 0.5
+    assert inside["result"]["lens"] == 1.0 and not inside["result"]["clamped"]
+
+
+def test_an_override_wide_wider_than_the_zone_widens_its_lens_until_its_heads_fit_sideways(aimed):
+    wider = aimed["wide_wider_override"]
+    x0, _, x1, _ = _span(wider["before"])
+    assert x1 - x0 > 940 - 60 and x0 > 0 and x1 < 1080
+    ax0, _, ax1, _ = _span(wider["after"])
+    assert ax0 >= 60 + AIM_MARGIN_PX - 1 and ax1 <= 940 - AIM_MARGIN_PX + 1
+    assert 0.8 < wider["result"]["lens"] < 1.0 and not wider["result"]["clamped"]
+
+
+def test_a_face_cut_at_the_canvas_edge_fits_its_whole_head_and_moves_it_in(aimed):
+    cut = aimed["face_cut_left"]
+    assert all(b and b[0] == 0.0 for b in cut["before"]["a"])
+    assert all(b and b[0] >= 60 - 0.5 and b[2] <= 940 + 0.5 for b in cut["after"]["a"])
+    assert cut["result"]["move"][0] > 0
+    assert cut["result"]["lens"] > 0.8 and not cut["result"]["clamped"]
+
+
+def test_a_face_still_too_big_at_the_floor_is_centred_on_the_zone_and_clamped(aimed):
+    floor = aimed["face_cut_floor"]
+    ax0, _, ax1, _ = _span(floor["after"])
+    assert (ax0 + ax1) / 2 == pytest.approx((60 + 940) / 2, abs=1.0)
+    assert floor["result"]["move"][0] > 0
+    assert floor["result"]["lens"] == pytest.approx(0.8) and floor["result"]["clamped"]

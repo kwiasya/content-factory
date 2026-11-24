@@ -357,7 +357,8 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
         print(f"head aim {shot['id']}: moved {aimed['move'][0]:+.0f} px right, {aimed['move'][1]:+.0f} px down"
               + (f", lens x{aimed['lens']:.3f}" if aimed["lens"] != 1.0 else ""))
     if aimed["clamped"]:
-        print(f"WARN head aim {shot['id']}: the heads still do not fit at the lens floor x{min_lens:g}")
+        print(f"WARN head aim {shot['id']}: the heads still leave the face zone at lens x{aimed['lens']:.3f}"
+              f" (floor x{min_lens:g})")
     heads = list(sampled["heads"].values())
     nearest = min(math.dist(camera.location, head) for head in heads) if heads else None
     share = face_fill_share(shot["camera"], light, nearest)
