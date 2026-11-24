@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import subprocess
@@ -12,8 +13,10 @@ from tempfile import TemporaryDirectory
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
+from cf.rbx import zones
 from cf.rbx.zones import exit_frames
 
+from . import look
 from .clock import bf
 from .look import WINDOW_PROP, camera_sensor_shift, face_aim_y, face_zone, frame_window, preset
 from .props import HAND_BONES
@@ -30,6 +33,9 @@ CAMERA_FRAMING = {
 FACE_AIMED = ("face_xcu", "medium", "ots")
 AIM_MARGIN_PX = 8.0
 AIM_PASSES = 8
+AIM_ROUNDS = 3
+POV_WIDEN = 0.97
+ZOOM_IMPULSES = ("punch_in", "snap_zoom", "push")
 AIM_FIT_SLACK = 0.002
 OVERRIDE_MIN_LENS = 0.8
 FACE_OVERRIDE_MIN_LENS = 0.75
@@ -203,6 +209,74 @@ def _impulse_value(impulse: dict, f: int, frames: int, fps: int, step: int, shor
         return (0.0, 0.0, 1.0, math.radians(WHIP_DEG) * k, 0.0)
     span = max(1, frames - 1 - at)
     return (0.0, 0.0, 1.0 + (PUSH_ZOOM - 1.0) * _ease((f - at) / span), 0.0, 0.0)
+
+
+def impulse_zoom(shot: dict, fps: int) -> dict:
+    """The lens factor the shot's zoom impulses (ZOOM_IMPULSES) alone add on each local frame, ``{local frame:
+    factor}``, or ``{}`` for a shot without one; camera moves and the other impulses are left out."""
+    impulses = [i for i in shot.get("impulses") or ([shot["impulse"]] if "impulse" in shot else [])
+                if i["kind"] in ZOOM_IMPULSES]
+    if not impulses:
+        return {}
+    frames, step = shot["frames"], fps // FPS[0]
+    shorts = [dict(impulse_offsets(i, frames, fps)) if i["kind"] in _IMPULSE_SAMPLES else {} for i in impulses]
+    zoom = {}
+    for f in range(frames):
+        factor = 1.0
+        for impulse, short in zip(impulses, shorts):
+            factor *= _impulse_value(impulse, f, frames, fps, step, short)[2]
+        zoom[f] = factor
+    return zoom
+
+
+def unchecked_heads(shot: dict, handles) -> list:
+    """The heads the face zones leave out of a shot (framing.json ``skip``): the ``over`` head of an ots shot, the
+    foreground shoulder that is meant to be cut."""
+    if shot["camera"] == "ots" and shot.get("over") in handles:
+        return [shot["over"]]
+    return []
+
+
+def title_only_heads(shot: dict, handles) -> list:
+    """The heads the face zones check for the title box alone (framing.json ``title_only``): every head of a
+    pov_hands shot, whose camera frames the hands, so a head may sit anywhere but under the title."""
+    return list(handles) if shot["camera"] == "pov_hands" else []
+
+
+def pov_props(shot: dict) -> list:
+    """The props a pov_hands shot keeps in the face zone: the ones held in any state, and those carried ``on`` them."""
+    props = shot.get("props", ())
+    held = {prop["id"] for prop in props if any("held_by" in state for state in prop.get("states", [prop]))}
+    return [prop["id"] for prop in props if prop["id"] in held or prop.get("on") in held]
+
+
+def pov_shift(heads, keep, zone, title, margin: float) -> tuple[float, float] | None:
+    """The least canvas move (right, down) that takes every head box out of the title box and keeps every keep box
+    (a held prop) inside the zone, each by margin, or None when no move does; boxes are [x0, y0, x1, y1]."""
+    big = float(sum(abs(v) for v in (*zone, *title))) * 4
+    if keep:
+        lo_x, hi_x = zone[0] + margin - min(b[0] for b in keep), zone[2] - margin - max(b[2] for b in keep)
+        lo_y, hi_y = zone[1] + margin - min(b[1] for b in keep), zone[3] - margin - max(b[3] for b in keep)
+    else:
+        lo_x, hi_x, lo_y, hi_y = -big, big, -big, big
+    if lo_x > hi_x or lo_y > hi_y:
+        return None
+    blocked = {(title[0] - b[2] - margin, title[2] - b[0] + margin, title[1] - b[3] - margin, title[3] - b[1] + margin)
+               for b in heads}
+    xs = sorted({v for v in [0.0, lo_x, hi_x] + [e for r in blocked for e in r[:2]] if lo_x <= v <= hi_x}, key=abs)
+    ys = sorted({v for v in [0.0, lo_y, hi_y] + [e for r in blocked for e in r[2:]] if lo_y <= v <= hi_y}, key=abs)
+    best = None
+    for dx in xs:
+        if best is not None and abs(dx) >= math.hypot(*best):
+            break
+        rows = [r for r in blocked if r[0] < dx < r[1]]
+        for dy in ys:
+            if best is not None and math.hypot(dx, dy) >= math.hypot(*best):
+                break
+            if not any(r[2] < dy < r[3] for r in rows):
+                best = (float(dx), float(dy))
+                break
+    return best
 
 
 def zooms_in(shot: dict) -> bool:
@@ -1105,7 +1179,7 @@ def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
 
 
 def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool,
-                 exits: dict) -> tuple[list, list]:
+                 exits: dict, held: dict) -> tuple[list, list]:
     found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"], clip=False)
     canvas = tuple(getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100
                    for axis in "xy")
@@ -1115,11 +1189,11 @@ def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face:
         if handle not in exits:
             outside = {f for f, b in enumerate(seen)
                        if b is not None and (b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}
-            exits[handle] = set() if face else exit_frames(seen, cut[handle], outside, canvas)
+            exits[handle] = set() if face else exit_frames(seen, cut[handle], outside, canvas) - held.get(handle, set())
         leaving = exits[handle]
         kept = [b for f, b in enumerate(seen) if b is not None and f not in leaving and f not in shaking]
         tall += kept
-        if kept and (face or max(b[2] for b in kept) - min(b[0] for b in kept) <= zone[2] - zone[0]):
+        if kept and (face or handle in held or max(b[2] for b in kept) - min(b[0] for b in kept) <= zone[2] - zone[0]):
             wide += kept
     return tall, wide
 
@@ -1128,14 +1202,153 @@ def _span_fit(lo: float, hi: float, low: float, high: float, room: float) -> flo
     return room / (hi - lo) if hi - lo > high - low + AIM_TOLERANCE_PX else 1.0
 
 
-def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *, min_lens: float = 1.0) -> dict:
+def _put_shift(scene, camera, start: int, frames: int, base: list, deltas: dict, keyed: bool) -> bool:
+    if not (deltas or keyed):
+        camera.data.shift_x, camera.data.shift_y = base
+        return False
+    for f in range(frames):
+        dx, dy = deltas.get(f, (0.0, 0.0))
+        camera.data.shift_x, camera.data.shift_y = base[0] + dx, base[1] + dy
+        for path in ("shift_x", "shift_y"):
+            camera.data.keyframe_insert(data_path=path, frame=bf(start + f))
+    scene.frame_set(bf(start))
+    return True
+
+
+def _anchor(scene, camera, subject: dict, start: int, frames: int, base: list, size: float, zooms: dict) -> dict:
+    found, _ = head_boxes_cut(scene, camera, subject, start, frames, clip=False)
+    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
+    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    cx, cy = width / 2 - base[0] * size, height / 2 + base[1] * size
+    deltas, last = {}, (0.0, 0.0)
+    for f, box in enumerate(next(iter(found.values()))):
+        if box is not None:
+            back = 1.0 / zooms.get(f, 1.0) - 1.0
+            last = (-((box[0] + box[2]) / 2 - cx) * back / size, ((box[1] + box[3]) / 2 - cy) * back / size)
+        deltas[f] = last
+    return deltas
+
+
+def _zone_failures(scene, camera, shot: dict, aimed: dict, start: int, style: dict) -> dict:
+    boxes, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"])
+    canvas = [getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100 for axis in "xy"]
+    entry = {"start": 0, "frames": shot["frames"], "heads": boxes, "cut": cut,
+             "shake": sorted(jolt_frames(shot, scene.render.fps))}
+    failing: dict = {}
+    for e in zones.check({"canvas": canvas, "shots": {shot["id"]: entry}}, style):
+        failing.setdefault(e["handle"], set()).add(e["frame"])
+    return failing
+
+
+def _aim_round(scene, camera, shot: dict, aimed: dict, start: int, zone, aim, min_lens: float, face: bool,
+               held: dict, zooms: dict, base: list, keyed: bool) -> tuple[dict, list, bool]:
+    result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False}
+    frames = shot["frames"]
+    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
+    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    size = max(width, height)
+    x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
+    x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
+    deltas: dict = {}
+
+    def anchor():
+        nonlocal deltas, keyed
+        if zooms:
+            keyed = _put_shift(scene, camera, start, frames, base, {}, keyed)
+            deltas = _anchor(scene, camera, {shot["subject"]: aimed[shot["subject"]]}, start, frames, base, size, zooms)
+            keyed = _put_shift(scene, camera, start, frames, base, deltas, keyed)
+
+    anchor()
+    for _ in range(AIM_PASSES):
+        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, {}, held)
+        if not tall:
+            return result, base, keyed
+        fit = _span_fit(min(b[1] for b in tall), max(b[3] for b in tall), zone[1], zone[3], y1 - y0)
+        if wide:
+            fit = min(fit, _span_fit(min(b[0] for b in wide), max(b[2] for b in wide), zone[0], zone[2], x1 - x0))
+        lens = max(result["lens"] * fit, min_lens)
+        if lens >= result["lens"] * (1.0 - AIM_FIT_SLACK):
+            break
+        _scale_lens(scene, camera, start, frames, lens / result["lens"])
+        result["lens"] = lens
+        anchor()
+    exits: dict = {}
+    for _ in range(AIM_PASSES):
+        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits, held)
+        if not tall:
+            break
+        move_x = _place(min(b[0] for b in wide), max(b[2] for b in wide), x0, x1, None) if wide else 0.0
+        move_y = _place(min(b[1] for b in tall), max(b[3] for b in tall), y0, y1, aim)
+        if abs(move_x) < AIM_TOLERANCE_PX and abs(move_y) < AIM_TOLERANCE_PX:
+            break
+        if keyed:
+            base = [base[0] - move_x / size, base[1] + move_y / size]
+            keyed = _put_shift(scene, camera, start, frames, base, deltas, keyed)
+        else:
+            camera.data.shift_x -= move_x / size
+            camera.data.shift_y += move_y / size
+            base = [camera.data.shift_x, camera.data.shift_y]
+        result["move"] = [result["move"][0] + move_x, result["move"][1] + move_y]
+    tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits, held)
+    slack = AIM_TOLERANCE_PX
+    result["clamped"] = any(b[1] < zone[1] - slack or b[3] > zone[3] + slack for b in tall) or any(
+        b[0] < zone[0] - slack or b[2] > zone[2] + slack for b in wide)
+    return result, base, keyed
+
+
+def _aim_pov(scene, camera, shot: dict, heads: dict, keep: dict, start: int, aspect: str, zone,
+             min_lens: float) -> dict:
+    result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False, "held": 0}
+    style = json.loads(Path(look.STYLE_PATH).read_text(encoding="utf-8"))
+    spec = style[preset(aspect)["frame_window"]]["title_box"]
+    title = (spec["x"], spec["y"], spec["x"] + spec["w"], spec["y"] + spec["h"])
+    frames = shot["frames"]
+    shaking = jolt_frames(shot, scene.render.fps)
+    size = max(scene.render.resolution_x, scene.render.resolution_y) * scene.render.resolution_percentage / 100
+
+    def boxes(names):
+        found = head_boxes_cut(scene, camera, names, start, frames, clip=False)[0] if names else {}
+        return [b for seen in found.values() for f, b in enumerate(seen) if b is not None and f not in shaking]
+
+    lens = 1.0
+    while True:
+        kept = boxes(keep)
+        move = pov_shift(boxes(heads), kept, zone, title, AIM_MARGIN_PX)
+        if move is not None or lens <= min_lens:
+            break
+        step = max(lens * POV_WIDEN, min_lens)
+        _scale_lens(scene, camera, start, frames, step / lens)
+        lens = step
+    if move is None:
+        if kept:
+            span = (max(b[2] for b in kept) - min(b[0] for b in kept), max(b[3] for b in kept) - min(b[1] for b in kept))
+            what = (f"the held props span {span[0]:.0f} x {span[1]:.0f} px against the {zone[2] - zone[0]:.0f} x "
+                    f"{zone[3] - zone[1]:.0f} px zone, and every shift that keeps them in puts a head in the title box")
+        else:
+            what = "every shift puts a head in the title box"
+        result.update(clamped=True, conflict=f"at lens x{lens:.3f} {what}; the view stays centred")
+        if lens != 1.0:
+            _scale_lens(scene, camera, start, frames, 1.0 / lens)
+        return result
+    camera.data.shift_x -= move[0] / size
+    camera.data.shift_y += move[1] / size
+    result.update(move=[move[0], move[1]], lens=lens)
+    return result
+
+
+def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *, min_lens: float = 1.0,
+             keep: dict | None = None) -> dict:
     """Keep a shot's heads in the face zone of a preset that frames a window (look.face_zone). Heads map handles
     to head meshes (head_boxes); the aimed heads are the subject of a face shot (FACE_AIMED with a subject, held
     in on every frame), else the ``frame`` list, else every head, over all the shot's frames but their exits
     (zones.exit_frames: a head walking in or out past the canvas edge, found again on every lens pass and once before
     the shifts, so a shift that pulls an exit frame back into the zone does not make it count) and its shake and whip
     frames (jolt_frames),
-    boxed whole even past the canvas edge.
+    boxed whole even past the canvas edge. A pov_hands shot frames the hands, not the heads: keep maps its held
+    props (pov_props) to their meshes, and the camera moves by the least shift (pov_shift) that takes every visible
+    head out of the title box while those props stay in the zone; only when no shift does, it widens its lens by
+    POV_WIDEN a step down to min_lens, and when that fails too it keeps its centred view and planned lens and returns
+    ``clamped`` with the numbers in ``conflict``.
     Outside a face shot, a head whose own sideways span over the shot is wider than the zone is crossing the
     picture: it counts for the height only. A span taller or wider than the zone first widens every lens key by
     one factor until it fits AIM_MARGIN_PX inside it, never below min_lens of the planned lens (lens_floor: RIG_MIN_LENS
@@ -1143,49 +1356,56 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     centred on look.face_aim_y (shift_y), moved just inside the margin when it needs room, and slides sideways by
     the least move into the margin (shift_x); a span wider than the room inside the margin but within the zone
     centres on the zone, and one still too big at the floor centres on it too. The view, moves and impulses stay.
+    The placement is then checked as cf.rbx.zones checks the render (zones.check on the aimed heads' boxes cut at the
+    canvas). When an aimed head fails it, the shot is aimed again from its planned lens and view, up to AIM_ROUNDS
+    times, with every frame that failed so far held in: no exit, and a crossing head counts sideways too; a face
+    shot then keys its shift so its zoom impulses (impulse_zoom) scale about the centre of its subject's head
+    instead of the lens axis. A shot that passes is left as the first aim placed it, and one that still fails keeps
+    the placement, of the first aim and the aims again, on which the fewest aimed-head frames fail the check.
     Returns ``{"move": [x, y] canvas pixels, right and down, "lens": factor, "clamped": the heads still leave the
-    zone}``; nothing moves without a zone or heads."""
+    zone, "held": the frames the zones check made it hold in}``; nothing moves without a zone or heads."""
     zone, aim = face_zone(aspect), face_aim_y(aspect)
-    result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False}
+    result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False, "held": 0}
     if zone is None:
         return result
+    if shot["camera"] == "pov_hands":
+        return _aim_pov(scene, camera, shot, heads, keep or {}, start, aspect, zone, min_lens)
     face = shot["camera"] in FACE_AIMED and shot.get("subject") in heads
     wanted = [shot["subject"]] if face else shot.get("frame") or list(heads)
     aimed = {handle: heads[handle] for handle in wanted if handle in heads}
-    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
-    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
-    size = max(width, height)
-    x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
-    x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
-    for _ in range(AIM_PASSES):
-        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, {})
-        if not tall:
-            return result
-        fit = _span_fit(min(b[1] for b in tall), max(b[3] for b in tall), zone[1], zone[3], y1 - y0)
-        if wide:
-            fit = min(fit, _span_fit(min(b[0] for b in wide), max(b[2] for b in wide), zone[0], zone[2], x1 - x0))
-        lens = max(result["lens"] * fit, min_lens)
-        if lens >= result["lens"] * (1.0 - AIM_FIT_SLACK):
+    if not aimed:
+        return result
+    home = [camera.data.shift_x, camera.data.shift_y]
+    held: dict = {}
+    runs = [({}, {})]
+    found, base, keyed = _aim_round(scene, camera, shot, aimed, start, zone, aim, min_lens, face, {}, {},
+                                    list(home), False)
+    style = json.loads(Path(look.STYLE_PATH).read_text(encoding="utf-8"))
+    zooms = impulse_zoom(shot, scene.render.fps) if face else {}
+    counts = []
+
+    def rerun(run):
+        nonlocal found, base, keyed
+        if found["lens"] != 1.0:
+            _scale_lens(scene, camera, start, shot["frames"], 1.0 / found["lens"])
+        keyed = _put_shift(scene, camera, start, shot["frames"], list(home), {}, keyed)
+        found, base, keyed = _aim_round(scene, camera, shot, aimed, start, zone, aim, min_lens, face, run[0], run[1],
+                                        list(home), keyed)
+
+    while True:
+        failing = _zone_failures(scene, camera, shot, aimed, start, style)
+        counts.append(sum(len(frames) for frames in failing.values()))
+        fresh = {handle: frames - held.get(handle, set()) for handle, frames in failing.items()}
+        if not any(fresh.values()) or len(runs) > AIM_ROUNDS:
             break
-        _scale_lens(scene, camera, start, shot["frames"], lens / result["lens"])
-        result["lens"] = lens
-    exits: dict = {}
-    for _ in range(AIM_PASSES):
-        tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits)
-        if not tall:
-            break
-        move_x = _place(min(b[0] for b in wide), max(b[2] for b in wide), x0, x1, None) if wide else 0.0
-        move_y = _place(min(b[1] for b in tall), max(b[3] for b in tall), y0, y1, aim)
-        if abs(move_x) < AIM_TOLERANCE_PX and abs(move_y) < AIM_TOLERANCE_PX:
-            break
-        camera.data.shift_x -= move_x / size
-        camera.data.shift_y += move_y / size
-        result["move"] = [result["move"][0] + move_x, result["move"][1] + move_y]
-    tall, wide = _aimed_boxes(scene, camera, shot, aimed, start, zone, face, exits)
-    slack = AIM_TOLERANCE_PX
-    result["clamped"] = any(b[1] < zone[1] - slack or b[3] > zone[3] + slack for b in tall) or any(
-        b[0] < zone[0] - slack or b[2] > zone[2] + slack for b in wide)
-    return result
+        for handle, frames in fresh.items():
+            held.setdefault(handle, set()).update(frames)
+        runs.append(({handle: set(frames) for handle, frames in held.items()}, zooms))
+        rerun(runs[-1])
+    best = counts.index(min(counts))
+    if best != len(runs) - 1:
+        rerun(runs[best])
+    return {**found, "held": sum(len(frames) for frames in runs[best][0].values())}
 
 
 def contact_sheet(frames, out: Path | str, *, columns: int = 4, tile_width: int = 270) -> Path:

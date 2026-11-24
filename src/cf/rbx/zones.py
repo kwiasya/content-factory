@@ -3,7 +3,9 @@
 A full render writes ``renders/vNN/framing.json``: the canvas, the frame window and, per shot, its first
 episode frame, length, camera and each cast member's head box ``[x0, y0, x1, y1]`` in canvas pixels (y down)
 on every local frame, or null where the head is not on screen, and ``cut``: per cast member, the local frames on
-which its head is cut at the canvas edge. ``check`` fails a frame whose face box enters the title box
+which its head is cut at the canvas edge, and optionally ``skip``: the cast members the check leaves out (an ots shot's
+``over`` head; shots.unchecked_heads), and ``title_only``: the cast members checked for the title box alone (every head
+of a pov_hands shot; shots.title_only_heads). ``check`` fails a frame whose face box enters the title box
 (style.json ``layout_full.title_box``) or leaves the face keep-in (``safe_zone.face_keep_in``), apart from exits.
 ``sheet`` draws one mid-frame per shot with the title box, the UI keep-outs (``safe_zone``) and the face boxes.
 """
@@ -197,14 +199,17 @@ def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
     kx0, ky0, kx1, ky1 = found["keep_in"]
     failures, exits = [], []
     for shot_id, shot in framing["shots"].items():
+        skipped, title_only = set(shot.get("skip", ())), set(shot.get("title_only", ()))
         for handle, boxes in shot["heads"].items():
+            if handle in skipped:
+                continue
             found_reasons = {}
             for f, box in enumerate(boxes):
                 if box is None:
                     continue
                 x0, y0, x1, y1 = box
                 reasons = []
-                if x0 < kx0 or y0 < ky0 or x1 > kx1 or y1 > ky1:
+                if handle not in title_only and (x0 < kx0 or y0 < ky0 or x1 > kx1 or y1 > ky1):
                     reasons.append("leaves the face keep-in")
                 if min(x1, tx1) > max(x0, tx0) and min(y1, ty1) > max(y0, ty0):
                     reasons.append("enters the title box")
@@ -232,6 +237,11 @@ def check(framing: dict, style: dict) -> list[dict]:
     """Every frame on which a face box enters the title box or leaves the face keep-in, by episode frame, apart from
     exits (classify)."""
     return classify(framing, style)[0]
+
+
+def shot_lines(shot_id: str, entry: dict, style: dict, canvas) -> list[str]:
+    """The problem lines (lines) of one shot's framing.json entry, checked as check checks a whole render."""
+    return lines(check({"canvas": list(canvas), "shots": {shot_id: entry}}, style))
 
 
 def lines(failures: list[dict]) -> list[str]:

@@ -25,7 +25,9 @@ furniture (``shots.clear_sightline``). A shot with no cast still renders its roo
 so the numbering has no gaps. Frames render with the episode's look preset (``look.picture_key``: vertical_full for
 a full-screen Short, else its aspect) to ``DIR/frames/NNNN.png`` (``.webp`` in landscape), numbered by
 zero-based episode frame. A full-screen Short also writes ``DIR/framing.json`` (``cf.rbx.zones``): each cast
-member's head box in canvas pixels on every frame of the built shots, merged into an earlier one. Once the directory holds every frame of the episode,
+member's head box in canvas pixels on every frame of the built shots, merged into an earlier one, and prints a
+``WARN zones`` line for each run of frames a built shot fails the zones check on (``zones.shot_lines``). Once the
+directory holds every frame of the episode,
 ``DIR/rbxshort.json`` gets the props for ``overlays/rbxshort.mjs``
 (``cf.rbx.assemble``); a partial render skips it.
 
@@ -67,9 +69,10 @@ from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
 from cf.rbx.blender.shots import (aim_shot, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
                                   framed_cast, head_boxes_cut, jolt_frames, lens_floor, make_camera, plan_camera,
-                                  pov_framing, rig_heads)
+                                  pov_framing, pov_props, rig_heads, title_only_heads, unchecked_heads)
 from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
                             validate)
+from cf.rbx import zones
 from cf.rbx.zones import write_framing
 from cf.rbx.cast import HEAD_BONE
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
@@ -317,7 +320,9 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
     preset with a frame window every camera is then shifted so the shot's heads, with their hair and
-    accessories, stay in the face zone (shots.aim_shot); a camera the rig planned may widen its lens to fit down to
+    accessories, stay in the face zone (shots.aim_shot), and aimed again when the placement fails the zones check;
+    pov_hands shifts the least that takes every head out of the title box with its held props (shots.pov_props) in
+    the zone, printing a ``WARN pov aim`` line with the numbers when it cannot; a camera the rig planned may widen its lens to fit down to
     ×0.60, an authored camera_override down to ×0.75 for a face shot and ×0.80 otherwise (shots.lens_floor), pov_hands
     not at all."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
@@ -352,12 +357,17 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
                          hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid,
                          bodies=sampled["bodies"], aspect=aspect)
+    keep = {prop_id: tuple(obj.name for obj in objects[prop_id].children_recursive if obj.type == "MESH")
+            for prop_id in pov_props(shot) if prop_id in objects} if shot["camera"] == "pov_hands" else None
     aimed = aim_shot(scene, camera, shot, {handle: head_parts(character) for handle, character in characters.items()},
-                     start, aspect, min_lens=min_lens)
+                     start, aspect, min_lens=min_lens, keep=keep)
     if aimed["move"] != [0.0, 0.0] or aimed["lens"] != 1.0:
         print(f"head aim {shot['id']}: moved {aimed['move'][0]:+.0f} px right, {aimed['move'][1]:+.0f} px down"
-              + (f", lens x{aimed['lens']:.3f}" if aimed["lens"] != 1.0 else ""))
-    if aimed["clamped"]:
+              + (f", lens x{aimed['lens']:.3f}" if aimed["lens"] != 1.0 else "")
+              + (f", re-aimed holding in {aimed['held']} frames zones failed" if aimed["held"] else ""))
+    if aimed.get("conflict"):
+        print(f"WARN pov aim {shot['id']}: {aimed['conflict']}")
+    elif aimed["clamped"]:
         print(f"WARN head aim {shot['id']}: the heads still leave the face zone at lens x{aimed['lens']:.3f}"
               f" (floor x{min_lens:g})")
     heads = list(sampled["heads"].values())
@@ -491,6 +501,13 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
             boxes, cut = head_boxes_cut(scene, scene.camera, heads, start, shot["frames"])
             framing[shot_id] = {"start": start, "frames": shot["frames"], "camera": shot["camera"], "heads": boxes,
                                 "cut": cut, "shake": sorted(jolt_frames(shot, scene.render.fps))}
+            for key, found in (("skip", unchecked_heads(shot, list(boxes))),
+                               ("title_only", title_only_heads(shot, list(boxes)))):
+                if found:
+                    framing[shot_id][key] = found
+            for line in zones.shot_lines(shot_id, framing[shot_id], zones.load_style(),
+                                         preset(picture_key(episode))["resolution"]):
+                print(f"WARN zones {line}")
         if save_blend:
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
         wanted = [f for f in range(start, end) if frames is None or f in frames]

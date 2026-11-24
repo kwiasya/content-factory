@@ -61,7 +61,8 @@ def run(key, shot, cubes, moves=None, **kw):
             obj.keyframe_insert(data_path="location", frame=bf(5 + f))
     camera = make_camera(scene, shot, start=5, aspect=key)
     scene.camera = camera
-    heads = {name.removeprefix("head_"): name for name, _, _ in cubes}
+    heads = {name.removeprefix("head_"): name for name, _, _ in cubes if name.startswith("head_")}
+    keep = {name.removeprefix("prop_"): name for name, _, _ in cubes if name.startswith("prop_")}
     before = head_boxes(scene, camera, heads, 5, shot["frames"])
     whole, cut = head_boxes_cut(scene, camera, heads, 5, shot["frames"], clip=False)
     zone = face_zone(key)
@@ -70,10 +71,11 @@ def run(key, shot, cubes, moves=None, **kw):
             b[0] < zone[0] or b[1] < zone[1] or b[2] > zone[2] or b[3] > zone[3])}, (1080, 1920)))
         for handle, boxes in whole.items()}
     lenses_before = lenses(scene, camera, shot)
-    result = aim_shot(scene, camera, shot, heads, 5, key, **kw)
+    kept_before = head_boxes(scene, camera, keep, 5, shot["frames"])
+    result = aim_shot(scene, camera, shot, heads, 5, key, **(dict(kw, keep=keep) if keep else kw))
     after = head_boxes(scene, camera, heads, 5, shot["frames"])
     return {"before": before, "after": after, "shift": [camera.data.shift_x, camera.data.shift_y], "leaving": leaving,
-            "whole": whole, "cut": cut,
+            "whole": whole, "cut": cut, "kept_before": kept_before, "kept": head_boxes(scene, camera, keep, 5, shot["frames"]),
             "result": result, "lenses_before": lenses_before, "lenses": lenses(scene, camera, shot)}
 
 
@@ -88,6 +90,7 @@ def lenses(scene, camera, shot):
 face = {"id": "s01", "camera": "face_xcu", "subject": "a", "frames": 12, "cast": [],
         "impulses": [{"kind": "punch_in", "at": 2}], "camera_override": OVERRIDE}
 wide = {"id": "s02", "camera": "wide", "frames": 6, "cast": [], "camera_override": OVERRIDE}
+pov = {"id": "s03", "camera": "pov_hands", "frames": 4, "cast": [], "camera_override": OVERRIDE}
 out = {
     "face_full": run("vertical_full", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
     "face_letterbox": run("vertical", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
@@ -129,6 +132,15 @@ out = {
     "wide_slow_exit": run("vertical_full", dict(wide, frames=280),
                           [("head_a", (0.0, 3.0, 1.0), 0.3), ("head_b", (1.8, 3.0, 1.0), 0.3)],
                           moves={"head_b": [(1.8, 3.0, 1.0)] * 140 + [(1.8 + 0.01 * k, 3.0, 1.0) for k in range(1, 141)]}),
+    "pov": run("vertical_full", pov, [("head_a", (0.0, 1.0, 3.7), 0.4), ("prop_x", (0.0, 1.0, 1.0), 0.3)], min_lens=0.8),
+    "pov_wide_props": run("vertical_full", pov, [("head_a", (0.0, 1.0, 3.7), 0.4), ("prop_x", (0.0, 1.0, 0.5), 2.3)],
+                          min_lens=0.8),
+    "pov_conflict": run("vertical_full", pov, [("head_a", (0.0, 1.0, 3.7), 0.4), ("prop_x", (0.0, 1.0, 0.5), 4.0)],
+                        min_lens=0.8),
+    "wide_back_in": run("vertical_full", dict(wide, frames=10), [("head_b", (0.0, 3.0, 1.68), 0.3)],
+                        moves={"head_b": [(0.0, 3.0, 1.68)] * 8 + [(0.0, 3.0, -3.22), (0.0, 3.0, -3.44)]},
+                        min_lens=0.8),
+    "face_anchored": run("vertical_full", face, [("head_a", (1.6, 0.0, 1.0), 1.1)], min_lens=1.0),
 }
 print("RESULT" + json.dumps(out))
 """
@@ -271,12 +283,65 @@ def test_a_head_walking_slowly_out_past_the_edge_is_left_out_of_the_aim_on_the_f
     assert zones.exit_frames(before, slow["cut"]["b"], keep_in, (1080, 1920)) == keep_in
 
 
-def test_a_head_crossing_the_whole_width_moves_nothing_sideways_and_widens_no_lens(aimed):
+def test_a_head_crossing_the_picture_that_zones_would_fail_widens_the_lens_until_it_stays_in(aimed):
     across = aimed["wide_across"]
     x0, _, x1, _ = _span(across["before"])
     assert x0 > 0 and x1 < 1080 and x1 - x0 > 940 - 60
-    assert across["result"]["move"][0] == pytest.approx(0.0)
-    assert across["result"]["lens"] == pytest.approx(1.0)
+    ax0, _, ax1, _ = _span(across["after"])
+    assert ax0 >= 60 - 0.5 and ax1 <= 940 + 0.5
+    assert 0.8 < across["result"]["lens"] < 1.0 and across["result"]["held"] > 0 and not across["result"]["clamped"]
+
+
+def _clear_of_title(box):
+    return box[3] <= 300 + 0.5 or box[1] >= 476 - 0.5 or box[2] <= 162 + 0.5 or box[0] >= 918 - 0.5
+
+
+def _in_zone(box):
+    return box[0] >= 60 - 0.5 and box[1] >= 476 - 0.5 and box[2] <= 940 + 0.5 and box[3] <= 1490 + 0.5
+
+
+def test_a_pov_hands_shot_shifts_a_head_out_of_the_title_box_by_the_least_move_keeping_its_props_in(aimed):
+    pov = aimed["pov"]
+    assert not _clear_of_title(pov["before"]["a"][0])
+    assert all(_clear_of_title(b) for b in pov["after"]["a"])
+    assert all(_in_zone(b) for b in pov["kept"]["x"])
+    assert pov["after"]["a"][0][1] == pytest.approx(476 + AIM_MARGIN_PX, abs=1.0)
+    assert pov["result"]["move"][0] == 0.0 and pov["result"]["lens"] == 1.0 and not pov["result"]["clamped"]
+
+
+def test_a_pov_hands_shot_widens_its_lens_only_when_no_shift_fits_its_heads_and_props(aimed):
+    wide_props = aimed["pov_wide_props"]
+    x0, _, x1, _ = _span(wide_props["kept_before"])
+    assert x1 - x0 > 940 - 60 - 2 * AIM_MARGIN_PX
+    assert 0.8 <= wide_props["result"]["lens"] < 1.0 and not wide_props["result"]["clamped"]
+    assert all(_clear_of_title(b) for b in wide_props["after"]["a"])
+    assert all(_in_zone(b) for b in wide_props["kept"]["x"])
+
+
+def test_a_pov_hands_shot_that_cannot_fit_both_keeps_its_view_and_names_the_conflict(aimed):
+    conflict = aimed["pov_conflict"]
+    assert conflict["after"] == conflict["before"] and conflict["lenses"] == pytest.approx(conflict["lenses_before"])
+    assert conflict["result"]["clamped"] and conflict["result"]["move"] == [0.0, 0.0]
+    assert "title box" in conflict["result"]["conflict"]
+
+
+def test_frames_an_exit_before_the_shift_but_not_after_it_are_held_in(aimed):
+    back = aimed["wide_back_in"]
+    assert [b[3] for b in back["before"]["b"][8:]] == [1920.0, 1920.0]
+    assert all(476 - 0.5 <= b[1] and b[3] <= 1490 + 0.5 for b in back["after"]["b"])
+    assert back["result"]["held"] == 2 and not back["result"]["clamped"]
+
+
+def test_a_face_that_fails_zones_with_its_punch_in_about_the_lens_axis_punches_in_about_its_head(aimed):
+    anchored = aimed["face_anchored"]
+    centre = [(b[0] + b[2]) / 2 for b in anchored["after"]["a"]]
+    axis = [(b[0] + b[2]) / 2 for b in anchored["whole"]["a"]]
+    widths = [b[2] - b[0] for b in anchored["after"]["a"]]
+    assert abs(axis[-1] - axis[0]) > 50
+    assert centre == pytest.approx([centre[0]] * len(centre), abs=1.5)
+    assert widths[-1] / widths[0] == pytest.approx(1.35, abs=0.02)
+    assert all(b[0] >= 60 - 0.5 and b[2] <= 940 + 0.5 for b in anchored["after"]["a"])
+    assert anchored["result"]["held"] > 0 and anchored["result"]["lens"] == 1.0 and not anchored["result"]["clamped"]
 
 
 def test_a_face_shot_holds_its_subject_in_even_on_frames_it_would_leave(aimed):

@@ -251,3 +251,74 @@ def test_the_lens_floor_lets_rig_cameras_widen_to_060_face_overrides_to_075_othe
         assert lens_floor({"camera": camera, "subject": "a", "camera_override": override}) == 0.75
     assert lens_floor({"camera": "pov_hands", "subject": "a"}) == 1.0
     assert lens_floor({"camera": "pov_hands", "subject": "a", "camera_override": override}) == 0.8
+
+
+def test_impulse_zoom_is_the_lens_factor_the_zoom_impulses_alone_add():
+    from cf.rbx.blender.shots import impulse_zoom
+
+    shot = _shot("wide", frames=20, impulses=[{"kind": "punch_in", "at": 2}, {"kind": "shake", "at": 12}])
+    zoom = impulse_zoom(shot, 30)
+    assert zoom[0] == zoom[1] == 1.0
+    assert zoom[5] == pytest.approx(1.35) and zoom[19] == pytest.approx(1.35)
+    assert 1.0 < zoom[3] < zoom[4] < 1.35
+    track = camera_track(shot, 30, lens=24.0, aspect=9 / 16)
+    assert all(_zoom(track, f) > zoom[f] for f in range(1, 20))
+    assert impulse_zoom(_shot(impulses=[{"kind": "whip", "at": 2}]), 30) == {}
+    snap = impulse_zoom(_shot(frames=10, impulses=[{"kind": "snap_zoom", "at": 4}]), 30)
+    assert snap[4] == pytest.approx(1.24) and snap[9] == 1.0
+
+
+def test_an_ots_shot_skips_its_over_head_and_a_pov_shot_checks_every_head_for_the_title_box_only():
+    from cf.rbx.blender.shots import title_only_heads, unchecked_heads
+
+    heads = ["mom", "big_bro", "dad"]
+    assert unchecked_heads({"camera": "ots", "subject": "big_bro", "over": "mom"}, heads) == ["mom"]
+    assert unchecked_heads({"camera": "pov_hands"}, heads) == []
+    assert title_only_heads({"camera": "pov_hands"}, heads) == heads
+    assert title_only_heads({"camera": "ots", "over": "mom"}, heads) == []
+    assert unchecked_heads({"camera": "face_xcu", "subject": "big_bro"}, heads) == []
+    assert unchecked_heads({"camera": "ots", "camera_override": {}}, heads) == []
+
+
+ZONE = (60, 476, 940, 1490)
+TITLE = (162, 300, 918, 476)
+
+
+def test_a_pov_shift_is_zero_when_no_head_meets_the_title_box_and_the_props_sit_in_the_zone():
+    from cf.rbx.blender.shots import pov_shift
+
+    assert pov_shift([[400, 600, 600, 800]], [[300, 900, 700, 1200]], ZONE, TITLE, 8) == (0.0, 0.0)
+
+
+def test_a_pov_shift_pushes_a_head_below_the_title_box_by_the_least_move():
+    from cf.rbx.blender.shots import pov_shift
+
+    assert pov_shift([[400, 456, 600, 650]], [[300, 900, 700, 1200]], ZONE, TITLE, 8) == (0.0, 28.0)
+
+
+def test_a_pov_shift_lifts_the_head_over_the_title_box_when_the_props_cannot_go_lower():
+    from cf.rbx.blender.shots import pov_shift
+
+    assert pov_shift([[400, 456, 600, 600]], [[300, 1000, 700, 1480]], ZONE, TITLE, 8) == (0.0, -308.0)
+
+
+def test_a_pov_shift_slides_the_head_beside_the_title_box_when_that_is_the_least_move():
+    from cf.rbx.blender.shots import pov_shift
+
+    assert pov_shift([[880, 350, 1000, 700]], [[300, 1000, 700, 1480]], ZONE, TITLE, 8) == (46.0, 0.0)
+
+
+def test_a_pov_shift_is_none_when_no_shift_keeps_the_heads_out_and_the_props_in():
+    from cf.rbx.blender.shots import pov_shift
+
+    assert pov_shift([[100, 200, 1000, 900]], [[300, 1000, 700, 1480]], ZONE, TITLE, 8) is None
+    assert pov_shift([], [[0, 400, 1080, 1500]], ZONE, TITLE, 8) is None
+
+
+def test_the_props_a_pov_keeps_in_are_the_held_ones_and_what_sits_on_them():
+    from cf.rbx.blender.shots import pov_props
+
+    shot = {"props": [{"id": "plate", "states": [{"at": 0, "held_by": "big_bro"}, {"at": 9, "slot": "place"}]},
+                      {"id": "burger", "on": "plate"}, {"id": "remote_2", "worn_by": "dad", "spot": "back_pocket"},
+                      {"id": "transmitter", "held_by": "big_bro", "hand": "left"}, {"id": "vase", "slot": "shelf"}]}
+    assert pov_props(shot) == ["plate", "burger", "transmitter"]

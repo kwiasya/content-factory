@@ -338,3 +338,26 @@ def test_a_head_sitting_cut_or_drifting_back_from_the_edge_exits_on_its_short_wi
     assert zones.exit_frames(sitting_cut, [1, 2, 3], {1, 2, 3}, CANVAS) == {1, 2, 3}
     drifting_back = [OK, _at(960, 1080), _at(930, 1080), _at(900, 1000), _at(905, 1006), _at(900, 1000), OK, OK]
     assert zones.exit_frames(drifting_back, [1, 2], {1, 2, 3, 4, 5}, CANVAS) == {1, 2, 3}
+
+
+def test_heads_a_shot_skips_are_not_checked():
+    style = zones.load_style(STYLE)
+    framing = _framing({"s01": {"start": 0, "frames": 2, "camera": "ots",
+                                "heads": {"a": [OK, OK], "b": [LEFT_OUT, LEFT_OUT]}, "skip": ["b"]}})
+    assert zones.check(framing, style) == []
+    del framing["shots"]["s01"]["skip"]
+    assert {e["handle"] for e in zones.check(framing, style)} == {"b"}
+
+
+def test_a_shot_s_problem_lines_come_from_the_same_check_as_the_render_s():
+    style = zones.load_style(STYLE)
+    entry = {"start": 40, "frames": 3, "camera": "wide", "heads": {"a": [OK, LEFT_OUT, LEFT_OUT]}}
+    assert zones.shot_lines("s07", entry, style, (1080, 1920)) == ["s07 frames 41-42: a leaves the face keep-in"]
+    assert zones.shot_lines("s07", dict(entry, shake=[1, 2]), style, (1080, 1920)) == []
+
+
+def test_a_head_a_shot_checks_for_the_title_box_only_fails_only_there():
+    style = zones.load_style(STYLE)
+    framing = _framing({"s01": {"start": 0, "frames": 2, "camera": "pov_hands",
+                                "heads": {"a": [LEFT_OUT, IN_TITLE]}, "title_only": ["a"]}})
+    assert [(e["frame"], e["reason"]) for e in zones.check(framing, style)] == [(1, "enters the title box")]
