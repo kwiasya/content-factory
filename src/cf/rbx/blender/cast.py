@@ -446,6 +446,23 @@ def set_outfit(character: Character, outfit: str | None = None, *, cast_root: Pa
 HEAD_TURN_LIMIT = math.radians(70)
 
 
+def _on_head_bone(obj) -> bool:
+    if obj.parent_type == "BONE" and obj.parent_bone == HEAD_BONE:
+        return True
+    names = {group.index: group.name for group in obj.vertex_groups}
+    weighted = [max(v.groups, key=lambda g: g.weight) for v in obj.data.vertices if v.groups]
+    return bool(weighted) and len(weighted) == len(obj.data.vertices) and all(
+        names.get(g.group) == HEAD_BONE for g in weighted)
+
+
+def head_parts(character: Character) -> tuple[str, ...]:
+    """The character's head mesh and every mesh that moves with the head: parented to the Head bone (hair,
+    hats, buns) or skinned with each vertex mostly on it (the base hair), in mesh order. The head box covers
+    them all."""
+    return tuple(name for name in character.meshes
+                 if name == character.head or _on_head_bone(bpy.data.objects[name]))
+
+
 def head_center(character: Character) -> Vector:
     """World position of the middle of the character's head in its current pose."""
     rig = bpy.data.objects[character.armature]

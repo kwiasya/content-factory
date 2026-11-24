@@ -56,7 +56,7 @@ from cf.rbx.assemble import write_props
 from cf.rbx.actions import ActionLibrary, load_library
 from cf.rbx.blender.actions import bind_action, side_matched
 from cf.rbx.blender import cable, vehicles
-from cf.rbx.blender.cast import Character, append_character, look_at, set_face, set_outfit
+from cf.rbx.blender.cast import Character, append_character, head_parts, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, frame_list, mf
 from cf.rbx.blender.gestures import POCKET
 from cf.rbx.blender.look import (apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share, frame_window,
@@ -65,7 +65,7 @@ from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
-from cf.rbx.blender.shots import (aim_face, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
+from cf.rbx.blender.shots import (aim_shot, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
                                   framed_cast, head_boxes, make_camera, plan_camera, pov_framing, rig_heads)
 from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
                             validate)
@@ -315,13 +315,15 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     frame (shots.exit_points); pov_hands frames the hands and props
     (shots.pov_framing) and renders only the subject's arms; face_xcu and pov_hands
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
-    preset with a frame window a face shot's camera is then shifted so its subject's head sits on the layout's
-    face_aim_y (shots.aim_face)."""
+    preset with a frame window every camera is then shifted so the shot's heads, with their hair and
+    accessories, stay in the face zone (shots.aim_shot); a camera the rig planned (no camera_override, not
+    pov_hands) may widen its lens to fit."""
     sampled = rig_heads(scene, rigs, start, shot["frames"])
     scene.frame_set(bf(start))
     doors = {name: tuple(obj["parts"][0]["pivot"]) for name, obj in room["objects"].items() if obj["door"]}
     solid = {obj.name for obj in bpy.data.collections[room["collection"]].all_objects}
     pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
+    fitted = "camera_override" not in shot and not pov
     doorway = "door" in shot and shot["door"] in room.get("doorways", {})
     if "camera_override" not in shot and "subject" not in shot and ("door" not in shot or doorway):
         preset = room["doorways"][shot["door"]] if doorway else shot["camera"]
@@ -348,10 +350,11 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     camera = make_camera(scene, shot, start=start, heads=sampled["heads"], facings=sampled["facings"], doors=doors,
                          hands=sampled["hands"], faces=sampled["faces"], pitches=sampled["pitches"], solid=solid,
                          bodies=sampled["bodies"], aspect=aspect)
-    up = aim_face(scene, camera, shot, {handle: character.head for handle, character in characters.items()}, start,
-                  aspect)
-    if up:
-        print(f"face aim {shot['id']}: {shot['subject']} head span moved {up:+.0f} px up")
+    aimed = aim_shot(scene, camera, shot, {handle: head_parts(character) for handle, character in characters.items()},
+                     start, aspect, fitted=fitted)
+    if aimed["move"] != [0.0, 0.0] or aimed["lens"] != 1.0:
+        print(f"head aim {shot['id']}: moved {aimed['move'][0]:+.0f} px right, {aimed['move'][1]:+.0f} px down"
+              + (f", lens x{aimed['lens']:.3f}" if aimed["lens"] != 1.0 else ""))
     heads = list(sampled["heads"].values())
     nearest = min(math.dist(camera.location, head) for head in heads) if heads else None
     share = face_fill_share(shot["camera"], light, nearest)
@@ -450,7 +453,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
             set_face(character, faces[key], faces.get(plan.blink_pair(key)))
 
     bpy.app.handlers.frame_change_pre.append(apply_faces)
-    return {handle: character.head for handle, character in characters.items()}
+    return {handle: head_parts(character) for handle, character in characters.items()}
 
 
 def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None, save_blend=False) -> list[Path]:

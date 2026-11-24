@@ -100,3 +100,87 @@ def test_head_boxes_follow_the_camera_moves_in_canvas_pixels(tmp_path):
         assert (x0 + x1) / 2 == pytest.approx(540, abs=0.5)
         assert (y0 + y1) / 2 == pytest.approx(480 + 645, abs=1.0)
     assert (last[2] - last[0]) / (first[2] - first[0]) == pytest.approx(1.35, rel=0.01)
+
+
+CLIP_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender import look
+from cf.rbx.blender.look import apply_look
+from cf.rbx.blender.shots import head_boxes, make_camera
+
+look.STYLE_PATH = STYLE
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+apply_look(scene, "day", 30, "vertical_full")
+for name, location, size in (("off_left", (-9.0, 1.0, 1.0), 0.4), ("near", (0.05, -3.0, 0.95), 0.4),
+                             ("hair_a", (0.0, 1.0, 1.3), 0.3), ("face_a", (0.0, 1.0, 1.0), 0.3)):
+    bpy.ops.mesh.primitive_cube_add(size=size, location=location)
+    bpy.context.object.name = name
+shot = {"id": "s01", "camera": "wide", "frames": 3, "cast": [],
+        "camera_override": {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}}
+camera = make_camera(scene, shot, start=0, aspect="vertical_full")
+scene.camera = camera
+print("RESULT" + json.dumps(head_boxes(scene, camera, {"off": "off_left", "near": "near",
+                                                       "a": ("face_a", "hair_a"), "face": "face_a"}, 0, 3)))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_head_boxes_drop_heads_off_the_canvas_clip_heads_across_the_camera_plane_and_join_head_parts(tmp_path):
+    path = tmp_path / "probe.py"
+    path.write_text(CLIP_SCRIPT.replace("STYLE_PATH = STYLE", f"STYLE_PATH = {str(STYLE)!r}"), encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(path)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    boxes = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert boxes["off"] == [None] * 3
+    for x0, y0, x1, y1 in boxes["near"]:
+        assert 0 <= x0 < x1 <= 1080 and 0 <= y0 < y1 <= 1920
+    joined, face = boxes["a"][0], boxes["face"][0]
+    assert joined[1] < face[1] and joined[3] == pytest.approx(face[3])
+
+
+PARTS_SCRIPT = """
+import json
+import bpy
+from cf.rbx.blender.cast import Character, head_parts
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.object.armature_add()
+rig = bpy.context.object
+bpy.ops.object.mode_set(mode="EDIT")
+rig.data.edit_bones[0].name = "mixamorig:Head"
+spine = rig.data.edit_bones.new("mixamorig:Spine2")
+spine.head, spine.tail = (0, 0, -1), (0, 0, 0)
+bpy.ops.object.mode_set(mode="OBJECT")
+names = []
+for name, group in (("head", "mixamorig:Head"), ("hair", "mixamorig:Head"), ("torso", "mixamorig:Spine2"),
+                    ("bun", None), ("watch", None)):
+    bpy.ops.mesh.primitive_cube_add(size=0.2)
+    obj = bpy.context.object
+    obj.name = name
+    names.append(name)
+    if group:
+        vg = obj.vertex_groups.new(name=group)
+        vg.add(range(len(obj.data.vertices)), 1.0, "REPLACE")
+    elif name == "bun":
+        obj.parent, obj.parent_type, obj.parent_bone = rig, "BONE", "mixamorig:Head"
+    else:
+        obj.parent, obj.parent_type, obj.parent_bone = rig, "BONE", "mixamorig:Spine2"
+character = Character("mom", "mom", "root", rig.name, "head", tuple(names))
+print("RESULT" + json.dumps(list(head_parts(character))))
+"""
+
+
+@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
+def test_head_parts_are_the_head_and_the_meshes_on_the_head_bone(tmp_path):
+    path = tmp_path / "probe.py"
+    path.write_text(PARTS_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(path)], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, run.stderr[-2000:]
+    parts = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    assert parts == ["head", "hair", "bun"]

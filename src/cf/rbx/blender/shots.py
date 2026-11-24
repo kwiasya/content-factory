@@ -14,7 +14,7 @@ from cf.rbx.episode import FPS, IMPULSES, ROLE_SCALE
 from cf.rbx.plan import SENSOR_MM
 
 from .clock import bf
-from .look import WINDOW_PROP, camera_sensor_shift, face_aim_y, frame_window, preset
+from .look import WINDOW_PROP, camera_sensor_shift, face_aim_y, face_zone, frame_window, preset
 from .props import HAND_BONES
 
 CAMERA_FRAMING = {
@@ -27,6 +27,10 @@ CAMERA_FRAMING = {
     "medium": ((0.5, -2.1, 0.05), 40),
 }
 FACE_AIMED = ("face_xcu", "medium", "ots")
+AIM_MARGIN_PX = 8.0
+AIM_PASSES = 8
+AIM_FIT_SLACK = 0.002
+AIM_TOLERANCE_PX = 0.5
 MEDIUM_DROP_M = 0.05
 MEDIUM_LIFT_M = 0.2
 TWO_SHOT_LENS = 32
@@ -1003,55 +1007,104 @@ def make_camera(scene, shot: dict, target=None, *, start: int = 0, heads=None, f
 
 
 def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
-    """Each head mesh's box in render pixels on every frame of a shot, after the camera's moves and impulses:
-    ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top. Heads map handles to
-    head mesh object names; a head behind the camera, hidden from it or out of the render is None. The scene
-    is left at the shot's first frame."""
+    """Each head's box in render pixels on every frame of a shot, after the camera's moves and impulses:
+    ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top. Heads map handles to a head
+    mesh object name or a tuple of them (cast.head_parts), boxed together. Only vertices past the camera's clip
+    start count, and the box is clipped to the render; a head behind the camera, hidden from it or wholly out
+    of the render is None. The scene is left at the shot's first frame."""
     import bpy
     from bpy_extras.object_utils import world_to_camera_view
 
     width = scene.render.resolution_x * scene.render.resolution_percentage / 100
     height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    near = camera.data.clip_start
     boxes = {handle: [] for handle in heads}
     for f in range(frames):
         scene.frame_set(bf(start + f))
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        for handle, name in heads.items():
-            obj = bpy.data.objects[name]
-            if obj.hide_render or not obj.visible_camera:
-                boxes[handle].append(None)
-                continue
-            evaluated = obj.evaluated_get(depsgraph)
-            mesh = evaluated.to_mesh()
-            seen = [world_to_camera_view(scene, camera, evaluated.matrix_world @ v.co) for v in mesh.vertices]
-            evaluated.to_mesh_clear()
-            seen = [p for p in seen if p.z > 0]
+        for handle, names in heads.items():
+            seen = []
+            for name in (names,) if isinstance(names, str) else names:
+                obj = bpy.data.objects[name]
+                if obj.hide_render or not obj.visible_camera:
+                    continue
+                evaluated = obj.evaluated_get(depsgraph)
+                mesh = evaluated.to_mesh()
+                seen += [world_to_camera_view(scene, camera, evaluated.matrix_world @ v.co) for v in mesh.vertices]
+                evaluated.to_mesh_clear()
+            seen = [p for p in seen if p.z > near]
             if not seen:
                 boxes[handle].append(None)
                 continue
             xs, ys = [p.x * width for p in seen], [(1 - p.y) * height for p in seen]
-            boxes[handle].append([round(min(xs), 1), round(min(ys), 1), round(max(xs), 1), round(max(ys), 1)])
+            x0, y0, x1, y1 = max(min(xs), 0.0), max(min(ys), 0.0), min(max(xs), width), min(max(ys), height)
+            boxes[handle].append([round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)]
+                                 if x0 < x1 and y0 < y1 else None)
     scene.frame_set(bf(start))
     return boxes
 
 
-def aim_face(scene, camera, shot: dict, heads: dict, start: int, aspect: str) -> float:
-    """Shift a face shot's camera (FACE_AIMED, with a subject, camera_override or not) so the subject's head box,
-    from its top over the shot to its bottom, is centred on the preset's face_aim_y; returns the shift in canvas
-    pixels, up positive. The shift moves the picture without changing the view, lens or moves. Other shots,
-    presets without face_aim_y and a subject never on screen keep their camera."""
-    aim = face_aim_y(aspect)
-    subject = shot.get("subject")
-    if aim is None or shot["camera"] not in FACE_AIMED or subject not in heads:
-        return 0.0
-    boxes = [box for box in head_boxes(scene, camera, {subject: heads[subject]}, start, shot["frames"])[subject]
-             if box is not None]
-    if not boxes:
-        return 0.0
+def _place(lo: float, hi: float, low: float, high: float, aim: float | None) -> float:
+    """How far to move a span [lo, hi] so it sits in [low, high]: centred on aim (clamped so it fits) when aim is
+    given, else the least move; a span longer than the room centres on it."""
+    if hi - lo > high - low:
+        return (low + high) / 2 - (lo + hi) / 2
+    if aim is not None:
+        return min(max(aim, low + (hi - lo) / 2), high - (hi - lo) / 2) - (lo + hi) / 2
+    return low - lo if lo < low else high - hi if hi > high else 0.0
+
+
+def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
+    data = camera.data
+    for f in range(frames):
+        scene.frame_set(bf(start + f))
+        data.lens *= k
+        data.keyframe_insert(data_path="lens", frame=bf(start + f))
+    scene.frame_set(bf(start))
+
+
+def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *, fitted: bool = False) -> dict:
+    """Keep a shot's heads in the face zone of a preset that frames a window (look.face_zone, AIM_MARGIN_PX
+    inside it). Heads map handles to head meshes (head_boxes); the aimed heads are the subject of a face shot
+    (FACE_AIMED with a subject), else the ``frame`` list, else every head, over all the shot's frames. The camera
+    shifts (shift_y) so their span is centred on look.face_aim_y, moved just inside the zone when it needs room;
+    a face shot also shifts sideways (shift_x) by the least that keeps its subject in the zone. The view, moves
+    and impulses stay. A rig-planned camera (fitted) whose span is taller than the zone, or for a face shot wider,
+    first widens every lens key by one factor until it just fits; an authored camera keeps its lens and centres
+    a span too big on the zone. Returns
+    ``{"move": [x, y] canvas pixels, right and down, "lens": factor}``; nothing moves without a zone or heads."""
+    zone, aim = face_zone(aspect), face_aim_y(aspect)
+    result = {"move": [0.0, 0.0], "lens": 1.0}
+    if zone is None:
+        return result
+    face = shot["camera"] in FACE_AIMED and shot.get("subject") in heads
+    wanted = [shot["subject"]] if face else shot.get("frame") or list(heads)
+    aimed = {handle: heads[handle] for handle in wanted if handle in heads}
+    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
     height = scene.render.resolution_y * scene.render.resolution_percentage / 100
-    up = (min(box[1] for box in boxes) + max(box[3] for box in boxes)) / 2 - aim
-    camera.data.shift_y -= up / max(height, scene.render.resolution_x * scene.render.resolution_percentage / 100)
-    return up
+    size = max(width, height)
+    x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
+    x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
+    for _ in range(AIM_PASSES):
+        boxes = [box for found in head_boxes(scene, camera, aimed, start, shot["frames"]).values()
+                 for box in found if box is not None]
+        if not boxes:
+            break
+        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        fit = min([(y1 - y0) / (bottom - top)] + ([(x1 - x0) / (right - left)] if face else []))
+        if fitted and fit < 1.0 - AIM_FIT_SLACK:
+            result["lens"] *= fit
+            _scale_lens(scene, camera, start, shot["frames"], fit)
+            continue
+        move_x = _place(left, right, x0, x1, None) if face else 0.0
+        move_y = _place(top, bottom, y0, y1, aim)
+        if abs(move_x) < AIM_TOLERANCE_PX and abs(move_y) < AIM_TOLERANCE_PX:
+            break
+        camera.data.shift_x -= move_x / size
+        camera.data.shift_y += move_y / size
+        result["move"] = [result["move"][0] + move_x, result["move"][1] + move_y]
+    return result
 
 
 def contact_sheet(frames, out: Path | str, *, columns: int = 4, tile_width: int = 270) -> Path:

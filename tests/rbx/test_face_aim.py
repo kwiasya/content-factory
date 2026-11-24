@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from cf.rbx.blender import look
+from cf.rbx.blender.shots import AIM_MARGIN_PX
 
 BLENDER = Path(os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender"))
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -31,44 +32,143 @@ AIM_SCRIPT = """
 import json
 import bpy
 from cf.rbx.blender import look
+from cf.rbx.blender.clock import bf
 from cf.rbx.blender.look import apply_look
-from cf.rbx.blender.shots import aim_face, head_boxes, make_camera
+from cf.rbx.blender.shots import aim_shot, head_boxes, make_camera
 
 look.STYLE_PATH = STYLE
-out = {}
-for key in ("vertical_full", "vertical"):
+OVERRIDE = {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}
+
+
+def scene_for(key, cubes):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     apply_look(scene, "day", 30, key)
-    bpy.ops.mesh.primitive_cube_add(size=0.4, location=(0.3, 1.0, 0.75))
-    bpy.context.object.name = "head_a"
-    shot = {"id": "s01", "camera": "face_xcu", "subject": "a", "frames": 12, "cast": [],
-            "impulses": [{"kind": "punch_in", "at": 2}],
-            "camera_override": {"pos": [0.0, -3.0, 1.0], "rot": [90.0, 0.0, 0.0], "lens": 30.0}}
+    for name, location, size in cubes:
+        bpy.ops.mesh.primitive_cube_add(size=size, location=location)
+        bpy.context.object.name = name
+    return scene
+
+
+def run(key, shot, cubes, **kw):
+    scene = scene_for(key, cubes)
     camera = make_camera(scene, shot, start=5, aspect=key)
     scene.camera = camera
-    before = head_boxes(scene, camera, {"a": "head_a"}, 5, 12)["a"]
-    aim_face(scene, camera, shot, {"a": "head_a"}, 5, key)
-    out[key] = {"before": before, "after": head_boxes(scene, camera, {"a": "head_a"}, 5, 12)["a"],
-                "shift": [camera.data.shift_x, camera.data.shift_y]}
+    heads = {name.removeprefix("head_"): name for name, _, _ in cubes}
+    before = head_boxes(scene, camera, heads, 5, shot["frames"])
+    lenses_before = lenses(scene, camera, shot)
+    result = aim_shot(scene, camera, shot, heads, 5, key, **kw)
+    after = head_boxes(scene, camera, heads, 5, shot["frames"])
+    return {"before": before, "after": after, "shift": [camera.data.shift_x, camera.data.shift_y],
+            "result": result, "lenses_before": lenses_before, "lenses": lenses(scene, camera, shot)}
+
+
+def lenses(scene, camera, shot):
+    found = []
+    for f in range(shot["frames"]):
+        scene.frame_set(bf(5 + f))
+        found.append(camera.data.lens)
+    return found
+
+
+face = {"id": "s01", "camera": "face_xcu", "subject": "a", "frames": 12, "cast": [],
+        "impulses": [{"kind": "punch_in", "at": 2}], "camera_override": OVERRIDE}
+wide = {"id": "s02", "camera": "wide", "frames": 6, "cast": [], "camera_override": OVERRIDE}
+out = {
+    "face_full": run("vertical_full", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
+    "face_letterbox": run("vertical", face, [("head_a", (0.3, 1.0, 0.75), 0.4)]),
+    "face_left": run("vertical_full", face, [("head_a", (-1.2, 1.0, 1.0), 0.4), ("head_b", (0.0, 1.0, 1.6), 0.2)]),
+    "face_big_fitted": run("vertical_full", face, [("head_a", (0.0, 0.5, 1.0), 2.0)], fitted=True),
+    "wide_low": run("vertical_full", wide, [("head_a", (-0.6, 3.0, -1.0), 0.3), ("head_b", (0.6, 3.0, -0.6), 0.3)]),
+    "wide_frame": run("vertical_full", dict(wide, frame=["a"]),
+                      [("head_a", (-0.6, 3.0, -1.0), 0.3), ("head_b", (0.6, 3.0, 2.5), 0.3)]),
+    "wide_tall_fitted": run("vertical_full", wide, [("head_a", (0.0, 3.0, -2.0), 0.3),
+                                                    ("head_b", (0.0, 3.0, 4.0), 0.3)], fitted=True),
+    "wide_tall_override": run("vertical_full", wide, [("head_a", (0.0, 3.0, -2.0), 0.3),
+                                                      ("head_b", (0.0, 3.0, 4.0), 0.3)]),
+}
 print("RESULT" + json.dumps(out))
 """
 
 
-@pytest.mark.skipif(not BLENDER.is_file(), reason="Blender is not installed")
-def test_a_face_shot_in_the_full_layout_moves_its_head_span_to_the_face_aim(tmp_path):
-    path = tmp_path / "probe.py"
+def _span(boxes, handles=None):
+    flat = [b for h, bs in boxes.items() if handles is None or h in handles for b in bs if b]
+    return min(b[0] for b in flat), min(b[1] for b in flat), max(b[2] for b in flat), max(b[3] for b in flat)
+
+
+@pytest.fixture(scope="module")
+def aimed(tmp_path_factory):
+    if not BLENDER.is_file():
+        pytest.skip("Blender is not installed")
+    path = tmp_path_factory.mktemp("aim") / "probe.py"
     path.write_text(AIM_SCRIPT.replace("STYLE_PATH = STYLE", f"STYLE_PATH = {str(STYLE)!r}"), encoding="utf-8")
     run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
-                          "1", "--python", str(path)], capture_output=True, text=True, timeout=120,
+                          "1", "--python", str(path)], capture_output=True, text=True, timeout=300,
                          env={**os.environ, "PYTHONPATH": str(SRC)})
     assert run.returncode == 0, run.stderr[-2000:]
-    result = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
-    full = result["vertical_full"]
-    top, bottom = min(b[1] for b in full["after"]), max(b[3] for b in full["after"])
+    return json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+
+
+def test_a_face_shot_in_the_full_layout_moves_its_head_span_to_the_face_aim(aimed):
+    full = aimed["face_full"]
+    _, top, _, bottom = _span(full["after"])
     assert (top + bottom) / 2 == pytest.approx(900, abs=1.0)
-    first, moved = full["before"][0], full["after"][0]
-    assert moved[0] == pytest.approx(first[0], abs=0.5) and moved[2] == pytest.approx(first[2], abs=0.5)
+    first, moved = full["before"]["a"][0], full["after"]["a"][0]
     assert moved[3] - moved[1] == pytest.approx(first[3] - first[1], abs=0.5)
-    assert result["vertical"]["after"] == result["vertical"]["before"]
-    assert result["vertical"]["shift"] == [0.0, 0.0]
+
+
+def test_letterbox_has_no_aim(aimed):
+    letterbox = aimed["face_letterbox"]
+    assert letterbox["after"] == letterbox["before"]
+    assert letterbox["shift"] == [0.0, 0.0]
+
+
+def test_a_face_shot_slides_sideways_into_the_keep_in_on_its_subject_only(aimed):
+    left = aimed["face_left"]
+    x0, _, x1, _ = _span(left["before"], ["a"])
+    assert x0 < 60
+    ax0, _, ax1, _ = _span(left["after"], ["a"])
+    assert ax0 == pytest.approx(60 + AIM_MARGIN_PX, abs=1.0)
+    assert ax1 - ax0 == pytest.approx(x1 - x0, abs=0.5)
+
+
+def test_a_wide_centres_its_cast_head_span_on_the_aim_without_changing_lens_or_sideways_view(aimed):
+    wide = aimed["wide_low"]
+    _, top, _, bottom = _span(wide["before"])
+    assert bottom > 1490
+    x0, atop, x1, abottom = _span(wide["after"])
+    assert (atop + abottom) / 2 == pytest.approx(900, abs=1.0)
+    assert x0 == pytest.approx(_span(wide["before"])[0], abs=0.5)
+    assert wide["shift"][0] == pytest.approx(0.0)
+    assert wide["lenses"] == pytest.approx(wide["lenses_before"])
+
+
+def test_a_wide_with_frame_aims_only_the_framed_cast(aimed):
+    _, top, _, bottom = _span(aimed["wide_frame"]["after"], ["a"])
+    assert (top + bottom) / 2 == pytest.approx(900, abs=1.0)
+
+
+def test_a_fitted_wide_too_tall_for_the_zone_widens_its_lens_just_enough(aimed):
+    fitted = aimed["wide_tall_fitted"]
+    _, top, _, bottom = _span(fitted["after"])
+    assert top >= 476 + AIM_MARGIN_PX - 1 and bottom <= 1490 - AIM_MARGIN_PX + 1
+    assert bottom - top == pytest.approx(1490 - 476 - 2 * AIM_MARGIN_PX, abs=2.0)
+    ratios = [after / before for after, before in zip(fitted["lenses"], fitted["lenses_before"])]
+    assert ratios[0] < 1.0 and ratios == pytest.approx([ratios[0]] * len(ratios))
+
+
+def test_an_override_too_tall_for_the_zone_keeps_its_lens_and_centres_on_the_zone(aimed):
+    override = aimed["wide_tall_override"]
+    _, top, _, bottom = _span(override["after"])
+    assert (top + bottom) / 2 == pytest.approx((476 + 1490) / 2, abs=1.0)
+    assert override["lenses"] == pytest.approx(override["lenses_before"])
+
+
+def test_a_rig_planned_face_shot_wider_than_the_zone_widens_its_lens_until_its_subject_fits(aimed):
+    big = aimed["face_big_fitted"]
+    x0, _, x1, _ = _span(big["before"])
+    assert x1 - x0 > 940 - 60
+    ax0, atop, ax1, abottom = _span(big["after"])
+    assert ax0 >= 60 + AIM_MARGIN_PX - 1 and ax1 <= 940 - AIM_MARGIN_PX + 1
+    assert ax1 - ax0 == pytest.approx(940 - 60 - 2 * AIM_MARGIN_PX, abs=2.0)
+    assert atop >= 476 + AIM_MARGIN_PX - 1 and abottom <= 1490 - AIM_MARGIN_PX + 1

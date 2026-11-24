@@ -57,9 +57,9 @@ def frame_window(key: str, picture: dict | None = None) -> tuple[int, int, int, 
 
 
 def face_aim_y(key: str, picture: dict | None = None) -> float | None:
-    """The canvas y (down from the top) a face shot's subject head lands on in a preset that frames a window: its
-    layout's face_aim_y in style.json (STYLE_PATH). None for a preset without frame_window, whose face shots aim
-    at the face as the framing presets do."""
+    """The canvas y (down from the top) a shot's head span is centred on in a preset that frames a window: its
+    layout's face_aim_y in style.json (STYLE_PATH), moved inside face_zone when the span needs it. None for a
+    preset without frame_window, whose shots keep the framing presets' aim."""
     picture = preset(key) if picture is None else picture
     if "frame_window" not in picture:
         return None
@@ -68,6 +68,17 @@ def face_aim_y(key: str, picture: dict | None = None) -> float | None:
     if aim is None:
         raise ValueError(f"{STYLE_PATH}: no {picture['frame_window']}.face_aim_y for look preset {key!r}")
     return aim
+
+
+def face_zone(key: str, picture: dict | None = None) -> tuple[float, float, float, float] | None:
+    """The canvas box (x0, y0, x1, y1) every head stays in for a preset that frames a window: the face keep-in
+    (style.json safe_zone.face_keep_in) below the bottom of its layout's title_box. None without frame_window."""
+    picture = preset(key) if picture is None else picture
+    if "frame_window" not in picture:
+        return None
+    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+    keep, title = style["safe_zone"]["face_keep_in"], style[picture["frame_window"]]["title_box"]
+    return keep["x0"], max(keep["y0"], title["y"] + title["h"]), keep["x1"], keep["y1"]
 
 
 def camera_sensor_shift(key: str, picture: dict | None = None) -> tuple[str, float, float, float]:
