@@ -116,7 +116,7 @@ PARTS = [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule", "order": 
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
 LINKS = "Instagram: https://instagram.com/example"
 CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "channel_name": "MADVIL", "links_block": LINKS, "default_tags": ["mad", "madvil2"],
-                    "playlists": ["How Games Really Work"], "age_restriction": False, "paid_promotion": False,
+                    "playlists": ["How Games Really Work"], "made_for_kids": False, "age_restriction": False, "paid_promotion": False,
                     "collaborators": [], "auto_chapters": False, "auto_places": False, "auto_concepts": True,
                     "caption_certification": "This content has never aired on television in the U.S.",
                     "license": "Standard YouTube License", "embedding": True, "notify_subscribers": True,
@@ -236,22 +236,37 @@ class YouTubeStageTest(unittest.TestCase):
                       "upload.playlists]", howto)
         self.assertIn("A15 Show more → Tags → mad, madvil2, duke nukem 3d [channel defaults default_tags + "
                       "publish.json upload.tags]", howto)
+        self.assertNotIn("Нужно заполнить", howto)
         langs = blocks[c + 1].split("\n")
-        self.assertEqual(langs[0], "Языки (страница → поле → файл):")
-        self.assertEqual(langs[1:], [
-            (f"EN (основной): Languages → Title & description → {NAME} — текст EN.txt (с links_block); "
-             f"Subtitles → {NAME} — субтитры EN.srt; Audio → основная дорожка видео"),
-            (f"DE: Languages → Title & description → {NAME} — текст DE.txt (с links_block); Subtitles → нет; "
+        self.assertEqual(langs, [
+            "Другие языки (Studio → Languages → язык):",
+            (f"DE: Title & description → {NAME} — текст DE.txt (с links_block); Subtitles → нет; "
              f"Audio → {NAME} — дорожка DE.wav"),
-            (f"RU: Languages → Title & description → {NAME} — текст RU.txt (с links_block); Subtitles → нет; "
+            (f"RU: Title & description → {NAME} — текст RU.txt (с links_block); Subtitles → нет; "
              f"Audio → {NAME} — дорожка RU.wav")])
 
-    def test_stage_stops_without_channel_defaults(self):
+    def test_stage_without_channel_defaults_warns_in_the_checklist(self):
         (self.root.parent / "local" / "channels" / "how-games-really-work" / "youtube.json").unlink()
-        with self.assertRaises(SystemExit) as e:
-            self.stage()
-        self.assertIn("no channel defaults at", str(e.exception))
-        self.assertFalse(self.root.exists())
+        self.stage()
+        folder = self.root / "YouTube" / "how-games-really-work" / NAME
+        howto = (folder / f"{NAME} — как загрузить.txt").read_text()
+        todo = howto.split("\n\n")[1].split("\n")
+        self.assertEqual(todo[0], "Нужно заполнить до загрузки (cf.youtube fields):")
+        self.assertTrue(todo[1].startswith("- channel: no channel defaults at "), todo)
+        self.assertNotIn(LINKS, (folder / f"{NAME} — текст EN.txt").read_text())
+
+    def test_unresolved_fields_are_listed_in_the_checklist(self):
+        (self.v / "video.json").write_text(json.dumps({"slug": "duke", "fps": 30, "channel": "how-games-really-work"}))
+        del self.spec["upload"]["end_screen"]
+        self._write()
+        self.stage()
+        howto = (self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME} — как загрузить.txt").read_text()
+        self.assertEqual(howto.split("\n\n")[1].split("\n"), [
+            "Нужно заполнить до загрузки (cf.youtube fields):",
+            "- A25 Game title: upload.game in publish.json or game.title in video.json",
+            "- A30 Add an end screen: upload.end_screen.start_s in publish.json"])
+        self.assertIn("A25 Show more → Game title → нужно заполнить: upload.game in publish.json or game.title in "
+                      "video.json [video.json game.title]", howto)
 
     def test_short_folder_and_mp4_suffix(self):
         self.spec["chapters"] = False

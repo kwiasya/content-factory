@@ -4,9 +4,10 @@ Video: present; a long (chapters set) wider than tall, a Short vertical and at m
 language's file parses, cues ascend without overlap, at most 2 lines of its profile's width (42 characters; 32 cells
 for ja and ko), ends by the video's end. Dubs: each as long as the video
 within one frame. Covers: JPEG, 1280×720 or 1080×1920, under 2 MB, at most 3 per language. Chapters and texts per
-language, the description counted with the channel's links block. The Studio fields (``cf.youtube.upload``): the
-channel defaults file and its key types, every field resolved, the tags, no cards, the end screen in the last
-5–20 s of a long and none on a Short. ffprobe goes through ``cf.publish`` so tests can patch it.
+language, the description counted with the channel's links block. The Studio values present
+(``cf.youtube.upload.problems``): the channel defaults file's shape, the tags, no cards, the end screen in the last
+5–20 s of a long and none on a Short; fields still to fill in are ``fields``'s gaps, not problems here. ffprobe goes
+through ``cf.publish`` so tests can patch it.
 """
 from __future__ import annotations
 

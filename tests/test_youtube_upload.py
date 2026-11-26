@@ -18,7 +18,7 @@ from cf.youtube.__main__ import main
 DOC = Path(__file__).resolve().parents[1] / "docs" / "youtube-upload.md"
 LINKS = "Instagram: https://instagram.com/example\nTelegram: https://t.me/example"
 DEFAULTS = {"schema": "cf-youtube-channel/1", "channel_name": "MADVIL", "links_block": LINKS, "default_tags": ["mad", "madvil2", "madvil"],
-            "playlists": ["How Games Really Work"],
+            "playlists": ["How Games Really Work"], "made_for_kids": False,
             "age_restriction": False, "paid_promotion": False, "collaborators": [], "auto_chapters": False,
             "auto_places": False, "auto_concepts": True,
             "caption_certification": "This content has never aired on television in the U.S.",
@@ -103,11 +103,15 @@ class Fixture(unittest.TestCase):
     def problems(self):
         return [str(p) for p in check.check(self.v, self.spec)]
 
+    def gaps(self):
+        return [str(p) for p in upload.gaps(self.v, self.spec)]
+
 
 class RegistryTest(unittest.TestCase):
-    def test_doc_field_keys_equal_the_registry(self):
-        keys = re.findall(r"^\| ([ABC]\d+) \|", DOC.read_text(), flags=re.MULTILINE)
-        self.assertEqual(keys, [f.key for f in upload.FIELDS])
+    def test_doc_field_rows_equal_the_registry(self):
+        rows = re.findall(r"^\| ([ABC]\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|", DOC.read_text(), flags=re.MULTILINE)
+        self.assertEqual([tuple(x.strip() for x in r) for r in rows],
+                         [(f.key, f.page, f.label, f.applies) for f in upload.FIELDS])
 
     def test_keys_run_in_phase_order(self):
         keys = [f.key for f in upload.FIELDS]
@@ -127,6 +131,7 @@ class ResolveTest(Fixture):
         self.assertEqual(rows["A4"].value, f"{NAME} — обложка a.jpg")
         self.assertEqual(rows["A5"].value, "How Games Really Work")
         self.assertEqual(rows["A6"].value, "No, it's not made for kids")
+        self.assertEqual(rows["A6"].source, "channel defaults made_for_kids")
         self.assertEqual(rows["A10"].value, "No")
         self.assertEqual(rows["A12"].value, "off")
         self.assertEqual(rows["A14"].value, "on")
@@ -197,6 +202,25 @@ class ResolveTest(Fixture):
         self.make_short()
         self.assertEqual(self.rows()["A5"].value, "How Games Really Work")
 
+    def test_made_for_kids_missing_is_asked_of_the_author(self):
+        del self.defaults["made_for_kids"]
+        row = self.rows()["A6"]
+        self.assertIsNone(row.missing)
+        self.assertEqual(row.source, "author")
+        self.assertIn("ask the author", row.value)
+
+    def test_game_title_only_for_gaming(self):
+        del self.video_json["game"]
+        self.write_video_json()
+        self.assertTrue(self.rows()["A25"].missing)
+        self.defaults["category"] = "Education"
+        self.assertNotIn("A25", self.rows())
+
+    def test_localized_thumbnails_read_as_file_names(self):
+        (self.v / "cover" / "de.jpg").write_bytes((self.v / "cover" / "c-a.jpg").read_bytes())
+        self.spec["covers"] = {"en": ["cover/c-a.jpg", "cover/c-b.jpg"], "de": ["cover/de.jpg"]}
+        self.assertEqual(self.rows()["B5"].value, f"DE — {NAME} — обложка a DE.jpg")
+
     def test_no_defaults_leaves_channel_fields_unresolved(self):
         rows = {r.field.key: r for r in upload.resolve(self.v, self.spec, None)}
         self.assertTrue(rows["A24"].missing)
@@ -229,8 +253,8 @@ class FieldsCommandTest(Fixture):
         self.write_defaults()
         code, out = self.fields()
         self.assertEqual(code, 1)
-        self.assertRegex(out, r"(?m)^A24 .*unresolved")
-        self.assertRegex(out, r"(?m)^A25 .*unresolved")
+        self.assertRegex(out, r"(?m)^A24 .*нужно заполнить")
+        self.assertRegex(out, r"(?m)^A25 .*нужно заполнить")
 
     def test_missing_channel_defaults_exits_1(self):
         (self.local / "channels" / "how-games-really-work" / "youtube.json").unlink()
@@ -247,25 +271,30 @@ class FieldsCommandTest(Fixture):
                                              "value": f"{NAME}.mp4", "source": "publish.json video",
                                              "missing": None})
         self.assertEqual(data["problems"], [])
+        self.assertEqual(data["gaps"], [])
 
 
 class CheckUploadTest(Fixture):
     def test_ready_spec_is_ok(self):
         self.assertEqual(self.problems(), [])
 
-    def test_missing_channel_defaults_is_a_problem(self):
+    def test_missing_channel_defaults_is_a_gap_not_a_problem(self):
         (self.local / "channels" / "how-games-really-work" / "youtube.json").unlink()
-        self.assertTrue(any("no channel defaults at" in p for p in self.problems()), self.problems())
+        self.assertEqual(self.problems(), [])
+        self.assertTrue(any("no channel defaults at" in p for p in self.gaps()), self.gaps())
 
-    def test_missing_links_block_is_a_problem(self):
+    def test_missing_links_block_is_a_gap(self):
         del self.defaults["links_block"]
         self.write_defaults()
-        self.assertTrue(any("A3" in p and "links_block" in p for p in self.problems()), self.problems())
+        self.assertEqual(self.problems(), [])
+        self.assertTrue(any(p.startswith("A3") and "links_block" in p for p in self.gaps()), self.gaps())
 
-    def test_unresolved_field_is_a_problem(self):
+    def test_unresolved_field_is_a_gap(self):
         del self.video_json["game"]
         self.write_video_json()
-        self.assertTrue(any(p.startswith("A25") for p in self.problems()), self.problems())
+        del self.spec["upload"]["end_screen"]
+        self.assertEqual(self.problems(), [])
+        self.assertEqual(sorted(p.split(" ", 1)[0] for p in self.gaps()), ["A25", "A30"])
 
     def test_tags_without_hash_and_within_500(self):
         self.spec["upload"]["tags"] = ["#duke"]
@@ -304,16 +333,40 @@ class CheckUploadTest(Fixture):
                              end_screen_elements=[1], category=7)
         self.write_defaults()
         found = self.problems()
-        for key, kind in (("default_tags", "a list of strings"), ("playlists", "a list of strings"),
-                          ("auto_concepts", "true or false"), ("end_screen_elements", "a list of strings"),
+        for key, kind in (("default_tags", "a list of strings"), ("playlists", "a non-empty list of strings"),
+                          ("auto_concepts", "true or false"), ("end_screen_elements", "a non-empty list of strings"),
                           ("category", "a non-empty string")):
             self.assertTrue(any(p.startswith("channel:") and f"{key} must be {kind}" in p for p in found), (key, found))
 
     def test_channel_name_is_required(self):
         del self.defaults["channel_name"]
         self.write_defaults()
-        self.assertTrue(any(p.startswith("channel:") and "channel_name" in p for p in self.problems()),
+        self.assertEqual(self.problems(), [])
+        self.assertTrue(any(p.startswith("channel:") and "channel_name is missing" in p for p in self.gaps()),
+                        self.gaps())
+
+    def test_made_for_kids_is_optional(self):
+        del self.defaults["made_for_kids"]
+        self.write_defaults()
+        self.assertEqual(self.gaps(), [])
+        self.defaults["made_for_kids"] = "no"
+        self.write_defaults()
+        self.assertTrue(any("made_for_kids must be true or false" in p for p in self.problems()), self.problems())
+
+    def test_end_screen_elements_not_empty(self):
+        self.defaults["end_screen_elements"] = []
+        self.write_defaults()
+        self.assertTrue(any("end_screen_elements must be a non-empty list" in p for p in self.problems()),
                         self.problems())
+
+    def test_links_block_in_plain_text(self):
+        self.defaults["links_block"] = "1. TG: [https://t.me/x](https://t.me/x)"
+        self.write_defaults()
+        self.assertTrue(any("links_block" in p and "Markdown" in p for p in self.problems()), self.problems())
+
+    def test_tag_without_comma(self):
+        self.spec["upload"]["tags"] = ["duke, nukem"]
+        self.assertTrue(any("upload.tags" in p and "comma" in p for p in self.problems()), self.problems())
 
     def test_links_block_without_angle_brackets(self):
         self.defaults["links_block"] = "Mail: <me@example.com>"

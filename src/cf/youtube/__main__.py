@@ -128,19 +128,21 @@ def cmd_fields(a: argparse.Namespace) -> int:
     rows = upload.resolve(video_dir, spec, defaults)
     video = sp.resolve(video_dir, spec["video"])
     problems = upload.problems(video_dir, spec, pub._duration_s(video) if video.is_file() else None)
+    gaps = upload.gaps(video_dir, spec)
     if a.json:
         print(json.dumps({"fields": [{"key": r.field.key, "phase": r.field.phase, "page": r.field.page,
                                       "label": r.field.label, "value": r.value, "source": r.source,
                                       "missing": r.missing} for r in rows],
-                          "problems": [str(p) for p in problems]}, ensure_ascii=False, indent=1))
+                          "gaps": [str(p) for p in gaps], "problems": [str(p) for p in problems]},
+                         ensure_ascii=False, indent=1))
     else:
         keys = {r.field.key for r in rows}
         for r in rows:
             print(upload.line(r))
-        for p in problems:
+        for p in [*gaps, *problems]:
             if p.where.split(" ", 1)[0] not in keys:
                 print(p)
-    return 1 if problems else 0
+    return 1 if problems or gaps else 0
 
 
 def cmd_cover(a: argparse.Namespace) -> int:
@@ -178,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, fn, text in (("chapters", cmd_chapters, "print the chapter lines of every language"),
                            ("check", cmd_check, "check publish.json against the Video's files; ok or one problem a line"),
                            ("fields", cmd_fields, ("every YouTube Studio field with its value and source; exit 1 "
-                                                   "naming each unresolved field"))):
+                                                   "naming each field still to fill in"))):
         s = sub.add_parser(name, help=text)
         s.add_argument("video_dir", type=Path)
         s.add_argument("--spec", type=Path, help="default: <video_dir>/publish.json")

@@ -2,13 +2,19 @@
 
 How the Editor uploads a staged **Upload set** (`GLOSSARY.md`) to YouTube Studio with Playwright: Private first, in three phases. Decision: ADR 0019. The skill that runs it: `/upload-youtube`. The staged set and `publish.json`: `docs/youtube.md`.
 
-One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged checklist (`— как загрузить.txt`) and for the skill. `python -m cf.youtube fields <video> [--json]` prints every field that applies to the Video with its value and source, and exits 1 naming each unresolved field, a missing channel defaults file and any tag problem. `cf.youtube check` reports the same problems, so a set that stages resolves.
+One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged checklist (`— как загрузить.txt`) and for the skill. `python -m cf.youtube fields <video> [--json]` prints every field that applies to the Video with its value and source, and exits 1 naming each field still to fill in (a gap: an unresolved field, a missing channel defaults file or a missing required key in it) and each problem. `cf.youtube check` and staging stop only on problems, what is wrong in what is present (a channel defaults key of the wrong type, a links block YouTube refuses, a bad tag, cards, an end screen outside its window); the staged checklist lists the gaps under «Нужно заполнить до загрузки», so a Video can be staged before every field is known, and uploaded only once `fields` exits 0.
+
+## Who fills what
+
+- video-writer writes `upload.tags`, `upload.game` and `upload.pinned_comment` with the YouTube texts.
+- video-finish (or video-motion, which places the end card) writes `upload.end_screen.start_s` from the end card's timing.
+- The channel defaults are written once per Channel, from the channel's settings in Studio.
 
 ## Procedure
 
 1. Preconditions: the author's go, quoted; `cf.youtube check` prints `ok`; the staged folder was staged from the current `publish.json`; `cf.youtube fields` exits 0.
 2. Studio on the channel whose display name is the channel defaults' `channel_name`; a login, 2FA or captcha is the author's.
-3. Dedupe against the upload log and Studio Content before the first file goes up. A resume never repeats A0 (the file upload) and does not set again a field the log has as `set` or `verified`; it reads those back and reports any drift.
+3. Dedupe against the upload log and Studio Content (the exact title, and the mp4 file name, which Studio shows as the title of a draft) before the first file goes up. A resume never repeats A0 (the file upload) and does not set again a field the log has as `set` or `verified`; it reads those back and reports any drift.
 4. Phase A in table order, then phase B. Phase C only on its own command.
 5. Every value comes from the staged folder and the `fields` output; nothing is typed from memory.
 
@@ -18,7 +24,8 @@ Stop, screenshot and report, leaving the video Private, when:
 
 - the active Studio channel's name is not `channel_name`;
 - a login, 2FA or captcha appears (`NEEDS_INPUT`; credentials are typed only by the author);
-- the upload log has no `video_id` and Studio Content holds a video with the exact title (ask the author: resume it or upload anew);
+- the upload log has no `video_id` and Studio Content holds a video with the exact title or the mp4 file name (ask the author: resume it or upload anew);
+- A6 has source `A` (no `made_for_kids` in the channel defaults): ask the author before setting it;
 - the checks find a copyright claim;
 - a dialog, page or field is not in the tables below;
 - a field this run set reads back unsaved and one more try does not save it.
@@ -36,67 +43,67 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 
 ## Phase A: the upload wizard
 
-| Key | Page | Field | Source | Value |
-|---|---|---|---|---|
-| A0 | Upload | Select files | P | the staged mp4 (`video`) |
-| A1 | Details | Title | P | `languages.<master>.title` |
-| A2 | Details | Title A/B test | R | skip: not offered on Private |
-| A3 | Details | Description | P+C | `«Описание»` of the master text file: description with chapters, `links_block`, hashtags |
-| A4 | Details | Thumbnail | P | cover a; a Short: cover a when Studio offers it, else skip |
-| A5 | Details | Playlists | C+P | channel `playlists` (the series playlist), plus `upload.playlists`; Shorts too |
-| A6 | Details | Audience: made for kids | R | No, it's not made for kids |
-| A7 | Details | Age restriction | C | `age_restriction` |
-| A8 | Show more | Paid promotion | C | `paid_promotion` |
-| A9 | Show more | Brand partnerships | R | untouched |
-| A10 | Show more | Altered or synthetic content | R | No |
-| A11 | Show more | Collaborators | C | `collaborators` |
-| A12 | Show more | Allow automatic chapters | C | `auto_chapters`; long only |
-| A13 | Show more | Allow automatic places | C | `auto_places` |
-| A14 | Show more | Allow automatic concepts | C | `auto_concepts` |
-| A15 | Show more | Tags | C+P | `default_tags` then `upload.tags`, without `#`, at most 500 characters as Studio counts them |
-| A16 | Show more | Video language | P | `master` |
-| A17 | Show more | Title and description language | P | `master` |
-| A18 | Show more | Caption certification | C | `caption_certification` |
-| A19 | Show more | Recording date and location | P | `upload.recording_date`, `upload.location`, else none |
-| A20 | Show more | License | C | `license` |
-| A21 | Show more | Allow embedding | C | `embedding` |
-| A22 | Show more | Publish to subscriptions feed and notify subscribers | C | `notify_subscribers` |
-| A23 | Show more | Remixing | C | `remixing` |
-| A24 | Show more | Category | C | `category` |
-| A25 | Show more | Game title | P | `upload.game`, else `video.json game.title` |
-| A26 | Show more | Comments | C | `comments` |
-| A27 | Show more | Show how many viewers like this video | C | `show_likes` |
-| A28 | Show more | Related video | P | `upload.related_video`, else none; Shorts only |
-| A29 | Video elements | Add subtitles: upload file, with timing | P | the EN SRT (`srt.en`); skip when `srt` is false |
-| A30 | Video elements | Add an end screen | P+C | from `upload.end_screen.start_s` (5–20 s before the end): `upload.end_screen.elements`, else channel `end_screen_elements`; long only |
-| A31 | Video elements | Add cards | P | none: the author's rule is no cards; long only |
-| A32 | Checks | Copyright and ad suitability | R | wait, screenshot, record the copyright and ad results; stop on a claim |
-| A33 | Visibility | Save or publish | R | Private → Save |
+| Key | Page | Field | Applies | Source | Value |
+|---|---|---|---|---|---|
+| A0 | Upload | Select files | all | P | the staged mp4 (`video`) |
+| A1 | Details | Title | all | P | `languages.<master>.title` |
+| A2 | Details | Title A/B test | all | R | skip: not offered on Private |
+| A3 | Details | Description | all | P+C | `«Описание»` of the master text file: description with chapters, `links_block`, hashtags |
+| A4 | Details | Thumbnail | all | P | cover a; a Short: cover a when Studio offers it, else skip |
+| A5 | Details | Playlists | all | C+P | channel `playlists` (the series playlist), plus `upload.playlists`; Shorts too |
+| A6 | Details | Audience: made for kids | all | C | `made_for_kids`; without it, ask the author (source `A`) |
+| A7 | Details | Age restriction | all | C | `age_restriction` |
+| A8 | Show more | Paid promotion | all | C | `paid_promotion` |
+| A9 | Show more | Brand partnerships | all | R | untouched |
+| A10 | Show more | Altered or synthetic content | all | R | No |
+| A11 | Show more | Collaborators | all | C | `collaborators` |
+| A12 | Show more | Allow automatic chapters | long | C | `auto_chapters` |
+| A13 | Show more | Allow automatic places | all | C | `auto_places` |
+| A14 | Show more | Allow automatic concepts | all | C | `auto_concepts` |
+| A15 | Show more | Tags | all | C+P | `default_tags` then `upload.tags`, without `#` or commas, at most 500 characters as Studio counts them |
+| A16 | Show more | Video language | all | P | `master` |
+| A17 | Show more | Title and description language | all | P | `master` |
+| A18 | Show more | Caption certification | all | C | `caption_certification` |
+| A19 | Show more | Recording date and location | all | P | `upload.recording_date`, `upload.location`, else none |
+| A20 | Show more | License | all | C | `license` |
+| A21 | Show more | Allow embedding | all | C | `embedding` |
+| A22 | Show more | Publish to subscriptions feed and notify subscribers | all | C | `notify_subscribers` |
+| A23 | Show more | Remixing | all | C | `remixing` |
+| A24 | Show more | Category | all | C | `category` |
+| A25 | Show more | Game title | all | P | `upload.game`, else `video.json game.title`; only when the category is Gaming |
+| A26 | Show more | Comments | all | C | `comments` |
+| A27 | Show more | Show how many viewers like this video | all | C | `show_likes` |
+| A28 | Show more | Related video | short | P | `upload.related_video`, else none |
+| A29 | Video elements | Add subtitles: upload file, with timing | all | P | the EN SRT (`srt.en`); skip when `srt` is false |
+| A30 | Video elements | Add an end screen | long | P+C | from `upload.end_screen.start_s` (5–20 s before the end): `upload.end_screen.elements`, else channel `end_screen_elements` |
+| A31 | Video elements | Add cards | long | P | none: the author's rule is no cards |
+| A32 | Checks | Copyright and ad suitability | all | R | wait, screenshot, record the copyright and ad results; stop on a claim |
+| A33 | Visibility | Save or publish | all | R | Private → Save |
 
 ## Phase B: after processing
 
-| Key | Page | Field | Source | Value |
-|---|---|---|---|---|
-| B1 | Video details | Read back every A field | R | each A value as Studio shows it: a field this run set and Studio did not save gets one more try; any other difference is reported and left alone |
-| B2 | Languages | Title & description | P+C | per language: title and `«Описание»` of its text file (with `links_block`) |
-| B3 | Languages | Subtitles | P | per language: its SRT (`srt.<lang>`), upload file with timing |
-| B4 | Languages | Audio (dub) | P | per language: its dub track (`dubs.<lang>`); remove YouTube's auto-dub of that language first |
-| B5 | Languages | Localized thumbnail | P | `covers.<lang>`; long only |
-| B6 | Languages | Languages table screenshot | R | one screenshot of the whole table |
-| B7 | Upload log | video_id | R | `upload/youtube.json` and `video.json youtube.video_id` |
+| Key | Page | Field | Applies | Source | Value |
+|---|---|---|---|---|---|
+| B1 | Video details | Read back every A field | all | R | each A value as Studio shows it: a field this run set and Studio did not save gets one more try; any other difference is reported and left alone |
+| B2 | Languages | Title & description | all | P+C | per language: title and `«Описание»` of its text file (with `links_block`) |
+| B3 | Languages | Subtitles | all | P | per language: its SRT (`srt.<lang>`), upload file with timing |
+| B4 | Languages | Audio (dub) | all | P | per language: its dub track (`dubs.<lang>`); remove YouTube's auto-dub of that language first |
+| B5 | Languages | Localized thumbnail | long | P | `covers.<lang>` |
+| B6 | Languages | Languages table screenshot | all | R | one screenshot of the whole table |
+| B7 | Upload log | video_id | all | R | `upload/youtube.json` and `video.json youtube.video_id` |
 
 ## Phase C: going public, on a separate command
 
-| Key | Page | Field | Source | Value |
-|---|---|---|---|---|
-| C1 | Visibility | Public or Schedule | A | as the author says |
-| C2 | Details | Thumbnail Test & compare | P | covers a, b, c; long only |
-| C3 | Comments | Pinned comment | P | `upload.pinned_comment`, else none |
-| C4 | Upload log | published_url | R | record it; link the Video from the previous video in the series |
+| Key | Page | Field | Applies | Source | Value |
+|---|---|---|---|---|---|
+| C1 | Visibility | Public or Schedule | all | A | as the author says |
+| C2 | Details | Thumbnail Test & compare | long | P | covers a, b, c |
+| C3 | Comments | Pinned comment | all | P | `upload.pinned_comment`, else none |
+| C4 | Upload log | published_url | all | R | record it; link the Video from the previous video in the series |
 
 ## Channel defaults (`cf-youtube-channel/1`)
 
-One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. A JSON object; every key below is required with the type shown (strings non-empty, lists of strings, `true`/`false` flags); a missing file, a missing key or a wrong type is a problem in `check` and `fields`.
+One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. A JSON object; every key below is required except `made_for_kids`, with the type shown (strings non-empty, lists of strings, `playlists` and `end_screen_elements` non-empty, `true`/`false` flags). A missing file or key is a gap (`fields`, the checklist); a file that is not a JSON object, a wrong schema or a key of the wrong type is a problem (`check`, staging).
 
 ```json
 {"schema": "cf-youtube-channel/1",
@@ -104,7 +111,7 @@ One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this M
  "links_block": "The author's links, appended to every language's description",
  "default_tags": ["mad", "madvil2", "madvil"],
  "playlists": ["How Games Really Work"],
- "age_restriction": false, "paid_promotion": false, "collaborators": [],
+ "made_for_kids": false, "age_restriction": false, "paid_promotion": false, "collaborators": [],
  "auto_chapters": false, "auto_places": false, "auto_concepts": true,
  "caption_certification": "This content has never aired on television in the U.S.",
  "license": "Standard YouTube License", "embedding": true, "notify_subscribers": true,
@@ -114,8 +121,10 @@ One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this M
 ```
 
 - `channel_name`: the channel's display name in Studio; the skill checks the active channel against it.
-- `links_block`: text without `<` or `>`, appended after the description in the staged text of every language and counted toward the 5000-character description limit.
+- `made_for_kids`: optional; without it the skill asks the author before A6.
+- `links_block`: plain text as Studio shows it (`1. My TG channel: https://t.me/…`), without `<`, `>` or Markdown links (`[…](…)`), appended after the description in the staged text of every language and counted toward the 5000-character description limit.
 - `default_tags` are always kept; `publish.json upload.tags` are appended after them, duplicates (ignoring case) dropped.
+- `end_screen_elements`: what the end screen holds; the author's rule is two videos (the previous in the series, Best for viewer) and Subscribe.
 - `playlists`: the channel's series playlist; every Video of the channel, long or Short, goes in it; `upload.playlists` adds more.
 
 ## The `upload` block of `publish.json`
@@ -125,7 +134,7 @@ Optional; every key optional. Unknown keys are a problem.
 ```json
 "upload": {"tags": ["duke nukem 3d", "build engine"], "playlists": ["Build engine"], "game": "Duke Nukem 3D",
            "recording_date": "2026-11-20", "location": "Berlin", "related_video": "Duke Nukem 3D lies to you six times",
-           "end_screen": {"start_s": 907, "elements": ["Video: previous in the series", "Subscribe"]},
+           "end_screen": {"start_s": 907, "elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]},
            "cards": [], "pinned_comment": "Which lie got you?"}
 ```
 
@@ -140,11 +149,13 @@ Optional; every key optional. Unknown keys are a problem.
 {"schema": "cf-youtube-upload/1", "video_id": "abc123XYZ", "url": "https://studio.youtube.com/video/abc123XYZ/edit",
  "published_url": null, "phase": "B", "staged": "YouTube/how-games-really-work/Duke Nukem 3D lies to you six times",
  "fields": {"A1": {"status": "verified", "value": "Duke Nukem 3D lies to you six times", "shot": "upload/shots/03-details.png"},
-            "A4": {"status": "skipped", "reason": "Short: no thumbnail picker", "shot": "upload/shots/04-details.png"}},
+            "A4": {"status": "skipped", "reason": "Short: no thumbnail picker", "shot": "upload/shots/04-details.png"},
+            "A24": {"status": "drift", "sent": "Gaming", "studio": "Entertainment", "shot": "upload/shots/12-details.png"}},
  "languages": {"ru": {"texts": "verified", "srt": "verified", "dub": "verified", "shot": "upload/shots/21-languages.png"}},
  "checks": {"copyright": "No issues found", "ads": "Pending"}}
 ```
 
 - `video_id` is written as soon as Studio shows the video link, so a broken run resumes on the same video.
 - `phase`: the last phase finished (`A`, `B`, `C`).
-- Field `status`: `set`, `verified`, `skipped` (with `reason`) or `blocked` (with `reason`).
+- Field `status`: `set` (sent, not yet read back), `verified` (read back as sent), `skipped` (with `reason`), `blocked` (with `reason`) or `drift` (Studio holds another value than the one sent, a change made outside this run: `sent` and `studio` both recorded, reported, left alone).
+- The upload is done after phase B only when every field is `verified` or `skipped` with a reason; `set` alone is not done, and a `drift` or `blocked` field goes to the author.

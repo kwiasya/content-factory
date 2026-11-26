@@ -42,8 +42,8 @@ a Short.
                                 <name> — дорожка RU.wav         one per dub language
                                 <name> — обложка a.jpg          a, b, c (a per-language cover adds " DE")
                                 <name> — текст EN.txt           one per language: title, description, links, hashtags
-                                <name> — как загрузить.txt      phases A, B, C: each Studio field, value, source;
-                                                                files per language, waivers, notes
+                                <name> — как загрузить.txt      what is still to fill in; phases A, B, C: each Studio
+                                                                field, value, source; other languages, waivers, notes
 
 Files are hard-linked (copied across volumes or with ``--copy``) into ``.<name>.partial/``, the old folder goes
 to the Trash, then the partial folder takes its name; a failure before that leaves the old folder as it was.
@@ -226,25 +226,27 @@ def youtube_files(video_dir: Path, spec: dict) -> list[tuple[Path, str, str, str
 
 
 def howto_text(video_dir: Path, spec: dict, channel: str, defaults: dict | None) -> str:
-    """The upload checklist: phases A, B and C with each Studio field's value and source (``cf.youtube.upload``),
-    then each language's text, SRT and dub, what was waived, the spec's notes last."""
+    """The upload checklist: what is still to fill in, phases A, B and C with each Studio field's value and source
+    (``cf.youtube.upload``), then each other language's text, SRT and dub, what was waived, the spec's notes last."""
     from cf.youtube import spec as sp
     from cf.youtube import upload
 
     rows = [f"Канал: {channel}"]
+    gaps = upload.gaps(video_dir, spec)
+    if gaps:
+        rows.append("\n".join(["Нужно заполнить до загрузки (cf.youtube fields):",
+                                *(f"- {g.where}: {g.what.removeprefix('нужно заполнить: ')}" for g in gaps)]))
     found = upload.resolve(video_dir, spec, defaults)
     for phase, head in (("A", "Фаза A — загрузка, только Private (Studio → Создать → Загрузить видео):"),
                         ("B", "Фаза B — после обработки:"),
                         ("C", "Фаза C — только по отдельной команде Author:")):
         rows.append("\n".join([head, *(upload.line(r) for r in found if r.field.phase == phase)]))
     master = spec["master"]
-    per_lang = ["Языки (страница → поле → файл):"]
-    for lang in upload.languages(video_dir, spec):
-        dub = lang.dub or ("основная дорожка видео" if lang.lang == master else "нет")
-        per_lang.append(f"{lang.lang.upper()}{' (основной)' if lang.lang == master else ''}: "
-                        f"Languages → Title & description → {lang.text} (с links_block); "
-                        f"Subtitles → {lang.srt or 'нет'}; Audio → {dub}")
-    rows.append("\n".join(per_lang))
+    others = [x for x in upload.languages(video_dir, spec) if x.lang != master]
+    if others:
+        rows.append("\n".join(["Другие языки (Studio → Languages → язык):", *(
+            f"{x.lang.upper()}: Title & description → {x.text} (с links_block); Subtitles → {x.srt or 'нет'}; "
+            f"Audio → {x.dub or 'нет'}" for x in others)]))
     if isinstance(spec.get("srt"), dict):
         missing = sorted(set(spec.get("languages") or {}) - set(sp.srt_langs(spec)))
         if missing:

@@ -8,7 +8,7 @@ Order for a YouTube Video, after a verified render:
 2. `python -m cf.youtube cover <video>`: the Covers from `cover/cover.json`.
 3. `python -m cf.youtube chapters <video>`: the chapter lines of every language, to read over.
 4. `python -m cf.youtube check <video>`: `ok`, or one problem a line and exit 1.
-5. `python -m cf.youtube fields <video> [--json]`: every Studio field with its value and source; exit 1 naming each unresolved field (`docs/youtube-upload.md`).
+5. `python -m cf.youtube fields <video> [--json]`: every Studio field with its value and source; exit 1 naming each field still to fill in (`docs/youtube-upload.md`); the upload waits for exit 0.
 6. Only when the author asks: `python -m cf.publish <video> --platform youtube [--copy]`.
 7. Only on the author's go: `/upload-youtube`.
 
@@ -131,7 +131,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 - every SRT named in `srt` exists and parses; cues ascend without overlap, at most 2 lines of its language's width (42 characters; 32 cells for ja and ko), the last ends by the video's end;
 - each Dub is as long as the video within one frame;
 - each Cover is a JPEG, 1280×720 or 1080×1920, under 2 MB.
-- the channel defaults file exists, every Studio field resolves, the tags are written without `#` within 500 characters, no Video has cards, and a long's end screen starts 5–20 s before the end while a Short has none (`docs/youtube-upload.md`).
+- what is present of the Studio values is well formed: the channel defaults file (when it exists) is an object with keys of the right type and a plain-text links block, the tags are written without `#` or commas within 500 characters, no Video has cards, and a long's end screen starts 5–20 s before the end while a Short has none. Fields still to fill in do not stop `check` or staging: `fields` and the checklist list them (`docs/youtube-upload.md`).
 
 ## Staging
 
