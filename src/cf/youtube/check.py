@@ -5,8 +5,8 @@ language's file parses, cues ascend without overlap, at most 2 lines of its prof
 for ja and ko), ends by the video's end. Dubs: each as long as the video
 within one frame. Covers: JPEG, 1280×720 or 1080×1920, under 2 MB, at most 3 per language. Chapters and texts per
 language, the description counted with the channel's links block. The Studio fields (``cf.youtube.upload``): the
-channel defaults file, every field resolved, the tags, no end screen or cards on a Short. ffprobe goes through
-``cf.publish`` so tests can patch it.
+channel defaults file and its key types, every field resolved, the tags, no cards, the end screen in the last
+5–20 s of a long and none on a Short. ffprobe goes through ``cf.publish`` so tests can patch it.
 """
 from __future__ import annotations
 
@@ -118,5 +118,5 @@ def check(video_dir: Path, spec: dict) -> list[Problem]:
             out.append(Problem(f"languages.{lang}", f"no chapter title for {', '.join(missing)}"))
             continue
         out.extend(texts.problems(lang, block, chapters.lines(chs, titles), short, links))
-    out.extend(upload.problems(video_dir, spec))
+    out.extend(upload.problems(video_dir, spec, end_s))
     return out

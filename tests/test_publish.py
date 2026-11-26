@@ -115,7 +115,7 @@ PARTS = [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule", "order": 
          {"key": "lie1", "order": 2, "card_f": 5998}]
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
 LINKS = "Instagram: https://instagram.com/example"
-CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": LINKS, "default_tags": ["mad", "madvil2"],
+CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "channel_name": "MADVIL", "links_block": LINKS, "default_tags": ["mad", "madvil2"],
                     "playlists": ["How Games Really Work"], "age_restriction": False, "paid_promotion": False,
                     "collaborators": [], "auto_chapters": False, "auto_places": False, "auto_concepts": True,
                     "caption_certification": "This content has never aired on television in the U.S.",
@@ -273,7 +273,9 @@ class YouTubeStageTest(unittest.TestCase):
         self._write()
         self.stage()
         howto = (self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME} — как загрузить.txt").read_text()
-        self.assertNotIn("Субтитры —", howto)
+        self.assertIn("A29 Video elements → Add subtitles: upload file, with timing → skip: srt: false "
+                      "[publish.json srt.en]", howto)
+        self.assertIn("B3 Languages → Subtitles → skip: srt: false [publish.json srt]", howto)
         self.assertNotIn("Без субтитров", howto)
         self.assertIn("srt: false (без субтитров)", howto)
 

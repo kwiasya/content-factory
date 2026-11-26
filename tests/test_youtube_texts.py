@@ -25,7 +25,7 @@ PROPS = {"durationInFrames": 27570, "parts": [
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move",
           "lie6": "Lie 6/6: The mirror"}
 VIDEO_S = 919.0
-CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": "Links: https://example.com",
+CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "channel_name": "MADVIL", "links_block": "Links: https://example.com",
                     "default_tags": ["mad"], "playlists": ["How Games Really Work"], "age_restriction": False,
                     "paid_promotion": False, "collaborators": [], "auto_chapters": False, "auto_places": False,
                     "auto_concepts": True, "caption_certification": "never aired on US TV", "license": "Standard",

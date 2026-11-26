@@ -107,21 +107,77 @@ def defaults_path(channel: str) -> Path:
     return local_root() / "channels" / channel / "youtube.json"
 
 
+def _text(v: object) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _texts(v: object) -> bool:
+    return isinstance(v, list) and all(_text(x) for x in v)
+
+
+KINDS: dict[str, tuple[str, Callable[[object], bool]]] = {
+    "text": ("a non-empty string", _text),
+    "flag": ("true or false", lambda v: isinstance(v, bool)),
+    "texts": ("a list of strings", _texts),
+}
+CHANNEL_KEYS = {
+    "channel_name": "text", "links_block": "text", "default_tags": "texts", "playlists": "texts",
+    "age_restriction": "flag", "paid_promotion": "flag", "collaborators": "texts", "auto_chapters": "flag",
+    "auto_places": "flag", "auto_concepts": "flag", "caption_certification": "text", "license": "text",
+    "embedding": "flag", "notify_subscribers": "flag", "remixing": "text", "category": "text", "comments": "text",
+    "show_likes": "flag", "end_screen_elements": "texts",
+}
+END_SCREEN_S = (5.0, 20.0)
+
+
+def _read_defaults(channel: str) -> object:
+    return json.loads(defaults_path(channel).read_text())
+
+
 def channel_defaults(channel: str | None) -> dict | None:
-    """The channel's upload defaults, or None when the file is missing or not JSON."""
+    """The channel's upload defaults, or None when the file is missing, not JSON or not an object."""
     if not channel:
         return None
-    p = defaults_path(channel)
     try:
-        return json.loads(p.read_text())
+        found = _read_defaults(channel)
     except (OSError, json.JSONDecodeError):
         return None
+    return found if isinstance(found, dict) else None
+
+
+def _usable(defaults: dict, key: str) -> bool:
+    return key in defaults and KINDS[CHANNEL_KEYS[key]][1](defaults[key])
+
+
+def channel_problems(channel: str | None) -> list[Problem]:
+    """The channel defaults file: present, a JSON object of the schema, every key there with its type."""
+    if not channel:
+        return [Problem("channel", "video.json has no channel, so no channel defaults")]
+    path = defaults_path(channel)
+    try:
+        found = _read_defaults(channel)
+    except OSError:
+        return [Problem("channel", f"no channel defaults at {path}")]
+    except json.JSONDecodeError as e:
+        return [Problem("channel", f"{path}: not JSON ({e})")]
+    if not isinstance(found, dict):
+        return [Problem("channel", f"{path}: not a JSON object")]
+    out = []
+    if found.get("schema") != CHANNEL_SCHEMA:
+        out.append(Problem("channel", f"{path}: schema must be {CHANNEL_SCHEMA!r}"))
+    for key, kind in CHANNEL_KEYS.items():
+        if key not in found:
+            out.append(Problem("channel", f"{path}: {key} is missing"))
+        elif not KINDS[kind][1](found[key]):
+            out.append(Problem("channel", f"{path}: {key} must be {KINDS[kind][0]}"))
+    if isinstance(found.get("links_block"), str) and ("<" in found["links_block"] or ">" in found["links_block"]):
+        out.append(Problem("channel", f"{path}: links_block holds < or >, which YouTube refuses"))
+    return out
 
 
 def links_block(defaults: dict | None) -> str:
     """The channel's links to the author, appended to the description in every language; "" when not a text."""
-    v = (defaults or {}).get("links_block")
-    return v.strip() if isinstance(v, str) else ""
+    return defaults["links_block"].strip() if defaults and _usable(defaults, "links_block") else ""
 
 
 def tags_length(tags: list[str]) -> int:
@@ -131,7 +187,8 @@ def tags_length(tags: list[str]) -> int:
 
 def tags(spec: dict, defaults: dict) -> list[str]:
     out, seen = [], set()
-    for t in [*defaults.get("default_tags", []), *(spec.get("upload") or {}).get("tags", [])]:
+    own = defaults["default_tags"] if _usable(defaults, "default_tags") else []
+    for t in [*own, *(spec.get("upload") or {}).get("tags", [])]:
         if t.lower() not in seen:
             seen.add(t.lower())
             out.append(t)
@@ -184,8 +241,8 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         src = f"channel defaults {key}"
         if channel_defaults is None:
             return None, src, "the channel defaults file"
-        if key not in channel_defaults:
-            return None, src, f"{key} in the channel defaults"
+        if not _usable(channel_defaults, key):
+            return None, src, f"{key} ({KINDS[CHANNEL_KEYS[key]][0]}) in the channel defaults"
         return fmt(channel_defaults[key]), src, None
 
     def end_screen() -> tuple[str | None, str, str | None]:
@@ -213,13 +270,13 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         src = "channel defaults playlists + publish.json upload.playlists"
         if channel_defaults is None:
             return None, src, "the channel defaults file"
-        if not channel_defaults.get("playlists"):
+        if not _usable(channel_defaults, "playlists") or not channel_defaults["playlists"]:
             return None, src, "playlists (the channel's series playlist) in the channel defaults"
         found = list(dict.fromkeys([*channel_defaults["playlists"], *up.get("playlists", [])]))
         return _list(found), src, None
 
     def tag_row() -> tuple[str | None, str, str | None]:
-        if channel_defaults is None or "default_tags" not in channel_defaults:
+        if channel_defaults is None or not _usable(channel_defaults, "default_tags"):
             return None, "channel defaults default_tags + publish.json upload.tags", (
                 "default_tags in the channel defaults" if channel_defaults is not None else "the channel defaults file")
         return ", ".join(tags(spec, channel_defaults)), "channel defaults default_tags + publish.json upload.tags", None
@@ -312,17 +369,12 @@ def line(r: Row) -> str:
     return f"{r.field.key} {r.field.page} → {r.field.label} → {value} [{r.source}]"
 
 
-def problems(video_dir: Path, spec: dict) -> list[Problem]:
-    """The channel defaults file, every unresolved field, the tags, and a Short's end screen or cards."""
+def problems(video_dir: Path, spec: dict, end_s: float | None = None) -> list[Problem]:
+    """The channel defaults file, every unresolved field, the tags, no cards, a long's end screen within the last
+    5–20 s of ``end_s`` (when known), no end screen on a Short."""
     channel = sp.video_json(video_dir).get("channel")
     defaults = channel_defaults(channel)
-    out: list[Problem] = []
-    if not channel:
-        out.append(Problem("channel", "video.json has no channel, so no channel defaults"))
-    elif defaults is None:
-        out.append(Problem("channel", f"no channel defaults at {defaults_path(channel)}"))
-    elif defaults.get("schema") != CHANNEL_SCHEMA:
-        out.append(Problem("channel", f"{defaults_path(channel)}: schema must be {CHANNEL_SCHEMA!r}"))
+    out = channel_problems(channel)
     for r in resolve(video_dir, spec, defaults):
         if r.missing and not (defaults is None and r.missing == "the channel defaults file"):
             out.append(Problem(f"{r.field.key} {r.field.label}", f"unresolved: needs {r.missing}"))
@@ -333,8 +385,16 @@ def problems(video_dir: Path, spec: dict) -> list[Problem]:
         out.append(Problem("upload.tags", f"tags are written without #: {', '.join(hashed)}"))
     if tags_length(all_tags) > TAGS_MAX:
         out.append(Problem("upload.tags", f"the tags take {tags_length(all_tags)} characters; at most {TAGS_MAX}"))
+    if up.get("cards"):
+        out.append(Problem("upload.cards", "no cards on any Video (the author's rule); leave it [] or out"))
+    es = up.get("end_screen")
     if sp.is_short(spec):
-        for k in ("end_screen", "cards"):
-            if up.get(k):
-                out.append(Problem(f"upload.{k}", "a Short has no end screen or cards"))
+        if es:
+            out.append(Problem("upload.end_screen", "a Short has no end screen"))
+    elif es and end_s is not None:
+        runs = end_s - es["start_s"]
+        lo, hi = END_SCREEN_S
+        if not lo <= runs <= hi:
+            out.append(Problem("upload.end_screen", f"starts at {_stamp(es['start_s'])}, {runs:.1f} s before the "
+                                                    f"video's end {end_s:.1f} s; an end screen runs {lo:g}–{hi:g} s"))
     return out

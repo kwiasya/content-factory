@@ -126,7 +126,8 @@ def cmd_fields(a: argparse.Namespace) -> int:
     channel = sp.video_json(video_dir).get("channel")
     defaults = upload.channel_defaults(channel)
     rows = upload.resolve(video_dir, spec, defaults)
-    problems = upload.problems(video_dir, spec)
+    video = sp.resolve(video_dir, spec["video"])
+    problems = upload.problems(video_dir, spec, pub._duration_s(video) if video.is_file() else None)
     if a.json:
         print(json.dumps({"fields": [{"key": r.field.key, "phase": r.field.phase, "page": r.field.page,
                                       "label": r.field.label, "value": r.value, "source": r.source,

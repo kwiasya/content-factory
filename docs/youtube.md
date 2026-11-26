@@ -131,7 +131,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 - every SRT named in `srt` exists and parses; cues ascend without overlap, at most 2 lines of its language's width (42 characters; 32 cells for ja and ko), the last ends by the video's end;
 - each Dub is as long as the video within one frame;
 - each Cover is a JPEG, 1280×720 or 1080×1920, under 2 MB.
-- the channel defaults file exists, every Studio field resolves, the tags are written without `#` within 500 characters, and a Short has no end screen or cards (`docs/youtube-upload.md`).
+- the channel defaults file exists, every Studio field resolves, the tags are written without `#` within 500 characters, no Video has cards, and a long's end screen starts 5–20 s before the end while a Short has none (`docs/youtube-upload.md`).
 
 ## Staging
 

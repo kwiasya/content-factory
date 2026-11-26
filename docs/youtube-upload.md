@@ -7,8 +7,8 @@ One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged che
 ## Procedure
 
 1. Preconditions: the author's go, quoted; `cf.youtube check` prints `ok`; the staged folder was staged from the current `publish.json`; `cf.youtube fields` exits 0.
-2. Studio on the channel named by `video.json channel`; a login, 2FA or captcha is the author's.
-3. Dedupe against the upload log and Studio Content before the first file goes up.
+2. Studio on the channel whose display name is the channel defaults' `channel_name`; a login, 2FA or captcha is the author's.
+3. Dedupe against the upload log and Studio Content before the first file goes up. A resume never repeats A0 (the file upload) and does not set again a field the log has as `set` or `verified`; it reads those back and reports any drift.
 4. Phase A in table order, then phase B. Phase C only on its own command.
 5. Every value comes from the staged folder and the `fields` output; nothing is typed from memory.
 
@@ -16,12 +16,14 @@ One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged che
 
 Stop, screenshot and report, leaving the video Private, when:
 
-- the Studio channel is not `video.json channel`;
+- the active Studio channel's name is not `channel_name`;
 - a login, 2FA or captcha appears (`NEEDS_INPUT`; credentials are typed only by the author);
 - the upload log has no `video_id` and Studio Content holds a video with the exact title (ask the author: resume it or upload anew);
 - the checks find a copyright claim;
 - a dialog, page or field is not in the tables below;
-- a field cannot be set or reads back different after one fix.
+- a field this run set reads back unsaved and one more try does not save it.
+
+A read-back difference on a field this run did not set (changed in Studio between sessions, by the author or by YouTube) is reported to the author and left as Studio holds it: she may have changed it on purpose.
 
 Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video belong to the author's command alone (phase C for Public or Schedule).
 
@@ -66,8 +68,8 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 | A27 | Show more | Show how many viewers like this video | C | `show_likes` |
 | A28 | Show more | Related video | P | `upload.related_video`, else none; Shorts only |
 | A29 | Video elements | Add subtitles: upload file, with timing | P | the EN SRT (`srt.en`); skip when `srt` is false |
-| A30 | Video elements | Add an end screen | P+C | from `upload.end_screen.start_s`: `upload.end_screen.elements`, else channel `end_screen_elements`; long only |
-| A31 | Video elements | Add cards | P | `upload.cards`, default none; long only |
+| A30 | Video elements | Add an end screen | P+C | from `upload.end_screen.start_s` (5–20 s before the end): `upload.end_screen.elements`, else channel `end_screen_elements`; long only |
+| A31 | Video elements | Add cards | P | none: the author's rule is no cards; long only |
 | A32 | Checks | Copyright and ad suitability | R | wait, screenshot, record the copyright and ad results; stop on a claim |
 | A33 | Visibility | Save or publish | R | Private → Save |
 
@@ -75,7 +77,7 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 
 | Key | Page | Field | Source | Value |
 |---|---|---|---|---|
-| B1 | Video details | Read back every A field | R | each A value as Studio shows it; fix once or report |
+| B1 | Video details | Read back every A field | R | each A value as Studio shows it: a field this run set and Studio did not save gets one more try; any other difference is reported and left alone |
 | B2 | Languages | Title & description | P+C | per language: title and `«Описание»` of its text file (with `links_block`) |
 | B3 | Languages | Subtitles | P | per language: its SRT (`srt.<lang>`), upload file with timing |
 | B4 | Languages | Audio (dub) | P | per language: its dub track (`dubs.<lang>`); remove YouTube's auto-dub of that language first |
@@ -94,10 +96,11 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 
 ## Channel defaults (`cf-youtube-channel/1`)
 
-One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. Every key below is required; a missing file or key is a problem in `check` and `fields`.
+One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. A JSON object; every key below is required with the type shown (strings non-empty, lists of strings, `true`/`false` flags); a missing file, a missing key or a wrong type is a problem in `check` and `fields`.
 
 ```json
 {"schema": "cf-youtube-channel/1",
+ "channel_name": "MADVIL",
  "links_block": "The author's links, appended to every language's description",
  "default_tags": ["mad", "madvil2", "madvil"],
  "playlists": ["How Games Really Work"],
@@ -110,7 +113,8 @@ One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this M
  "end_screen_elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]}
 ```
 
-- `links_block`: text, appended after the description in the staged text of every language and counted toward the 5000-character description limit.
+- `channel_name`: the channel's display name in Studio; the skill checks the active channel against it.
+- `links_block`: text without `<` or `>`, appended after the description in the staged text of every language and counted toward the 5000-character description limit.
 - `default_tags` are always kept; `publish.json upload.tags` are appended after them, duplicates (ignoring case) dropped.
 - `playlists`: the channel's series playlist; every Video of the channel, long or Short, goes in it; `upload.playlists` adds more.
 
@@ -125,8 +129,8 @@ Optional; every key optional. Unknown keys are a problem.
            "cards": [], "pinned_comment": "Which lie got you?"}
 ```
 
-- A long needs `end_screen.start_s`; `elements` default to the channel's `end_screen_elements`.
-- A Short with `end_screen` or `cards` is a problem.
+- A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
+- A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).
 
 ## Upload log (`cf-youtube-upload/1`)
 

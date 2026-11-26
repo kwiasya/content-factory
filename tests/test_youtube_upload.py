@@ -17,7 +17,7 @@ from cf.youtube.__main__ import main
 
 DOC = Path(__file__).resolve().parents[1] / "docs" / "youtube-upload.md"
 LINKS = "Instagram: https://instagram.com/example\nTelegram: https://t.me/example"
-DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": LINKS, "default_tags": ["mad", "madvil2", "madvil"],
+DEFAULTS = {"schema": "cf-youtube-channel/1", "channel_name": "MADVIL", "links_block": LINKS, "default_tags": ["mad", "madvil2", "madvil"],
             "playlists": ["How Games Really Work"],
             "age_restriction": False, "paid_promotion": False, "collaborators": [], "auto_chapters": False,
             "auto_places": False, "auto_concepts": True,
@@ -276,7 +276,7 @@ class CheckUploadTest(Fixture):
         self.assertTrue(any("end_screen" in p and "Short" in p for p in self.problems()), self.problems())
         del self.spec["upload"]["end_screen"]
         self.spec["upload"]["cards"] = ["0:10 the long"]
-        self.assertTrue(any("cards" in p and "Short" in p for p in self.problems()), self.problems())
+        self.assertTrue(any("upload.cards" in p for p in self.problems()), self.problems())
 
     def test_upload_block_shape(self):
         self.spec["upload"]["tagz"] = ["x"]
@@ -284,6 +284,47 @@ class CheckUploadTest(Fixture):
         found = self.problems()
         self.assertTrue(any("upload.tagz" in p for p in found), found)
         self.assertTrue(any("upload.tags" in p and "list" in p for p in found), found)
+
+    def test_channel_defaults_not_an_object_is_a_problem_line(self):
+        (self.local / "channels" / "how-games-really-work" / "youtube.json").write_text("[1, 2]")
+        found = self.problems()
+        self.assertTrue(any(p.startswith("channel:") and "not a JSON object" in p for p in found), found)
+        code, out = self.fields()
+        self.assertEqual(code, 1)
+        self.assertIn("not a JSON object", out)
+
+    def test_channel_defaults_key_types(self):
+        self.defaults.update(default_tags="mad", playlists="How Games Really Work", auto_concepts="yes",
+                             end_screen_elements=[1], category=7)
+        self.write_defaults()
+        found = self.problems()
+        for key, kind in (("default_tags", "a list of strings"), ("playlists", "a list of strings"),
+                          ("auto_concepts", "true or false"), ("end_screen_elements", "a list of strings"),
+                          ("category", "a non-empty string")):
+            self.assertTrue(any(p.startswith("channel:") and f"{key} must be {kind}" in p for p in found), (key, found))
+
+    def test_channel_name_is_required(self):
+        del self.defaults["channel_name"]
+        self.write_defaults()
+        self.assertTrue(any(p.startswith("channel:") and "channel_name" in p for p in self.problems()),
+                        self.problems())
+
+    def test_links_block_without_angle_brackets(self):
+        self.defaults["links_block"] = "Mail: <me@example.com>"
+        self.write_defaults()
+        self.assertTrue(any("links_block" in p and "< or >" in p for p in self.problems()), self.problems())
+
+    def test_no_cards_on_any_video(self):
+        self.spec["upload"]["cards"] = ["0:10 the long"]
+        self.assertTrue(any("upload.cards" in p for p in self.problems()), self.problems())
+        self.spec["upload"]["cards"] = []
+        self.assertEqual(self.problems(), [])
+
+    def test_end_screen_runs_5_to_20_s_before_the_end(self):
+        for start, ok in ((907, True), (899, True), (914, True), (915, False), (898, False), (930, False)):
+            self.spec["upload"]["end_screen"] = {"start_s": start}
+            found = [p for p in self.problems() if "upload.end_screen" in p]
+            self.assertEqual(found == [], ok, (start, found))
 
     def test_description_length_counts_links_block(self):
         en = self.spec["languages"]["en"]
