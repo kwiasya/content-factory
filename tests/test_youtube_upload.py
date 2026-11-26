@@ -128,6 +128,8 @@ class ResolveTest(Fixture):
         self.assertEqual([k for k, r in rows.items() if r.missing], [])
         self.assertEqual(rows["A0"].value, f"{NAME}.mp4")
         self.assertEqual(rows["A1"].value, NAME)
+        self.assertEqual(rows["A2"].field.label, "Test & compare")
+        self.assertEqual(rows["A2"].value, "skip: set up after processing as B7 (Test & compare)")
         self.assertIn(f"{NAME} — текст EN.txt", rows["A3"].value)
         self.assertIn("links_block", rows["A3"].value)
         self.assertEqual(rows["A4"].value, f"{NAME} — обложка a.jpg")
@@ -187,6 +189,7 @@ class ResolveTest(Fixture):
         rows = self.rows()
         self.assertEqual(rows["A0"].value, f"{NAME} (shorts).mp4")
         self.assertEqual(rows["A28"].value, NAME)
+        self.assertEqual(rows["A2"].value, "skip: a Short has no Test & compare")
         self.assertIn("skip", rows["A29"].value)
 
     def test_long_has_no_related_video_row(self):

@@ -56,7 +56,7 @@ def _f(key: str, page: str, label: str, applies: str = "all") -> Field:
 FIELDS = (
     _f("A0", "Upload", "Select files"),
     _f("A1", "Details", "Title"),
-    _f("A2", "Details", "Title A/B test"),
+    _f("A2", "Details", "Test & compare"),
     _f("A3", "Details", "Description"),
     _f("A4", "Details", "Thumbnail"),
     _f("A5", "Details", "Playlists"),
@@ -348,7 +348,8 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
     values: dict[str, Callable[[], tuple[str | None, str, str | None]]] = {
         "A0": lambda: (staged["video"][0], "publish.json video", None),
         "A1": lambda: (spec["languages"][master]["title"].strip(), "publish.json languages.<master>.title", None),
-        "A2": lambda: ("skip: not offered on Private", RULE, None),
+        "A2": lambda: ("skip: a Short has no Test & compare" if short
+                       else "skip: set up after processing as B7 (Test & compare)", RULE, None),
         "A3": description,
         "A4": thumbnail,
         "A5": playlists,

@@ -49,7 +49,7 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 |---|---|---|---|---|---|
 | A0 | Upload | Select files | all | P | the staged mp4 (`video`) |
 | A1 | Details | Title | all | P | `languages.<master>.title` |
-| A2 | Details | Title A/B test | all | R | skip: not offered on Private |
+| A2 | Details | Test & compare | all | R | skip: set up after processing as B7 (Test & compare); a Short: skip, no Test & compare |
 | A3 | Details | Description | all | P+C | `«Описание»` of the master text file: description with chapters, `links_block`, hashtags |
 | A4 | Details | Thumbnail | all | P | cover a; a Short: cover a when Studio offers it, else skip |
 | A5 | Details | Playlists | all | C+P | channel `playlists` (the series playlist), plus `upload.playlists`; Shorts too |
@@ -92,7 +92,7 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 | B4 | Languages | Audio (dub) | all | P | per language: its dub track (`dubs.<lang>`); remove YouTube's auto-dub of that language first |
 | B5 | Languages | Localized thumbnail | long | P | `covers.<lang>` |
 | B6 | Languages | Languages table screenshot | all | R | one screenshot of the whole table |
-| B7 | Details | Test & compare: set up the test | long | P | one test, mode by what is present: `upload.ab_titles` with 2 or more master-language covers → Title and thumbnail (pairs: title 1 + cover a, 2 + b, 3 + c); `upload.ab_titles` with one cover → Title only; no `upload.ab_titles` and 2–3 covers → Thumbnail only; skip when neither has 2. Read back: the listed titles, the stored test thumbnails and the status Ineligible (not public) while Private |
+| B7 | Details | Test & compare: set up the test | long | P | one test, mode by what is present: `upload.ab_titles` with 2 or more master-language covers → Title and thumbnail (pairs: title 1 + cover a, 2 + b, 3 + c); `upload.ab_titles` with fewer than 2 covers (none or one) → Title only; no `upload.ab_titles` and 2–3 covers → Thumbnail only; skip when neither has 2. Read back: the listed titles, the stored test thumbnails and the status Ineligible (not public) while Private |
 | B8 | Upload log | video_id | all | R | `upload/youtube.json` and `video.json youtube.video_id` |
 
 ## Phase C: going public, on a separate command
@@ -144,7 +144,7 @@ Optional; every key optional. Unknown keys are a problem.
            "ab_titles": ["Duke Nukem 3D lies to you six times", "Six lies Duke Nukem 3D tells you"]}
 ```
 
-- `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (B7), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with one cover the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
+- `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (B7), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with fewer than 2 covers (none or one) the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
 
 - A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
 - A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).
