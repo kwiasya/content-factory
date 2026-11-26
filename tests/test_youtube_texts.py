@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -24,6 +25,13 @@ PROPS = {"durationInFrames": 27570, "parts": [
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move",
           "lie6": "Lie 6/6: The mirror"}
 VIDEO_S = 919.0
+CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": "Links: https://example.com",
+                    "default_tags": ["mad"], "playlists": ["How Games Really Work"], "age_restriction": False,
+                    "paid_promotion": False, "collaborators": [], "auto_chapters": False, "auto_places": False,
+                    "auto_concepts": True, "caption_certification": "never aired on US TV", "license": "Standard",
+                    "embedding": True, "notify_subscribers": True, "remixing": "Allow video and audio remixing",
+                    "category": "Gaming", "comments": "On", "show_likes": True,
+                    "end_screen_elements": ["Subscribe"]}
 
 
 def lang(title, chapters_titles=None):
@@ -39,7 +47,11 @@ class Fixture(unittest.TestCase):
         self.v = Path(self._tmp.name) / "vid"
         for d in ("renders", "subtitles", "dub/ru", "cover", "build"):
             (self.v / d).mkdir(parents=True)
-        (self.v / "video.json").write_text(json.dumps({"slug": "vid", "fps": 30, "channel": "how-games-really-work"}))
+        (self.v / "video.json").write_text(json.dumps({"slug": "vid", "fps": 30, "channel": "how-games-really-work",
+                                                       "game": {"title": "Duke Nukem 3D"}}))
+        defaults = Path(self._tmp.name) / "channels" / "how-games-really-work" / "youtube.json"
+        defaults.parent.mkdir(parents=True)
+        defaults.write_text(json.dumps(CHANNEL_DEFAULTS))
         (self.v / "renders" / "up.mp4").write_bytes(b"mp4")
         (self.v / "dub" / "ru" / "dub-ru.wav").write_bytes(b"wav")
         (self.v / "build" / "props.json").write_text(json.dumps(PROPS))
@@ -50,11 +62,13 @@ class Fixture(unittest.TestCase):
                      "covers": ["cover/a.jpg"], "chapters": {"props": "build/props.json", "first": "intro"},
                      "languages": {"en": lang("Duke Nukem 3D lies to you six times", TITLES),
                                    "ru": lang("Duke Nukem 3D обманывает тебя шесть раз",
-                                              {k: f"RU {t}" for k, t in TITLES.items()})}}
+                                              {k: f"RU {t}" for k, t in TITLES.items()})},
+                     "upload": {"end_screen": {"start_s": 900}}}
         self.durations = {}
         self.orientation = "горизонталь"
         self.patches = [mock.patch.object(pub, "_duration_s", side_effect=lambda p: self.durations.get(Path(p).name, VIDEO_S)),
-                        mock.patch.object(pub, "_orientation", side_effect=lambda p: self.orientation)]
+                        mock.patch.object(pub, "_orientation", side_effect=lambda p: self.orientation),
+                        mock.patch.dict(os.environ, {"CF_LOCAL_ROOT": self._tmp.name})]
         for p in self.patches:
             p.start()
 

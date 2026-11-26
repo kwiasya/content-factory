@@ -59,7 +59,7 @@ Walk Reel text overlays stay on `/build-reel` + `overlays/Overlay.tsx`, not free
 | writer | `brief.md` | `vo-lines-<lang>.json`; `publish.json` texts (titles, descriptions, chapter titles, hashtags) and cover hook words | Format rules, `docs/youtube.md` |
 | sound | VO lines | final clock `plates/vo-<lang>.json`, M&E and voice stems, `dub/<lang>/*-dub-<lang>.wav`, display clock `dub/<lang>/vo-<lang>-display.json` per Dub language with subtitles | ElevenLabs VO, alignment |
 | motion | final clock | GameShort / GameLong props, plates, master | `overlays/CLAUDE.md` |
-| finish | master | upload mp4, SRT per language (EN required), covers, `cf.youtube check`; staging via `cf.publish --platform youtube` only on author ask | `docs/youtube.md` |
+| finish | master | upload mp4, SRT per language (EN required), covers, `cf.youtube check`; staging via `cf.publish --platform youtube` only on author ask; `/upload-youtube` (Private, phases A and B; phase C on its own command) only on the author's quoted go, never as an automatic hop | `docs/youtube.md`, `docs/youtube-upload.md` |
 
 ### Travel long (hybrid)
 

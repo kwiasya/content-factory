@@ -1,0 +1,298 @@
+"""cf.youtube upload: the Studio field registry, its resolution from publish.json and the channel defaults, `fields`."""
+import io
+import json
+import os
+import re
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image
+
+from cf import publish as pub
+from cf.youtube import check, upload
+from cf.youtube.__main__ import main
+
+DOC = Path(__file__).resolve().parents[1] / "docs" / "youtube-upload.md"
+LINKS = "Instagram: https://instagram.com/example\nTelegram: https://t.me/example"
+DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": LINKS, "default_tags": ["mad", "madvil2", "madvil"],
+            "playlists": ["How Games Really Work"],
+            "age_restriction": False, "paid_promotion": False, "collaborators": [], "auto_chapters": False,
+            "auto_places": False, "auto_concepts": True,
+            "caption_certification": "This content has never aired on television in the U.S.",
+            "license": "Standard YouTube License", "embedding": True, "notify_subscribers": True,
+            "remixing": "Allow video and audio remixing", "category": "Gaming",
+            "comments": "On; moderation Basic; who Anyone; sort Top", "show_likes": True,
+            "end_screen_elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]}
+PROPS = {"parts": [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule", "order": 1, "card_f": 1873},
+                   {"key": "lie1", "order": 2, "card_f": 5998}]}
+TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
+NAME = "Duke Nukem 3D lies to you six times"
+LONG_ONLY = {"A12", "A30", "A31", "B5", "C2"}
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.local, self.v = base / "local", base / "local" / "videos" / "duke"
+        for d in ("renders", "subtitles", "dub/ru", "dub/de", "cover", "build"):
+            (self.v / d).mkdir(parents=True)
+        self.video_json = {"slug": "duke", "fps": 30, "channel": "how-games-really-work",
+                           "game": {"title": "Duke Nukem 3D"}}
+        self.write_video_json()
+        (self.v / "renders" / "up.mp4").write_bytes(b"mp4")
+        for lang in ("ru", "de"):
+            (self.v / "dub" / lang / f"dub-{lang}.wav").write_bytes(lang.encode())
+        (self.v / "subtitles" / "en.srt").write_text("1\n00:00:00,600 --> 00:00:02,000\nHello.\n")
+        (self.v / "subtitles" / "ru.srt").write_text("1\n00:00:00,600 --> 00:00:02,000\nПривет.\n", encoding="utf-8")
+        for k in "abc":
+            Image.new("RGB", (1280, 720)).save(self.v / "cover" / f"c-{k}.jpg")
+        (self.v / "build" / "props.json").write_text(json.dumps(PROPS))
+        langs = {lang: {"title": NAME if lang == "en" else f"{NAME} {lang}",
+                        "description": f"About ({lang}).\n\nChapters\n{{chapters}}",
+                        "hashtags": ["#DukeNukem3D"], "chapters": {k: f"{t} {lang}" for k, t in TITLES.items()}}
+                 for lang in ("en", "ru", "de")}
+        self.spec = {"schema": "cf-youtube/1", "video": "renders/up.mp4", "master": "en",
+                     "srt": {"en": "subtitles/en.srt", "ru": "subtitles/ru.srt", "names": {}},
+                     "dubs": {"ru": "dub/ru/dub-ru.wav", "de": "dub/de/dub-de.wav"},
+                     "covers": [f"cover/c-{k}.jpg" for k in "abc"],
+                     "chapters": {"props": "build/props.json"}, "languages": langs,
+                     "upload": {"tags": ["duke nukem 3d", "build engine"], "end_screen": {"start_s": 907},
+                                "pinned_comment": "Which lie got you?"}}
+        self.defaults = json.loads(json.dumps(DEFAULTS))
+        self.write_defaults()
+        self.orientation, self.duration = "горизонталь", 919.0
+        self.patches = [mock.patch.object(pub, "_orientation", side_effect=lambda p: self.orientation),
+                        mock.patch.object(pub, "_duration_s", side_effect=lambda p: self.duration),
+                        mock.patch.dict(os.environ, {"CF_LOCAL_ROOT": str(self.local)})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self._tmp.cleanup()
+
+    def write_video_json(self):
+        (self.v / "video.json").write_text(json.dumps(self.video_json))
+
+    def write_defaults(self):
+        p = self.local / "channels" / "how-games-really-work" / "youtube.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.defaults))
+
+    def make_short(self):
+        self.spec.update(chapters=False, srt=False, dubs={}, covers=["cover/c-a.jpg"])
+        self.spec["languages"] = {"en": {"title": NAME, "description": "Short.", "hashtags": ["#Duke"]}}
+        self.spec["upload"] = {"related_video": "Duke Nukem 3D lies to you six times"}
+        self.orientation, self.duration = "вертикаль", 50.0
+
+    def rows(self):
+        return {r.field.key: r for r in upload.resolve(self.v, self.spec, self.defaults)}
+
+    def fields(self, *args):
+        (self.v / "publish.json").write_text(json.dumps(self.spec, ensure_ascii=False))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = main(["fields", str(self.v), *args])
+        return code, buf.getvalue()
+
+    def problems(self):
+        return [str(p) for p in check.check(self.v, self.spec)]
+
+
+class RegistryTest(unittest.TestCase):
+    def test_doc_field_keys_equal_the_registry(self):
+        keys = re.findall(r"^\| ([ABC]\d+) \|", DOC.read_text(), flags=re.MULTILINE)
+        self.assertEqual(keys, [f.key for f in upload.FIELDS])
+
+    def test_keys_run_in_phase_order(self):
+        keys = [f.key for f in upload.FIELDS]
+        self.assertEqual(keys, [f"A{i}" for i in range(34)] + [f"B{i}" for i in range(1, 8)]
+                         + [f"C{i}" for i in range(1, 5)])
+
+
+class ResolveTest(Fixture):
+    def test_long_lists_every_row_resolved(self):
+        rows = self.rows()
+        self.assertEqual(list(rows), [f.key for f in upload.FIELDS if f.key != "A28"])
+        self.assertEqual([k for k, r in rows.items() if r.missing], [])
+        self.assertEqual(rows["A0"].value, f"{NAME}.mp4")
+        self.assertEqual(rows["A1"].value, NAME)
+        self.assertIn(f"{NAME} — текст EN.txt", rows["A3"].value)
+        self.assertIn("links_block", rows["A3"].value)
+        self.assertEqual(rows["A4"].value, f"{NAME} — обложка a.jpg")
+        self.assertEqual(rows["A5"].value, "How Games Really Work")
+        self.assertEqual(rows["A6"].value, "No, it's not made for kids")
+        self.assertEqual(rows["A10"].value, "No")
+        self.assertEqual(rows["A12"].value, "off")
+        self.assertEqual(rows["A14"].value, "on")
+        self.assertEqual(rows["A15"].value, "mad, madvil2, madvil, duke nukem 3d, build engine")
+        self.assertEqual(rows["A24"].value, "Gaming")
+        self.assertEqual(rows["A25"].value, "Duke Nukem 3D")
+        self.assertEqual(rows["A25"].source, "video.json game.title")
+        self.assertEqual(rows["A29"].value, f"{NAME} — субтитры EN.srt")
+        self.assertEqual(rows["A30"].value,
+                         "from 15:07: Video: previous in the series; Video: Best for viewer; Subscribe")
+        self.assertEqual(rows["A31"].value, "none")
+        self.assertIn("Private", rows["A33"].value)
+        self.assertEqual(rows["C2"].value, ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
+        self.assertEqual(rows["C3"].value, "Which lie got you?")
+
+    def test_upload_block_wins_over_defaults(self):
+        self.spec["upload"].update(playlists=["Build engine"], game="Duke Nukem 3D: Atomic Edition")
+        rows = self.rows()
+        self.assertEqual(rows["A5"].value, "How Games Really Work, Build engine")
+        self.assertEqual(rows["A25"].value, "Duke Nukem 3D: Atomic Edition")
+        self.assertEqual(rows["A25"].source, "publish.json upload.game")
+
+    def test_short_rows(self):
+        self.make_short()
+        keys = [r.field.key for r in upload.resolve(self.v, self.spec, self.defaults)]
+        self.assertIn("A28", keys)
+        self.assertFalse(LONG_ONLY & set(keys))
+        rows = self.rows()
+        self.assertEqual(rows["A0"].value, f"{NAME} (shorts).mp4")
+        self.assertEqual(rows["A28"].value, NAME)
+        self.assertIn("skip", rows["A29"].value)
+
+    def test_long_has_no_related_video_row(self):
+        self.assertNotIn("A28", self.rows())
+
+    def test_languages_carry_text_srt_and_dub(self):
+        langs = {r.lang: r for r in upload.languages(self.v, self.spec)}
+        self.assertEqual(list(langs), ["en", "de", "ru"])
+        self.assertEqual(langs["ru"].text, f"{NAME} — текст RU.txt")
+        self.assertEqual(langs["ru"].srt, f"{NAME} — субтитры RU.srt")
+        self.assertEqual(langs["ru"].dub, f"{NAME} — дорожка RU.wav")
+        self.assertIsNone(langs["de"].srt)
+        self.assertIsNone(langs["en"].dub)
+
+    def test_missing_values_are_unresolved(self):
+        del self.video_json["game"]
+        self.write_video_json()
+        del self.spec["upload"]["end_screen"]
+        del self.defaults["category"]
+        missing = {k: r.missing for k, r in self.rows().items() if r.missing}
+        self.assertEqual(sorted(missing), ["A24", "A25", "A30"])
+        self.assertIn("category", missing["A24"])
+        self.assertIn("upload.game", missing["A25"])
+        self.assertIn("upload.end_screen", missing["A30"])
+
+    def test_playlists_need_the_channel_default(self):
+        del self.defaults["playlists"]
+        self.spec["upload"]["playlists"] = ["Build engine"]
+        self.assertIn("playlists", self.rows()["A5"].missing)
+
+    def test_short_goes_to_the_channel_playlist_too(self):
+        self.make_short()
+        self.assertEqual(self.rows()["A5"].value, "How Games Really Work")
+
+    def test_no_defaults_leaves_channel_fields_unresolved(self):
+        rows = {r.field.key: r for r in upload.resolve(self.v, self.spec, None)}
+        self.assertTrue(rows["A24"].missing)
+        self.assertTrue(rows["A3"].missing)
+        self.assertIsNone(rows["A1"].missing)
+
+
+class FieldsCommandTest(Fixture):
+    def test_long_prints_every_row_and_exits_0(self):
+        code, out = self.fields()
+        self.assertEqual(code, 0, out)
+        for f in upload.FIELDS:
+            if f.key != "A28":
+                self.assertRegex(out, rf"(?m)^{f.key} ")
+        self.assertNotRegex(out, r"(?m)^A28 ")
+        self.assertIn("Gaming", out)
+
+    def test_short_lists_a28_and_no_long_only_rows(self):
+        self.make_short()
+        code, out = self.fields()
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"(?m)^A28 ")
+        for k in LONG_ONLY:
+            self.assertNotRegex(out, rf"(?m)^{k} ")
+
+    def test_unresolved_exits_1_naming_each_field(self):
+        del self.video_json["game"]
+        self.write_video_json()
+        del self.defaults["category"]
+        self.write_defaults()
+        code, out = self.fields()
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"(?m)^A24 .*unresolved")
+        self.assertRegex(out, r"(?m)^A25 .*unresolved")
+
+    def test_missing_channel_defaults_exits_1(self):
+        (self.local / "channels" / "how-games-really-work" / "youtube.json").unlink()
+        code, out = self.fields()
+        self.assertEqual(code, 1)
+        self.assertIn("no channel defaults at", out)
+        self.assertIn("channels/how-games-really-work/youtube.json", out)
+
+    def test_json(self):
+        code, out = self.fields("--json")
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(data["fields"][0], {"key": "A0", "phase": "A", "page": "Upload", "label": "Select files",
+                                             "value": f"{NAME}.mp4", "source": "publish.json video",
+                                             "missing": None})
+        self.assertEqual(data["problems"], [])
+
+
+class CheckUploadTest(Fixture):
+    def test_ready_spec_is_ok(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_missing_channel_defaults_is_a_problem(self):
+        (self.local / "channels" / "how-games-really-work" / "youtube.json").unlink()
+        self.assertTrue(any("no channel defaults at" in p for p in self.problems()), self.problems())
+
+    def test_missing_links_block_is_a_problem(self):
+        del self.defaults["links_block"]
+        self.write_defaults()
+        self.assertTrue(any("A3" in p and "links_block" in p for p in self.problems()), self.problems())
+
+    def test_unresolved_field_is_a_problem(self):
+        del self.video_json["game"]
+        self.write_video_json()
+        self.assertTrue(any(p.startswith("A25") for p in self.problems()), self.problems())
+
+    def test_tags_without_hash_and_within_500(self):
+        self.spec["upload"]["tags"] = ["#duke"]
+        self.assertTrue(any("upload.tags" in p and "#" in p for p in self.problems()), self.problems())
+        self.spec["upload"]["tags"] = [f"tag number {i}" for i in range(40)]
+        self.assertTrue(any("upload.tags" in p and "500" in p for p in self.problems()), self.problems())
+
+    def test_tag_length_counts_quotes_around_spaces_and_commas(self):
+        self.assertEqual(upload.tags_length(["mad", "duke nukem"]), 3 + 1 + 12)
+
+    def test_short_with_end_screen_or_cards_is_a_problem(self):
+        self.make_short()
+        self.spec["upload"]["end_screen"] = {"start_s": 40}
+        self.assertTrue(any("end_screen" in p and "Short" in p for p in self.problems()), self.problems())
+        del self.spec["upload"]["end_screen"]
+        self.spec["upload"]["cards"] = ["0:10 the long"]
+        self.assertTrue(any("cards" in p and "Short" in p for p in self.problems()), self.problems())
+
+    def test_upload_block_shape(self):
+        self.spec["upload"]["tagz"] = ["x"]
+        self.spec["upload"]["tags"] = "duke"
+        found = self.problems()
+        self.assertTrue(any("upload.tagz" in p for p in found), found)
+        self.assertTrue(any("upload.tags" in p and "list" in p for p in found), found)
+
+    def test_description_length_counts_links_block(self):
+        en = self.spec["languages"]["en"]
+        en["description"] = "x" * 3000 + "\n" + en["description"]
+        self.assertEqual(self.problems(), [])
+        self.defaults["links_block"] = "y" * 2000
+        self.write_defaults()
+        self.assertTrue(any("languages.en" in p and "5000" in p for p in self.problems()), self.problems())
+
+
+if __name__ == "__main__":
+    unittest.main()

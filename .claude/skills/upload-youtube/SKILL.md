@@ -1,0 +1,31 @@
+---
+name: upload-youtube
+description: Upload a Video's staged YouTube Upload set through YouTube Studio with Playwright, Private first, field by field from the registry; phase C (Public, A/B covers, pinned comment) on its own command. Use when the author gives the go to upload a Video to YouTube, to resume a broken upload, or to make an uploaded Video public.
+---
+
+# Upload to YouTube Studio
+
+The procedure, the field tables (A, B, C), the stop rules, the channel defaults and the upload log: `docs/youtube-upload.md`. Read it before step 4. `<video>` is the Video folder; `<staged>` its folder under `Готовые ролики/YouTube/<channel>/`.
+
+## Steps
+
+1. **Preconditions.** Every one holds, or stop and report which does not:
+   - the author's go for this Video, quoted word for word in your report; phase C needs its own go;
+   - `.venv/bin/python -m cf.youtube check <video>` prints `ok`;
+   - `<staged>` was staged from the current `publish.json` (its texts match `cf.youtube fields`; restage with `cf.publish --platform youtube` only on the author's ask);
+   - `.venv/bin/python -m cf.youtube fields <video>` exits 0; keep its output as the value list;
+   - the skill's Notes are read and acted on: `.venv/bin/python -m cf.research notes list --kind skill --key upload-youtube`.
+2. **Studio.** Open `https://studio.youtube.com` with the Playwright MCP tools. Confirm the active channel is `video.json channel`; on another channel, stop. A login, 2FA or captcha: take a screenshot and return `NEEDS_INPUT`; the author types credentials herself.
+3. **Dedupe.** A `video_id` in `<video>/upload/youtube.json` means resume that video at its `phase`. Without one, search Studio Content for the exact title; on a hit, stop and ask the author whether to resume it or upload anew. On a fresh upload, write `video_id` and `url` to the log the moment Studio shows the link.
+4. **Phase A** in table order, A0 to A33, every value from the `fields` output and every file from `<staged>`. One screenshot per page section to `<video>/upload/shots/NN-<page>.png`; after each field, its status in the log. End on Private → Save.
+5. **Phase B** once processing finishes: B1 read back every A field and fix it once or mark it `blocked`; B2 to B5 per language (text with `links_block`, SRT, dub after removing the auto-dub, localized cover); B6 the Languages table screenshot; B7 the log's `phase: "B"` and `video.json youtube.video_id`.
+6. **Phase C** only on the author's separate command: C1 Public or Schedule as she says, C2 A/B covers, C3 pinned comment, C4 `published_url` and the link from the previous video.
+7. **Report** a table with one row per field of the phases run: key, field, value, status (`set`, `verified`, `skipped` with reason, `blocked` with reason), screenshot. The upload is done when every field is `set` or `verified`, or `skipped` with a reason.
+
+## Guardrails
+
+- The video stays Private through phases A and B; Public, Schedule and Unlisted come only from the author's phase-C command.
+- Deleting or replacing a video in Studio is the author's own action.
+- A dialog, page or field missing from the tables: take a screenshot, stop, report.
+- A copyright claim at A32: stop and report with the screenshot.
+- Values come from `fields` and `<staged>` only; a value Studio refuses is `blocked`, reported, never reworded on the fly.

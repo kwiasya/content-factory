@@ -3,6 +3,7 @@
     python -m cf.youtube srt <video_dir> [--lang en] [--clock REL] [--spec publish.json] [--out PATH] [--force]
     python -m cf.youtube chapters <video_dir> [--spec publish.json]
     python -m cf.youtube check <video_dir> [--spec publish.json]
+    python -m cf.youtube fields <video_dir> [--spec publish.json] [--json]
     python -m cf.youtube cover <video_dir> [--spec cover/cover.json] [--out DIR] [--only a,b]
 """
 from __future__ import annotations
@@ -14,7 +15,7 @@ import sys
 from pathlib import Path
 
 from cf import publish as pub
-from cf.youtube import chapters, check, cover, srt
+from cf.youtube import chapters, check, cover, srt, upload
 from cf.youtube import spec as sp
 
 
@@ -117,6 +118,30 @@ def cmd_check(a: argparse.Namespace) -> int:
     return _print_problems(found)
 
 
+def cmd_fields(a: argparse.Namespace) -> int:
+    video_dir, spec = _load(a)
+    found = sp.problems(spec)
+    if found:
+        return _print_problems(found)
+    channel = sp.video_json(video_dir).get("channel")
+    defaults = upload.channel_defaults(channel)
+    rows = upload.resolve(video_dir, spec, defaults)
+    problems = upload.problems(video_dir, spec)
+    if a.json:
+        print(json.dumps({"fields": [{"key": r.field.key, "phase": r.field.phase, "page": r.field.page,
+                                      "label": r.field.label, "value": r.value, "source": r.source,
+                                      "missing": r.missing} for r in rows],
+                          "problems": [str(p) for p in problems]}, ensure_ascii=False, indent=1))
+    else:
+        keys = {r.field.key for r in rows}
+        for r in rows:
+            print(upload.line(r))
+        for p in problems:
+            if p.where.split(" ", 1)[0] not in keys:
+                print(p)
+    return 1 if problems else 0
+
+
 def cmd_cover(a: argparse.Namespace) -> int:
     video_dir = a.video_dir.expanduser().resolve()
     spec_path = a.spec.expanduser() if a.spec else video_dir / "cover" / "cover.json"
@@ -150,10 +175,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--force", action="store_true", help="overwrite an existing SRT")
     s.set_defaults(fn=cmd_srt)
     for name, fn, text in (("chapters", cmd_chapters, "print the chapter lines of every language"),
-                           ("check", cmd_check, "check publish.json against the Video's files; ok or one problem a line")):
+                           ("check", cmd_check, "check publish.json against the Video's files; ok or one problem a line"),
+                           ("fields", cmd_fields, ("every YouTube Studio field with its value and source; exit 1 "
+                                                   "naming each unresolved field"))):
         s = sub.add_parser(name, help=text)
         s.add_argument("video_dir", type=Path)
         s.add_argument("--spec", type=Path, help="default: <video_dir>/publish.json")
+        if name == "fields":
+            s.add_argument("--json", action="store_true", help="the fields and problems as JSON")
         s.set_defaults(fn=fn)
     s = sub.add_parser("cover", help="covers from cover.json: 4K PNG masters, thumbnail JPEGs, compare.png, cover-report.json")
     s.add_argument("video_dir", type=Path)

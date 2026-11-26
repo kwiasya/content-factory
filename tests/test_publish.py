@@ -1,6 +1,7 @@
 """cf.publish: Instagram queue, YouTube Shorts playlist folders, the Shorts text, older copies to the Trash."""
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,6 +114,15 @@ NAME = "Duke Nukem 3D lies to you six times"
 PARTS = [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule", "order": 1, "card_f": 1873},
          {"key": "lie1", "order": 2, "card_f": 5998}]
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
+LINKS = "Instagram: https://instagram.com/example"
+CHANNEL_DEFAULTS = {"schema": "cf-youtube-channel/1", "links_block": LINKS, "default_tags": ["mad", "madvil2"],
+                    "playlists": ["How Games Really Work"], "age_restriction": False, "paid_promotion": False,
+                    "collaborators": [], "auto_chapters": False, "auto_places": False, "auto_concepts": True,
+                    "caption_certification": "This content has never aired on television in the U.S.",
+                    "license": "Standard YouTube License", "embedding": True, "notify_subscribers": True,
+                    "remixing": "Allow video and audio remixing", "category": "Gaming",
+                    "comments": "On; moderation Basic; who Anyone; sort Top", "show_likes": True,
+                    "end_screen_elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]}
 
 
 class YouTubeStageTest(unittest.TestCase):
@@ -122,7 +132,11 @@ class YouTubeStageTest(unittest.TestCase):
         self.root, self.trash, self.v = base / "ready", base / "Trash", base / "videos" / "duke"
         for d in ("renders", "subtitles", "dub/ru", "dub/de", "cover", "build"):
             (self.v / d).mkdir(parents=True)
-        (self.v / "video.json").write_text(json.dumps({"slug": "duke", "fps": 30, "channel": "how-games-really-work"}))
+        (self.v / "video.json").write_text(json.dumps({"slug": "duke", "fps": 30, "channel": "how-games-really-work",
+                                                       "game": {"title": "Duke Nukem 3D"}}))
+        defaults = base / "local" / "channels" / "how-games-really-work" / "youtube.json"
+        defaults.parent.mkdir(parents=True)
+        defaults.write_text(json.dumps(CHANNEL_DEFAULTS))
         (self.v / "renders" / "up.mp4").write_bytes(b"mp4")
         for lang in ("ru", "de"):
             (self.v / "dub" / lang / f"duke-dub-{lang}.wav").write_bytes(lang.encode())
@@ -139,12 +153,14 @@ class YouTubeStageTest(unittest.TestCase):
                      "dubs": {"ru": "dub/ru/duke-dub-ru.wav", "de": "dub/de/duke-dub-de.wav"},
                      "covers": [f"cover/c-{k}.jpg" for k in "abc"],
                      "chapters": {"props": "build/props.json"}, "languages": langs,
-                     "notes": ["End screen from 15:07"]}
+                     "upload": {"tags": ["duke nukem 3d"], "end_screen": {"start_s": 907}},
+                     "notes": ["Check the end screen video"]}
         self._write()
         self.orientation, self.duration = "горизонталь", 919.0
         self.patches = [mock.patch.object(pub, "_orientation", side_effect=lambda p: self.orientation),
                         mock.patch.object(pub, "_duration_s", side_effect=lambda p: self.duration),
-                        mock.patch.dict(os.environ, {"CF_TRASH": str(self.trash)})]
+                        mock.patch.dict(os.environ, {"CF_TRASH": str(self.trash),
+                                                     "CF_LOCAL_ROOT": str(base / "local")})]
         for p in self.patches:
             p.start()
 
@@ -182,20 +198,66 @@ class YouTubeStageTest(unittest.TestCase):
         self.assertTrue(en.rstrip().endswith("#DukeNukem3D"))
         self.assertIn("1:02 The rule ru", (folder / f"{NAME} — текст RU.txt").read_text())
         howto = (folder / f"{NAME} — как загрузить.txt").read_text()
-        for needle in (f"{NAME}.mp4", "субтитры EN.srt", "дорожка RU.wav", "обложка a.jpg", "End screen from 15:07"):
+        for needle in (f"{NAME}.mp4", "субтитры EN.srt", "дорожка RU.wav", "обложка a.jpg"):
             self.assertIn(needle, howto)
-        self.assertIn(f"Субтитры — Studio → Субтитры → Добавить язык → язык → Загрузить файл (с таймкодами): "
-                      f"EN — {NAME} — субтитры EN.srt; RU — {NAME} — субтитры RU.srt.", howto)
+        self.assertIn(f"A29 Video elements → Add subtitles: upload file, with timing → {NAME} — субтитры EN.srt "
+                      f"[publish.json srt.en]", howto)
+        self.assertIn(f"B3 Languages → Subtitles → RU — {NAME} — субтитры RU.srt; no subtitles: DE [publish.json srt]",
+                      howto)
         self.assertIn("Без субтитров: DE.", howto)
+        self.assertTrue(howto.rstrip().endswith("Заметки:\n- Check the end screen video"))
+        self.assertIn(f"Описание:\nAbout (en).\n\nChapters\n0:00 The mirror is a hole en\n1:02 The rule en\n"
+                      f"3:19 Lie 1/6: Walls that move en\n\n{LINKS}\n\n#DukeNukem3D\n", en)
+        for lang in ("RU", "DE"):
+            self.assertIn(f"\n\n{LINKS}\n\n#DukeNukem3D", (folder / f"{NAME} — текст {lang}.txt").read_text())
         self.assertEqual((folder / f"{NAME} — субтитры RU.srt").read_text(encoding="utf-8"),
                          "1\n00:00:00,600 --> 00:00:02,000\nПривет.\n")
         self.assertEqual((folder / f"{NAME} — дорожка RU.wav").read_bytes(), b"ru")
         self.assertEqual(self._video_tree(), before)
 
+    def test_checklist_has_phases_with_value_and_source_for_every_field(self):
+        from cf.youtube import upload
+
+        self.stage()
+        howto = (self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME} — как загрузить.txt").read_text()
+        blocks = howto.split("\n\n")
+        heads = [b.split("\n", 1)[0] for b in blocks]
+        a, b, c = (next(i for i, h in enumerate(heads) if h.startswith(f"Фаза {x}")) for x in "ABC")
+        self.assertLess(a, b)
+        self.assertLess(b, c)
+        for f in upload.FIELDS:
+            if f.applies == "short":
+                self.assertNotRegex(howto, rf"(?m)^{f.key} ")
+                continue
+            block = blocks[{"A": a, "B": b, "C": c}[f.phase]]
+            self.assertRegex(block, rf"(?m)^{f.key} {re.escape(f.page)} → {re.escape(f.label)} → .+ \[.+\]$")
+        self.assertIn("A24 Show more → Category → Gaming [channel defaults category]", howto)
+        self.assertIn("A5 Details → Playlists → How Games Really Work [channel defaults playlists + publish.json "
+                      "upload.playlists]", howto)
+        self.assertIn("A15 Show more → Tags → mad, madvil2, duke nukem 3d [channel defaults default_tags + "
+                      "publish.json upload.tags]", howto)
+        langs = blocks[c + 1].split("\n")
+        self.assertEqual(langs[0], "Языки (страница → поле → файл):")
+        self.assertEqual(langs[1:], [
+            (f"EN (основной): Languages → Title & description → {NAME} — текст EN.txt (с links_block); "
+             f"Subtitles → {NAME} — субтитры EN.srt; Audio → основная дорожка видео"),
+            (f"DE: Languages → Title & description → {NAME} — текст DE.txt (с links_block); Subtitles → нет; "
+             f"Audio → {NAME} — дорожка DE.wav"),
+            (f"RU: Languages → Title & description → {NAME} — текст RU.txt (с links_block); Subtitles → нет; "
+             f"Audio → {NAME} — дорожка RU.wav")])
+
+    def test_stage_stops_without_channel_defaults(self):
+        (self.root.parent / "local" / "channels" / "how-games-really-work" / "youtube.json").unlink()
+        with self.assertRaises(SystemExit) as e:
+            self.stage()
+        self.assertIn("no channel defaults at", str(e.exception))
+        self.assertFalse(self.root.exists())
+
     def test_short_folder_and_mp4_suffix(self):
         self.spec["chapters"] = False
         self.spec["srt"] = False
         self.spec["dubs"] = {}
+        self.spec["upload"] = {}
         self.spec["languages"] = {"en": {"title": NAME, "description": "Short.", "hashtags": ["#Duke"]}}
         self._write()
         self.orientation, self.duration = "вертикаль", 50.0

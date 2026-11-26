@@ -3,7 +3,8 @@
 Paths are relative to the Video folder or absolute. ``srt: false`` and ``dubs: {}`` are explicit waivers; a missing
 key is a problem, so the EN SRT cannot be skipped by accident. ``srt`` names the EN SRT as ``srt.en`` and may name one
 SRT per other language that has texts in ``languages``; ``srt.names`` maps speakers for every language.
-``chapters: false`` marks a Short. ``docs/youtube.md``.
+``chapters: false`` marks a Short. The optional ``upload`` block holds the Studio values that are not texts or
+files (``docs/youtube-upload.md``). ``docs/youtube.md``.
 """
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from pathlib import Path
 
 SCHEMA = "cf-youtube/1"
 REQUIRED = ("video", "master", "srt", "dubs", "covers", "chapters", "languages")
+UPLOAD_STRINGS = ("game", "recording_date", "location", "related_video", "pinned_comment")
+UPLOAD_LISTS = ("tags", "playlists", "cards")
 
 
 @dataclass(frozen=True)
@@ -77,6 +80,37 @@ def srt_langs(spec: dict) -> list[str]:
     return ["en", *sorted(k for k in srt if k not in ("en", "names"))]
 
 
+def text_langs(spec: dict) -> list[str]:
+    """The languages with texts, the master first, then the others in order."""
+    master = spec["master"]
+    return [master, *sorted(k for k in spec["languages"] if k != master)]
+
+
+def upload_problems(spec: dict) -> list[Problem]:
+    """The shape of the optional ``upload`` block."""
+    up = spec.get("upload", {})
+    if not isinstance(up, dict):
+        return [Problem("upload", "must be an object")]
+    out = [Problem(f"upload.{k}", "unknown key") for k in sorted(up)
+           if k not in (*UPLOAD_STRINGS, *UPLOAD_LISTS, "end_screen")]
+    for k in UPLOAD_STRINGS:
+        if k in up and not (isinstance(up[k], str) and up[k].strip()):
+            out.append(Problem(f"upload.{k}", "must be a non-empty string"))
+    for k in UPLOAD_LISTS:
+        if k in up and not (isinstance(up[k], list) and all(isinstance(x, str) and x.strip() for x in up[k])):
+            out.append(Problem(f"upload.{k}", "must be a list of non-empty strings"))
+    es = up.get("end_screen")
+    if es is not None:
+        start = es.get("start_s") if isinstance(es, dict) else None
+        els = es.get("elements", []) if isinstance(es, dict) else None
+        if (not isinstance(start, (int, float)) or isinstance(start, bool) or start < 0
+                or not isinstance(els, list) or not all(isinstance(x, str) for x in els)
+                or set(es) - {"start_s", "elements"}):
+            out.append(Problem("upload.end_screen", "must be {start_s: seconds, elements: [text, …]} "
+                                                    "(elements optional)"))
+    return out
+
+
 def problems(spec: dict) -> list[Problem]:
     """Structural problems: schema, required keys and their shapes, languages against dubs."""
     out: list[Problem] = []
@@ -88,6 +122,7 @@ def problems(spec: dict) -> list[Problem]:
             out.append(Problem(k, f"missing{waiver}"))
     if out:
         return out
+    out.extend(upload_problems(spec))
     srt = spec["srt"]
     if srt is not False and not (isinstance(srt, dict) and isinstance(srt.get("en"), str)):
         out.append(Problem("srt", "must be false or name the EN SRT as srt.en"))

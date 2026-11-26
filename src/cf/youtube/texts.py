@@ -1,6 +1,8 @@
 """The upload texts of one language: title, description with the chapter lines in place of ``{chapters}``, hashtags.
 
-Limits: title 1–100 characters, description with its hashtags at most 5000, no ``<`` or ``>`` in either, hashtags
+The channel's links block (``links_block`` in the channel defaults, ``docs/youtube-upload.md``) follows the
+description in every language. Limits: title 1–100 characters, description with its links block and hashtags at most
+5000, no ``<`` or ``>`` in either, hashtags
 start with ``#``; a Short ends its hashtags with ``#shorts`` once.
 """
 from __future__ import annotations
@@ -41,7 +43,11 @@ def hashtags(block: dict, short: bool) -> list[str]:
     return tags
 
 
-def problems(lang: str, block: dict, chapter_lines: list[str], short: bool) -> list[Problem]:
+def full_description(desc: str, links: str, tags: list[str]) -> str:
+    return "\n\n".join(p for p in (desc.strip(), links.strip(), " ".join(tags)) if p)
+
+
+def problems(lang: str, block: dict, chapter_lines: list[str], short: bool, links: str = "") -> list[Problem]:
     where = f"languages.{lang}"
     out: list[Problem] = []
     title = (block.get("title") or "").strip()
@@ -56,18 +62,20 @@ def problems(lang: str, block: dict, chapter_lines: list[str], short: bool) -> l
     bad = [t for t in tags if not t.startswith("#") or " " in t]
     if bad:
         out.append(Problem(where, f"hashtags must start with # and hold no spaces: {', '.join(bad)}"))
-    full = desc + ("\n\n" + " ".join(tags) if tags else "")
+    full = full_description(desc, links, tags)
     if len(full) > DESCRIPTION_MAX:
-        out.append(Problem(where, f"description with hashtags has {len(full)} characters; at most {DESCRIPTION_MAX}"))
+        out.append(Problem(where, f"description with links and hashtags has {len(full)} characters; "
+                                  f"at most {DESCRIPTION_MAX}"))
     for field, text in (("title", title), ("description", desc)):
         if "<" in text or ">" in text:
             out.append(Problem(where, f"{field} holds < or >, which YouTube refuses"))
     return out
 
 
-def upload_text(lang: str, block: dict, chapter_lines: list[str], short: bool) -> str:
-    """The staged text of one language: language, title, description with its chapters, hashtags."""
+def upload_text(lang: str, block: dict, chapter_lines: list[str], short: bool, links: str = "") -> str:
+    """The staged text of one language: language, title, description with its chapters, the links block, hashtags."""
     tags = " ".join(hashtags(block, short))
+    desc = "\n\n".join(p for p in (description(block, chapter_lines).strip(), links.strip()) if p)
     parts = [f"Язык: {lang.upper()}", f"Название (до {YT_TITLE_MAX} знаков):\n{block['title'].strip()}",
-             f"Описание:\n{description(block, chapter_lines).strip()}", tags]
+             f"Описание:\n{desc}", tags]
     return "\n\n".join(p for p in parts if p) + "\n"

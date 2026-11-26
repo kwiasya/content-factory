@@ -46,7 +46,7 @@ Makers must invoke the **skills** named in the chain table (e.g. `/write-script`
 
 ## 4. Outward actions
 
-`cf.publish`, push, PR, issue comments: only when the author explicitly asked in this session. Pass that command to `video-finish` (or refuse if the hop is not finish). Never publish as an automatic hop.
+`cf.publish`, the YouTube upload (`/upload-youtube`), push, PR, issue comments: only when the author explicitly asked in this session. Pass that command to `video-finish`, quoting the author's words (or refuse if the hop is not finish). The YouTube upload stays Private (phases A and B); going public (phase C) needs its own command. Never publish or upload as an automatic hop.
 
 ## 5. Report to the author
 

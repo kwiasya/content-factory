@@ -41,8 +41,9 @@ a Short.
                                 <name> — субтитры EN.srt        one per language in srt (EN, RU, …); none when srt is false
                                 <name> — дорожка RU.wav         one per dub language
                                 <name> — обложка a.jpg          a, b, c (a per-language cover adds " DE")
-                                <name> — текст EN.txt           one per language: title, description, hashtags
-                                <name> — как загрузить.txt      which file goes where in Studio, notes, waivers
+                                <name> — текст EN.txt           one per language: title, description, links, hashtags
+                                <name> — как загрузить.txt      phases A, B, C: each Studio field, value, source;
+                                                                files per language, waivers, notes
 
 Files are hard-linked (copied across volumes or with ``--copy``) into ``.<name>.partial/``, the old folder goes
 to the Trash, then the partial folder takes its name; a failure before that leaves the old folder as it was.
@@ -190,27 +191,64 @@ def _place(src: Path, dst: Path, copy: bool) -> None:
     shutil.copy2(src, dst)
 
 
-def howto_text(spec: dict, channel: str, name: str, mp4: str, staged: dict[str, list[str]]) -> str:
-    """The upload checklist: which staged file goes where in YouTube Studio, the spec's notes, what was waived."""
-    rows = [f"Канал: {channel}", f"Видео: {mp4} — Studio → Создать → Загрузить видео."]
-    if staged["texts"]:
-        rows.append(f"Название и описание: {staged['texts'][0]}; на других языках — Studio → Языки, "
-                    f"из остальных «— текст XX.txt»: {', '.join(staged['texts'][1:]) or 'нет'}.")
-    if staged["covers"]:
-        rows.append(f"Обложки (Тест и сравнение, до 3): {', '.join(staged['covers'])}.")
-    if staged["srt"]:
-        from cf.youtube import spec as sp
+def youtube_folder(spec: dict) -> str:
+    """The upload set's folder and mp4 stem: the name, a Short's with `` (shorts)``."""
+    from cf.youtube import spec as sp
 
-        langs = sp.srt_langs(spec)
-        row = ("Субтитры — Studio → Субтитры → Добавить язык → язык → Загрузить файл (с таймкодами): "
-               + "; ".join(f"{lang.upper()} — {f}" for lang, f in zip(langs, staged["srt"])) + ".")
-        missing = sorted(set(spec.get("languages") or {}) - set(langs))
+    return f"{sp.name(spec)} (shorts)" if sp.is_short(spec) else sp.name(spec)
+
+
+def text_name(spec: dict, lang: str) -> str:
+    from cf.youtube import spec as sp
+
+    return f"{sp.name(spec)} — текст {lang.upper()}.txt"
+
+
+def youtube_files(video_dir: Path, spec: dict) -> list[tuple[Path, str, str, str | None]]:
+    """(source, staged name, kind, language) of every staged file but the texts; kind is video, srt, dubs or
+    covers; the video and a cover shared by every language have no language."""
+    from cf.youtube import spec as sp
+
+    name, master = sp.name(spec), spec["master"]
+    files: list[tuple[Path, str, str, str | None]] = [
+        (sp.resolve(video_dir, spec["video"]), f"{youtube_folder(spec)}.mp4", "video", None)]
+    for lang in sp.srt_langs(spec):
+        files.append((sp.resolve(video_dir, spec["srt"][lang]), f"{name} — субтитры {lang.upper()}.srt", "srt", lang))
+    for lang, rel in sorted(spec["dubs"].items()):
+        src = sp.resolve(video_dir, rel)
+        files.append((src, f"{name} — дорожка {lang.upper()}{src.suffix}", "dubs", lang))
+    for lang, rels in sp.covers(spec).items():
+        tag = f" {lang.upper()}" if lang and lang != master else ""
+        for i, rel in enumerate(rels):
+            src = sp.resolve(video_dir, rel)
+            files.append((src, f"{name} — обложка {chr(ord('a') + i)}{tag}{src.suffix}", "covers", lang))
+    return files
+
+
+def howto_text(video_dir: Path, spec: dict, channel: str, defaults: dict | None) -> str:
+    """The upload checklist: phases A, B and C with each Studio field's value and source (``cf.youtube.upload``),
+    then each language's text, SRT and dub, what was waived, the spec's notes last."""
+    from cf.youtube import spec as sp
+    from cf.youtube import upload
+
+    rows = [f"Канал: {channel}"]
+    found = upload.resolve(video_dir, spec, defaults)
+    for phase, head in (("A", "Фаза A — загрузка, только Private (Studio → Создать → Загрузить видео):"),
+                        ("B", "Фаза B — после обработки:"),
+                        ("C", "Фаза C — только по отдельной команде Author:")):
+        rows.append("\n".join([head, *(upload.line(r) for r in found if r.field.phase == phase)]))
+    master = spec["master"]
+    per_lang = ["Языки (страница → поле → файл):"]
+    for lang in upload.languages(video_dir, spec):
+        dub = lang.dub or ("основная дорожка видео" if lang.lang == master else "нет")
+        per_lang.append(f"{lang.lang.upper()}{' (основной)' if lang.lang == master else ''}: "
+                        f"Languages → Title & description → {lang.text} (с links_block); "
+                        f"Subtitles → {lang.srt or 'нет'}; Audio → {dub}")
+    rows.append("\n".join(per_lang))
+    if isinstance(spec.get("srt"), dict):
+        missing = sorted(set(spec.get("languages") or {}) - set(sp.srt_langs(spec)))
         if missing:
-            row += " Без субтитров: " + ", ".join(m.upper() for m in missing) + "."
-        rows.append(row)
-    if staged["dubs"]:
-        rows.append(f"Дорожки: {', '.join(staged['dubs'])} — Studio → Языки → язык → Аудиодорожка; "
-                    f"длина равна видео.")
+            rows.append("Без субтитров: " + ", ".join(m.upper() for m in missing) + ".")
     waived = [w for w, on in (("srt: false (без субтитров)", spec.get("srt") is False),
                               ("dubs: {} (без дорожек)", spec.get("dubs") == {})) if on]
     if waived:
@@ -226,7 +264,7 @@ def howto_text(spec: dict, channel: str, name: str, mp4: str, staged: dict[str, 
 def stage_youtube(video_dir: Path, root: Path = DEFAULT_ROOT, spec_file: Path | None = None,
                   copy: bool = False) -> list[Path]:
     """The YouTube upload set of one Video under ``<root>/YouTube/<channel>/``; returns the staged files."""
-    from cf.youtube import chapters, check, texts
+    from cf.youtube import chapters, check, texts, upload
     from cf.youtube import spec as sp
 
     video_dir = video_dir.expanduser().resolve()
@@ -241,30 +279,16 @@ def stage_youtube(video_dir: Path, root: Path = DEFAULT_ROOT, spec_file: Path | 
     if problems:
         raise SystemExit("cf.youtube check:\n" + "\n".join(str(p) for p in problems))
     name, short = sp.name(spec), sp.is_short(spec)
-    folder = f"{name} (shorts)" if short else name
+    folder = youtube_folder(spec)
     fps = float(sp.video_json(video_dir).get("fps") or 30)
     chs = chapters.from_spec(video_dir, spec, fps)
-    master = spec["master"]
-    files: list[tuple[Path, str, str]] = [(sp.resolve(video_dir, spec["video"]), f"{folder}.mp4", "video")]
-    for lang in sp.srt_langs(spec):
-        files.append((sp.resolve(video_dir, spec["srt"][lang]), f"{name} — субтитры {lang.upper()}.srt", "srt"))
-    for lang, rel in sorted(spec["dubs"].items()):
-        src = sp.resolve(video_dir, rel)
-        files.append((src, f"{name} — дорожка {lang.upper()}{src.suffix}", "dubs"))
-    for lang, rels in sp.covers(spec).items():
-        tag = f" {lang.upper()}" if lang and lang != master else ""
-        for i, rel in enumerate(rels):
-            src = sp.resolve(video_dir, rel)
-            files.append((src, f"{name} — обложка {chr(ord('a') + i)}{tag}{src.suffix}", "covers"))
-    langs = [master, *sorted(k for k in spec["languages"] if k != master)]
-    text_files = {f"{name} — текст {lang.upper()}.txt": texts.upload_text(
-        lang, spec["languages"][lang], chapters.lines(chs, spec["languages"][lang].get("chapters") or {}), short)
-        for lang in langs}
-    staged = {"srt": [], "dubs": [], "covers": [], "texts": list(text_files)}
-    for _, dst, kind in files:
-        if kind != "video":
-            staged[kind].append(dst)
-    text_files[f"{name} — как загрузить.txt"] = howto_text(spec, channel, name, f"{folder}.mp4", staged)
+    defaults = upload.channel_defaults(channel)
+    links = upload.links_block(defaults)
+    files = youtube_files(video_dir, spec)
+    text_files = {text_name(spec, lang): texts.upload_text(
+        lang, spec["languages"][lang], chapters.lines(chs, spec["languages"][lang].get("chapters") or {}), short,
+        links) for lang in sp.text_langs(spec)}
+    text_files[f"{name} — как загрузить.txt"] = howto_text(video_dir, spec, channel, defaults)
 
     base = root.expanduser() / PLATFORMS["youtube"] / channel
     target, partial = base / folder, base / f".{folder}.partial"
@@ -273,7 +297,7 @@ def stage_youtube(video_dir: Path, root: Path = DEFAULT_ROOT, spec_file: Path | 
         shutil.rmtree(partial)
     partial.mkdir()
     try:
-        for src, dst, _ in files:
+        for src, dst, _, _ in files:
             _place(src, partial / dst, copy)
         for dst, body in text_files.items():
             (partial / dst).write_text(body, encoding="utf-8")

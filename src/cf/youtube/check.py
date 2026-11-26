@@ -4,7 +4,9 @@ Video: present; a long (chapters set) wider than tall, a Short vertical and at m
 language's file parses, cues ascend without overlap, at most 2 lines of its profile's width (42 characters; 32 cells
 for ja and ko), ends by the video's end. Dubs: each as long as the video
 within one frame. Covers: JPEG, 1280×720 or 1080×1920, under 2 MB, at most 3 per language. Chapters and texts per
-language. ffprobe goes through ``cf.publish`` so tests can patch it.
+language, the description counted with the channel's links block. The Studio fields (``cf.youtube.upload``): the
+channel defaults file, every field resolved, the tags, no end screen or cards on a Short. ffprobe goes through
+``cf.publish`` so tests can patch it.
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ from pathlib import Path
 from PIL import Image
 
 from cf import publish as pub
-from cf.youtube import chapters, srt, texts
+from cf.youtube import chapters, srt, texts, upload
 from cf.youtube import spec as sp
 from cf.youtube.spec import Problem
 
@@ -106,6 +108,7 @@ def check(video_dir: Path, spec: dict) -> list[Problem]:
     for lang, rels in sp.covers(spec).items():
         out.extend(_cover_problems(lang, [sp.resolve(video_dir, r) for r in rels]))
     chs = chapters.from_spec(video_dir, spec, fps)
+    links = upload.links_block(upload.channel_defaults(sp.video_json(video_dir).get("channel")))
     if not short:
         out.extend(chapters.problems(chs, end_s))
     for lang, block in sorted(spec["languages"].items()):
@@ -114,5 +117,6 @@ def check(video_dir: Path, spec: dict) -> list[Problem]:
         if missing:
             out.append(Problem(f"languages.{lang}", f"no chapter title for {', '.join(missing)}"))
             continue
-        out.extend(texts.problems(lang, block, chapters.lines(chs, titles), short))
+        out.extend(texts.problems(lang, block, chapters.lines(chs, titles), short, links))
+    out.extend(upload.problems(video_dir, spec))
     return out

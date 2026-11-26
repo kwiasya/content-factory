@@ -1,6 +1,6 @@
 # YouTube upload set
 
-How a Video becomes an **Upload set** (`GLOSSARY.md`): the folder the author uploads to YouTube by hand. Decision and trade-offs: ADR 0018. Nothing here talks to YouTube.
+How a Video becomes an **Upload set** (`GLOSSARY.md`): the folder that goes up to YouTube. Decision and trade-offs: ADR 0018. Nothing here talks to YouTube; the upload itself, through Studio, Private first, is `docs/youtube-upload.md` (ADR 0019, `/upload-youtube`).
 
 Order for a YouTube Video, after a verified render:
 
@@ -8,7 +8,9 @@ Order for a YouTube Video, after a verified render:
 2. `python -m cf.youtube cover <video>`: the Covers from `cover/cover.json`.
 3. `python -m cf.youtube chapters <video>`: the chapter lines of every language, to read over.
 4. `python -m cf.youtube check <video>`: `ok`, or one problem a line and exit 1.
-5. Only when the author asks: `python -m cf.publish <video> --platform youtube [--copy]`.
+5. `python -m cf.youtube fields <video> [--json]`: every Studio field with its value and source; exit 1 naming each unresolved field (`docs/youtube-upload.md`).
+6. Only when the author asks: `python -m cf.publish <video> --platform youtube [--copy]`.
+7. Only on the author's go: `/upload-youtube`.
 
 Each command takes `--spec PATH` for a spec outside its default place. Paths inside a spec are relative to the Video folder or absolute.
 
@@ -30,7 +32,8 @@ One per Video, at `<video>/publish.json`. The writer writes `languages` (and the
                       "hashtags": ["#DukeNukem3D", "#BuildEngine"],
                       "chapters": {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}},
                "ru": {"title": "…", "description": "…\n\nГлавы\n{chapters}\n\n…", "hashtags": ["…"], "chapters": {"intro": "…"}}},
- "notes": ["End screen from 15:07 to the end", "Altered content: Yes"]}
+ "upload": {"tags": ["duke nukem 3d"], "end_screen": {"start_s": 907}},
+ "notes": ["Check the end screen video"]}
 ```
 
 - `name`: the name in Готовые ролики; defaults to the master language's title. `/` becomes `-`, `:` becomes ` -`.
@@ -40,7 +43,8 @@ One per Video, at `<video>/publish.json`. The writer writes `languages` (and the
 - `covers`: one list for every language, or language → list (`{"en": […], "de": […]}`) for per-language Covers. At most 3 per language.
 - `chapters`: `{"props": PATH, "first": KEY}` from GameLong props, `{"list": [{"at_s": 0, "key": "intro"}, …]}` for other Formats, or `false` for a Short.
 - `languages.<lang>`: `title`, `description` with a single `{chapters}` line (none for a Short), `hashtags`, and `chapters`: a title for every chapter key.
-- `notes`: lines copied into the checklist (end screen, altered content, pinned comment).
+- `upload`: optional Studio values that are not texts or files (tags, playlists, game, end screen, cards, pinned comment); contract in `docs/youtube-upload.md`.
+- `notes`: lines copied to the end of the checklist, under `Заметки`.
 
 ## SRT
 
@@ -92,7 +96,7 @@ YouTube's rules, checked: first at 0:00; at least 3; strictly ascending; each at
 
 ## Texts
 
-The description's `{chapters}` line becomes the chapter lines. Title 1–100 characters; description plus hashtags at most 5000; no `<` or `>` in either; hashtags start with `#`. A Short ends its hashtags with `#shorts` once.
+The description's `{chapters}` line becomes the chapter lines; the channel's `links_block` (`docs/youtube-upload.md`) follows the description in every language. Title 1–100 characters; description plus links block plus hashtags at most 5000; no `<` or `>` in either; hashtags start with `#`. A Short ends its hashtags with `#shorts` once.
 
 ## Covers: `cover/cover.json` (`cf-cover/1`)
 
@@ -127,6 +131,7 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 - every SRT named in `srt` exists and parses; cues ascend without overlap, at most 2 lines of its language's width (42 characters; 32 cells for ja and ko), the last ends by the video's end;
 - each Dub is as long as the video within one frame;
 - each Cover is a JPEG, 1280×720 or 1080×1920, under 2 MB.
+- the channel defaults file exists, every Studio field resolves, the tags are written without `#` within 500 characters, and a Short has no end screen or cards (`docs/youtube-upload.md`).
 
 ## Staging
 
@@ -138,8 +143,9 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
     <name> — субтитры EN.srt                one per language in srt (EN, then RU, …); none when srt is false
     <name> — дорожка RU.wav                 one per Dub language
     <name> — обложка a.jpg                  a, b, c; a per-language Cover adds " DE"
-    <name> — текст EN.txt                   one per language: Язык, Название, Описание with chapters, hashtags
-    <name> — как загрузить.txt              which file goes where in Studio, notes, waivers
+    <name> — текст EN.txt                   one per language: Язык, Название, Описание with chapters and links block, hashtags
+    <name> — как загрузить.txt              phases A, B, C: one line per Studio field (key page → field → value [source]),
+                                            then per language its text, SRT and dub, waivers, notes last
 ```
 
 Files are hard-linked into `.<folder>.partial/` (copied across volumes, where linking is refused, or with `--copy`), the old `<folder>/` goes to the Trash (`CF_TRASH`, default `~/.Trash`), then the partial folder takes its name. A failure before that removes the partial folder and leaves the old one. A hard link shares the file: a re-render written in place over the same path changes the staged file too.
