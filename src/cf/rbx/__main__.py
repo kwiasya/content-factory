@@ -1,4 +1,4 @@
-"""``python -m cf.rbx validate|clock|props|cues|mix|screens|render|zones|pace`` (``docs/rbx-episode.md``)."""
+"""``python -m cf.rbx validate|clock|props|cues|mix|srt|vo|screens|render|zones|pace`` (``docs/rbx-episode.md``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 from cf import assets
-from cf.rbx import assemble, assemble_long, episode, narration, pace, sound, timing, zones
+from cf.rbx import assemble, assemble_long, captions, episode, narration, pace, sound, timing, vo, zones
 from cf.rbx.screens_cli import build_screens
 from cf.research.store import default_db_path
 
@@ -103,8 +103,14 @@ def _library(args):
     return found
 
 
+def _clock_of(ep: dict, video: Path):
+    """The narration clock of a narrated episode, else None."""
+    return narration.resolve(ep, video) if "narration" in ep else None
+
+
 def _write_cues(video: Path, library) -> dict:
-    sheet = sound.draft(episode.load(video / "episode.json"), library)
+    ep = episode.load(video / "episode.json")
+    sheet = sound.draft(ep, library, _clock_of(ep, video))
     _write_sheet(video, sheet)
     print(f"{video / 'sound.json'}: {len(sheet['cues'])} cues, {len(sheet['unplaced'])} unplaced")
     for u in sheet["unplaced"]:
@@ -153,7 +159,7 @@ def _mix(args) -> int:
     out = Path(args.out) if args.out else video / "audio" / "mix.wav"
     ep = episode.load(video / "episode.json")
     try:
-        report = sound.mix(sheet, library, out, ep)
+        report = sound.mix(sheet, library, out, ep, _clock_of(ep, video), video)
     except ValueError as e:
         print(e)
         return 1
@@ -196,6 +202,40 @@ def gap_report(sheet: dict, ep: dict) -> list[str]:
         lines.append(f"largest {kind} gap: {g['max_s']:g} s (frames {g['from']}-{g['to']}) {verdict} "
                      f"(<= {limit:g} s)")
     return lines
+
+
+def _srt(args) -> int:
+    video = _video(args.path)
+    ep = episode.load(video / "episode.json")
+    if "narration" not in ep:
+        print(f"{video / 'episode.json'}: no narration; the SRT is for a narrated episode")
+        return 1
+    clock = narration.resolve(ep, video, Path(args.words) if args.words else None)
+    if clock.problems:
+        print("\n".join(clock.problems))
+        return 1
+    script = json.loads((video / ep["narration"]["script"]).read_text(encoding="utf-8"))
+    out = Path(args.out) if args.out else video / f"{video.name}.en.srt"
+    out.write_text(captions.srt(clock, script, ep["fps"]), encoding="utf-8")
+    print(out)
+    return 0
+
+
+def _vo(args) -> int:
+    video = _video(args.path)
+    ep = episode.load(video / "episode.json")
+    if "narration" not in ep:
+        print(f"{video / 'episode.json'}: no narration; vo is for a narrated episode")
+        return 1
+    if args.engine == "fish":
+        return vo.fish(video, ep)
+    if args.engine == "words":
+        return vo.words(video, ep, takes=args.takes and Path(args.takes), out_path=args.out and Path(args.out))
+    if not (args.dry_run or args.go):
+        print("vo eleven sends a paid batch: pass --dry-run to write audio/vo-eleven/batch.json only, or --go to "
+              "write it and generate every line")
+        return 2
+    return vo.eleven(video, ep, go=args.go)
 
 
 def _screens(args) -> int:
@@ -318,6 +358,26 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--out", help="WAV to write (default: <video>/audio/mix.wav)")
     _library_args(m)
     m.set_defaults(func=_mix)
+    st = sub.add_parser("srt", help="write the EN SRT (closed captions) of a narrated episode from its script and "
+                                    "narration clock, with a [tag] cue over each meme slot")
+    st.add_argument("path", help="episode.json or a Video folder holding it")
+    st.add_argument("--words", help="cf-toon-words/1 file to time the lines by (default: the episode's narration.words)")
+    st.add_argument("--out", help="SRT to write (default: <video>/<video name>.en.srt)")
+    st.set_defaults(func=_srt)
+    vp = sub.add_parser("vo", help="narrator takes of a narrated episode: fish (local test takes), words (word "
+                                   "times), eleven (the final ElevenLabs batch)")
+    vs = vp.add_subparsers(dest="engine", required=True)
+    vf = vs.add_parser("fish", help="write audio/vo-fish/<id>.wav for every line without a take of its text")
+    vf.add_argument("path", help="episode.json or a Video folder holding it")
+    vw = vs.add_parser("words", help="align the takes into a cf-toon-words/1 file (timing only)")
+    vw.add_argument("path", help="episode.json or a Video folder holding it")
+    vw.add_argument("--takes", help="folder of <id>.wav takes (default: <video>/audio/vo-fish)")
+    vw.add_argument("--out", help="words file to write (default: the episode's narration.words)")
+    ve = vs.add_parser("eleven", help="write audio/vo-eleven/batch.json; --go also generates it (paid)")
+    ve.add_argument("path", help="episode.json or a Video folder holding it")
+    ve.add_argument("--dry-run", action="store_true", help="write the batch only")
+    ve.add_argument("--go", action="store_true", help="write the batch and generate every line without a take")
+    vp.set_defaults(func=_vo)
     sc = sub.add_parser("screens", help="draw the screen library into <video>/screens (screens/<id>.png)")
     sc.add_argument("path", help="episode.json or a Video folder holding it")
     sc.set_defaults(func=_screens)

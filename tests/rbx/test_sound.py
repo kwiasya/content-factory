@@ -1385,8 +1385,11 @@ def _world(tmp_path):
 def _world_lib(tmp_path):
     boom = _tone(tmp_path / "pack" / "boom.wav", "sine=f=3000:d=1.2,volume=-6dB")
     bed = _tone(tmp_path / "pack" / "bed.wav", "sine=f=220:d=8,volume=-12dB")
-    return FakeLibrary(SimpleNamespace(ref=BOOM, path=boom, duration_s=1.2, loudness=None),
-                       SimpleNamespace(ref="@sfx/bed", path=bed, duration_s=8.0, loudness=None))
+    meta = {"root": tmp_path / "pack", "pack": "test", "loudness": None}
+    return FakeLibrary(SimpleNamespace(ref=BOOM, name="boom", path=boom, duration_s=1.2, primary={"path": "boom.wav"},
+                                       **meta),
+                       SimpleNamespace(ref="@sfx/bed", name="bed", path=bed, duration_s=8.0,
+                                       primary={"path": "bed.wav"}, **meta))
 
 
 @needs_ffmpeg
@@ -1486,3 +1489,24 @@ def test_a_narrated_mix_refuses_a_slot_cue_off_its_clock_frame_or_an_unknown_slo
     doc["shots"][0]["frames"] = 30
     with pytest.raises(sound.SheetError, match=r"s01 is 30 frames, the narration clock gives it 35; run "):
         sound.mix(_world_sheet(), lib, tmp_path / "mix.wav", doc, clock, video)
+
+
+@needs_ffmpeg
+def test_cli_cues_and_mix_of_a_narrated_episode_run_on_its_clock(tmp_path, monkeypatch, capsys):
+    import json
+
+    from cf.rbx import __main__ as cli
+
+    video, doc, clock = _world(tmp_path)
+    monkeypatch.setattr(cli, "_library", lambda args: _world_lib(tmp_path))
+    assert cli.main(["cues", str(video)]) == 0
+    sheet = json.loads((video / "sound.json").read_text(encoding="utf-8"))
+    assert [(c["slot"], c["shot"], c["at"]) for c in sheet["cues"] if "slot" in c] == [("m01", "s04", 0)]
+    sheet["cues"].append(_cue(BOOM, 0, "s02", dur=0.3))
+    (video / "sound.json").write_text(json.dumps(sheet), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["mix", str(video)]) == 1
+    assert "plays over the word 'nobody'" in capsys.readouterr().out
+    (video / "sound.json").write_text(json.dumps(_world_sheet()), encoding="utf-8")
+    assert cli.main(["mix", str(video)]) == 0
+    assert _tone_db(video / "audio" / "mix.wav", 1000, 0.8, 1.6) > -30
