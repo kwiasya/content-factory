@@ -56,7 +56,7 @@ Walk Reel text overlays stay on `/build-reel` + `overlays/Overlay.tsx`, not free
 
 | Hop from | Artifact in | Artifact out | Skill / kit |
 |---|---|---|---|
-| writer | `brief.md` | `vo-lines-<lang>.json`; `publish.json` texts (titles, descriptions, chapter titles, hashtags), `upload.tags`, `upload.game`, `upload.pinned_comment` and cover hook words | Format rules, `docs/youtube.md`, `docs/youtube-upload.md` |
+| writer | `brief.md` | `vo-lines-<lang>.json`; `publish.json` texts (titles, descriptions, chapter titles, hashtags), `upload.tags`, `upload.game`, `upload.pinned_comment`, `upload.ab_titles` and cover hook words | Format rules, `docs/youtube.md`, `docs/youtube-upload.md` |
 | sound | VO lines | final clock `plates/vo-<lang>.json`, M&E and voice stems, `dub/<lang>/*-dub-<lang>.wav`, display clock `dub/<lang>/vo-<lang>-display.json` per Dub language with subtitles | ElevenLabs VO, alignment |
 | motion | final clock | GameShort / GameLong props, plates, master | `overlays/CLAUDE.md` |
 | finish | master | upload mp4, SRT per language (EN required), covers, `cf.youtube check`; staging via `cf.publish --platform youtube` only on author ask; `upload.end_screen.start_s` from the end card's timing (finish, or motion when it places the end card); `/upload-youtube` (Private, phases A and B; phase C on its own command) only on the author's quoted go, never as an automatic hop | `docs/youtube.md`, `docs/youtube-upload.md` |

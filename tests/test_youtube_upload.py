@@ -339,19 +339,35 @@ class CheckUploadTest(Fixture):
         self.assertTrue(any("upload.tags" in p and "list" in p for p in found), found)
 
     def test_ab_titles_shape(self):
-        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times"]
-        self.assertEqual(self.problems(), [])
         self.spec["upload"]["ab_titles"] = [NAME, "b", "c"]
         self.assertEqual(self.problems(), [])
+        self.spec["upload"]["ab_titles"] = [f" {NAME} ", "b", "c"]
+        self.spec["languages"]["en"]["title"] = f"{NAME}  "
+        self.assertEqual(self.problems(), [])
+        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies", " duke LIES "]
+        self.assertTrue(any(p.startswith("upload.ab_titles") and "duplicate" in p for p in self.problems()),
+                        self.problems())
         for bad in ([NAME], [NAME, "b", "c", "d"], NAME, [NAME, 3], [NAME, " "], [NAME, "x" * 101],
                     [NAME, "Duke <lies>"], ["Another title", NAME]):
             self.spec["upload"]["ab_titles"] = bad
             found = self.problems()
             self.assertTrue(any(p.startswith("upload.ab_titles") for p in found), (bad, found))
-        self.spec["upload"]["ab_titles"] = ["Another title", NAME]
+        self.spec["upload"]["ab_titles"] = ["Another title", NAME, "c"]
         self.assertTrue(any("master" in p for p in self.problems()), self.problems())
         del self.spec["upload"]["ab_titles"]
         self.assertEqual(self.problems(), [])
+
+    def test_ab_titles_pair_with_the_master_covers(self):
+        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times"]
+        found = self.problems()
+        self.assertTrue(any(p.startswith("upload.ab_titles") and "2 titles" in p and "3 covers" in p
+                            for p in found), found)
+        self.spec["covers"] = ["cover/c-a.jpg", "cover/c-b.jpg"]
+        self.assertEqual(self.problems(), [])
+        self.spec["covers"] = ["cover/c-a.jpg"]
+        self.assertEqual(self.problems(), [])
+        self.spec["covers"] = {"en": ["cover/c-a.jpg", "cover/c-b.jpg", "cover/c-c.jpg"], "de": ["cover/c-a.jpg"]}
+        self.assertTrue(any("3 covers" in p for p in self.problems()), self.problems())
 
     def test_channel_defaults_not_an_object_is_a_problem_line(self):
         (self.local / "channels" / "how-games-really-work" / "youtube.json").write_text("[1, 2]")

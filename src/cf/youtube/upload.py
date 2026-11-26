@@ -409,7 +409,7 @@ def line(r: Row) -> str:
 def problems(video_dir: Path, spec: dict, end_s: float | None = None) -> list[Problem]:
     """What is wrong in what is present, which stops check and staging: the channel defaults file's shape, the tags
     (no #, no comma, at most 500 characters), no cards, a long's end screen in the last 5–20 s of ``end_s`` (when
-    known), no end screen on a Short."""
+    known), no end screen and no ``ab_titles`` (Test & compare) on a Short."""
     channel = sp.video_json(video_dir).get("channel")
     defaults = channel_defaults(channel)
     out = channel_problems(channel)

@@ -108,8 +108,16 @@ def upload_problems(spec: dict) -> list[Problem]:
                                                    "without < or >"))
         else:
             title = ((spec.get("languages") or {}).get(spec.get("master")) or {}).get("title")
-            if not isinstance(title, str) or ab[0] != title.strip():
+            if not isinstance(title, str) or ab[0].strip() != title.strip():
                 out.append(Problem("upload.ab_titles", "the first must equal the master language's title"))
+            if len({x.strip().casefold() for x in ab}) < len(ab):
+                out.append(Problem("upload.ab_titles", "duplicate titles (ignoring case and outer spaces)"))
+            by_lang = covers(spec)
+            master_covers = by_lang.get(None, by_lang.get(spec.get("master"), []))
+            if isinstance(master_covers, list) and len(master_covers) > 1 and len(master_covers) != len(ab):
+                out.append(Problem("upload.ab_titles", f"{len(ab)} titles but {len(master_covers)} covers in the "
+                                                       "master language; Studio pairs title i with cover i, so "
+                                                       "the counts must match"))
     es = up.get("end_screen")
     if es is not None:
         start = es.get("start_s") if isinstance(es, dict) else None

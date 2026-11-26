@@ -6,7 +6,7 @@ One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged che
 
 ## Who fills what
 
-- video-writer writes `upload.tags`, `upload.game` and `upload.pinned_comment` with the YouTube texts.
+- video-writer writes `upload.tags`, `upload.game`, `upload.pinned_comment` and `upload.ab_titles` with the YouTube texts.
 - video-finish (or video-motion, which places the end card) writes `upload.end_screen.start_s` from the end card's timing.
 - The channel defaults are written once per Channel, from the channel's settings in Studio.
 
@@ -139,7 +139,7 @@ Optional; every key optional. Unknown keys are a problem.
            "ab_titles": ["Duke Nukem 3D lies to you six times", "Six lies Duke Nukem 3D tells you"]}
 ```
 
-- `ab_titles`: 2–3 titles for Test & compare (C2), each 1–100 characters without `<` or `>`; the first is the master language's title; a Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
+- `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (C2), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with one cover the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
 
 - A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
 - A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).
