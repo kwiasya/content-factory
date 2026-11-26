@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from cf.rbx import cast
+from cf.rbx import cast, clothing
 from cf.rbx.cast import (
     CastError,
     load_character,
@@ -14,6 +14,7 @@ from cf.rbx.cast import (
     validate_character,
     write_clothing,
 )
+from cf.rbx.episode import BODY_ROLES, TOWN_ROLES
 
 BASE = "bases/bacon/roblox-bacon-hair.glb"
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
@@ -83,8 +84,42 @@ def test_load_character_rejects_a_manifest_for_another_role(root):
 
 
 def test_load_character_rejects_guest_roles(root):
-    with pytest.raises(CastError, match="unknown family role"):
+    with pytest.raises(CastError, match="unknown body role"):
         load_character("noob", cast_root=root[0])
+
+
+def _town(path: Path, doc: dict, role: str = "teacher") -> dict:
+    town = copy.deepcopy(doc)
+    town.update(id=role, role=role)
+    for kind in ("shirt", "pants"):
+        _png(path / f"characters/{role}/textures/{kind}.png", (585, 559))
+        town["skin"]["outfits"]["default"][kind] = f"characters/{role}/textures/{kind}.png"
+    return town
+
+
+def test_town_roles_load_on_the_bacon_body(root):
+    path, doc = root
+    town = _town(path, doc)
+    (path / "characters/teacher").mkdir(parents=True, exist_ok=True)
+    (path / "characters/teacher/character.json").write_text(json.dumps(town))
+    assert load_character("teacher", cast_root=path) == town
+
+
+def test_an_accessory_may_be_worn_in_some_outfits_only(root):
+    path, doc = root
+    town = _town(path, doc)
+    town["skin"]["outfits"]["bare_eyes"] = dict(town["skin"]["outfits"]["default"])
+    glasses = _bun(id="teacher_glasses", mesh_path="accessories/teacher_glasses.glb", outfits=["default"])
+    _glb(path / "accessories/teacher_glasses.glb", b"glTF glasses")
+    town["accessories"] = [glasses]
+    validate_character(town, path)
+    assert cast.worn(glasses) and cast.worn(glasses, "default") and not cast.worn(glasses, "bare_eyes")
+    assert cast.worn(_bun(), "bare_eyes")
+    for outfits in (["tux"], [], ["default", "default"], "default"):
+        with pytest.raises(CastError, match="outfits"):
+            validate_character(dict(town, accessories=[dict(glasses, outfits=outfits)]), path)
+    with pytest.raises(CastError, match="unknown"):
+        validate_character(dict(town, hair=dict(glasses)), path)
 
 
 @pytest.mark.parametrize("value", ["../outside.png", "/abs/shirt.png", "~/shirt.png", "c:/shirt.png", "a\\b.png", ""])
@@ -198,7 +233,7 @@ def test_paint_clothing_rejects_roles_without_a_palette():
         paint_clothing("grandma")
 
 
-@pytest.mark.parametrize("role", ["big_bro", "lil_bro", "mom"])
+@pytest.mark.parametrize("role", BODY_ROLES)
 def test_channel_cast_validates(role):
     root = cast.default_cast_root()
     if not (root / "characters" / role / "character.json").is_file():
@@ -344,3 +379,64 @@ def test_a_blink_leaves_dad_s_groom_exactly_as_its_open_eyed_face_has_it(tmp_pat
     for face, blink in plan.BLINKS.items():
         assert plan.blink_pair(face) == blink and plan.blink_pair(blink) == face
         assert np.array_equal(under(face), under(blink)), face
+
+
+@pytest.fixture
+def swatches(tmp_path):
+    import random
+
+    folder = tmp_path / "swatches"
+    folder.mkdir()
+    for index, name in enumerate(clothing.SWATCHES):
+        rng = random.Random(index)
+        image = Image.new("L", (64, 64))
+        image.putdata([rng.randint(90, 160) for _ in range(64 * 64)])
+        image.save(folder / f"{name}.png")
+    return folder
+
+
+def test_every_town_role_but_none_other_has_outfits():
+    assert set(clothing.OUTFITS) == set(TOWN_ROLES)
+    assert all("default" in outfits for outfits in clothing.OUTFITS.values())
+    assert set(clothing.OUTFITS["kid"]) == {"default", "classmate_a", "classmate_b", "it"}
+    assert set(clothing.OUTFITS["neighbour"]) == {"default", "waiter", "resident_1", "resident_2"}
+    assert set(clothing.OUTFITS["teacher"]) == {"default", "bare_eyes"}
+
+
+def test_an_outfit_named_after_another_wears_its_textures():
+    assert clothing.texture_paths("kid", "it") == clothing.texture_paths("kid", "default") == {
+        "shirt": "characters/kid/textures/shirt.png", "pants": "characters/kid/textures/pants.png"}
+    assert clothing.texture_paths("kid", "classmate_a")["shirt"] == "characters/kid/textures/classmate_a/shirt.png"
+
+
+def test_town_outfits_are_flat_dyed_classic_templates(swatches):
+    import numpy as np
+
+    images = clothing.paint_outfit(clothing.OUTFITS["mailman"]["default"], swatches)
+    for image in images.values():
+        assert image.size == (585, 559) and image.mode == "RGBA" and image.getpixel((0, 0))[3] == 0
+    x, y, w, h = cast.TORSO["L"]
+    side = np.asarray(images["shirt"].crop((x, y + 10, x + w, y + 100)))[..., :3].astype(int)
+    assert np.abs(side - [0x3d, 0x7b, 0xd8]).max() <= 13 and side.std() > .5
+    arm_x, arm_y, arm_w, _ = cast.RIGHT["F"]
+    assert images["shirt"].getpixel((arm_x + arm_w // 2, arm_y + 20))[3] == 255
+    assert images["shirt"].getpixel((arm_x + arm_w // 2, arm_y + 100))[3] == 0
+    sleeved = clothing.paint_outfit(clothing.OUTFITS["teacher"]["default"], swatches)["shirt"]
+    assert sleeved.getpixel((arm_x + arm_w // 2, arm_y + 100))[3] == 255
+    leg_x, leg_y, leg_w, _ = cast.LEFT["F"]
+    trousers = images["pants"].getpixel((leg_x + leg_w // 2, leg_y + 50))
+    assert trousers[3] == 255 and max(abs(a - b) for a, b in zip(trousers, (0x26, 0x32, 0x4f))) <= 10
+
+
+def test_write_outfits_is_byte_stable_and_skips_shared_outfits(tmp_path, swatches):
+    (tmp_path / "clothing").mkdir()
+    swatches.rename(tmp_path / "clothing" / "swatches")
+    first = clothing.write_outfits("kid", cast_root=tmp_path)
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in first) == sorted(
+        f"characters/kid/textures/{folder}{kind}.png" for folder in ("", "classmate_a/", "classmate_b/")
+        for kind in ("shirt", "pants"))
+    before = {p: p.read_bytes() for p in first}
+    clothing.write_outfits("kid", cast_root=tmp_path)
+    assert all(p.read_bytes() == data for p, data in before.items())
+    with pytest.raises(CastError, match="no town outfits"):
+        clothing.write_outfits("mom", cast_root=tmp_path)

@@ -45,19 +45,22 @@ from cf.rbx.cast import (
     RIGHT,
     TORSO,
     CastError,
+    _face_frame,
     asset_path,
     clip_groom,
     default_cast_root,
     lift_fringe,
     load_character,
     outfit_textures,
+    worn,
 )
-from cf.rbx.episode import BONES, FAMILY_ROLES, GLB_ROOT_JOINTS, ROLE_SCALE
+from cf.rbx.episode import BODY_ROLES, BONES, GLB_ROOT_JOINTS, ROLE_SCALE
 
 FACE_NODE = "FaceDecal"
 UNDER_NODE = "Groom"
 GROOM_SOURCE = "groom_source"
 BLANK_NODE = "BlankFace"
+OUTFITS_PROP = "cf_outfits"
 PARTS = {
     "Object_46": "hair", "Object_49": "torso", "Object_52": "right_leg",
     "Object_55": "right_arm", "Object_58": "left_leg", "Object_61": "left_arm",
@@ -421,7 +424,12 @@ def build_character(role: str, *, outfit: str | None = None, cast_root: Path | s
 
         meshes = list(parts.values())
         for spec in attachments:
-            meshes.extend(_bone_attachment(spec, directory, rig, collection))
+            attached = _bone_attachment(spec, directory, rig, collection)
+            for obj in attached:
+                if "outfits" in spec:
+                    obj[OUTFITS_PROP] = list(spec["outfits"])
+                obj.hide_render = obj.hide_viewport = not worn(spec, outfit)
+            meshes.extend(attached)
         root.scale = (ROLE_SCALE[role],) * 3
         bpy.context.view_layer.update()
     except Exception:
@@ -432,7 +440,8 @@ def build_character(role: str, *, outfit: str | None = None, cast_root: Path | s
 
 
 def set_outfit(character: Character, outfit: str | None = None, *, cast_root: Path | str | None = None) -> None:
-    """Swap the shirt and pants images of a built or appended character to the manifest's ``outfit``."""
+    """Swap the shirt and pants images of a built or appended character to the manifest's ``outfit``, and show
+    only the accessories worn in it."""
     directory = Path(cast_root) if cast_root is not None else default_cast_root()
     textures = outfit_textures(load_character(character.role, cast_root=directory), outfit)
     images = {kind.title(): _load_image(asset_path(directory, path), CLOTHING_SIZE) for kind, path in textures.items()}
@@ -441,6 +450,9 @@ def set_outfit(character: Character, outfit: str | None = None, *, cast_root: Pa
             for node in material.node_tree.nodes if material and material.node_tree else ():
                 if node.type == "TEX_IMAGE" and node.name in images:
                     node.image = images[node.name]
+        obj = bpy.data.objects[name]
+        if OUTFITS_PROP in obj:
+            obj.hide_render = obj.hide_viewport = not worn({"outfits": list(obj[OUTFITS_PROP])}, outfit)
 
 
 HEAD_TURN_LIMIT = math.radians(70)
@@ -457,10 +469,11 @@ def _on_head_bone(obj) -> bool:
 
 def head_parts(character: Character) -> tuple[str, ...]:
     """The character's head mesh and every mesh that moves with the head: parented to the Head bone (hair,
-    hats, buns) or skinned with each vertex mostly on it (the base hair), in mesh order. The head box covers
-    them all."""
+    hats, buns, glasses) or skinned with each vertex mostly on it (the base hair), in mesh order, leaving out
+    accessories its outfit does not wear. The head box covers them all."""
     return tuple(name for name in character.meshes
-                 if name == character.head or _on_head_bone(bpy.data.objects[name]))
+                 if name == character.head or (not bpy.data.objects[name].hide_render
+                                               and _on_head_bone(bpy.data.objects[name])))
 
 
 def head_center(character: Character) -> Vector:
@@ -540,6 +553,15 @@ HAIRSTYLES = {
         "colors": ("#3a2a1f", "#4a3627", "#2a1e16", "#2a1e16"),
     },
 }
+RECOLOURS = {
+    "granny_grey_bun": ("mom_red_bun", ("#a9a9ad", "#bfbfc3", "#d2d2d6", "#7b5f96")),
+    "brown_bun": ("mom_red_bun", ("#4a2f1f", "#5a3a27", "#3e271a", "#c23b3b")),
+    "crop_black": ("dad_short_crop", ("#1e1c1b", "#2c2927", "#151413", "#151413")),
+    "crop_blond": ("dad_short_crop", ("#c79c45", "#d8b25a", "#ae8636", "#ae8636")),
+    "crop_ginger": ("dad_short_crop", ("#a5532b", "#b8653a", "#8a4422", "#8a4422")),
+    "crop_chestnut": ("dad_short_crop", ("#6e4a2e", "#7d5636", "#5b3c24", "#5b3c24")),
+}
+HAIRSTYLES.update({name: dict(HAIRSTYLES[shape], colors=colors) for name, (shape, colors) in RECOLOURS.items()})
 
 
 def write_hair(style: str, path: Path | str, *, cast_root: Path | str | None = None) -> None:
@@ -548,6 +570,21 @@ def write_hair(style: str, path: Path | str, *, cast_root: Path | str | None = N
     Use Blender in Object Mode. The recipe fits the calibrated Bacon head. The output is the
     rigid ``hair`` attachment a manifest references with ``mount: bone`` on ``mixamorig:Head``.
     """
+    _author(style, path, lambda parts, rig: _hair_mesh(style, parts["head"].data,
+                                                        rig.data.bones[HEAD_BONE].matrix_local.inverted()),
+            cast_root=cast_root)
+
+
+def write_accessory(name: str, path: Path | str, *, cast_root: Path | str | None = None) -> None:
+    """Generate one original rigid accessory from ``ACCESSORIES`` (hats, glasses, the mail bag) as a GLB in the
+    space of its bone, ``ACCESSORIES[name][0]``: a manifest attaches it with ``mount: bone`` on that bone and a
+    zero offset. Glasses frame the shared face decals' eyes. Use Blender in Object Mode."""
+    bone, build = ACCESSORIES[name]
+    _author(name, path, lambda parts, rig: build(_Fit(parts)).mesh(
+        name, rig.data.bones[bone].matrix_local.inverted()), cast_root=cast_root)
+
+
+def _author(name, path, make, *, cast_root=None):
     from cf.rbx.cast import BASE_MESH
 
     directory = Path(cast_root) if cast_root is not None else default_cast_root()
@@ -562,8 +599,7 @@ def write_hair(style: str, path: Path | str, *, cast_root: Path | str | None = N
     try:
         imported = _import_glb(asset_path(directory, BASE_MESH))
         rig, parts = _normalized_rig(imported, {"base_body": {"normal_height": BODY_HEIGHT_M}}, root, collection)
-        hair_mesh = _hair_mesh(style, parts["head"].data, rig.data.bones[HEAD_BONE].matrix_local.inverted())
-        hair = bpy.data.objects.new(style, hair_mesh)
+        hair = bpy.data.objects.new(name, make(parts, rig))
         collection.objects.link(hair)
         bpy.ops.object.select_all(action="DESELECT")
         hair.select_set(True)
@@ -647,8 +683,184 @@ def _hair_mesh(style, head_mesh, to_bone):
     return mesh
 
 
+class _Shapes:
+    """Closed lofts collected into one mesh, built in rig space at body height ``BODY_HEIGHT_M``."""
+
+    def __init__(self, colors):
+        self.colors = colors
+        self.vertices, self.polygons, self.material_ids = [], [], []
+
+    def loft(self, rings, material, *, closed=True):
+        n = len(rings[0])
+        first = len(self.vertices)
+        self.vertices.extend(Vector(point) for ring in rings for point in ring)
+        faces = [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i)
+                 for r in range(len(rings) - 1) for i in range(n)]
+        if closed:
+            faces += [tuple(range(n - 1, -1, -1)), tuple((len(rings) - 1) * n + i for i in range(n))]
+        self.polygons.extend(tuple(first + i for i in face) for face in faces)
+        self.material_ids.extend([material] * len(faces))
+
+    def beam(self, start, end, width, thickness, material, side=None):
+        start, end = Vector(start), Vector(end)
+        axis = (end - start).normalized()
+        side = Vector(side) if side is not None else axis.cross(Vector((0, 1, 0)))
+        side = (side - axis * side.dot(axis)).normalized()
+        normal = axis.cross(side)
+        corners = [side * (width / 2 * a) + normal * (thickness / 2 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        self.loft([[start + c for c in corners], [end + c for c in corners]], material)
+
+    def mesh(self, name, to_bone):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([to_bone @ v for v in self.vertices], (), self.polygons)
+        for index, color in enumerate(self.colors):
+            mesh.materials.append(_material(f"{name} {index + 1}", color, .6)[0])
+        for poly, material_index in zip(mesh.polygons, self.material_ids):
+            poly.material_index = material_index
+        mesh.update()
+        return mesh
+
+
+def _superellipse(angle, exponent):
+    cosine, sine = math.cos(angle), math.sin(angle)
+    return math.copysign(abs(cosine) ** exponent, cosine), math.copysign(abs(sine) ** exponent, sine)
+
+
+class _Fit:
+    """The calibrated Bacon head and torso in rig space, and the shared face decals' pixel grid on the head."""
+
+    EYES = ((188, 208), (324, 208))
+
+    def __init__(self, parts):
+        self.lo, self.hi = _bounds([v.co for v in parts["head"].data.vertices])
+        self.torso = _bounds([v.co for v in parts["torso"].data.vertices])
+        self.shoulder_z = max(v.co.z for v in parts["torso"].data.vertices if v.co.x < self.torso[0].x + .12)
+        self.w = self.hi.x - self.lo.x
+        self.c = (self.lo + self.hi) / 2
+        self.face_x, self.face_z, self.span = _face_frame(self.lo, self.hi)
+
+    def pixel(self, px, py):
+        return (self.face_x - (px / FACE_SIZE[0] - .5) * self.span, self.face_z + (.5 - py / FACE_SIZE[1]) * self.span)
+
+    def px(self, n):
+        return n * self.span / FACE_SIZE[0]
+
+    def crown(self, rings, exponent=.77, y=0.):
+        """Horizontal superellipse rings ``(rx, ry, z)`` around the head's axis, in head widths above its top."""
+        return [[(self.c.x + x * rx * self.w, self.c.y + (y + yy * ry) * self.w, self.hi.z + z * self.w)
+                 for x, yy in (_superellipse(math.tau * i / 48, exponent) for i in range(48))]
+                for rx, ry, z in rings]
+
+    def visor(self, reach, half, z0, z1, drop=0.):
+        """A flat peak from the crown's front out to ``reach`` head widths in front of the axis."""
+        outline = [(math.cos(a) * half, .30 + (reach - .30) * math.sin(a)) for a in
+                   (math.pi * i / 24 for i in range(25))]
+        return [[(self.c.x + x * self.w, self.c.y + y * self.w,
+                  self.hi.z + (z - drop * max(0., y - .45) / (reach - .45)) * self.w) for x, y in outline]
+                for z in (z0, z1)]
+
+
+def _mail_cap(fit):
+    shapes = _Shapes(("#2f62c0", "#234c96", "#f4f4f4"))
+    shapes.loft(fit.crown([(.585, .585, -.07), (.585, .585, .02), (.55, .55, .10), (.45, .45, .165),
+                           (.27, .27, .205), (.08, .08, .215)], y=-.01), 0)
+    shapes.loft(fit.visor(.92, .46, -.075, -.05, drop=.06), 1)
+    front = fit.c.y + .575 * fit.w
+    shapes.beam((fit.c.x - .09 * fit.w, front, fit.hi.z + .035 * fit.w), (fit.c.x + .09 * fit.w, front,
+                fit.hi.z + .035 * fit.w), .10 * fit.w, .03 * fit.w, 2, side=(0, 0, 1))
+    return shapes
+
+
+def _police_cap(fit):
+    shapes = _Shapes(("#1f2d58", "#141519", "#0c0d10", "#e8b92e"))
+    shapes.loft(fit.crown([(.585, .585, -.075), (.585, .585, .06)], y=-.01), 1)
+    shapes.loft(fit.crown([(.585, .585, .06), (.66, .64, .14), (.67, .65, .185), (.60, .58, .205),
+                           (.10, .10, .215)], y=-.03), 0)
+    shapes.loft(fit.visor(.90, .45, -.08, -.06, drop=.10), 2)
+    front = fit.c.y + .60 * fit.w
+    shapes.beam((fit.c.x, front, fit.hi.z + .055 * fit.w), (fit.c.x, front, fit.hi.z + .17 * fit.w),
+                .10 * fit.w, .03 * fit.w, 3, side=(1, 0, 0))
+    return shapes
+
+
+def _paper_hat(fit):
+    shapes = _Shapes(("#f7f5ef", "#d8343a"))
+
+    def prism(points, y0, y1):
+        return [[(fit.c.x + x * fit.w, fit.c.y + y * fit.w, fit.hi.z + z * fit.w) for x, z in points]
+                for y in (y0, y1)]
+
+    shapes.loft(prism([(-.34, .06), (.34, .06), (.17, .33), (-.17, .33)], -.56, .58), 0)
+    shapes.loft(prism([(-.355, .04), (.355, .04), (.335, .11), (-.335, .11)], -.575, .595), 1)
+    return shapes
+
+
+def _glasses(radius, exponent, frame, color, *, cracked=False):
+    def build(fit):
+        shapes = _Shapes((color, "#46515c"))
+        front = fit.hi.y + .014
+        rx, rz = (fit.px(r) for r in radius)
+        t = fit.px(frame)
+        centres = [fit.pixel(*eye) for eye in fit.EYES]
+        for x0, z0 in centres:
+            def ring(grow, y):
+                return [(x0 + c * (rx + grow), y, z0 + s * (rz + grow))
+                        for c, s in (_superellipse(math.tau * i / 48, exponent) for i in range(48))]
+            shapes.loft([ring(0, front), ring(t, front), ring(t, front + t * .8), ring(0, front + t * .8),
+                         ring(0, front)], 0, closed=False)
+        (left, z_eye), (right, _) = centres
+        bridge = z_eye + rz * .25
+        shapes.beam((left - rx - t * .5, front + t * .4, bridge), (right + rx + t * .5, front + t * .4, bridge),
+                    t * .8, t * .8, 0, side=(0, 0, 1))
+        for x0, edge in ((left + rx + t * .5, fit.hi.x + t), (right - rx - t * .5, fit.lo.x - t)):
+            hinge = x0 + math.copysign(t, x0 - fit.c.x)
+            shapes.beam((x0, front + t * .4, z_eye), (hinge, front + t * .4, z_eye), t * .8, t * .8, 0,
+                        side=(0, 0, 1))
+            shapes.beam((hinge, front + t * .4, z_eye), (edge, fit.c.y - .05 * fit.w, z_eye + .02 * fit.w),
+                        t * .7, t * .7, 0, side=(0, 0, 1))
+        if cracked:
+            x0, z0 = centres[0]
+            for angle, length, kink in ((.3, 1., .25), (1.6, 1., -.3), (2.6, .95, .2), (3.9, 1., -.2),
+                                        (5.2, .95, .3)):
+                mid = (x0 + math.cos(angle) * rx * .5, z0 + math.sin(angle + kink) * rz * .5)
+                tip = (x0 + math.cos(angle) * rx * length, z0 + math.sin(angle) * rz * length)
+                for a, b in (((x0, z0), mid), (mid, tip)):
+                    shapes.beam((a[0], front - .002, a[1]), (b[0], front - .002, b[1]), t * .5, t * .7, 1,
+                                side=(0, 1, 0))
+        return shapes
+    return build
+
+
+def _mail_bag(fit):
+    shapes = _Shapes(("#8c5a2b", "#6b421e", "#e2b437"))
+    lo, hi = fit.torso
+    x, z = hi.x - .085, lo.z + .11
+    face = hi.y + .045
+    shapes.beam((x, face, z - .075), (x, face, z + .075), .17, .07, 0, side=(1, 0, 0))
+    shapes.beam((x, face + .037, z + .005), (x, face + .037, z + .077), .176, .012, 1, side=(1, 0, 0))
+    shapes.beam((x, face + .045, z + .012), (x, face + .045, z + .034), .03, .01, 2, side=(1, 0, 0))
+    shoulder, top = lo.x + .09, fit.shoulder_z + .004
+    path = [(x - .05, hi.y + .012, z + .07), (shoulder, hi.y + .008, top), (shoulder, lo.y - .008, top),
+            (hi.x - .03, lo.y - .008, z + .07), (hi.x + .008, lo.y + .02, z + .07), (hi.x + .008, face - .02, z + .07)]
+    for (a, b), side in zip(zip(path, path[1:]), (None, (1, 0, 0), None, None, (0, 0, 1))):
+        shapes.beam(a, b, .04, .01, 1, side=side)
+    return shapes
+
+
+ACCESSORIES = {
+    "mail_cap": (HEAD_BONE, _mail_cap),
+    "police_cap": (HEAD_BONE, _police_cap),
+    "paper_hat": (HEAD_BONE, _paper_hat),
+    "round_glasses": (HEAD_BONE, _glasses((56, 56), 1., 7, "#b88a2e")),
+    "teacher_glasses": (HEAD_BONE, _glasses((64, 50), .55, 10, "#3a2416")),
+    "teacher_glasses_cracked": (HEAD_BONE, _glasses((64, 50), .55, 10, "#3a2416", cracked=True)),
+    "kid_glasses": (HEAD_BONE, _glasses((60, 52), .5, 12, "#151515")),
+    "mail_bag": ("mixamorig:Spine1", _mail_bag),
+}
+
+
 def _manifest_roles(directory):
-    return tuple(role for role in FAMILY_ROLES if (directory / "characters" / role / "character.json").is_file())
+    return tuple(role for role in BODY_ROLES if (directory / "characters" / role / "character.json").is_file())
 
 
 def save_cast_library(*, cast_root: Path | str | None = None) -> tuple[Character, ...]:
@@ -848,19 +1060,25 @@ def render_previews(out_dir: Path | str, *, roles: tuple[str, ...] | None = None
 def main(argv: list[str] | None = None) -> None:
     """Blender entry point; arguments follow ``--``.
 
-    ``hair`` writes every ``HAIRSTYLES`` GLB to ``accessories/``, ``save`` writes ``cast.blend``,
+    ``hair`` writes every ``HAIRSTYLES`` GLB to ``accessories/``, ``accessories [NAME...]`` the named (default:
+    every ``RECOLOURS`` and ``ACCESSORIES``) GLBs there, ``save`` writes ``cast.blend``,
     ``previews [DIR] [ROLE...]`` renders to DIR (default ``<cast>/previews``).
     """
     import sys
 
     args = argv if argv is not None else sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if not args or args[0] not in ("hair", "save", "previews"):
-        raise SystemExit("usage: blender -b --python-expr '...main()' -- hair | save | previews [DIR] [ROLE...]")
+    if not args or args[0] not in ("hair", "accessories", "save", "previews"):
+        raise SystemExit("usage: blender -b --python-expr '...main()' -- hair | accessories [NAME...] | save"
+                         " | previews [DIR] [ROLE...]")
     directory = default_cast_root()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if args[0] == "hair":
         for style in HAIRSTYLES:
             write_hair(style, asset_path(directory, f"accessories/{style}.glb"))
+    elif args[0] == "accessories":
+        for name in args[1:] or [*RECOLOURS, *ACCESSORIES]:
+            write = write_hair if name in HAIRSTYLES else write_accessory
+            write(name, asset_path(directory, f"accessories/{name}.glb"))
     elif args[0] == "save":
         save_cast_library(cast_root=directory)
     else:

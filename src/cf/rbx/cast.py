@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from cf.rbx import series_root
-from cf.rbx.episode import BONES, FAMILY_ROLES, SKELETON
+from cf.rbx.episode import BODY_ROLES, BONES, SKELETON
 
 SCHEMA = "cf-rbx-character/1"
 DEFAULT_OUTFIT = "default"
@@ -137,13 +137,18 @@ def _equals(value: Any, field: str, expected: str) -> None:
         raise CastError(f"{field}: expected {expected!r}, got {value!r}")
 
 
-def _attachment(value: Any, field: str, *, skinned: bool) -> str | None:
+def _attachment(value: Any, field: str, *, skinned: bool, outfits: dict | None = None) -> str | None:
     if skinned and isinstance(value, dict) and value.get("mount") == "skinned_base":
         attachment = _object(value, field, "id mount mesh_node")
         _text(attachment["id"], f"{field}.id")
         _equals(attachment["mesh_node"], f"{field}.mesh_node", "Object_46")
         return None
-    attachment = _object(value, field, "id mount mesh_path bone translation rotation_degrees_xyz scale")
+    attachment = _object(value, field, "id mount mesh_path bone translation rotation_degrees_xyz scale",
+                         "outfits" if outfits is not None else "")
+    if "outfits" in attachment:
+        ids = _list(attachment["outfits"], f"{field}.outfits")
+        if not ids or any(not isinstance(o, str) or o not in outfits for o in ids) or len(set(ids)) != len(ids):
+            raise CastError(f"{field}.outfits: expected distinct outfit ids from skin.outfits, got {ids!r}")
     _text(attachment["id"], f"{field}.id")
     _equals(attachment["mount"], f"{field}.mount", "bone")
     bone = attachment["bone"]
@@ -174,8 +179,8 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
     """
     doc = _object(doc, "character", "schema id role base_body skin hair accessories colors face_set voice_set credits")
     _equals(doc["schema"], "schema", SCHEMA)
-    if doc["role"] not in FAMILY_ROLES:
-        raise CastError(f"role: unknown family role {doc['role']!r}")
+    if doc["role"] not in BODY_ROLES:
+        raise CastError(f"role: unknown body role {doc['role']!r}")
     if role is not None:
         _equals(doc["role"], "role", role)
     _equals(doc["id"], "id", doc["role"])
@@ -218,7 +223,7 @@ def validate_character(doc: Any, cast_root: Path, *, role: str | None = None) ->
         elif "hair_ramp" not in colors:
             raise CastError("colors.hair_ramp: required for skinned base hair")
     attachments.extend(
-        _attachment(entry, f"accessories[{index}]", skinned=False)
+        _attachment(entry, f"accessories[{index}]", skinned=False, outfits=outfits)
         for index, entry in enumerate(_list(doc["accessories"], "accessories"))
     )
 
@@ -263,10 +268,16 @@ def outfit_textures(doc: dict, outfit: str | None = None) -> dict:
     return outfits[outfit]
 
 
+def worn(accessory: dict, outfit: str | None = None) -> bool:
+    """Whether a manifest accessory is worn in ``outfit`` (None: the default); one without ``outfits`` always is."""
+    outfits = accessory.get("outfits")
+    return outfits is None or (outfit or DEFAULT_OUTFIT) in outfits
+
+
 def load_character(role: str, *, cast_root: Path | str | None = None) -> dict:
     """Read and validate ``characters/<role>/character.json``."""
-    if role not in FAMILY_ROLES:
-        raise CastError(f"unknown family role {role!r}")
+    if role not in BODY_ROLES:
+        raise CastError(f"unknown body role {role!r}")
     root = Path(cast_root).expanduser() if cast_root is not None else default_cast_root()
     path = asset_path(root, f"characters/{role}/character.json")
     try:
