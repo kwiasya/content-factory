@@ -3,7 +3,8 @@
 One registry feeds both the staged checklist (``cf.publish`` howto) and the ``/upload-youtube`` skill
 (``cf.youtube fields``). Sources: ``publish.json`` (texts, files, the ``upload`` block), ``video.json``, the channel
 defaults ``<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`` (``cf-youtube-channel/1``), fixed rules, the author.
-Phases: A the upload wizard (Private only), B after processing, C going public on a separate command.
+Phases: A the upload wizard (Private only), B after processing (the Test & compare is set up here, Ineligible while
+Private), C going public on a separate command.
 ``docs/youtube-upload.md``.
 """
 from __future__ import annotations
@@ -93,9 +94,10 @@ FIELDS = (
     _f("B4", "Languages", "Audio (dub)"),
     _f("B5", "Languages", "Localized thumbnail", "long"),
     _f("B6", "Languages", "Languages table screenshot"),
-    _f("B7", "Upload log", "video_id"),
+    _f("B7", "Details", "Test & compare: set up the test", "long"),
+    _f("B8", "Upload log", "video_id"),
     _f("C1", "Visibility", "Public or Schedule"),
-    _f("C2", "Details", "Test & compare: titles and thumbnails", "long"),
+    _f("C2", "Details", "Test & compare: status", "long"),
     _f("C3", "Comments", "Pinned comment"),
     _f("C4", "Upload log", "published_url"),
 )
@@ -330,11 +332,19 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
     dubs = ("skip: dubs: {}" if spec.get("dubs") == {}
             else "remove the auto-dub first; " + per_lang("dub", "none"))
     ab_titles = up.get("ab_titles")
-    if not ab_titles and len(shared) < 2:
-        test_compare = "skip: no upload.ab_titles and fewer than 2 covers"
+    if ab_titles and len(shared) > 1:
+        test_compare = "Title and thumbnail: " + "; ".join(f"{i} {t} + {c}" for i, (t, c) in
+                                                           enumerate(zip(ab_titles, shared), 1))
+    elif ab_titles:
+        test_compare = f"Title only: {' | '.join(ab_titles)}"
+    elif len(shared) > 1:
+        test_compare = f"Thumbnail only: {', '.join(shared)}"
     else:
-        test_compare = (f"titles: {' | '.join(ab_titles) if ab_titles else 'none (thumbnails only)'}; thumbnails: "
-                        f"{', '.join(shared) if len(shared) > 1 else 'none: fewer than 2 covers'}")
+        test_compare = None
+    test_status = ("confirm the test status changes from Ineligible to running (read the listed titles and test "
+                   "thumbnails; never press A/B Testing)" if test_compare else "skip: no test (B7 skipped)")
+    test_compare = (f"{test_compare}; expected status while Private: Ineligible (not public)" if test_compare
+                    else "skip: no upload.ab_titles and fewer than 2 covers")
     values: dict[str, Callable[[], tuple[str | None, str, str | None]]] = {
         "A0": lambda: (staged["video"][0], "publish.json video", None),
         "A1": lambda: (spec["languages"][master]["title"].strip(), "publish.json languages.<master>.title", None),
@@ -382,9 +392,10 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         "B5": lambda: (per_lang("covers", "none: one cover set") if not isinstance(spec.get("covers"), list)
                        else "none: one cover set", "publish.json covers.<lang>", None),
         "B6": lambda: ("screenshot of the Languages table", RULE, None),
-        "B7": lambda: ("upload/youtube.json and video.json youtube.video_id", RULE, None),
+        "B7": lambda: (test_compare, "publish.json upload.ab_titles + covers", None),
+        "B8": lambda: ("upload/youtube.json and video.json youtube.video_id", RULE, None),
         "C1": lambda: ("Public or Schedule, as the author says", "author", None),
-        "C2": lambda: (test_compare, "publish.json upload.ab_titles + covers", None),
+        "C2": lambda: (test_status, RULE, None),
         "C3": lambda: (up.get("pinned_comment") or "none", "publish.json upload.pinned_comment", None),
         "C4": lambda: ("record published_url in upload/youtube.json; link it from the previous video", RULE, None),
     }

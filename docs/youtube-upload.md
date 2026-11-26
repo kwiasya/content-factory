@@ -1,6 +1,6 @@
 # YouTube upload through Studio
 
-How the Editor uploads a staged **Upload set** (`GLOSSARY.md`) to YouTube Studio with Playwright: Private first, in three phases. Decision: ADR 0019. The skill that runs it: `/upload-youtube`. The staged set and `publish.json`: `docs/youtube.md`.
+How the Editor uploads a staged **Upload set** (`GLOSSARY.md`) to YouTube Studio with Playwright: Private first, in three phases. The Test & compare is set up in phase B, on the Private video: Studio saves it as Ineligible (not public) and starts it when the video goes Public. Decision: ADR 0019. The skill that runs it: `/upload-youtube`. The staged set and `publish.json`: `docs/youtube.md`.
 
 One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged checklist (`— как загрузить.txt`) and for the skill. `python -m cf.youtube fields <video> [--json]` prints every field that applies to the Video with its value and source, and exits 1 naming each field still to fill in (a gap: an unresolved field, a missing channel defaults file or a missing required key in it) and each problem. `cf.youtube check` and staging stop only on problems, what is wrong in what is present (a channel defaults key of the wrong type, a links block YouTube refuses, a bad tag, cards, an end screen outside its window); the staged checklist lists the gaps under «Нужно заполнить до загрузки», so a Video can be staged before every field is known, and uploaded only once `fields` exits 0.
 
@@ -29,6 +29,8 @@ Stop, screenshot and report, leaving the video Private, when:
 - the checks find a copyright claim;
 - a dialog, page or field is not in the tables below;
 - a field this run set reads back unsaved and one more try does not save it.
+
+Never press A/B Testing on a video whose Test & compare is saved: Studio answers «Start a new experiment? This deletes your current experiment.», and confirming it deletes the test. A saved test is checked only through the titles it lists and its stored test thumbnails; on that dialog, cancel it, stop and report.
 
 A read-back difference on a field this run did not set (changed in Studio between sessions, by the author or by YouTube) is reported to the author and left as Studio holds it: she may have changed it on purpose.
 
@@ -90,14 +92,17 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 | B4 | Languages | Audio (dub) | all | P | per language: its dub track (`dubs.<lang>`); remove YouTube's auto-dub of that language first |
 | B5 | Languages | Localized thumbnail | long | P | `covers.<lang>` |
 | B6 | Languages | Languages table screenshot | all | R | one screenshot of the whole table |
-| B7 | Upload log | video_id | all | R | `upload/youtube.json` and `video.json youtube.video_id` |
+| B7 | Details | Test & compare: set up the test | long | P | one test, mode by what is present: `upload.ab_titles` with 2 or more master-language covers → Title and thumbnail (pairs: title 1 + cover a, 2 + b, 3 + c); `upload.ab_titles` with one cover → Title only; no `upload.ab_titles` and 2–3 covers → Thumbnail only; skip when neither has 2. Read back: the listed titles, the stored test thumbnails and the status Ineligible (not public) while Private |
+| B8 | Upload log | video_id | all | R | `upload/youtube.json` and `video.json youtube.video_id` |
 
 ## Phase C: going public, on a separate command
+
+Public or Schedule, the test's status, the pinned comment and the link from the previous video.
 
 | Key | Page | Field | Applies | Source | Value |
 |---|---|---|---|---|---|
 | C1 | Visibility | Public or Schedule | all | A | as the author says |
-| C2 | Details | Test & compare: titles and thumbnails | long | P | one test: titles from `upload.ab_titles` (else none, thumbnails only), thumbnails from the master language's covers a, b, c (else none); skip when neither has 2 |
+| C2 | Details | Test & compare: status | long | R | confirm the status changes from Ineligible to running, from the test's listed titles and thumbnails, never by pressing A/B Testing; skip when B7 was skipped |
 | C3 | Comments | Pinned comment | all | P | `upload.pinned_comment`, else none |
 | C4 | Upload log | published_url | all | R | record it; link the Video from the previous video in the series |
 
@@ -139,7 +144,7 @@ Optional; every key optional. Unknown keys are a problem.
            "ab_titles": ["Duke Nukem 3D lies to you six times", "Six lies Duke Nukem 3D tells you"]}
 ```
 
-- `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (C2), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with one cover the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
+- `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (B7), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with one cover the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
 
 - A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
 - A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).
@@ -161,4 +166,5 @@ Optional; every key optional. Unknown keys are a problem.
 - `video_id` is written as soon as Studio shows the video link, so a broken run resumes on the same video.
 - `phase`: the last phase finished (`A`, `B`, `C`).
 - Field `status`: `set` (sent, not yet read back), `verified` (read back as sent), `skipped` (with `reason`), `blocked` (with `reason`) or `drift` (Studio holds another value than the one sent, a change made outside this run: `sent` and `studio` both recorded, reported, left alone).
+- Key migration (2026-11-26): the Test & compare moved from phase C to phase B. A log written before then holds the test setup under `C2`; read it as `B7` and rename the entry. The old `B7` (video_id) is now `B8`; `C2` is now the test's status check; `C1`, `C3` and `C4` keep their keys.
 - The upload is done after phase B only when every field is `verified` or `skipped` with a reason; `set` alone is not done, and a `drift` or `blocked` field goes to the author.

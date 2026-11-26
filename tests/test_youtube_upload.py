@@ -30,7 +30,9 @@ PROPS = {"parts": [{"key": "intro", "order": 0, "card_f": None}, {"key": "rule",
                    {"key": "lie1", "order": 2, "card_f": 5998}]}
 TITLES = {"intro": "The mirror is a hole", "rule": "The rule", "lie1": "Lie 1/6: Walls that move"}
 NAME = "Duke Nukem 3D lies to you six times"
-LONG_ONLY = {"A12", "A30", "A31", "B5", "C2"}
+LONG_ONLY = {"A12", "A30", "A31", "B5", "B7", "C2"}
+COVERS = [f"{NAME} — обложка {k}.jpg" for k in "abc"]
+INELIGIBLE = "; expected status while Private: Ineligible (not public)"
 
 
 class Fixture(unittest.TestCase):
@@ -115,7 +117,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_keys_run_in_phase_order(self):
         keys = [f.key for f in upload.FIELDS]
-        self.assertEqual(keys, [f"A{i}" for i in range(34)] + [f"B{i}" for i in range(1, 8)]
+        self.assertEqual(keys, [f"A{i}" for i in range(34)] + [f"B{i}" for i in range(1, 9)]
                          + [f"C{i}" for i in range(1, 5)])
 
 
@@ -144,23 +146,25 @@ class ResolveTest(Fixture):
                          "from 15:07: Video: previous in the series; Video: Best for viewer; Subscribe")
         self.assertEqual(rows["A31"].value, "none")
         self.assertIn("Private", rows["A33"].value)
-        self.assertEqual(rows["C2"].value,
-                         "titles: none (thumbnails only); thumbnails: "
-                         + ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
-        self.assertEqual(rows["C2"].source, "publish.json upload.ab_titles + covers")
+        self.assertEqual(rows["B7"].value, "Thumbnail only: " + ", ".join(COVERS) + INELIGIBLE)
+        self.assertEqual(rows["B7"].source, "publish.json upload.ab_titles + covers")
+        self.assertEqual(rows["C2"].value, "confirm the test status changes from Ineligible to running "
+                                           "(read the listed titles and test thumbnails; never press A/B Testing)")
         self.assertEqual(rows["C3"].value, "Which lie got you?")
 
-    def test_test_and_compare_runs_the_ab_titles_with_the_covers(self):
+    def test_test_and_compare_is_set_up_in_phase_b_in_the_mode_the_titles_and_covers_give(self):
+        self.assertEqual(upload.FIELDS[[f.key for f in upload.FIELDS].index("B7")].phase, "B")
         self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times", "Six lies in Duke Nukem 3D"]
-        self.assertEqual(self.rows()["C2"].value,
-                         f"titles: {NAME} | Duke lies six times | Six lies in Duke Nukem 3D; thumbnails: "
-                         + ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
+        self.assertEqual(self.rows()["B7"].value,
+                         f"Title and thumbnail: 1 {NAME} + {COVERS[0]}; 2 Duke lies six times + {COVERS[1]}; "
+                         f"3 Six lies in Duke Nukem 3D + {COVERS[2]}" + INELIGIBLE)
         self.spec["covers"] = ["cover/c-a.jpg"]
-        self.assertEqual(self.rows()["C2"].value,
-                         f"titles: {NAME} | Duke lies six times | Six lies in Duke Nukem 3D; "
-                         "thumbnails: none: fewer than 2 covers")
+        self.assertEqual(self.rows()["B7"].value,
+                         f"Title only: {NAME} | Duke lies six times | Six lies in Duke Nukem 3D" + INELIGIBLE)
         del self.spec["upload"]["ab_titles"]
-        self.assertEqual(self.rows()["C2"].value, "skip: no upload.ab_titles and fewer than 2 covers")
+        rows = self.rows()
+        self.assertEqual(rows["B7"].value, "skip: no upload.ab_titles and fewer than 2 covers")
+        self.assertEqual(rows["C2"].value, "skip: no test (B7 skipped)")
 
     def test_readback_retries_only_what_this_run_set_and_reports_other_drift(self):
         b1 = self.rows()["B1"].value
