@@ -1,17 +1,25 @@
 """cf.youtube.cover: thumbnails from cover.json (crop or place, marker loops, hooks), JPEG size, keep-out zones."""
+import hashlib
 import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont, features
 
 from cf.youtube import cover
 from cf.youtube.__main__ import main
 
 GREEN, ORANGE = (0, 255, 0), (0xFF, 0x5A, 0x36)
+CAVEAT = str(cover.FONTS_ROOT / "fonts" / "Caveat-Bold.ttf")
+PTSANS = str(cover.FONTS_ROOT / "fonts" / "PTSans-Bold.ttf")
+GEEZA, KOHINOOR = "/System/Library/Fonts/GeezaPro.ttc", "/System/Library/Fonts/Kohinoor.ttc"
+COMPARE_PIXELS = "aa532c443f6cc445bfa1e39f58a8ca740c7680cb3baebb206e86c6d7a37208e1"
+LATIN_PIXELS = {"a": "23e3b56fd6f61463289a7c88c92756da94adb8b497b08311dd41725a9242db8d",
+                "c": "de76130e994df187e237b7ac813fd344db6216e8d42174bd94355c62cf2c1ee8"}
 
 
 class CoverTest(unittest.TestCase):
@@ -51,6 +59,34 @@ class CoverTest(unittest.TestCase):
         with redirect_stdout(out):
             rc = main(["cover", str(self.v), *extra])
         return rc, out.getvalue()
+
+    def _err(self):
+        err = io.StringIO()
+        with redirect_stderr(err), redirect_stdout(io.StringIO()):
+            rc = main(["cover", str(self.v)])
+        return rc, err.getvalue()
+
+    def _pixels(self, key):
+        with Image.open(self.v / "cover" / f"vid-cover-v1-{key}-4k.png") as im:
+            return hashlib.sha256(im.tobytes()).hexdigest()
+
+    def _hook_variant(self, text, lang, font, size=60):
+        return {"id": "h", "lang": lang, "src": "cover/src/f.png", "font": font,
+                "layers": [{"hook": {"lines": [[[text, "white"]]], "centre": [384, 216], "size": size}}]}
+
+    @staticmethod
+    def _unshaped_width(path, index, text):
+        font = ImageFont.truetype(path, 60, index=index, layout_engine=ImageFont.Layout.BASIC)
+        box = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=6)
+        return box[2] - box[0]
+
+    def _text_width(self, variant):
+        self.spec["variants"] = [variant]
+        self._write()
+        rc, _ = self._run()
+        self.assertEqual(rc, 0)
+        box = json.loads((self.v / "cover" / "cover-report.json").read_text())[f"h-{variant['lang']}"]["text_box"]
+        return box[2] - box[0]
 
     def test_jpg_is_thumb_size_under_2mb(self):
         rc, _ = self._run()
@@ -101,6 +137,71 @@ class CoverTest(unittest.TestCase):
         self.assertTrue((self.v / "cover" / "vid-cover-v1-c-de.jpg").is_file())
         self.assertTrue((self.v / "cover" / "vid-cover-v1-c-de-4k.png").is_file())
         self.assertIn("c-de", json.loads((self.v / "cover" / "cover-report.json").read_text()))
+
+    def test_latin_cover_pixels_unchanged(self):
+        self._run()
+        self.assertEqual({k: self._pixels(k) for k in LATIN_PIXELS}, LATIN_PIXELS)
+        with Image.open(self.v / "cover" / "compare.png") as im:
+            self.assertEqual(hashlib.sha256(im.tobytes()).hexdigest(), COMPARE_PIXELS)
+
+    def test_variant_font_replaces_the_style_font(self):
+        self.spec["variants"][1]["font"] = {"file": PTSANS}
+        self._write()
+        self._run()
+        self.assertEqual(self._pixels("c"), LATIN_PIXELS["c"])
+        self.spec["variants"][1]["font"] = {"file": CAVEAT, "index": 0}
+        self._write()
+        self._run()
+        self.assertNotEqual(self._pixels("c"), LATIN_PIXELS["c"])
+        self.assertEqual(self._pixels("a"), LATIN_PIXELS["a"])
+
+    def test_font_file_must_exist(self):
+        self.spec["variants"][1]["font"] = {"file": "/nowhere/font.ttc", "index": 1}
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("/nowhere/font.ttc", err)
+        self.assertIn("variant c", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
+    def test_font_face_index_must_exist(self):
+        self.spec["variants"][1]["font"] = {"file": PTSANS, "index": 5}
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("face 5", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
+    def test_font_family_must_match_the_face(self):
+        self.spec["variants"][1]["font"] = {"file": PTSANS, "family": "PT Sans Regular"}
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("PT Sans Bold", err)
+        self.assertIn("PT Sans Regular", err)
+
+    def test_complex_script_without_raqm_is_refused(self):
+        self.spec["variants"][1]["lang"] = "ar"
+        self._write()
+        with mock.patch.object(cover.features, "check", return_value=False):
+            rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("raqm", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
+    @unittest.skipUnless(features.check("raqm") and Path(GEEZA).is_file(), "needs raqm and Geeza Pro")
+    def test_arabic_letters_join(self):
+        word = "بقعة"
+        unjoined = self._unshaped_width(GEEZA, 1, word)
+        width = self._text_width(self._hook_variant(word, "ar", {"file": GEEZA, "index": 1}))
+        self.assertLess(width, unjoined * 0.8)
+
+    @unittest.skipUnless(features.check("raqm") and Path(KOHINOOR).is_file(), "needs raqm and Kohinoor")
+    def test_devanagari_conjunct_forms(self):
+        word = "क्ष"
+        unshaped = self._unshaped_width(KOHINOOR, 3, word)
+        width = self._text_width(self._hook_variant(word, "hi", {"file": KOHINOOR, "index": 3}))
+        self.assertLess(width, unshaped * 0.8)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@
 Each variant takes one source frame (a file or ``{"video": REL, "frame": N}``), crops a box of it back to the canvas or
 places it scaled on a ``bg`` colour, then draws its layers in order: hand-drawn marker ``loop``s and marker ``hook``s
 (white text with a halo and a soft shadow). Colours ``white``, ``accent`` and ``halo`` and the font come from the
-Format's ``style.json``. A hook's text box must stay clear of every ``keep_out`` zone (YouTube's duration badge by
+Format's ``style.json``; a variant's ``font`` (a file, a face index, the face's family) replaces the font for scripts it
+lacks. Arabic and Devanagari are shaped with raqm, which Pillow finds only when fribidi is on the library path; without
+it those variants are refused, never drawn unjoined. A hook's text box must stay clear of every ``keep_out`` zone (YouTube's duration badge by
 default) and inside a ``keep_in`` zone. The drawing is ported from ``duke-build-long/cover/build-cover.py`` with the
 same PIL operations in the same order, so it reproduces those covers pixel for pixel. ``docs/youtube.md``.
 """
@@ -16,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from cf.youtube.spec import resolve
 
@@ -26,6 +28,8 @@ FONTS_ROOT = REPO_ROOT / "overlays" / "public"
 BADGE = [0.80, 0.82, 1.0, 1.0]
 JPEG_MAX_BYTES = 2_000_000
 JPEG_Q_START, JPEG_Q_MIN, JPEG_Q_STEP, JPEG_Q_FULL_CHROMA = 92, 70, 4, 88
+SHAPED = {"ar": "rtl", "hi": "ltr"}
+RAQM_HINT = "brew install libraqm, then run with DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib"
 ANCHORS = {"top-left": (0, 0), "top-right": (1, 0), "bottom-left": (0, 1), "bottom-right": (1, 1), "center": (0.5, 0.5)}
 
 
@@ -48,9 +52,16 @@ def load_style(ref: str) -> dict:
     return json.loads((p if p.is_absolute() else REPO_ROOT / p).read_text())
 
 
-def hook(img, lines, centre, size, font_path, halo, line_gap=0.98, align="center"):
-    """lines: list of [(text, colour), ...]; centre: (x, y) of the block. Returns the text box."""
-    font = ImageFont.truetype(font_path, size)
+def hook(img, lines, centre, size, font_path, halo, line_gap=0.98, align="center", font_index=0, lang=None):
+    """lines: list of [(text, colour), ...] left to right on screen; centre: (x, y) of the block. Returns the text box.
+
+    A ``lang`` in ``SHAPED`` is laid out with raqm in its direction; every other text keeps the basic layout."""
+    if lang in SHAPED:
+        font = ImageFont.truetype(font_path, size, index=font_index, layout_engine=ImageFont.Layout.RAQM)
+        kw = {"direction": SHAPED[lang], "language": lang}
+    else:
+        font = ImageFont.truetype(font_path, size, index=font_index, layout_engine=ImageFont.Layout.BASIC)
+        kw = {}
     stroke = max(6, round(size * 0.075))
     asc, _ = font.getmetrics()
     lh = round(size * line_gap)
@@ -60,7 +71,7 @@ def hook(img, lines, centre, size, font_path, halo, line_gap=0.98, align="center
     sd = ImageDraw.Draw(shadow)
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    widths_all = [[d.textlength(t, font=font) for t, _ in parts] for parts in lines]
+    widths_all = [[d.textlength(t, font=font, **kw) for t, _ in parts] for parts in lines]
     block_w = max(sum(w) for w in widths_all)
     boxes = []
     for i, (parts, widths) in enumerate(zip(lines, widths_all, strict=True)):
@@ -69,9 +80,9 @@ def hook(img, lines, centre, size, font_path, halo, line_gap=0.98, align="center
         y = top + i * lh
         for (t, c), w in zip(parts, widths, strict=True):
             off = round(size * 0.04)
-            sd.text((x + off, y + off * 1.6), t, font=font, fill=200, stroke_width=stroke)
-            d.text((x, y), t, font=font, fill=c, stroke_width=stroke, stroke_fill=halo)
-            boxes.append(d.textbbox((x, y), t, font=font, stroke_width=stroke))
+            sd.text((x + off, y + off * 1.6), t, font=font, fill=200, stroke_width=stroke, **kw)
+            d.text((x, y), t, font=font, fill=c, stroke_width=stroke, stroke_fill=halo, **kw)
+            boxes.append(d.textbbox((x, y), t, font=font, stroke_width=stroke, **kw))
             x += w
     shadow = shadow.filter(ImageFilter.GaussianBlur(round(size * 0.09)))
     img.paste(Image.new("RGB", img.size, halo), (0, 0), shadow.point(lambda v: int(v * 0.55)))
@@ -126,7 +137,7 @@ def compare(rows, out: Path, font_path: str, canvas, thumb, zones) -> None:
     pad, lab = 24, 40
     tw, th = thumb
     qw, qh = tw // 4, th // 4
-    f = ImageFont.truetype(font_path, 26)
+    f = ImageFont.truetype(font_path, 26, layout_engine=ImageFont.Layout.BASIC)
     sheet = Image.new("RGB", (pad * 3 + tw + qw, len(rows) * (th + lab + pad) + pad), (24, 24, 24))
     d = ImageDraw.Draw(sheet)
     k = tw / canvas[0]
@@ -168,6 +179,24 @@ def _source(video_dir: Path, src, tmp: Path) -> Image.Image:
         return im.convert("RGB")
 
 
+def _font(video_dir: Path, variant: dict, key: str, default: str) -> tuple[str, int]:
+    """The variant's ``font`` (file, index, family) checked against the file, else the style's font."""
+    f = variant.get("font")
+    if f is None:
+        return default, 0
+    path, index = resolve(video_dir, f["file"]), int(f.get("index", 0))
+    if not path.is_file():
+        raise CoverError(f"variant {key}: font file {path} not found")
+    try:
+        face = ImageFont.truetype(str(path), 10, index=index)
+    except OSError as e:
+        raise CoverError(f"variant {key}: font {path} has no face {index} ({e})") from e
+    name = " ".join(face.getname())
+    if "family" in f and f["family"] != name:
+        raise CoverError(f"variant {key}: font {path} face {index} is {name!r}, not {f['family']!r}")
+    return str(path), index
+
+
 def _base(img: Image.Image, variant: dict, canvas, palette) -> Image.Image:
     w, h = canvas
     if "crop" in variant:
@@ -196,11 +225,15 @@ def build(video_dir: Path, spec: dict, out: Path, only: set[str] | None = None) 
     variants = [v for v in spec["variants"] if only is None or v["id"] in only]
     if only and not variants:
         raise CoverError(f"no variant {', '.join(sorted(only))} in the cover spec")
+    keys = [v["id"] + (f"-{v['lang']}" if v.get("lang") else "") for v in variants]
+    fonts = [_font(video_dir, v, key, font_path) for v, key in zip(variants, keys, strict=True)]
+    shaped = [key for v, key in zip(variants, keys, strict=True) if v.get("lang") in SHAPED]
+    if shaped and not features.check("raqm"):
+        raise CoverError(f"variants {', '.join(shaped)} need complex-script shaping and Pillow has no raqm: {RAQM_HINT}")
     out.mkdir(parents=True, exist_ok=True)
     report, rows = {}, []
     with tempfile.TemporaryDirectory() as tmp:
-        for v in variants:
-            key = v["id"] + (f"-{v['lang']}" if v.get("lang") else "")
+        for v, key, (v_font, v_index) in zip(variants, keys, fonts, strict=True):
             img = _base(_source(video_dir, v["src"], Path(tmp)), v, canvas, palette)
             boxes = []
             for layer in v.get("layers", []):
@@ -209,7 +242,8 @@ def build(video_dir: Path, spec: dict, out: Path, only: set[str] | None = None) 
                 else:
                     h = dict(layer["hook"])
                     lines = [[(t, palette[c]) for t, c in parts] for parts in h.pop("lines")]
-                    boxes.append(hook(img, lines, tuple(h.pop("centre")), h.pop("size"), font_path, palette["halo"], **h))
+                    boxes.append(hook(img, lines, tuple(h.pop("centre")), h.pop("size"), v_font, palette["halo"],
+                                      font_index=v_index, lang=v.get("lang"), **h))
             small, size, q = save(img, out, f"{stem}-{key}", thumb)
             box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                    max(b[3] for b in boxes)) if boxes else None
