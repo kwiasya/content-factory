@@ -429,6 +429,8 @@ def problems(video_dir: Path, spec: dict, end_s: float | None = None) -> list[Pr
     if sp.is_short(spec):
         if es:
             out.append(Problem("upload.end_screen", "a Short has no end screen"))
+        if "ab_titles" in up:
+            out.append(Problem("upload.ab_titles", "a Short has no Test & compare"))
     elif es and end_s is not None:
         runs = end_s - es["start_s"]
         lo, hi = END_SCREEN_S

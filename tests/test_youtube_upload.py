@@ -320,11 +320,14 @@ class CheckUploadTest(Fixture):
     def test_tag_length_counts_quotes_around_spaces_and_commas(self):
         self.assertEqual(upload.tags_length(["mad", "duke nukem"]), 3 + 1 + 12)
 
-    def test_short_with_end_screen_or_cards_is_a_problem(self):
+    def test_short_with_end_screen_ab_titles_or_cards_is_a_problem(self):
         self.make_short()
         self.spec["upload"]["end_screen"] = {"start_s": 40}
         self.assertTrue(any("end_screen" in p and "Short" in p for p in self.problems()), self.problems())
         del self.spec["upload"]["end_screen"]
+        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times"]
+        self.assertTrue(any("upload.ab_titles" in p and "Short" in p for p in self.problems()), self.problems())
+        del self.spec["upload"]["ab_titles"]
         self.spec["upload"]["cards"] = ["0:10 the long"]
         self.assertTrue(any("upload.cards" in p for p in self.problems()), self.problems())
 
