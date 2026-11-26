@@ -1,4 +1,4 @@
-"""``cf-rbx-episode/1`` and ``/2``: the episode file of the Roblox family Formats and its frozen names
+"""``cf-rbx-episode/1``, ``/2`` and ``/3``: the episode file of the Roblox family Formats and its frozen names
 (``docs/rbx-episode.md``).
 
 The names below are the contract between the lanes (cast and rig, faces, house, actions, look, title and
@@ -12,6 +12,7 @@ import json
 import math
 import re
 import statistics
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,25 +22,35 @@ from cf.rbx import SCHEMAS
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 SCHEMA_V1 = SCHEMAS["episode_v1"]
-SCHEMA_V2 = SCHEMAS["episode"]
-SCHEMA_VERSIONS = (SCHEMA_V1, SCHEMA_V2)
+SCHEMA_V2 = SCHEMAS["episode_v2"]
+SCHEMA_V3 = SCHEMAS["episode"]
+SCHEMA_VERSIONS = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3)
 
 SERIES = ("roblox-family",)
 FPS = (30, 60)
 LAYOUTS = ("letterbox", "full")
-FORMAT_LAYOUT = {"roblox-family": ("letterbox", "full"), "roblox-family-long": ("full",)}
-FORMAT_ASPECT = {"roblox-family": "vertical", "roblox-family-long": "landscape"}
+FORMAT_LAYOUT = {"roblox-family": ("letterbox", "full"), "roblox-family-long": ("full",), "roblox-world": ("full",)}
+FORMAT_ASPECT = {"roblox-family": "vertical", "roblox-family-long": "landscape", "roblox-world": "vertical"}
 CHAPTER_FORMATS = ("roblox-family-long",)
+UNTITLED_FORMATS = ("roblox-world",)
+NARRATED_FORMATS = ("roblox-world",)
 STRUCTURES = ("chain", "compilation")
 FORMATS = tuple(FORMAT_LAYOUT)
+FORMATS_V2 = ("roblox-family", "roblox-family-long")
 LONG_FORMATS = ("roblox-family-long",)
 ASPECTS = ("vertical", "landscape")
 
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
 ROLES = FAMILY_ROLES + GUEST_ROLES
+TOWN_ROLES = ("mailman", "seller", "customer", "cop", "driver", "teacher", "kid", "neighbour")
+ROLES_V3 = ROLES + TOWN_ROLES
+BODY_ROLES = FAMILY_ROLES + TOWN_ROLES
+REPEATABLE_ROLES = GUEST_ROLES + ("kid", "neighbour", "customer")
 ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.12, "grandma": 1.0,
-              "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0}
+              "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0,
+              "mailman": 1.0, "seller": 1.0, "customer": 1.0, "cop": 1.08, "driver": 1.0, "teacher": 1.04,
+              "kid": 0.72, "neighbour": 1.0}
 
 SKELETON = "bacon_hair"
 GLB_ROOT_JOINTS = ("GLTF_created_0_rootJoint", "_rootJoint_5")
@@ -95,7 +106,9 @@ FACE_VARIANTS = (
 SETS = {
     "house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard"),
     "family_home": ("living", "lil", "kitchen", "hall", "mom", "big", "dad"),
+    "town": ("town_street", "classroom"),
 }
+SETS_V2 = ("house", "family_home")
 ROOM_MARKS = {
     "kitchen": ("fridge_front", "kitchen_door", "table", "counter", "center"),
     "living_room": ("sofa_front", "sofa_side", "tv_cabinet", "living_door", "center"),
@@ -156,15 +169,21 @@ FAMILY_HOME_SLOTS = {
     "dad": ("listening_desk_top", "lp"),
 }
 FAMILY_HOME_SCREENS = {"living": ("tv",), "mom": ("canvas",)}
-SET_MARKS = {"house": ROOM_MARKS, "family_home": FAMILY_HOME_MARKS}
-SET_SLOTS = {"house": ROOM_SLOTS, "family_home": FAMILY_HOME_SLOTS}
-SET_OBJECTS = {"house": ROOM_OBJECTS, "family_home": FAMILY_HOME_OBJECTS}
+TOWN_MARKS: dict[str, tuple[str, ...]] = {}
+TOWN_SLOTS: dict[str, tuple[str, ...]] = {}
+TOWN_OBJECTS: dict[str, dict[str, tuple[str, ...]]] = {}
+TOWN_DOORS: dict[str, tuple[str, ...]] = {}
+TOWN_SCREENS = {"classroom": ("board",)}
+SET_MARKS = {"house": ROOM_MARKS, "family_home": FAMILY_HOME_MARKS, "town": TOWN_MARKS}
+SET_SLOTS = {"house": ROOM_SLOTS, "family_home": FAMILY_HOME_SLOTS, "town": TOWN_SLOTS}
+SET_OBJECTS = {"house": ROOM_OBJECTS, "family_home": FAMILY_HOME_OBJECTS, "town": TOWN_OBJECTS}
 SET_DOORS = {
     "house": {room: tuple(d for d in DOORS if d in objects) for room, objects in ROOM_OBJECTS.items()},
     "family_home": {room: tuple(d for d, rooms in FAMILY_HOME_DOORS.items() if room in rooms)
                     for room in SETS["family_home"]},
+    "town": TOWN_DOORS,
 }
-SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS}
+SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS, "town": TOWN_SCREENS}
 SET_STATE_TWEEN_S = 1 / 3
 POS_FACING_DEG = 180
 LIGHTS = ("day", "night", "dark")
@@ -202,6 +221,15 @@ ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 EPISODE_KEYS = ({"schema", "series", "title", "fps", "layout", "shots"}, {"notes"})
 EPISODE_KEYS_V2 = ({"schema", "series", "format", "aspect", "fps", "layout", "shots"},
                    {"title", "chapters", "structure", "part", "notes"})
+EPISODE_KEYS_V3 = (EPISODE_KEYS_V2[0], EPISODE_KEYS_V2[1] | {"narration"})
+NARRATION_KEYS = ({"script", "words", "voice", "lead_in_f", "tail_f", "items"}, {"gap_f"})
+LINE_ITEM_KEYS = ({"line"}, {"gap_before_f"})
+SLOT_ITEM_KEYS = ({"slot", "ref", "tag", "dur_f"}, {"kind", "gap_before_f"})
+SLOT_KINDS = ("hit", "interjection", "stinger", "sfx")
+LINE_CUT_KEYS = ({"line"}, {"word", "nth", "edge", "offset_f"})
+SLOT_CUT_KEYS = ({"slot"}, {"edge", "offset_f"})
+CUT_EDGES = ("start", "end")
+BUBBLE_KEYS = ({"role", "emoji", "at_f", "dur_f"}, set())
 CHAPTER_KEYS = ({"id", "title", "card"}, set())
 POV_CHAPTER_KEYS = ({"id", "pov"}, set())
 SHOT_KEYS = (
@@ -211,6 +239,7 @@ SHOT_KEYS = (
 )
 SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables", "impulses",
                                                        "camera_move", "partner", "frame"})
+SHOT_KEYS_V3 = (SHOT_KEYS_V2[0], SHOT_KEYS_V2[1] | {"cut", "bubbles"})
 CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
@@ -279,7 +308,8 @@ def load(path: Path | str) -> dict:
 def check_path(path: Path | str, library=None, faces_manifest: Path | None = None) -> Findings:
     """Validate the episode at path; without a library, the series action library when it loads. Face keys are
     checked against the drawn decals of ``faces_manifest`` (the series ``faces/manifest.json`` by default); a
-    manifest that does not load leaves a warning instead."""
+    manifest that does not load leaves a warning instead. A narration is checked against its script and words
+    files in the episode's folder."""
     if library is None:
         from cf.rbx.actions import load_library
 
@@ -295,11 +325,11 @@ def check_path(path: Path | str, library=None, faces_manifest: Path | None = Non
         doc = json.loads(Path(faces_manifest).read_text(encoding="utf-8"))
         faces = {face["key"]: Path(faces_manifest).parent / face["file"] for face in doc["faces"]}
     except (OSError, ValueError, KeyError, TypeError) as e:
-        found = validate(load(path), library=library)
+        found = validate(load(path), library=library, base=episode_path(path).parent)
         found.warnings.append(f"faces manifest {faces_manifest} could not be read ({e}); face keys are not checked "
                               f"against drawn decals")
         return found
-    return validate(load(path), library=library, faces=faces)
+    return validate(load(path), library=library, faces=faces, base=episode_path(path).parent)
 
 
 def _int(x: Any) -> bool:
@@ -350,12 +380,14 @@ def format_style(fmt: str) -> dict:
 
 
 def pacing(fmt: str | None) -> dict:
-    """The Format's ``pacing`` tokens (``length_s``, ``median_shot_s``, optional ``max_hold_s``); a Format without
-    them, and an episode 1 file, keep ``LENGTH_S`` and ``MEDIAN_SHOT_S``."""
+    """The Format's ``pacing`` tokens (``length_s``, ``median_shot_s``, optional ``max_hold_s`` and
+    ``opening_camera``, null for none); a Format without them, and an episode 1 file, keep ``LENGTH_S``,
+    ``MEDIAN_SHOT_S`` and ``OPENING_CAMERA``."""
     tokens = format_style(fmt).get("pacing", {}) if fmt else {}
     return {"length_s": tuple(tokens.get("length_s", LENGTH_S)),
             "median_shot_s": tuple(tokens.get("median_shot_s", MEDIAN_SHOT_S)),
-            "max_hold_s": tokens.get("max_hold_s")}
+            "max_hold_s": tokens.get("max_hold_s"),
+            "opening_camera": tokens.get("opening_camera", OPENING_CAMERA)}
 
 
 @dataclass
@@ -368,9 +400,14 @@ class _Shot:
 
 
 class _Check:
-    def __init__(self, v2: bool = False) -> None:
+    def __init__(self, v2: bool = False, v3: bool = False) -> None:
         self.f = Findings()
         self.v2 = v2
+        self.v3 = v3
+        self.narrated = False
+        self.lines: list[str] = []
+        self.slots: list[str] = []
+        self.bubble: dict | None = None
         self.fmt: str | None = None
         self.compilation = False
         self.fps: int | None = None
@@ -503,18 +540,21 @@ class _Check:
             self.enum(d, "spot", BODY_SPOTS, where)
 
 
-def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
+def validate(doc: dict, library=None, faces: dict | None = None, base: Path | None = None) -> Findings:
     """Problems and warnings of an episode dict. With an ActionLibrary it also warns on a one-shot frozen on its
     last frame over FROZEN_MAX_F frames and on a run over STILL_MAX_F frames where nothing moves: no path leg, no
     one-shot playing, no blend into a later clip or settle loop (plan.settled_segments), no loop outside
     plan.CALM_CLIPS (a face_xcu plays its fidget as the calm idle, plan.steady_entry), no strong-face take pop, no
     impulse (a punch_in only for its snap and FROZEN_MAX_F frames of its hold) and no camera push (a drift does not
     count). A shot without cast but with an insert, set_state or impulse passes. With ``faces`` (face key to decal
-    path, the faces manifest) a face key whose decal is not drawn is a problem."""
-    v2 = isinstance(doc, dict) and doc.get("schema") == SCHEMA_V2
-    c = _Check(v2)
+    path, the faces manifest) a face key whose decal is not drawn is a problem. With ``base``, the episode's folder,
+    a narration is checked against its script and words files there (``cf.rbx.narration``)."""
+    schema = doc.get("schema") if isinstance(doc, dict) else None
+    v3 = schema == SCHEMA_V3
+    v2 = schema == SCHEMA_V2 or v3
+    c = _Check(v2, v3)
     c.faces = faces
-    if not c.obj(doc, "", EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
+    if not c.obj(doc, "", EPISODE_KEYS_V3 if v3 else EPISODE_KEYS_V2 if v2 else EPISODE_KEYS):
         return c.f
     if "schema" in doc and doc["schema"] not in SCHEMA_VERSIONS:
         c.bad("", f"schema {doc['schema']!r} must be {' or '.join(repr(v) for v in SCHEMA_VERSIONS)}")
@@ -530,11 +570,17 @@ def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
     if v2:
         fmt = c.fmt = _format(c, doc, layout_ok)
         _structure(c, doc)
-    burned = not v2 or doc.get("layout") == "letterbox" or (doc.get("layout") == "full" and not is_long(doc))
+    if v3:
+        _narration(c, doc)
+    untitled = doc.get("format") in UNTITLED_FORMATS
+    burned = not v2 or (not untitled and (doc.get("layout") == "letterbox"
+                                          or (doc.get("layout") == "full" and not is_long(doc))))
     if v2 and burned and "title" not in doc:
         c.bad("", f"missing field 'title' (the {doc.get('layout')} Short burns it)")
     if burned:
         _title(c, doc.get("title"))
+    elif "title" in doc and untitled:
+        c.bad("", f"format {doc['format']} burns no title; the upload carries it")
     elif "title" in doc:
         c.bad("", "title is burned only in a Short; a long episode has none (the upload carries the title)")
     chapters = _chapters(c, doc) if v2 else None
@@ -563,6 +609,8 @@ def validate(doc: dict, library=None, faces: dict | None = None) -> Findings:
         _day_night(c, shots)
     if c.compilation:
         _under_cards(c, shots)
+    if base is not None and c.narrated and fmt in NARRATED_FORMATS:
+        _narration_files(c, doc, Path(base))
     if library is not None and not c.f.problems:
         for i, shot in enumerate(shots):
             _action_kinds(c, shot, _where(i, shot), library)
@@ -586,7 +634,7 @@ def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
     c.enum(doc, "aspect", ASPECTS, "")
     if "part" in doc and not (isinstance(doc["part"], str) and doc["part"].strip()):
         c.bad("", "part must say which part of the episode this cut holds")
-    if not c.enum(doc, "format", FORMATS, ""):
+    if not c.enum(doc, "format", FORMATS if c.v3 else FORMATS_V2, ""):
         return None
     fmt = doc["format"]
     if layout_ok and doc["layout"] not in FORMAT_LAYOUT[fmt]:
@@ -597,6 +645,11 @@ def _format(c: _Check, doc: dict, layout_ok: bool) -> str | None:
         c.bad("", f"aspect {doc['aspect']!r} must be {FORMAT_ASPECT[fmt]!r} for format {fmt}")
     if "chapters" in doc and fmt not in CHAPTER_FORMATS:
         c.bad("", f"chapters are only for format {_one_of(CHAPTER_FORMATS)}")
+    if fmt in NARRATED_FORMATS:
+        try:
+            c.bubble = format_style(fmt)["bubble"]
+        except (EpisodeError, KeyError) as e:
+            c.bad("", f"no bubble tokens for format {fmt}: {e}")
     return fmt
 
 
@@ -741,14 +794,14 @@ def _title(c: _Check, title: Any) -> None:
 def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -> int | None:
     sid = shot.get("id") if isinstance(shot, dict) else None
     where = _where(i, shot)
-    if not c.obj(shot, where, SHOT_KEYS_V2 if c.v2 else SHOT_KEYS):
+    if not c.obj(shot, where, SHOT_KEYS_V3 if c.v3 else SHOT_KEYS_V2 if c.v2 else SHOT_KEYS):
         return None
     if c.ident(shot, "id", where):
         if sid in seen:
             c.bad(where, f"id {sid!r} is used by an earlier shot")
         seen.add(sid)
     room = None
-    sets = tuple(SETS) if c.v2 else ("house",)
+    sets = tuple(SETS) if c.v3 else SETS_V2 if c.v2 else ("house",)
     if c.enum(shot, "set", sets, where) and c.enum(shot, "room", SETS[shot["set"]], where):
         room = shot["room"]
     c.enum(shot, "light", LIGHTS if c.v2 else LIGHTS_V1, where)
@@ -775,6 +828,8 @@ def _shot(c: _Check, shot: Any, i: int, seen: set[str], chapters: dict | None) -
     _cables(c, shot, s)
     _inserts(c, shot, s, chapters)
     _sound(c, shot, s)
+    _cut(c, shot, i, s)
+    _bubbles(c, shot, s)
     return frames
 
 
@@ -922,7 +977,7 @@ def _cast(c: _Check, shot: dict, s: _Shot) -> None:
         w = f"{s.where} cast[{j}]"
         if not c.obj(entry, w, CAST_KEYS):
             continue
-        if not c.enum(entry, "role", ROLES, w):
+        if not c.enum(entry, "role", ROLES_V3 if c.v3 else ROLES, w):
             entries.append((w, entry, None))
             continue
         role = entry["role"]
@@ -931,11 +986,15 @@ def _cast(c: _Check, shot: dict, s: _Shot) -> None:
             handle = entry["id"]
             if role in FAMILY_ROLES:
                 c.bad(w, f"id is only for guests; {role} appears at most once")
+            elif role not in REPEATABLE_ROLES:
+                c.bad(w, f"id is only for a role that repeats ({_one_of(REPEATABLE_ROLES)}); {role} appears at "
+                         f"most once")
             elif handle in ROLES:
                 c.bad(w, f"id {handle!r} must not be a role name")
         w = f"{s.where} cast[{j}] {handle}"
         if handle in s.cast:
-            c.bad(w, "appears twice in this shot" + ("; give each guest its own id" if role in GUEST_ROLES else ""))
+            c.bad(w, "appears twice in this shot" + ("; give each guest its own id" if role in REPEATABLE_ROLES
+                                                     else ""))
         s.cast[handle] = role
         entries.append((w, entry, handle))
     starts: dict[str, list[str]] = {}
@@ -986,8 +1045,9 @@ def _cast_entry(c: _Check, entry: dict, w: str, handle: str | None, s: _Shot) ->
         c.bad(w, "idle must be true or false")
     if "faces" in entry:
         _faces(c, entry["faces"], w, s.frames)
-    elif entry.get("role") in FAMILY_ROLES:
-        c.bad(w, "missing field 'faces' (a family role shows a face key from frame 0)")
+    elif entry.get("role") in BODY_ROLES:
+        kind = "family" if entry["role"] in FAMILY_ROLES else "town"
+        c.bad(w, f"missing field 'faces' (a {kind} role shows a face key from frame 0)")
 
 
 def _path(c: _Check, d: dict, w: str, s: _Shot, *, prop: bool = False) -> None:
@@ -1355,5 +1415,189 @@ def _pacing(c: _Check, shots: list, lengths: list[int], fps: int, tokens: dict, 
     for j, ins in enumerate(inserts if isinstance(inserts, list) else ()):
         if isinstance(ins, dict) and ins.get("type") == "chapter_card" and ins.get("at") == 0:
             c.warn(f"{_where(0, first)} inserts[{j}] chapter_card", "frame 0 stays clean; start the card later")
-    if not compilation and first.get("camera") != OPENING_CAMERA:
-        c.warn("shots[0]", f"camera {first.get('camera')!r}: frame 0 opens on {OPENING_CAMERA} in motion")
+    opening = tokens["opening_camera"]
+    if not compilation and opening is not None and first.get("camera") != opening:
+        c.warn("shots[0]", f"camera {first.get('camera')!r}: frame 0 opens on {opening} in motion")
+
+
+def _narration(c: _Check, doc: dict) -> None:
+    """The shape of a ``/3`` narration: its files, voice, lead-in and tail, and its items in reading order."""
+    if "narration" not in doc:
+        if c.fmt in NARRATED_FORMATS:
+            c.bad("", f"missing field 'narration' (format {c.fmt} is narrated)")
+        return
+    if c.fmt is not None and c.fmt not in NARRATED_FORMATS:
+        c.bad("", f"narration is only for format {_one_of(NARRATED_FORMATS)}")
+    n, w = doc["narration"], "narration"
+    if not c.obj(n, w, NARRATION_KEYS):
+        return
+    c.narrated = True
+    for key in ("script", "words"):
+        if key in n and not _inside(n[key]):
+            c.bad(w, f"{key} {n[key]!r} must be a path inside the episode folder")
+    if "voice" in n and not (isinstance(n["voice"], str) and n["voice"].strip()):
+        c.bad(w, "voice must name the narrator voice")
+    for key in ("lead_in_f", "tail_f", "gap_f"):
+        if key in n and not (_int(n[key]) and n[key] >= 0):
+            c.bad(w, f"{key} {n[key]!r} must be a whole number of frames >= 0")
+    for k, item in enumerate(c.lst(n, "items", w, nonempty=True)):
+        wk = f"narration items[{k}]"
+        if not isinstance(item, dict) or ("line" in item) == ("slot" in item):
+            c.bad(wk, "give exactly one of line, slot")
+            continue
+        if "line" in item:
+            if not c.obj(item, wk, LINE_ITEM_KEYS):
+                continue
+            lid = item["line"]
+            if not (isinstance(lid, str) and lid.strip()):
+                c.bad(wk, f"line {lid!r} must be a script line id")
+            elif lid in c.lines:
+                c.bad(wk, f"line {lid!r} is read by an earlier item; each script line is read once")
+            else:
+                c.lines.append(lid)
+        else:
+            if not c.obj(item, wk, SLOT_ITEM_KEYS):
+                continue
+            if c.ident(item, "slot", wk):
+                if item["slot"] in c.slots:
+                    c.bad(wk, f"slot {item['slot']!r} is used by an earlier item")
+                c.slots.append(item["slot"])
+            if "ref" in item and not (isinstance(item["ref"], str) and refs_of(item["ref"]) == [item["ref"]]):
+                c.bad(wk, f"ref {item['ref']!r} must be a Library ref, @<category>/<name>")
+            if "tag" in item and not (isinstance(item["tag"], str) and item["tag"].strip()):
+                c.bad(wk, "tag must name the meme sound")
+            if "dur_f" in item and not (_int(item["dur_f"]) and item["dur_f"] > 0):
+                c.bad(wk, f"dur_f {item['dur_f']!r} must be a whole number of frames > 0")
+            c.enum(item, "kind", SLOT_KINDS, wk)
+        if "gap_before_f" in item:
+            if k == 0:
+                c.bad(wk, "the first item starts at lead_in_f; gap_before_f is for a later item")
+            elif not (_int(item["gap_before_f"]) and item["gap_before_f"] >= 0):
+                c.bad(wk, f"gap_before_f {item['gap_before_f']!r} must be a whole number of frames >= 0")
+
+
+def refs_of(text: str) -> list[str]:
+    from cf.library import refs
+
+    return refs.find(text)
+
+
+def _cut(c: _Check, shot: dict, i: int, s: _Shot) -> None:
+    """A cut anchor: the shot starts on a narration line or word, or a meme slot, plus ``offset_f``."""
+    if "cut" not in shot:
+        return
+    w = f"{s.where} cut"
+    if not c.narrated:
+        c.bad(s.where, "cut needs the episode's narration")
+        return
+    if i == 0:
+        c.bad(w, "the first shot starts the episode at frame 0; it takes no cut")
+    cut = shot["cut"]
+    if not isinstance(cut, dict) or ("line" in cut) == ("slot" in cut):
+        c.bad(w, "give exactly one of line, slot")
+        return
+    if "line" in cut:
+        if not c.obj(cut, w, LINE_CUT_KEYS):
+            return
+        if cut["line"] not in c.lines:
+            c.bad(w, f"line {cut['line']!r} is not a narration line ({_one_of(c.lines) or 'none'})")
+        if "word" in cut and not (isinstance(cut["word"], str) and cut["word"].strip()):
+            c.bad(w, "word must be a word of the line")
+        if "nth" in cut:
+            if "word" not in cut:
+                c.bad(w, "nth is only for word")
+            elif not (_int(cut["nth"]) and cut["nth"] >= 1):
+                c.bad(w, f"nth {cut['nth']!r} must be a whole number >= 1")
+    else:
+        if not c.obj(cut, w, SLOT_CUT_KEYS):
+            return
+        if cut["slot"] not in c.slots:
+            c.bad(w, f"slot {cut['slot']!r} is not a narration slot ({_one_of(c.slots) or 'none'})")
+    c.enum(cut, "edge", CUT_EDGES, w)
+    if "offset_f" in cut and not _int(cut["offset_f"]):
+        c.bad(w, f"offset_f {cut['offset_f']!r} must be a whole number of frames")
+
+
+def _emoji_only(text: Any) -> bool:
+    return (isinstance(text, str) and bool(text)
+            and not any(ch.isspace() or unicodedata.category(ch)[0] in "LN" for ch in text))
+
+
+def _bubbles(c: _Check, shot: dict, s: _Shot) -> None:
+    """Emoji bubbles over cast heads: emoji only, inside the shot, at least ``min_dur_f`` long, at most
+    ``max_on_screen`` at once (``style.json`` ``bubble``)."""
+    if "bubbles" not in shot:
+        return
+    if c.bubble is None:
+        c.bad(s.where, f"bubbles are only for format {_one_of(NARRATED_FORMATS)}")
+        return
+    tokens = c.bubble
+    spans = []
+    for j, b in enumerate(c.lst(shot, "bubbles", s.where)):
+        w = f"{s.where} bubbles[{j}]"
+        if not c.obj(b, w, BUBBLE_KEYS):
+            continue
+        c.handle(b, "role", w, s)
+        emoji = b.get("emoji")
+        if not (isinstance(emoji, list) and 1 <= len(emoji) <= tokens["max_emoji"]):
+            c.bad(w, f"emoji must be a list of 1-{tokens['max_emoji']} emoji")
+        else:
+            for e in emoji:
+                if not _emoji_only(e):
+                    c.bad(w, f"emoji {e!r} must be emoji only: no letter, digit or space")
+        at_ok = c.frame(b, "at_f", w, s.frames)
+        dur = b.get("dur_f")
+        if "dur_f" not in b:
+            continue
+        if not (_int(dur) and dur >= tokens["min_dur_f"]):
+            c.bad(w, f"dur_f {dur!r} must be a whole number of frames >= {tokens['min_dur_f']}")
+        elif at_ok and s.frames is not None and b["at_f"] + dur > s.frames:
+            c.bad(w, f"at_f {b['at_f']} + dur_f {dur} runs past the shot's {s.frames} frames")
+        elif at_ok:
+            spans.append((b["at_f"], b["at_f"] + dur))
+    for lo, _ in sorted(spans):
+        shown = sum(1 for a, z in spans if a <= lo < z)
+        if shown > tokens["max_on_screen"]:
+            c.bad(s.where, f"{shown} bubbles on screen at frame {lo}; give at most {tokens['max_on_screen']}")
+            break
+
+
+def _narration_files(c: _Check, doc: dict, base: Path) -> None:
+    """The narration against its script (every line read once, in order) and, once the takes are aligned, its
+    words file: the shots' frames must be the narration clock's (``cf.rbx.narration.resolve``)."""
+    from cf.rbx import narration
+
+    n = doc["narration"]
+    path = base / n["script"]
+    try:
+        script = json.loads(path.read_text(encoding="utf-8"))
+        ids = [ln["id"] for ln in script["lines"]]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        c.bad("narration", f"script {path} cannot be read ({e})")
+        return
+    last = None
+    for lid in c.lines:
+        if lid not in ids:
+            c.bad("narration", f"line {lid!r} is not in the script {n['script']}")
+        elif last is not None and ids.index(lid) < ids.index(last):
+            c.bad("narration", f"line {lid} comes after {last}; the items read the script in order")
+        else:
+            last = lid
+    missing = [lid for lid in ids if lid not in c.lines]
+    if missing:
+        c.warn("narration", f"script lines {_one_of(missing)} are not read")
+    words = narration.words_file(doc, base)
+    if not words.is_file():
+        c.warn("narration", f"narration not timed: {words} does not exist; align the takes, then run "
+                            f"python -m cf.rbx clock {base} --write")
+        return
+    if c.f.problems:
+        return
+    clock = narration.resolve(doc, base)
+    for p in clock.problems:
+        c.bad("narration", p)
+    for i, shot in enumerate(doc["shots"] if not clock.problems else ()):
+        n_f = clock.shots[shot["id"]][1]
+        if shot["frames"] != n_f:
+            c.bad(_where(i, shot), f"frames {shot['frames']}, the narration clock gives {n_f}; run "
+                                   f"python -m cf.rbx clock {base} --write")

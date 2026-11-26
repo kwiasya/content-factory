@@ -1,4 +1,4 @@
-"""``python -m cf.rbx validate|props|cues|mix|screens|render|zones|pace`` (``docs/rbx-episode.md``)."""
+"""``python -m cf.rbx validate|clock|props|cues|mix|screens|render|zones|pace`` (``docs/rbx-episode.md``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 from cf import assets
-from cf.rbx import assemble, assemble_long, episode, pace, sound, timing, zones
+from cf.rbx import assemble, assemble_long, episode, narration, pace, sound, timing, zones
 from cf.rbx.screens_cli import build_screens
 from cf.research.store import default_db_path
 
@@ -30,6 +30,31 @@ def _validate(args) -> int:
         print(f"- WARN {w}")
     print(f"{len(f.problems)} problems, {len(f.warnings)} warnings")
     return 1 if f.problems else 0
+
+
+def _clock(args) -> int:
+    path = episode.episode_path(args.path)
+    doc = episode.load(path)
+    problems = episode.validate(doc).problems
+    if not problems and "narration" not in doc:
+        problems = [f"{path}: no narration; the clock is for a narrated episode"]
+    if problems:
+        print("\n".join(problems))
+        return 1
+    clock = narration.resolve(doc, path.parent, Path(args.words) if args.words else None)
+    if clock.problems:
+        print("\n".join(clock.problems))
+        return 1
+    for shot in doc["shots"]:
+        start, frames, flexible = clock.shots[shot["id"]]
+        was = f" (was {shot['frames']})" if frames != shot["frames"] else ""
+        print(f"{shot['id']}\t{start}\t{frames}\t{'cut' if flexible else 'fixed'}{was}")
+    print(f"{clock.end_f} frames, {clock.end_f / doc['fps']:.2f} s")
+    if args.write:
+        sheet = path.parent / "sound.json"
+        narration.write(path, clock, sheet if sheet.is_file() else None)
+        print(f"wrote {path}" + (f" and {sheet}" if sheet.is_file() else ""))
+    return 0
 
 
 def check_mix_length(audio: Path, doc: dict) -> None:
@@ -259,10 +284,17 @@ def _library_args(p) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m cf.rbx", description="Roblox family Format tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    v = sub.add_parser("validate", help="check an episode against cf-rbx-episode/1 or /2 and its timing against the "
-                                        "action library")
+    v = sub.add_parser("validate", help="check an episode against cf-rbx-episode/1, /2 or /3 and its timing against "
+                                        "the action library")
     v.add_argument("path", help="episode.json or a Video folder holding it")
     v.set_defaults(func=_validate)
+    k = sub.add_parser("clock", help="lay a narrated episode's shots on its narration clock: one row per shot, "
+                                     "then the length; --write puts the frames into episode.json and the slot cues "
+                                     "of sound.json")
+    k.add_argument("path", help="episode.json or a Video folder holding it")
+    k.add_argument("--words", help="cf-toon-words/1 file to time the lines by (default: the episode's narration.words)")
+    k.add_argument("--write", action="store_true", help="write the shots' frames and the slot cues")
+    k.set_defaults(func=_clock)
     p = sub.add_parser("props", help="write overlays/rbxshort.mjs (short) or overlays/rbxlong.mjs (long) props from "
                                      "an episode and its frames")
     p.add_argument("path", help="episode.json or a Video folder holding it")

@@ -1,6 +1,6 @@
 # cf.rbx: Roblox family episode schema
 
-`cf-rbx-episode/1` and `cf-rbx-episode/2` are the shot list of one Video of the Roblox family Formats: the vertical Short (`formats/roblox-family/`) and the 5-minute landscape long video (`formats/roblox-family-long/`). For each shot it says:
+`cf-rbx-episode/1`, `cf-rbx-episode/2` and `cf-rbx-episode/3` are the shot list of one Video of the Roblox family Formats: the vertical Short (`formats/roblox-family/`), the 5-minute landscape long video (`formats/roblox-family-long/`) and the narrated vertical Short of the spin-off `roblox-world` (`formats/roblox-world/`, version 3). For each shot it says:
 
 - which room and which camera;
 - who stands where, and which action clips or poses they play;
@@ -20,6 +20,7 @@ The frozen names live in one place, `src/cf/rbx/episode.py`: roles and their sca
 
 ```
 python -m cf.rbx validate <episode.json | video folder>
+python -m cf.rbx clock <episode.json | video folder> [--words <words.json>] [--write]
 ```
 
 The command prints one line per problem, then the `- WARN` lines, then `N problems, M warnings`. An episode without problems is also checked against this Mac's action library and the room manifest of each shot's set (`cf.rbx.timing`); see Timing warnings below. When the library is missing, one warning says the timing was not checked. A shot whose clip, room, cast mark or set manifest is missing (or whose manifest or room has the wrong shape) is skipped, and one `timing not checked for <shots>: missing <what>` warning at the end names the skipped shots and what they lack; every other shot is still checked.
@@ -27,6 +28,8 @@ The command prints one line per problem, then the `- WARN` lines, then `N proble
 - Exit 0: no problems (warnings are allowed).
 - Exit 1: one or more problems.
 - Exit 2: the file cannot be read: missing, not UTF-8, not JSON, not an object, or a folder without `episode.json`.
+
+`clock` lays a narrated episode's shots on its narration clock (Narration, below): one row per shot (id, start frame, frames, `cut` for a flexible shot or `fixed`, and `(was N)` when the frames change), then `<frames> frames, <seconds> s`. `--words` times the lines by another `cf-toon-words/1` file than `narration.words` (another take of the same text); `--write` puts the frames into `episode.json` and the `shot` and `at` of each `slot` cue into `sound.json` when there is one, and changes nothing else. It exits 1, writing nothing, on any problem of the episode or the clock.
 
 Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro faces[0]: the first face key must be at frame 0, got 6`.
 
@@ -134,6 +137,58 @@ When an episode has `chapters`, every shot names one, the shots run through the 
 
 The schema has no title card, cut file or flatten step: a chapter card is an overlay on a running shot, and the cut list is the shot list.
 
+### Version 3
+
+`cf-rbx-episode/3` is `/2` plus the narrated Format `roblox-world` (`NARRATED_FORMATS`), its `narration`, the shot fields `cut` and `bubbles`, the set `town` and the town roles (Cast entry). `/1` and `/2` files parse and validate as before, and every field and name that version 3 adds is a problem in them. In a `/3` file:
+
+| Field | Required | Value |
+|---|---|---|
+| `schema` | yes | `"cf-rbx-episode/3"` |
+| `format` | yes | as in version 2, or `roblox-world`: `aspect` `vertical`, `layout` `full` |
+| `title` | Shorts | as in version 2, except `roblox-world` (`UNTITLED_FORMATS`): there a `title` is a problem, since nothing is burned and the upload carries it |
+| `narration` | `roblox-world` only, and required there | the narration (below) |
+
+Every other field is as in version 2. `roblox-world` takes its pacing from its `style.json` `pacing`, where `opening_camera` is null, so its frame 0 needs no `face_xcu` (a Format without the token keeps `OPENING_CAMERA`).
+
+#### Narration
+
+The narration is the episode's clock: the voice comes first and the picture follows it (ADR 0020).
+
+```json
+"narration": {"script": "vo-lines-en.json", "words": "audio/vo-fish/words.json", "voice": "narrator-en-duke",
+              "lead_in_f": 6, "tail_f": 12,
+              "items": [{"line": "L01"},
+                        {"slot": "m01", "ref": "@sfx/vine-boom-sound-effect-kt89xiq", "tag": "vine boom", "dur_f": 18},
+                        {"line": "L02", "gap_before_f": 6}]}
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `script` | yes | the script, a path inside the Video folder: `{lines: [{id, text, say?, …}]}`; `say` is what the take reads, `text` the written form for the SRT |
+| `words` | yes | the word times of the takes, a path inside the Video folder, `cf-toon-words/1` (`docs/toon.md`): `{schema, fps, lines: {<line id>: {file, text_sha, words: [{w, at_f, end_f}]}}}`, frames from the start of each line's file at the episode `fps`; `text_sha` is `cf.toon.schema.text_sha` of the line's `say` (its `text` when it has none) |
+| `voice` | yes | the narrator voice id, e.g. `narrator-en-duke` |
+| `lead_in_f`, `tail_f` | yes | frames before the first item and after the last one |
+| `gap_f` | no | frames between two items (default `style.json` `narration.gap_f`) |
+| `items` | yes | the narration in reading order: `{line, gap_before_f?}`, a script line by its id, or `{slot, ref, tag, dur_f, kind?, gap_before_f?}`, a meme slot: a meme sound (`ref`, a Library ref; `tag`, its name, e.g. `vine boom`) that plays in the clear for `dur_f` frames, `kind` (`SLOT_KINDS`: `hit` by default, `interjection`, `stinger` or `sfx`) its cue kind. `gap_before_f` replaces `gap_f` before that item; the first item has none |
+
+The clock (`cf.rbx.narration.resolve`, pure; `validate`, `clock`, the mix, the SRT and the cues all call it, so there is no clock file):
+
+- A line's window runs from its first word's `at_f` − `pre_roll_f` (not below 0) to its last word's `end_f` + `post_roll_f` in its file (`style.json` `narration`); the items lie end to end from `lead_in_f`, each window or slot `dur_f` long, with the gaps between them, and the episode ends `tail_f` after the last item.
+- Shot 0 and every shot with a `cut` are flexible; every other shot keeps its authored `frames`. A flexible shot starts on its anchor and runs to the next flexible shot's start (or the episode end), less the fixed shots between. Offsets inside a shot stay shot-local and unscaled, so a shortened shot flags whatever no longer fits it.
+- Retiming is pointing `words` at another file (another engine's takes of the same text) and running `clock --write`.
+
+A shot's `cut` is an anchor in the `cf.toon` form (`docs/toon.md`, Word anchors): `{line, word?, nth?, edge?, offset_f?}` (a narration line; with `word`, its `nth` occurrence, default 1, matched case-insensitively with the punctuation at its ends dropped) or `{slot, edge?, offset_f?}` (a meme slot). `edge` is `start` (the default) or `end` (`CUT_EDGES`), `offset_f` whole frames added.
+
+`validate` checks:
+
+- `narration`, `cut` and `bubbles` only in `roblox-world`; the first shot takes no `cut`; `nth` only with `word`; a cut names a narration line or slot;
+- each script line read once, in the script's order: a line read twice, out of order or not in the script is a problem, a script line no item reads a warning;
+- with the episode folder (`check_path`, the CLI): without the words file one warning, `narration not timed`; with it, a stale line (its `say` changed since the take was aligned), a line the file has no words for, an anchor word that is not in its line, a flexible shot under `pacing.min_shot_f` frames, and every shot whose `frames` differ from the clock's (run `clock --write`) are problems.
+
+#### Bubbles
+
+`bubbles` (`roblox-world` only) is a list of `{role, emoji, at_f, dur_f}`: from frame `at_f` of the shot, for `dur_f` frames, an emoji bubble pops over the head of `role`, a cast handle of the shot. `emoji` is a list of 1–3 emoji (`bubble.max_emoji`), each an emoji only: no letter, digit (a keycap counts) or space. A bubble lasts at least `bubble.min_dur_f` (12) frames, ends inside its shot, and at most `bubble.max_on_screen` (2) show at once in a shot. The overlay lane draws them from the other `style.json` `bubble` tokens.
+
 ## Shot
 
 | Field | Required | Value |
@@ -162,6 +217,8 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 | `screens` | no, `/2` | list of `{surface, image, at}`: from frame `at`, the room's screen `surface` (Set `family_home`) shows `image`, a path relative to the episode folder; `at` is strictly increasing for each surface. Screens below |
 | `hold` | no, `/2` | the reason a shot is held longer than the Format's `max_hold_s` (Warnings), e.g. `"end screen space"` |
 | `cables` | no, `/2` | list of `{prop, port_prop, length_m, pop_frame?}`: a lead `length_m` metres long (> 0) from `prop` (the controller) to `port_prop` (the console), both listed in the shot's `props` and different. With `pop_frame`, a frame of the shot, the plug pops out of the port on that frame and hangs from the controller. Cables below (Episode builder) |
+| `cut` | no, `/3`, `roblox-world` | the anchor the shot starts on, which makes it flexible (Narration) |
+| `bubbles` | no, `/3`, `roblox-world` | emoji bubbles over cast heads (Bubbles) |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
 Camera presets (the look lane owns the framing; a shot only names the preset):
@@ -194,6 +251,7 @@ With a `subject`, the builder places the camera from the subject over the whole 
 |---|---|
 | `house` | `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard` |
 | `family_home` | `living`, `lil`, `kitchen`, `hall`, `mom`, `big`, `dad` (`/2` only) |
+| `town` | `town_street`, `classroom` (`/3` only) |
 
 Each set has its own tables of marks, slots, objects, doors and screens (`SET_MARKS`, `SET_SLOTS`, `SET_OBJECTS`, `SET_DOORS`, `SET_SCREENS`), so the same room name in two sets (`kitchen`) has its own names in each. The `house` tables below are `ROOM_MARKS`, `ROOM_SLOTS`, `ROOM_OBJECTS` and `DOORS`.
 
@@ -243,6 +301,10 @@ The Lil Bro Files house. Its source is the read-only furniture library `channels
   - **Lookup.** `episode.screen_image(shot, surface, frame, room, *, episode_dir, manifest_dir)` gives the picture on a frame as a path: the latest entry at or before it, under the episode folder, else the default from the manifest room, under the set manifest's folder. The builder and the screen lane use it.
   - **Checks.** The validator checks the surface names, the order of `at` and that each `image` is a path inside the episode folder. It does not check that the image or the default exists.
 
+### Set `town`
+
+The `roblox-world` town (`/3`): rooms `town_street` and `classroom`. Its manifest is `sets/town/manifest.json` (`cf.rbx.timing.SET_MANIFESTS`); the set lane builds it. Its marks, slots, objects and doors (`TOWN_MARKS`, `TOWN_SLOTS`, `TOWN_OBJECTS`, `TOWN_DOORS`) are not frozen yet, so a `mark`, `slot`, `door` or `set_state` there is a problem and cast stand on `pos`. Screens (`TOWN_SCREENS`): the `classroom` chalkboard, `board`. A family scene of a `roblox-world` episode plays in `family_home` (the kitchen dinner).
+
 ### Set state
 
 `set_state` is a list of `{object, state, at}`, and in `/2` an optional `ease_out_s`. The object must belong to the shot's room, and `at` is strictly increasing for each object.
@@ -281,13 +343,13 @@ A `built` room carries every id that `episode.py` freezes for it. It may carry e
 | Field | Required | Value |
 |---|---|---|
 | `role` | yes | a role (below) |
-| `id` | when a guest role repeats | the entry's handle; for guests only (a family role appears at most once per shot); must not be a role name |
+| `id` | when a guest role (or, in `/3`, `kid`, `neighbour` or `customer`) repeats | the entry's handle; for those roles only (any other role appears at most once per shot); must not be a role name |
 | `outfit` | no | an outfit id from the cast lane; the role's default costume when left out |
 | `clip` / `pose` | exactly one | an action clip, or a held pose id, from the action library (below) |
 | `from`, `speed` | no | with a single `clip` id: start this many frames into the clip, and play at this rate (> 0; 1 is normal) |
 | `hold` | no | with a single `clip` id: `true` keeps the clip's end pose instead of settling (Settle and the idle layer, below) |
 | `idle` | no | `false` switches the idle layer off for this member, e.g. `{"role": "lil_bro", "pose": "lie_floor", "idle": false}` |
-| `faces` | family roles | list of face keys `{key, at}` (below); guests may leave it out and keep their model's own face |
+| `faces` | family and town roles | list of face keys `{key, at}` (below); guests may leave it out and keep their model's own face |
 | `mark` / `pos` | exactly one | where the character's root stands at frame 0 |
 | `path` | no | list of `{mark or pos, at}` with `at > 0`: the root walks on (below) |
 | `facing` | no | the root's heading at rest (Conventions) |
@@ -329,6 +391,7 @@ Roles and their scale (`ROLE_SCALE`):
 
 - Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.12, `grandma` 1.0 (not chosen yet; grandma comes in a later episode). Dad is the tallest so he reads as the grown-up in a wide, and his head carries stubble and a moustache (`face_set.under`, drawn by `cast.paint_groom`) under every shared face decal, so he reads as one in a close-up too. On each face switch the builder clears that layer 6 px around the face's ink (`cast.clip_groom`), so no expression touches it; a face that would take half the moustache or more (`begging`, `begging_open`, `scream_open`, `void_eyes`) shows none.
 - Guests use their own models: `noob` 1.0, `c00lkid` 1.0, `roblox_guest` 1.0.
+- Town roles (`TOWN_ROLES`, `/3`) share the Bacon Hair body and the face decals with the family (`BODY_ROLES`), so each needs `faces` from frame 0: `mailman` 1.0, `seller` 1.0, `customer` 1.0, `cop` 1.08, `driver` 1.0, `teacher` 1.04, `kid` 0.72, `neighbour` 1.0. `kid`, `neighbour` and `customer` may appear several times in a shot, each with its own `id` and any `outfit`, like the guests (`REPEATABLE_ROLES`); every other town role appears at most once.
 
 Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first. Some keys also have a mouth variant (`FACE_VARIANTS`) that an episode names like any key, for example to flap the mouth during an interjection or to chew; the builder never swaps to a variant on its own. `validate` (`check_path`) checks every face key against the series faces manifest: a key with no drawn decal is a problem, and a manifest that cannot be read is one warning.
 

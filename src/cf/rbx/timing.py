@@ -22,7 +22,8 @@ SPEED_TOLERANCE = 0.2
 GRAB_TOLERANCE_FRAMES = 2
 STILL_MPS = 0.1
 DERIVED_SPEED = (0.5, 2.5)
-SET_MANIFESTS = {"house": Path("sets") / "manifest.json", "family_home": Path("sets") / "family_home" / "manifest.json"}
+SET_MANIFESTS = {"house": Path("sets") / "manifest.json", "family_home": Path("sets") / "family_home" / "manifest.json",
+                 "town": Path("sets") / "town" / "manifest.json"}
 
 
 def _legs(entry: dict, marks: dict, fps: int) -> list[tuple[float, float, float]]:

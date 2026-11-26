@@ -252,7 +252,7 @@ def test_cli(tmp_path, capsys, doc, monkeypatch):
 
 def test_doc_lists_every_frozen_name():
     text = (SAMPLE.parents[3] / "docs" / "rbx-episode.md").read_text(encoding="utf-8")
-    names = [*ep.ROLES, *ep.FACE_KEYS, *ep.FACE_VARIANTS, *ep.SETS, *ep.CAMERAS, *ep.IMPULSES, *ep.INSERTS, *ep.SOUND_KINDS,
+    names = [*ep.ROLES_V3, *ep.FACE_KEYS, *ep.FACE_VARIANTS, *ep.SETS, *ep.CAMERAS, *ep.IMPULSES, *ep.INSERTS, *ep.SOUND_KINDS,
              *ep.GLB_ROOT_JOINTS, ep.SKELETON, *ep.BONES, *ep.BONES.values()]
     names += [r for rooms in ep.SETS.values() for r in rooms]
     names += [*ep.LIGHTS, *ep.HANDS, *ep.DOORS, *ep.CAMERA_SUBJECT_REQUIRED, *ep.INSERT_IMAGE]
@@ -263,7 +263,8 @@ def test_doc_lists_every_frozen_name():
     names += [n for room in ep.FAMILY_HOME_OBJECTS.values() for obj, states in room.items() for n in (obj, *states)]
     names += [n for room in ep.FAMILY_HOME_SCREENS.values() for n in room]
     names += [n for room in ep.FAMILY_HOME_SLOTS.values() for n in room]
-    names += [*ep.BODY_SPOTS]
+    names += [*ep.BODY_SPOTS, *ep.NARRATED_FORMATS, *ep.SLOT_KINDS]
+    names += [n for room in ep.TOWN_SCREENS.values() for n in room]
     assert [n for n in names if f"`{n}`" not in text] == []
     family_home = text.split("### Set `family_home`", 1)[1].split("\n## ", 1)[0].splitlines()
     for room in ep.SETS["family_home"]:
@@ -275,9 +276,9 @@ def test_doc_lists_every_frozen_name():
     starred = {k for k in ep.FACE_KEYS if f"`{k}`*" in text}
     assert starred == set(ep.FACE_KEYS_EP1)
     for role, scale in ep.ROLE_SCALE.items():
-        assert f"`{role}` {scale:.1f}" in text, role
+        assert f"`{role}` {scale:g}" in text, role
     assert "`POS_FACING_DEG`" in text and "`SET_STATE_TWEEN_S`" in text
-    assert set(ep.ROLE_SCALE) == set(ep.ROLES)
+    assert set(ep.ROLE_SCALE) == set(ep.ROLES_V3)
 
 
 def shot_by_id(doc, sid):
@@ -670,8 +671,10 @@ def test_prop_path_and_vehicle(long_doc):
 
 
 def test_long_pacing_comes_from_the_format_style(long_doc):
-    assert ep.pacing("roblox-family-long") == {"length_s": (230, 280), "median_shot_s": (1.1, 1.5), "max_hold_s": 3}
-    assert ep.pacing(None) == {"length_s": ep.LENGTH_S, "median_shot_s": ep.MEDIAN_SHOT_S, "max_hold_s": None}
+    assert ep.pacing("roblox-family-long") == {"length_s": (230, 280), "median_shot_s": (1.1, 1.5), "max_hold_s": 3,
+                                               "opening_camera": "face_xcu"}
+    assert ep.pacing(None) == {"length_s": ep.LENGTH_S, "median_shot_s": ep.MEDIAN_SHOT_S, "max_hold_s": None,
+                               "opening_camera": "face_xcu"}
     del long_doc["part"]
     f = ep.validate(long_doc)
     assert f.problems == []
@@ -715,11 +718,12 @@ def test_cli_on_the_keep_away_fixture(tmp_path, capsys, monkeypatch, pacing_toke
     assert "WARN faces manifest" in out and "0 problems, 2 warnings" in out
 
 
-def test_schema_registry_covers_both_versions():
+def test_schema_registry_covers_every_version():
     from cf.rbx import SCHEMAS
 
-    assert (SCHEMAS["episode"], SCHEMAS["episode_v1"]) == ("cf-rbx-episode/2", "cf-rbx-episode/1")
-    assert ep.SCHEMA_VERSIONS == ("cf-rbx-episode/1", "cf-rbx-episode/2")
+    assert (SCHEMAS["episode"], SCHEMAS["episode_v2"], SCHEMAS["episode_v1"]) == (
+        "cf-rbx-episode/3", "cf-rbx-episode/2", "cf-rbx-episode/1")
+    assert ep.SCHEMA_VERSIONS == ("cf-rbx-episode/1", "cf-rbx-episode/2", "cf-rbx-episode/3")
 
 
 def test_a_prop_rides_on_another_prop(long_doc):
@@ -1427,3 +1431,145 @@ def test_an_action_id_missing_from_the_library_is_a_problem(long_doc):
     doc["shots"][1]["cast"][0]["pose"] = "float_up"
     assert ep.validate(doc, library=library).problems == [f"{who}: 'float_up' is not in the action library"]
     assert ep.validate(doc).problems == []
+
+
+WORLD = Path(__file__).resolve().parent / "fixtures" / "world"
+
+
+@pytest.fixture
+def world():
+    return json.loads((WORLD / "episode.json").read_text(encoding="utf-8"))
+
+
+def world_findings(d, base=WORLD):
+    return ep.validate(d, base=base)
+
+
+def world_has(d, *fragments, base=WORLD):
+    found = world_findings(d, base).problems
+    assert any(all(f in p for f in fragments) for p in found), found
+
+
+def test_world_fixture_validates_with_no_problems(world):
+    f = world_findings(world)
+    assert f.problems == []
+    assert f.warnings == ["median shot 0.47 s is outside 0.9-1.2 s"]
+
+
+def test_version2_rejects_every_version3_name(world):
+    world["schema"] = ep.SCHEMA_V2
+    has(world, "format 'roblox-world' is not one of roblox-family, roblox-family-long")
+    has(world, "unknown field 'narration'")
+    has(world, "s02", "unknown field 'cut'")
+    has(world, "s02", "unknown field 'bubbles'")
+    has(world, "s01", "set 'town' is not one of house, family_home")
+    world["shots"][5]["cast"][0]["role"] = "cop"
+    has(world, "s06 cast[0]", "role 'cop' is not one of")
+
+
+def test_a_world_episode_burns_no_title_and_needs_its_narration(world):
+    world["title"] = "POV: everyone speaks in meme sounds \U0001F480"
+    has(world, "format roblox-world burns no title; the upload carries it")
+    del world["title"], world["narration"]
+    has(world, "missing field 'narration' (format roblox-world is narrated)")
+    has(world, "s02", "cut needs the episode's narration")
+
+
+def test_narration_cuts_and_bubbles_belong_to_a_narrated_format(world, doc):
+    narrated = copy.deepcopy(world)
+    doc.update(schema=ep.SCHEMA_V3, format="roblox-family", aspect="vertical", layout="full",
+               narration=narrated["narration"])
+    doc["shots"][1]["bubbles"] = narrated["shots"][1]["bubbles"]
+    has(doc, "narration is only for format roblox-world")
+    has(doc, "bubbles are only for format roblox-world")
+
+
+def test_a_world_episode_opens_on_any_camera(world):
+    world["shots"][0]["camera"] = "wide"
+    del world["shots"][0]["subject"]
+    assert not [w for w in world_findings(world).warnings if "frame 0 opens" in w]
+
+
+def test_cut_anchors(world):
+    world["shots"][0]["cut"] = {"line": "L01"}
+    world_has(world, "shots[0] s01 cut", "the first shot starts the episode at frame 0; it takes no cut")
+    world["shots"][1]["cut"] = {"line": "L09", "nth": 0}
+    world_has(world, "s02 cut", "line 'L09' is not a narration line (L01, L02)")
+    world_has(world, "s02 cut", "nth is only for word")
+    world["shots"][3]["cut"] = {"slot": "m02", "edge": "middle", "word": "boom"}
+    world_has(world, "s04 cut", "slot 'm02' is not a narration slot (m01)")
+    world_has(world, "s04 cut", "edge 'middle' is not one of start, end")
+    world_has(world, "s04 cut", "unknown field 'word'")
+    world["shots"][4]["cut"] = {"line": "L01", "slot": "m01"}
+    world_has(world, "s05 cut", "give exactly one of line, slot")
+
+
+def test_narration_items(world):
+    items = world["narration"]["items"]
+    items[0]["gap_before_f"] = 2
+    items[1].update(ref="vine boom", dur_f=0, kind="bed")
+    items.append({"line": "L01"})
+    world_has(world, "narration items[0]", "gap_before_f is for a later item")
+    world_has(world, "narration items[1]", "ref 'vine boom' must be a Library ref")
+    world_has(world, "narration items[1]", "dur_f 0 must be")
+    world_has(world, "narration items[1]", "kind 'bed' is not one of hit, interjection, stinger, sfx")
+    world_has(world, "narration items[3]", "line 'L01' is read by an earlier item")
+
+
+def test_narration_reads_the_script_once_in_order(world):
+    items = world["narration"]["items"]
+    items[0], items[2] = {"line": "L02"}, {"line": "L01", "gap_before_f": 6}
+    world_has(world, "narration: line L01 comes after L02; the items read the script in order")
+    items[2] = {"line": "L07"}
+    world_has(world, "narration: line 'L07' is not in the script vo-lines-en.json")
+    del items[2]
+    for shot in world["shots"]:
+        if shot.get("cut", {}).get("line") == "L02":
+            shot["cut"] = {"line": "L01", "word": "talks"}
+    assert "narration: script lines L01 are not read" in world_findings(world).warnings
+
+
+def test_shot_frames_must_be_the_narration_clock(world, tmp_path):
+    world["shots"][1]["frames"] = 22
+    world_has(world, "shots[1] s02: frames 22, the narration clock gives 20; run python -m cf.rbx clock")
+    for name in ("vo-lines-en.json", "words-eleven.json"):
+        (tmp_path / name).write_bytes((WORLD / name).read_bytes())
+    f = world_findings(world, tmp_path)
+    assert f.problems == []
+    assert any(w.startswith("narration: narration not timed:") for w in f.warnings)
+    world["narration"]["words"] = "words-eleven.json"
+    world_has(world, "s01: frames 35, the narration clock gives 30", base=tmp_path)
+
+
+def test_bubbles_are_emoji_only_inside_the_shot(world):
+    bubbles = world["shots"][1]["bubbles"]
+    bubbles[0]["emoji"] = ["❓", "A", "1️⃣", "\U0001F354 \U0001F354"]
+    bubbles[1].update(role="mom", dur_f=10)
+    bubbles.append({"role": "customer_a", "emoji": [], "at_f": 15, "dur_f": 12})
+    world_has(world, "s02 bubbles[0]", "emoji must be a list of 1-3 emoji")
+    bubbles[0]["emoji"] = ["A", "1️⃣", "\U0001F354 \U0001F354"]
+    world_has(world, "s02 bubbles[0]", "emoji 'A' must be emoji only")
+    world_has(world, "s02 bubbles[0]", "emoji '1️⃣' must be emoji only")
+    world_has(world, "s02 bubbles[0]", "must be emoji only: no letter, digit or space")
+    world_has(world, "s02 bubbles[1]", "role 'mom' is not in this shot's cast")
+    world_has(world, "s02 bubbles[1]", "dur_f 10 must be a whole number of frames >= 12")
+    world_has(world, "s02 bubbles[2]", "at_f 15 + dur_f 12 runs past the shot's 20 frames")
+
+
+def test_at_most_two_bubbles_on_screen(world):
+    world["shots"][1]["bubbles"].append({"role": "customer_a", "emoji": ["\U0001F4B8"], "at_f": 7, "dur_f": 12})
+    world_has(world, "s02: 3 bubbles on screen at frame 7; give at most 2")
+
+
+def test_town_set_and_roles(world):
+    world["shots"][2]["screens"] = [{"surface": "board", "image": "screens/board-2plus2.png", "at": 0}]
+    assert world_findings(world).problems == []
+    world["shots"][2]["cast"][0]["id"] = "teacher_a"
+    world_has(world, "s03 cast[0]", "id is only for a role that repeats (noob, c00lkid, roblox_guest, kid, neighbour, "
+                                    "customer); teacher appears at most once")
+    del world["shots"][6]["cast"][1]["faces"]
+    world_has(world, "s07 cast[1] neighbour", "missing field 'faces' (a town role shows a face key from frame 0)")
+    world["shots"][6]["cast"].append(copy.deepcopy(world["shots"][6]["cast"][0]))
+    world_has(world, "s07 cast[2] kid_a", "appears twice in this shot; give each guest its own id")
+    world["shots"][0]["cast"][0]["mark"] = "mailbox"
+    world_has(world, "s01 cast[0]", "mark 'mailbox' is not a mark of town_street (none yet)")

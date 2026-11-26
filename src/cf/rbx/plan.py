@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import random
 
-from cf.rbx.episode import FAMILY_ROLES, POS_FACING_DEG, ROLE_SCALE, SET_STATE_TWEEN_S, SPIN_STATES
+from cf.rbx.episode import BODY_ROLES, POS_FACING_DEG, ROLE_SCALE, SET_STATE_TWEEN_S, SPIN_STATES
 from cf.rbx.motion import DESK_CHAIR_RPS, LP_RPS, spin
 
 BLEND_FRAMES = 3
@@ -476,7 +476,7 @@ def unbuildable(shots: list[dict], faces: dict) -> list[str]:
     ``faces`` maps face keys to decal paths (the faces manifest).
     """
     guests = sorted({f'{shot["id"]} {entry["role"]}' for shot in shots for entry in shot["cast"]
-                     if entry["role"] not in FAMILY_ROLES})
+                     if entry["role"] not in BODY_ROLES})
     keys = {face["key"] for shot in shots for entry in shot["cast"] for face in entry.get("faces", ())}
     missing = sorted(key for key in keys if not has_decal(key, faces))
     reasons = [f"guest role not buildable yet: {guest}" for guest in guests]

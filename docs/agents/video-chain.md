@@ -60,10 +60,25 @@ Format `roblox-family`, series and channel Lil Bro Files (@lilbrofiles). Wordles
 |---|---|---|---|
 | writer | `brief.md` | `episode.json` | `python -m cf.rbx validate`, `docs/rbx-episode.md` |
 | motion | `episode.json` | `renders/vNN/`, locked cut list | `src/cf/rbx/blender/build.py` (Blender) |
-| sound | cut list | cue sheet `sound.json`, mix at −14 LUFS | `python -m cf.rbx cues`, `python -m cf.rbx mix` (only on the unmerged `rbx-sound` branch for now); sounds from the Library Pack `myinstants-memes` |
+| sound | cut list | cue sheet `sound.json`, mix at −14 LUFS | `python -m cf.rbx cues`, `python -m cf.rbx mix`; sounds from the Library Pack `myinstants-memes` |
 | finish | renders + mix | final MP4 + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.render_check --canvas 1080x1920` |
 
 Renders are versioned: each build writes a new `renders/vNN/` and never overwrites an earlier one. Series rules, the loop seam included: `formats/roblox-family/STYLE.md`.
+
+### Narrated rig episode (voice-first)
+
+Format `roblox-world`, the narrated spin-off of Lil Bro Files. A narrator reads the lines; the voice sets the clock, and the picture retimes to it.
+
+`video-planner` → `video-writer` → `video-sound` (VO takes, word times, clock, cues, mix) → `video-motion` → `video-finish` (with the SRT) → `video-checker`
+
+| Hop from | Artifact in | Artifact out | Tool |
+|---|---|---|---|
+| writer | `brief.md` | `vo-lines-en.json`, `episode.json` with `narration` and `cut` anchors | `python -m cf.rbx validate`, `docs/rbx-episode.md` (Version 3) |
+| sound | lines | takes under `audio/`, their `words.json` (`cf-toon-words/1`), shot frames from the clock, `sound.json`, mix at −14 LUFS | `python -m cf.rbx clock <video> --write`, `python -m cf.rbx cues`, `python -m cf.rbx mix` |
+| motion | clocked `episode.json` | `renders/vNN/` | `src/cf/rbx/blender/build.py` (Blender) |
+| finish | renders + mix + words | final MP4, EN SRT + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.render_check` |
+
+A new take (Fish test pass, then the final ElevenLabs batch) gets its own `words.json`; pointing `narration.words` at it and running `clock --write` retimes the picture. Series rules: `formats/roblox-world/STYLE.md`.
 
 ### Travel long (hybrid)
 

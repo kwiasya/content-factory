@@ -106,6 +106,14 @@ def test_guests_and_undrawn_faces_are_refused_up_front(tmp_path):
                                          "no face decal drawn yet for: smile, sob"]
 
 
+
+def test_town_roles_share_the_body_and_are_buildable(tmp_path):
+    (tmp_path / "neutral.png").write_bytes(b"png")
+    shots = [{"id": "s01", "cast": [{"role": "cop", "faces": [{"key": "neutral", "at": 0}]},
+                                    {"role": "kid", "id": "kid_a", "faces": [{"key": "neutral", "at": 0}]}]}]
+    assert unbuildable(shots, {"neutral": tmp_path / "neutral.png"}) == []
+
+
 def test_a_seated_clip_on_a_seat_mark_raises_the_root_to_the_seat():
     from types import SimpleNamespace
 

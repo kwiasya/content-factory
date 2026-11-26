@@ -1,0 +1,171 @@
+{
+  "$comment": "Tokens of the Roblox world Format (STYLE.md has the rules), the narrated spin-off of roblox-family. layout_full, safe_zone, fonts, color and watermark are copied from formats/roblox-family/style.json and must stay equal to it (tests/rbx/test_world_style.py); layout_full.title_box is unused, since nothing is burned. Pixel tokens are in canvas px at 1080x1920; canvases.final.scale multiplies them for the 2160x3840 final. pacing is read by cf.rbx.episode (opening_camera null: frame 0 has no required camera), narration by cf.rbx.narration (python -m cf.rbx clock), bubble by cf.rbx.episode and the overlay lane, sound by cf.rbx.sound. canvas.fps is the default; an episode's own fps wins.",
+  "id": "roblox-world/full",
+  "status": "v1",
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "canvases": {
+    "test": {
+      "scale": 1
+    },
+    "final": {
+      "scale": 2
+    }
+  },
+  "layout_full": {
+    "kind": "full",
+    "picture": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1920
+    },
+    "frame_window": {
+      "x": 0,
+      "y": 480,
+      "w": 1080,
+      "h": 1290
+    },
+    "title_box": {
+      "x": 162,
+      "y": 300,
+      "w": 756,
+      "h": 176
+    },
+    "face_aim_y": 960
+  },
+  "safe_zone": {
+    "top": 288,
+    "bottom": 672,
+    "left": 130,
+    "right": 130,
+    "right_rail": {
+      "width": 230,
+      "from_y": 1150
+    },
+    "text_box": {
+      "x0": 162,
+      "x1": 918,
+      "y0": 288,
+      "y1": 1248
+    },
+    "face_keep_in": {
+      "x0": 60,
+      "x1": 940,
+      "y0": 220,
+      "y1": 1490
+    },
+    "source": "Keep-outs as formats/cartoon/style.json safe_zone (union of the Reels and Shorts UI, top 288 for the Shorts top bar); text_box and face_keep_in from docs/research/11-short-form-shorts-tiktok-reels/rules.md R11-17.",
+    "units": "canvas px at 1080x1920"
+  },
+  "watermark": {
+    "text": null,
+    "font": "title",
+    "size": 40,
+    "center_x": 540,
+    "center_y": 1680,
+    "fill": "#FFFFFF",
+    "opacity": 0.45,
+    "full_center": {
+      "x": 540,
+      "y": 1200
+    }
+  },
+  "fonts": {
+    "title": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "file": "fonts/rbx-noto-sans.ttf"
+    },
+    "emoji": {
+      "family": "Noto Color Emoji",
+      "file": "fonts/rbx-noto-color-emoji.ttf"
+    },
+    "card": {
+      "family": "Noto Sans",
+      "weight": 900,
+      "file": "fonts/rbx-noto-sans.ttf"
+    }
+  },
+  "color": {
+    "band": "#000000",
+    "text": "#FFFFFF",
+    "outline": "#000000",
+    "time_card_fill": "#FFD400",
+    "time_card_text": "#5A2D0C",
+    "time_card_stripe": "#A64A1426",
+    "time_card_shadow": "#FFF080",
+    "phone_backdrop": "#152436E6",
+    "phone_body": "#141822",
+    "phone_rim": "#536171",
+    "phone_shadow": "#070C15B0",
+    "phone_screen_top": "#E7F2FF",
+    "phone_screen_bottom": "#BCD6F7",
+    "phone_bubble": "#FFFFFF",
+    "phone_bubble_shadow": "#4E68952B",
+    "phone_media": "#D6E3F5",
+    "phone_text": "#162940",
+    "phone_home_bar": "#233952",
+    "shatter_crack": "#E9F4FF",
+    "cloud_shade": "#C5D6EC",
+    "cloud_top": "#FFFFFF",
+    "cloud_mid": "#F0F7FF",
+    "cloud_bottom": "#B8CBE7",
+    "cloud_highlight": "#FFFFFF"
+  },
+  "pacing": {
+    "length_s": [
+      50,
+      55
+    ],
+    "median_shot_s": [
+      0.9,
+      1.2
+    ],
+    "max_hold_s": 2.5,
+    "min_shot_f": 8,
+    "opening_camera": null
+  },
+  "narration": {
+    "pre_roll_f": 2,
+    "post_roll_f": 4,
+    "gap_f": 4,
+    "word_guard_f": 2
+  },
+  "bubble": {
+    "box": {
+      "x0": 130,
+      "y0": 288,
+      "x1": 950,
+      "y1": 1248
+    },
+    "emoji_px": 96,
+    "pad_px": 22,
+    "gap_px": 16,
+    "tail_px": 26,
+    "pop_f": 6,
+    "out_f": 4,
+    "min_dur_f": 12,
+    "max_emoji": 3,
+    "max_on_screen": 2,
+    "smooth_f": 5,
+    "fill": "#FFFFFF",
+    "outline": "#000000",
+    "outline_px": 6,
+    "shadow": "0 4px 14px #000000B3"
+  },
+  "sound": {
+    "allow_loop": false,
+    "voice_lufs": -16,
+    "narration_duck_db": 9,
+    "narration_duck_pad_s": 0.08,
+    "bed_duck_db": 4,
+    "bed_duck_s": 0.25,
+    "max_hit_gap_s": 3.0,
+    "bed_change_max_s": 6,
+    "trim_peak_overshoot": true
+  }
+}
