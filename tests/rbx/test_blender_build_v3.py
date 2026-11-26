@@ -78,6 +78,24 @@ out["eyes"] = {"subtargets": [c.subtarget for c in glasses.constraints if c.type
                "front": front - before.y, "above_head_bone": before.z - head_z,
                "turned": (centre(glasses) - before).length, "hidden": hidden}
 
+shot = {"id": "s5", "set": "family_home", "room": "kitchen", "camera": "medium", "subject": "teacher", "frames": 2,
+        "cast": [{"role": "teacher", "mark": "sink", "clip": "idle", "faces": [{"key": "neutral", "at": 0}]}],
+        "props": [{"id": "teacher_glasses", "worn_by": "teacher", "spot": "eyes"}]}
+scene = fresh()
+build_shot(scene, episode, shot, 0, library=library, faces=faces, props=props, episode_dir=Path("."))
+scene.frame_set(1)
+cast = next(o for o in bpy.data.objects if o.name.endswith(".teacher_glasses") and o.parent
+            and o.parent.type == "ARMATURE")
+worn = [o for o in bpy.data.objects["prop.teacher_glasses"].children_recursive if o.type == "MESH"]
+
+
+def box(objs):
+    corners = [o.matrix_world @ Vector(v) for o in objs for v in o.bound_box]
+    return [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
+
+
+out["accessory"] = {"cast": box([cast]), "prop": box(worn)}
+
 scene = fresh()
 room = append_room(scene, "family_home", "kitchen")
 apply_look(scene, fps=30, light="day", aspect="landscape", practicals=[])
@@ -208,3 +226,8 @@ def test_a_town_shot_builds_its_room_from_the_town_set_manifest(tmp_path):
     _, r = run_blender(tmp_path, TOWN_SCRIPT, {"CF_LOCAL_ROOT": str(local)})
     assert r["floor"] and r["camera"]
     assert r["root"][:2] == pytest.approx([1.0, 0.5], abs=0.05)
+
+
+def test_a_cast_accessory_worn_on_the_eyes_sits_where_the_cast_build_mounts_it(kitchen):
+    _, r = kitchen
+    assert r["accessory"]["prop"] == pytest.approx(r["accessory"]["cast"], abs=1e-3)

@@ -19,7 +19,8 @@ the clips; ``look_at`` turns the head; face decals switch on their frames, calm 
 object turns every frame (``plan.spin_keys``); a vehicle prop drives its path nose first
 (``drive_vehicle``); ``cables`` bake once per shot (``key_cables``); props are
 staged with ``props.stage_prop`` at their library grip (held props scale with the
-holder; a prop worn on the ``eyes`` rides the Head bone at eye level, ``eye_spot``); the camera is the room's manifest camera unless the shot names a subject, a
+holder; a prop worn on the ``eyes`` rides the Head bone: a cast accessory model as modelled, ``accessory_object``,
+else at eye level, ``eye_spot``); the camera is the room's manifest camera unless the shot names a subject, a
 door or a ``camera_override`` (``window_out`` is always the manifest camera, with the window pane it looks
 through hidden, ``hide_window_pane``); a ``wide`` with a cast moves in to frame it
 (``shots.frame_wide``), and a subject camera sees past the room's walls and
@@ -79,7 +80,7 @@ from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short
                             validate)
 from cf.rbx import zones
 from cf.rbx.zones import write_framing
-from cf.rbx.cast import FACE_CENTER_Z, FACE_SPAN, HEAD_BONE
+from cf.rbx.cast import FACE_CENTER_Z, FACE_SPAN, HEAD_BONE, default_cast_root
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
 from cf.rbx.timing import SET_MANIFESTS, derive_speeds
 
@@ -278,6 +279,34 @@ def prop_object(scene, prop_id: str, spec: PropSpec | None):
         obj.matrix_parent_inverse = Matrix.Identity(4)
         obj.matrix_basis = world
     root["cf_height_m"] = (hi.z - lo.z) * scale
+    return root
+
+
+def accessory_file(prop: dict) -> Path | None:
+    """The cast accessory model of a prop worn on the eyes: ``cast/accessories/<id>.glb``, modelled in Head-bone
+    space, or None when there is none."""
+    if not any(state.get("spot") == "eyes" for state in prop.get("states", [prop])):
+        return None
+    path = default_cast_root() / "accessories" / f"{prop['id']}.glb"
+    return path if path.is_file() else None
+
+
+def accessory_object(scene, prop_id: str, path: Path):
+    """An empty named after the prop holding a cast accessory model as modelled, in Head-bone space: worn on the
+    eyes with no offset or turn it sits where the cast build would put it (cast._bone_attachment)."""
+    root = bpy.data.objects.new(f"prop.{prop_id}", None)
+    scene.collection.objects.link(root)
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(path))
+    meshes = [obj for obj in set(bpy.data.objects) - before if obj.type == "MESH"]
+    bpy.context.view_layer.update()
+    for obj in meshes:
+        world = obj.matrix_world.copy()
+        obj.parent = root
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_basis = world
+    corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
+    root["cf_height_m"] = max(c.z for c in corners) - min(c.z for c in corners)
     return root
 
 
@@ -543,7 +572,9 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     key_set_state(shot, room, start, fps)
     key_screens(shot, room, start, episode_dir)
     marks, slots = room_anchors(room)
-    objects = {prop["id"]: prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
+    accessories = {prop["id"]: accessory_file(prop) for prop in shot.get("props", ())}
+    objects = {prop["id"]: accessory_object(scene, prop["id"], accessories[prop["id"]]) if accessories[prop["id"]]
+               else prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
     hide_unlisted(objects, shot, start=start)
     hide_set_copies(shot)
     carriers = {}
@@ -561,7 +592,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
                  for hand, grip in spec.grip.items()} if spec else None
         vehicle = spec.vehicle if spec else None
         obj = objects[prop["id"]]
-        eyes = {state["worn_by"]: eye_spot(characters[state["worn_by"]], rigs[state["worn_by"]], obj["cf_height_m"])
+        eyes = {state["worn_by"]: ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if accessories[prop["id"]]
+                else eye_spot(characters[state["worn_by"]], rigs[state["worn_by"]], obj["cf_height_m"])
                 for state in prop.get("states", [prop]) if state.get("spot") == "eyes"}
         stage_prop(obj, prop, marks, slots, rigs, start=start, hand_grips=grips, carriers=carriers,
                    spots={**spots, **{(handle, "eyes"): offset for handle, (offset, _) in eyes.items()}},
