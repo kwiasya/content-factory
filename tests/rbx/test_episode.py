@@ -265,6 +265,8 @@ def test_doc_lists_every_frozen_name():
     names += [n for room in ep.FAMILY_HOME_SLOTS.values() for n in room]
     names += [*ep.BODY_SPOTS, *ep.NARRATED_FORMATS, *ep.SLOT_KINDS]
     names += [n for room in ep.TOWN_SCREENS.values() for n in room]
+    names += [n for table in (ep.TOWN_MARKS, ep.TOWN_SLOTS) for room in table.values() for n in room]
+    names += [*ep.SHOT_CAMERAS_V3, *ep.BODY_SPOTS_V3]
     assert [n for n in names if f"`{n}`" not in text] == []
     family_home = text.split("### Set `family_home`", 1)[1].split("\n## ", 1)[0].splitlines()
     for room in ep.SETS["family_home"]:
@@ -1552,13 +1554,34 @@ def test_bubbles_are_emoji_only_inside_the_shot(world):
     world_has(world, "s02 bubbles[0]", "emoji '1️⃣' must be emoji only")
     world_has(world, "s02 bubbles[0]", "must be emoji only: no letter, digit or space")
     world_has(world, "s02 bubbles[1]", "role 'mom' is not in this shot's cast")
-    world_has(world, "s02 bubbles[1]", "dur_f 10 must be a whole number of frames >= 12")
     world_has(world, "s02 bubbles[2]", "at_f 15 + dur_f 12 runs past the shot's 20 frames")
+    bubbles[1].update(role="customer_b", dur_f=0)
+    world_has(world, "s02 bubbles[1]", "dur_f 0 must be a whole number of frames > 0")
+    bubbles[1].update(dur_f=10)
+    world_has(world, "s02 bubbles[1]", "shows 10 frames from 6; a bubble shows 12 frames or more")
+
+
+def test_a_bubble_on_the_same_role_replaces_the_one_still_up(world):
+    shot = world["shots"][3]
+    shot["frames"] = 14
+    shot["bubbles"] = [{"role": "seller", "emoji": ["\U0001F4DC"], "at_f": 0, "dur_f": 14},
+                       {"role": "seller", "emoji": ["\U0001F4DC", "\U0001F4DC"], "at_f": 4, "dur_f": 10},
+                       {"role": "seller", "emoji": ["\U0001F4DC"] * 3, "at_f": 8, "dur_f": 6}]
+    assert ep.shown_frames(shot["bubbles"]) == [4, 4, 6]
+    assert world_findings(world).problems == []
+    shot["bubbles"][2]["dur_f"] = 3
+    world_has(world, "s04 bubbles[0]", "shows 11 frames from 0")
+    shot["bubbles"][2].update(at_f=4, dur_f=6)
+    world_has(world, "s04 bubbles[2]", "a second bubble on seller at frame 4")
 
 
 def test_at_most_two_bubbles_on_screen(world):
-    world["shots"][1]["bubbles"].append({"role": "customer_a", "emoji": ["\U0001F4B8"], "at_f": 7, "dur_f": 12})
+    shot = world["shots"][1]
+    shot["cast"].append({"role": "neighbour", "clip": "idle", "pos": [0, 1], "faces": [{"key": "neutral", "at": 0}]})
+    shot["bubbles"].append({"role": "neighbour", "emoji": ["\U0001F4B8"], "at_f": 7, "dur_f": 12})
     world_has(world, "s02: 3 bubbles on screen at frame 7; give at most 2")
+    shot["bubbles"][-1]["role"] = "customer_a"
+    assert world_findings(world).problems == []
 
 
 def test_town_set_and_roles(world):
@@ -1571,5 +1594,59 @@ def test_town_set_and_roles(world):
     world_has(world, "s07 cast[1] neighbour", "missing field 'faces' (a town role shows a face key from frame 0)")
     world["shots"][6]["cast"].append(copy.deepcopy(world["shots"][6]["cast"][0]))
     world_has(world, "s07 cast[2] kid_a", "appears twice in this shot; give each guest its own id")
-    world["shots"][0]["cast"][0]["mark"] = "mailbox"
-    world_has(world, "s01 cast[0]", "mark 'mailbox' is not a mark of town_street (none yet)")
+    del world["shots"][0]["cast"][0]["pos"]
+    world["shots"][0]["cast"][0]["mark"] = "kiosk"
+    world_has(world, "s01 cast[0]", "mark 'kiosk' is not a mark of town_street (mailbox, porch,")
+
+
+def test_town_rooms_freeze_their_marks_slots_and_screens():
+    assert ep.SETS["town"] == ("town_street", "kiosk", "road", "classroom", "it_room", "cafe", "lil_bro_house")
+    assert ep.TOWN_MARKS["lil_bro_house"][-1] == "narrator" and "crowd_8" in ep.TOWN_MARKS["lil_bro_house"]
+    assert ep.TOWN_SLOTS == {"kiosk": ("counter_top",)}
+    assert ep.TOWN_SCREENS == {"classroom": ("board",), "it_room": ("monitor",)}
+    assert set(ep.TOWN_MARKS) == set(ep.SETS["town"])
+
+
+def test_window_out_frames_the_family_home_kitchen_only(world):
+    shot = world["shots"][5]
+    shot["camera"] = "window_out"
+    del shot["subject"]
+    assert world_findings(world).problems == []
+    world["shots"][6]["camera"] = "window_out"
+    world_has(world, "s07", "camera window_out is only for family_home kitchen")
+    world["schema"] = ep.SCHEMA_V2
+    has(world, "s06", "camera 'window_out' is not one of")
+
+
+def test_pov_level_holds_a_pov_hands_look_level(world):
+    shot = world["shots"][6]
+    shot.update(camera="pov_hands", subject="neighbour", pov_level=True)
+    shot["cast"][1]["role"] = "narrator"
+    shot["cast"][1].pop("id", None)
+    shot["subject"] = "narrator"
+    assert world_findings(world).problems == []
+    shot["pov_level"] = False
+    world_has(world, "s07", "pov_level is true or left out")
+    world["shots"][0]["pov_level"] = True
+    world_has(world, "s01", "pov_level is only for camera pov_hands")
+
+
+def test_glasses_are_worn_on_the_eyes_in_version_3(world):
+    world["shots"][2]["props"] = [
+        {"id": "teacher_glasses", "states": [{"at": 0, "worn_by": "teacher", "spot": "eyes"},
+                                              {"at": 3, "worn_by": "teacher", "spot": "eyes", "visible": False}]}]
+    assert world_findings(world).problems == []
+    world["schema"] = ep.SCHEMA_V2
+    has(world, "s03 props[0] states[0]", "spot 'eyes' is not one of back_pocket, front_pocket, belt")
+
+
+def test_town_seats_raise_a_seated_body():
+    from types import SimpleNamespace
+
+    from cf.rbx.plan import SEAT_HEIGHT_M, seat_lift
+
+    assert set(SEAT_HEIGHT_M["town"]) <= {m for marks in ep.TOWN_MARKS.values() for m in marks}
+    spec = SimpleNamespace(tags=("sit", "chair"), loop=True, frame_range=(0, 30), root_offset=None, settle=None)
+    library = SimpleNamespace(entries={"sit_chair_idle": spec})
+    entry = {"role": "kid", "clip": "sit_chair_idle", "mark": "desk_a"}
+    assert seat_lift(entry, "town", library, 4)[0] == pytest.approx(0.34 - 0.42 * 0.72)

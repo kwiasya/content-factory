@@ -139,7 +139,7 @@ The schema has no title card, cut file or flatten step: a chapter card is an ove
 
 ### Version 3
 
-`cf-rbx-episode/3` is `/2` plus the narrated Format `roblox-world` (`NARRATED_FORMATS`), its `narration`, the shot fields `cut` and `bubbles`, the set `town` and the town roles (Cast entry). `/1` and `/2` files parse and validate as before, and every field and name that version 3 adds is a problem in them. In a `/3` file:
+`cf-rbx-episode/3` is `/2` plus the narrated Format `roblox-world` (`NARRATED_FORMATS`), its `narration`, the shot fields `cut`, `bubbles` and `pov_level`, the camera `window_out`, the body spot `eyes`, the set `town` and the town roles (Cast entry). `/1` and `/2` files parse and validate as before, and every field and name that version 3 adds is a problem in them. In a `/3` file:
 
 | Field | Required | Value |
 |---|---|---|
@@ -187,7 +187,14 @@ A shot's `cut` is an anchor in the `cf.toon` form (`docs/toon.md`, Word anchors)
 
 #### Bubbles
 
-`bubbles` (`roblox-world` only) is a list of `{role, emoji, at_f, dur_f}`: from frame `at_f` of the shot, for `dur_f` frames, an emoji bubble pops over the head of `role`, a cast handle of the shot. `emoji` is a list of 1–3 emoji (`bubble.max_emoji`), each an emoji only: no letter, digit (a keycap counts) or space. A bubble lasts at least `bubble.min_dur_f` (12) frames, ends inside its shot, and at most `bubble.max_on_screen` (2) show at once in a shot. The overlay lane draws them from the other `style.json` `bubble` tokens.
+`bubbles` (`roblox-world` only) is a list of `{role, emoji, at_f, dur_f}`: from frame `at_f` of the shot, for `dur_f` frames, an emoji bubble pops over the head of `role`, a cast handle of the shot. `emoji` is a list of 1–3 emoji (`bubble.max_emoji`), each an emoji only: no letter, digit (a keycap counts) or space.
+
+- **Replacing in place.** A bubble on a role that starts while an earlier bubble on the same role is still up replaces it on its `at_f`: the earlier one shows only up to there (`episode.shown_frames`), so a stack grows in place (`📜` at 9, `📜📜` at 19, `📜📜📜` at 29, each with its own `dur_f`). Two bubbles on one role on the same frame are a problem. The overlay lane draws each bubble for its shown frames.
+- **Length.** A bubble, together with the bubbles that replace it, shows at least `bubble.min_dur_f` (12) frames, and the last of them ends inside its shot.
+- **On screen.** At most `bubble.max_on_screen` (2) roles show a bubble at once in a shot.
+- The overlay lane draws them from the other `style.json` `bubble` tokens.
+
+The storyboard's first draft wrote a bubble as `{who, emoji, at, frames}`; in the file it is `role` (`who`), `at_f` (`at`) and `dur_f` (`frames`, with no default).
 
 ## Shot
 
@@ -218,6 +225,7 @@ A shot's `cut` is an anchor in the `cf.toon` form (`docs/toon.md`, Word anchors)
 | `hold` | no, `/2` | the reason a shot is held longer than the Format's `max_hold_s` (Warnings), e.g. `"end screen space"` |
 | `cables` | no, `/2` | list of `{prop, port_prop, length_m, pop_frame?}`: a lead `length_m` metres long (> 0) from `prop` (the controller) to `port_prop` (the console), both listed in the shot's `props` and different. With `pop_frame`, a frame of the shot, the plug pops out of the port on that frame and hangs from the controller. Cables below (Episode builder) |
 | `cut` | no, `/3`, `roblox-world` | the anchor the shot starts on, which makes it flexible (Narration) |
+| `pov_level` | no, `/3`, `pov_hands` only | `true` holds the `pov_hands` look level at the subject's head height, with the hands low in the frame and the room in front of them, instead of dipping down to the hands |
 | `bubbles` | no, `/3`, `roblox-world` | emoji bubbles over cast heads (Bubbles) |
 | `notes` | no | free text: the beat, the gag, what the cut is on |
 
@@ -230,6 +238,7 @@ Camera presets (the look lane owns the framing; a shot only names the preset):
 | `face_xcu` | extreme close-up of the subject's face; frame 0 of an episode opens on it, in motion |
 | `ots` | over the shoulder of `over` onto `subject` |
 | `pov_hands` | first person: the subject's own hands in the lower frame |
+| `window_out` | `/3`, `family_home` `kitchen` only (`CAMERA_ROOMS`): from outside the kitchen window, over the sill, onto the table; the room manifest's `cameras.window_out` placement, with the window's backdrop hidden |
 | `doorway` | from inside the room onto `door`, for entrances and reveals |
 | `medium` | the subject from head to waist, 2.1 m away on a 40 mm lens, aimed 0.05 m below the head bone; in a shot that zooms in (a `punch_in` or `push` impulse, or `camera_move` `push`: `shots.zooms_in`) it aims 0.2 m above the head bone, so the zoom keeps the hair in frame (`/2`) |
 | `two_shot` | the subject and its `partner`, both heads inside the middle 70% of the frame, with 0.45 m over the taller head; in a shot that zooms in (`shots.zooms_in`) it leaves 0.8 m, so the zoom keeps the hair in frame (`/2`) |
@@ -251,7 +260,7 @@ With a `subject`, the builder places the camera from the subject over the whole 
 |---|---|
 | `house` | `living_room`, `kitchen`, `bedroom`, `bathroom`, `hallway`, `yard` |
 | `family_home` | `living`, `lil`, `kitchen`, `hall`, `mom`, `big`, `dad` (`/2` only) |
-| `town` | `town_street`, `classroom` (`/3` only) |
+| `town` | `town_street`, `kiosk`, `road`, `classroom`, `it_room`, `cafe`, `lil_bro_house` (`/3` only) |
 
 Each set has its own tables of marks, slots, objects, doors and screens (`SET_MARKS`, `SET_SLOTS`, `SET_OBJECTS`, `SET_DOORS`, `SET_SCREENS`), so the same room name in two sets (`kitchen`) has its own names in each. The `house` tables below are `ROOM_MARKS`, `ROOM_SLOTS`, `ROOM_OBJECTS` and `DOORS`.
 
@@ -303,7 +312,24 @@ The Lil Bro Files house. Its source is the read-only furniture library `channels
 
 ### Set `town`
 
-The `roblox-world` town (`/3`): rooms `town_street` and `classroom`. Its manifest is `sets/town/manifest.json` (`cf.rbx.timing.SET_MANIFESTS`); the set lane builds it. Its marks, slots, objects and doors (`TOWN_MARKS`, `TOWN_SLOTS`, `TOWN_OBJECTS`, `TOWN_DOORS`) are not frozen yet, so a `mark`, `slot`, `door` or `set_state` there is a problem and cast stand on `pos`. Screens (`TOWN_SCREENS`): the `classroom` chalkboard, `board`. A family scene of a `roblox-world` episode plays in `family_home` (the kitchen dinner).
+The `roblox-world` town (`/3`): one Roblox-style build in the flat look of `family_home`, a room per spot. Its manifest is `sets/town/manifest.json` (`cf.rbx.timing.SET_MANIFESTS`), next to `town.blend`, in the room-manifest shape below; the set lane builds it. Every room is frozen. The family's dinner plays in the `family_home` kitchen; the family house seen from outside is the town room `lil_bro_house`, a facade with the same wall colours and the kitchen window, so `family_home` and its builder stay as they are.
+
+| Room | Marks | Slots | Screens |
+|---|---|---|---|
+| `town_street` | `mailbox`, `porch`, `sidewalk_a`, `sidewalk_b`, `window_1`, `window_2`, `door_1`, `door_2` | | |
+| `kiosk` | `counter`, `seller` | `counter_top` | |
+| `road` | `stop`, `car_window`, `police_car` | | |
+| `classroom` | `board`, `desk_teacher`, `desk_a`, `desk_b` | | `board` |
+| `it_room` | `desk` | | `monitor` |
+| `cafe` | `table` | | |
+| `lil_bro_house` | `front_door_1`, `front_door_2`, `window_a`, `window_b`, `crowd_1`, `crowd_2`, `crowd_3`, `crowd_4`, `crowd_5`, `crowd_6`, `crowd_7`, `crowd_8`, `narrator` | | |
+
+- **Marks.** `porch` is the floor in Granny's open front door; `window_1`, `window_2`, `door_1`, `door_2` stand behind the ground-floor windows and in the doors of the house fronts across the street (the residents in the clang shot), all framed by the room's `wide`. `counter` is the customer's side of the kiosk counter and `seller` the spot behind it. `stop` is the driver's seat of the stopped car and `police_car` the driver's seat of the police car behind it, `car_window` the road beside the car's driver window. `board` is the floor in front of the chalkboard, `desk_teacher` beside the teacher's desk, `desk_a` and `desk_b` two pupils' chairs. `desk` in `it_room` is the chair at the computer desk. `table` is beside the café table. In `lil_bro_house`, `front_door_1` and `front_door_2` stand in the open front door, `window_a` and `window_b` inside the kitchen window behind the glass, `crowd_1` … `crowd_8` in two loose rows in the yard facing the house, and `narrator` in the yard next door, facing the house: the `wide` camera stands behind it.
+- **Seats** (`plan.SEAT_HEIGHT_M`, the seat top in metres): `stop` and `police_car` 0.42, `desk_a` and `desk_b` 0.34, `desk` 0.459. A seated clip on one of them rests the hips on the seat. The cars are props parked with their seat over the mark.
+- **Slots.** `counter_top`, the kiosk counter, where the burger display sits.
+- **Screens** (`TOWN_SCREENS`): the `classroom` chalkboard `board` («2+2=?», «2+2=5», the tally and «47» are screen images), and the `it_room` computer's `monitor`. The keyboard and the server rack with its blinking lights are set dressing.
+- **No objects or doors** (`TOWN_OBJECTS`, `TOWN_DOORS`): every door of the town is built open, so a `set_state` or a `doorway` camera there is a problem.
+- **Signs** are built into the rooms: the 🍔 icon board on the kiosk roof.
 
 ### Set state
 
@@ -391,7 +417,7 @@ Roles and their scale (`ROLE_SCALE`):
 
 - Family roles share the Bacon Hair body and are told apart by costume texture, hair and scale: `big_bro` 1.0, `lil_bro` 0.72, `mom` 1.0, `dad` 1.12, `grandma` 1.0 (not chosen yet; grandma comes in a later episode). Dad is the tallest so he reads as the grown-up in a wide, and his head carries stubble and a moustache (`face_set.under`, drawn by `cast.paint_groom`) under every shared face decal, so he reads as one in a close-up too. On each face switch the builder clears that layer 6 px around the face's ink (`cast.clip_groom`), so no expression touches it; a face that would take half the moustache or more (`begging`, `begging_open`, `scream_open`, `void_eyes`) shows none.
 - Guests use their own models: `noob` 1.0, `c00lkid` 1.0, `roblox_guest` 1.0.
-- Town roles (`TOWN_ROLES`, `/3`) share the Bacon Hair body and the face decals with the family (`BODY_ROLES`), so each needs `faces` from frame 0: `mailman` 1.0, `seller` 1.0, `customer` 1.0, `cop` 1.08, `driver` 1.0, `teacher` 1.04, `kid` 0.72, `neighbour` 1.0. `kid`, `neighbour` and `customer` may appear several times in a shot, each with its own `id` and any `outfit`, like the guests (`REPEATABLE_ROLES`); every other town role appears at most once.
+- Town roles (`TOWN_ROLES`, `/3`) share the Bacon Hair body and the face decals with the family (`BODY_ROLES`), so each needs `faces` from frame 0: `mailman` 1.0, `granny` 0.95, `seller` 1.0, `customer` 1.0, `cop` 1.0, `driver` 1.0, `teacher` 1.0, `kid` 0.72, `neighbour` 1.0, `narrator` 1.0. Hats, bags and glasses are part of each role's costume. `kid`, `neighbour` and `customer` may appear several times in a shot, each with its own `id` and any `outfit`, like the guests (`REPEATABLE_ROLES`); every other town role appears at most once. The minor townsfolk are these repeatable roles with an `id` and an `outfit`: the classmates are `kid` (`classmate_a`, `classmate_b`), the waiter and the residents `neighbour` (`waiter`, `resident_1`, `resident_2`); the kid at the computer wears the `kid` outfit `it` (glasses). `narrator` is the unseen first-person narrator: only a `pov_hands` shot shows him, and only his arms.
 
 Face keys: `faces` is a list of `{key, at}`, and the first one is at frame 0. Decals switch on the frame and never blend. The library has 30 keys; the 16 marked * are the ones episode 1 needs, and they are drawn first. Some keys also have a mouth variant (`FACE_VARIANTS`) that an episode names like any key, for example to flap the mouth during an interjection or to chew; the builder never swaps to a variant on its own. `validate` (`check_path`) checks every face key against the series faces manifest: a key with no drawn decal is a problem, and a manifest that cannot be read is one warning.
 
@@ -452,7 +478,7 @@ A prop is something a character can pick up, such as `burger`. Furniture is part
 | `rotation_deg` | no, `/2` | with `on`: `[x, y, z]` XYZ Euler degrees in the carry point's space (below) |
 | `on` | no, `/2` | the id of another prop in the same shot that carries this one (below) |
 | `worn_by` | no, `/2` | handle of the cast member who wears the prop on the body, at `spot` (below) |
-| `spot` | with `worn_by` | where on the body: `back_pocket`, `front_pocket` or `belt` (`BODY_SPOTS`) |
+| `spot` | with `worn_by` | where on the body: `back_pocket`, `front_pocket` or `belt` (`BODY_SPOTS`), and in `/3` `eyes` (`BODY_SPOTS_V3`, on the head bone: glasses that change in the shot, such as the teacher's that crack) |
 | `facing` | no, `/2` | the prop's heading in degrees `[0, 360)`, as a cast entry's `facing` (Conventions). It is for a prop on the floor or on furniture, not with a shorthand `held_by`, `on` or `worn_by`. A vehicle faces where it travels while its path moves it, then turns to `facing`. Left out, the prop keeps its model's rest heading |
 | `visible` | no | `true` (default) or `false` for a prop that is gone: eaten, or taken out of the picture |
 | `states` | instead of the shorthand | list of `{at, mark / slot / pos / held_by / on / worn_by, hand?, spot?, with?, rotation_deg?, visible?}`; the first one is at frame 0 |

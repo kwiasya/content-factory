@@ -12,11 +12,11 @@ Rules of the narrated spin-off. Values live in `style.json`; a number quoted her
 
 ## Cast
 
-The Lil Bro family keeps its roles. The town roles (`mailman`, `seller`, `customer`, `cop`, `driver`, `teacher`, `kid`, `neighbour`) wear new costumes on the same Bacon Hair body and the shared face decals; their scales are `ROLE_SCALE` (`cop` 1.08, `teacher` 1.04, `kid` 0.72, the others 1.0). `kid`, `neighbour` and `customer` may appear several times in a shot, each with its own `id` and `outfit`. The narrator is never seen except his hands in a `pov_hands` shot.
+The Lil Bro family keeps its roles. The town roles (`mailman`, `granny`, `seller`, `customer`, `cop`, `driver`, `teacher`, `kid`, `neighbour`, `narrator`) wear new costumes, hats and glasses included, on the same Bacon Hair body and the shared face decals; their scales are `ROLE_SCALE` (`kid` 0.72, `granny` 0.95, the others 1.0). `kid`, `neighbour` and `customer` may appear several times in a shot, each with its own `id` and `outfit`: the classmates are kids, the waiter and the residents neighbours. The narrator is never seen except his arms in a `pov_hands` shot.
 
 ## Sets
 
-The `town` set (`town_street`, `classroom`, with the classroom `board` screen) and, for the family segment, the `family_home` kitchen.
+The `town` set, a room per spot (`town_street`, `kiosk`, `road`, `classroom`, `it_room`, `cafe`, and `lil_bro_house`, the family house from outside), and, for the family segment, the `family_home` kitchen, also seen from outside through its window (`window_out`). Names: `docs/rbx-episode.md`, Set `town`.
 
 ## Layout
 

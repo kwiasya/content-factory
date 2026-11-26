@@ -43,14 +43,14 @@ ASPECTS = ("vertical", "landscape")
 FAMILY_ROLES = ("big_bro", "lil_bro", "mom", "dad", "grandma")
 GUEST_ROLES = ("noob", "c00lkid", "roblox_guest")
 ROLES = FAMILY_ROLES + GUEST_ROLES
-TOWN_ROLES = ("mailman", "seller", "customer", "cop", "driver", "teacher", "kid", "neighbour")
+TOWN_ROLES = ("mailman", "granny", "seller", "customer", "cop", "driver", "teacher", "kid", "neighbour", "narrator")
 ROLES_V3 = ROLES + TOWN_ROLES
 BODY_ROLES = FAMILY_ROLES + TOWN_ROLES
 REPEATABLE_ROLES = GUEST_ROLES + ("kid", "neighbour", "customer")
 ROLE_SCALE = {"big_bro": 1.0, "lil_bro": 0.72, "mom": 1.0, "dad": 1.12, "grandma": 1.0,
               "noob": 1.0, "c00lkid": 1.0, "roblox_guest": 1.0,
-              "mailman": 1.0, "seller": 1.0, "customer": 1.0, "cop": 1.08, "driver": 1.0, "teacher": 1.04,
-              "kid": 0.72, "neighbour": 1.0}
+              "mailman": 1.0, "granny": 0.95, "seller": 1.0, "customer": 1.0, "cop": 1.0, "driver": 1.0,
+              "teacher": 1.0, "kid": 0.72, "neighbour": 1.0, "narrator": 1.0}
 
 SKELETON = "bacon_hair"
 GLB_ROOT_JOINTS = ("GLTF_created_0_rootJoint", "_rootJoint_5")
@@ -106,7 +106,7 @@ FACE_VARIANTS = (
 SETS = {
     "house": ("living_room", "kitchen", "bedroom", "bathroom", "hallway", "yard"),
     "family_home": ("living", "lil", "kitchen", "hall", "mom", "big", "dad"),
-    "town": ("town_street", "classroom"),
+    "town": ("town_street", "kiosk", "road", "classroom", "it_room", "cafe", "lil_bro_house"),
 }
 SETS_V2 = ("house", "family_home")
 ROOM_MARKS = {
@@ -169,11 +169,20 @@ FAMILY_HOME_SLOTS = {
     "dad": ("listening_desk_top", "lp"),
 }
 FAMILY_HOME_SCREENS = {"living": ("tv",), "mom": ("canvas",)}
-TOWN_MARKS: dict[str, tuple[str, ...]] = {}
-TOWN_SLOTS: dict[str, tuple[str, ...]] = {}
+TOWN_MARKS = {
+    "town_street": ("mailbox", "porch", "sidewalk_a", "sidewalk_b", "window_1", "window_2", "door_1", "door_2"),
+    "kiosk": ("counter", "seller"),
+    "road": ("stop", "car_window", "police_car"),
+    "classroom": ("board", "desk_teacher", "desk_a", "desk_b"),
+    "it_room": ("desk",),
+    "cafe": ("table",),
+    "lil_bro_house": ("front_door_1", "front_door_2", "window_a", "window_b",
+                      *(f"crowd_{n}" for n in range(1, 9)), "narrator"),
+}
+TOWN_SLOTS = {"kiosk": ("counter_top",)}
 TOWN_OBJECTS: dict[str, dict[str, tuple[str, ...]]] = {}
 TOWN_DOORS: dict[str, tuple[str, ...]] = {}
-TOWN_SCREENS = {"classroom": ("board",)}
+TOWN_SCREENS = {"classroom": ("board",), "it_room": ("monitor",)}
 SET_MARKS = {"house": ROOM_MARKS, "family_home": FAMILY_HOME_MARKS, "town": TOWN_MARKS}
 SET_SLOTS = {"house": ROOM_SLOTS, "family_home": FAMILY_HOME_SLOTS, "town": TOWN_SLOTS}
 SET_OBJECTS = {"house": ROOM_OBJECTS, "family_home": FAMILY_HOME_OBJECTS, "town": TOWN_OBJECTS}
@@ -191,6 +200,8 @@ LIGHTS_V1 = LIGHTS[:2]
 
 CAMERAS = ("wide", "floor", "face_xcu", "ots", "pov_hands", "doorway")
 SHOT_CAMERAS = CAMERAS + ("medium", "two_shot")
+SHOT_CAMERAS_V3 = SHOT_CAMERAS + ("window_out",)
+CAMERA_ROOMS = {"window_out": (("family_home", "kitchen"),)}
 CAMERA_SUBJECT_REQUIRED = ("face_xcu", "ots", "pov_hands", "medium", "two_shot")
 FRAMED_CAMERAS = ("wide", "two_shot")
 CAMERA_MOVES = ("drift", "push", "none")
@@ -199,6 +210,7 @@ MAX_IMPULSES = 3
 IMPULSE_GAP_F = 8
 HANDS = ("right", "left")
 BODY_SPOTS = ("back_pocket", "front_pocket", "belt")
+BODY_SPOTS_V3 = BODY_SPOTS + ("eyes",)
 INSERTS = ("phone_screen", "shatter_card", "day_night", "time_card", "chapter_card", "pov_card")
 INSERTS_V1 = INSERTS[:4]
 INSERT_TEXT = {"time_card": True, "phone_screen": False, "chapter_card": True, "pov_card": True}
@@ -239,7 +251,7 @@ SHOT_KEYS = (
 )
 SHOT_KEYS_V2 = (SHOT_KEYS[0], SHOT_KEYS[1] | {"chapter", "screens", "hold", "cables", "impulses",
                                                        "camera_move", "partner", "frame"})
-SHOT_KEYS_V3 = (SHOT_KEYS_V2[0], SHOT_KEYS_V2[1] | {"cut", "bubbles"})
+SHOT_KEYS_V3 = (SHOT_KEYS_V2[0], SHOT_KEYS_V2[1] | {"cut", "bubbles", "pov_level"})
 CABLE_KEYS = ({"prop", "port_prop", "length_m"}, {"pop_frame"})
 SCREEN_KEYS = ({"surface", "image", "at"}, set())
 CAST_KEYS = (
@@ -533,11 +545,11 @@ class _Check:
         if "worn_by" in d:
             self.handle(d, "worn_by", where, shot)
             if "spot" not in d:
-                self.bad(where, f"worn_by needs spot ({_one_of(BODY_SPOTS)})")
+                self.bad(where, f"worn_by needs spot ({_one_of(BODY_SPOTS_V3 if self.v3 else BODY_SPOTS)})")
         if "spot" in d:
             if "worn_by" not in d:
                 self.bad(where, "spot is only for worn_by")
-            self.enum(d, "spot", BODY_SPOTS, where)
+            self.enum(d, "spot", BODY_SPOTS_V3 if self.v3 else BODY_SPOTS, where)
 
 
 def validate(doc: dict, library=None, faces: dict | None = None, base: Path | None = None) -> Findings:
@@ -893,9 +905,17 @@ def _camera(c: _Check, shot: dict, s: _Shot) -> None:
             if "lens" in o and not (_num(o["lens"]) and o["lens"] > 0):
                 c.bad(w, "lens must be a focal length in mm > 0")
     c.enum(shot, "camera_move", CAMERA_MOVES, where)
-    if not c.enum(shot, "camera", SHOT_CAMERAS if c.v2 else CAMERAS, where):
+    if not c.enum(shot, "camera", SHOT_CAMERAS_V3 if c.v3 else SHOT_CAMERAS if c.v2 else CAMERAS, where):
         return
     cam = shot["camera"]
+    rooms = CAMERA_ROOMS.get(cam)
+    if rooms and s.room is not None and (s.set, s.room) not in rooms:
+        c.bad(where, f"camera {cam} is only for {_one_of(f'{a} {b}' for a, b in rooms)}")
+    if "pov_level" in shot:
+        if shot["pov_level"] is not True:
+            c.bad(where, "pov_level is true or left out")
+        elif cam != "pov_hands":
+            c.bad(where, "pov_level is only for camera pov_hands")
     if "subject" in shot:
         c.handle(shot, "subject", where, s)
     elif cam in CAMERA_SUBJECT_REQUIRED and not override:
@@ -1523,21 +1543,32 @@ def _emoji_only(text: Any) -> bool:
             and not any(ch.isspace() or unicodedata.category(ch)[0] in "LN" for ch in text))
 
 
+def shown_frames(bubbles: list[dict]) -> list[int]:
+    """How many frames each bubble shows: its ``dur_f``, cut at the ``at_f`` of the next bubble on the same role
+    that starts while it is still up, which replaces it in place (a stack such as one, two, then three scrolls)."""
+    out = []
+    for b in bubbles:
+        end = b["at_f"] + b["dur_f"]
+        later = [o["at_f"] for o in bubbles if o["role"] == b["role"] and b["at_f"] < o["at_f"] < end]
+        out.append((min(later) if later else end) - b["at_f"])
+    return out
+
+
 def _bubbles(c: _Check, shot: dict, s: _Shot) -> None:
-    """Emoji bubbles over cast heads: emoji only, inside the shot, at least ``min_dur_f`` long, at most
-    ``max_on_screen`` at once (``style.json`` ``bubble``)."""
+    """Emoji bubbles over cast heads: emoji only, inside the shot, each one shown with the bubbles that replace it
+    for at least ``min_dur_f``, at most ``max_on_screen`` roles at once (``style.json`` ``bubble``)."""
     if "bubbles" not in shot:
         return
     if c.bubble is None:
         c.bad(s.where, f"bubbles are only for format {_one_of(NARRATED_FORMATS)}")
         return
     tokens = c.bubble
-    spans = []
+    good = []
     for j, b in enumerate(c.lst(shot, "bubbles", s.where)):
         w = f"{s.where} bubbles[{j}]"
         if not c.obj(b, w, BUBBLE_KEYS):
             continue
-        c.handle(b, "role", w, s)
+        role_ok = c.handle(b, "role", w, s)
         emoji = b.get("emoji")
         if not (isinstance(emoji, list) and 1 <= len(emoji) <= tokens["max_emoji"]):
             c.bad(w, f"emoji must be a list of 1-{tokens['max_emoji']} emoji")
@@ -1546,19 +1577,37 @@ def _bubbles(c: _Check, shot: dict, s: _Shot) -> None:
                 if not _emoji_only(e):
                     c.bad(w, f"emoji {e!r} must be emoji only: no letter, digit or space")
         at_ok = c.frame(b, "at_f", w, s.frames)
-        dur = b.get("dur_f")
-        if "dur_f" not in b:
-            continue
-        if not (_int(dur) and dur >= tokens["min_dur_f"]):
-            c.bad(w, f"dur_f {dur!r} must be a whole number of frames >= {tokens['min_dur_f']}")
-        elif at_ok and s.frames is not None and b["at_f"] + dur > s.frames:
-            c.bad(w, f"at_f {b['at_f']} + dur_f {dur} runs past the shot's {s.frames} frames")
-        elif at_ok:
-            spans.append((b["at_f"], b["at_f"] + dur))
-    for lo, _ in sorted(spans):
-        shown = sum(1 for a, z in spans if a <= lo < z)
-        if shown > tokens["max_on_screen"]:
-            c.bad(s.where, f"{shown} bubbles on screen at frame {lo}; give at most {tokens['max_on_screen']}")
+        if "dur_f" in b and not (_int(b["dur_f"]) and b["dur_f"] > 0):
+            c.bad(w, f"dur_f {b['dur_f']!r} must be a whole number of frames > 0")
+        elif role_ok and at_ok and "dur_f" in b:
+            if any(o["role"] == b["role"] and o["at_f"] == b["at_f"] for _, o in good):
+                c.bad(w, f"a second bubble on {b['role']} at frame {b['at_f']}")
+                continue
+            good.append((j, b))
+    items = [b for _, b in good]
+    shown = shown_frames(items)
+    spans = []
+    for (j, b), n in zip(good, shown):
+        w = f"{s.where} bubbles[{j}]"
+        lo, hi = b["at_f"], b["at_f"] + n
+        if s.frames is not None and hi > s.frames:
+            c.bad(w, f"at_f {lo} + dur_f {b['dur_f']} runs past the shot's {s.frames} frames")
+        spans.append((lo, hi, b["role"]))
+        replaced = any(o["role"] == b["role"] and m < o["dur_f"] and o["at_f"] + m == lo for o, m in zip(items, shown))
+        if not replaced:
+            k = len(spans) - 1
+            chain_end = hi
+            while shown[k] < items[k]["dur_f"]:
+                cut = items[k]["at_f"] + shown[k]
+                k = next(i for i, o in enumerate(items) if o["role"] == b["role"] and o["at_f"] == cut)
+                chain_end = cut + shown[k]
+            if chain_end - lo < tokens["min_dur_f"]:
+                c.bad(w, f"shows {chain_end - lo} frames from {lo}; a bubble shows {tokens['min_dur_f']} frames or "
+                         f"more, with the bubbles that replace it")
+    for lo, _, _ in sorted(spans):
+        up = {role for a, z, role in spans if a <= lo < z}
+        if len(up) > tokens["max_on_screen"]:
+            c.bad(s.where, f"{len(up)} bubbles on screen at frame {lo}; give at most {tokens['max_on_screen']}")
             break
 
 
