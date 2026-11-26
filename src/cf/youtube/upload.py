@@ -95,7 +95,7 @@ FIELDS = (
     _f("B6", "Languages", "Languages table screenshot"),
     _f("B7", "Upload log", "video_id"),
     _f("C1", "Visibility", "Public or Schedule"),
-    _f("C2", "Details", "Thumbnail Test & compare", "long"),
+    _f("C2", "Details", "Test & compare: titles and thumbnails", "long"),
     _f("C3", "Comments", "Pinned comment"),
     _f("C4", "Upload log", "published_url"),
 )
@@ -329,7 +329,12 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         subs = "skip: srt: false" if spec.get("srt") is False else "none: only the master language"
     dubs = ("skip: dubs: {}" if spec.get("dubs") == {}
             else "remove the auto-dub first; " + per_lang("dub", "none"))
-    covers_ab = (", ".join(shared) if len(shared) > 1 else "skip: fewer than 2 covers")
+    ab_titles = up.get("ab_titles")
+    if not ab_titles and len(shared) < 2:
+        test_compare = "skip: no upload.ab_titles and fewer than 2 covers"
+    else:
+        test_compare = (f"titles: {' | '.join(ab_titles) if ab_titles else 'none (thumbnails only)'}; thumbnails: "
+                        f"{', '.join(shared) if len(shared) > 1 else 'none: fewer than 2 covers'}")
     values: dict[str, Callable[[], tuple[str | None, str, str | None]]] = {
         "A0": lambda: (staged["video"][0], "publish.json video", None),
         "A1": lambda: (spec["languages"][master]["title"].strip(), "publish.json languages.<master>.title", None),
@@ -379,7 +384,7 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         "B6": lambda: ("screenshot of the Languages table", RULE, None),
         "B7": lambda: ("upload/youtube.json and video.json youtube.video_id", RULE, None),
         "C1": lambda: ("Public or Schedule, as the author says", "author", None),
-        "C2": lambda: (covers_ab, "publish.json covers", None),
+        "C2": lambda: (test_compare, "publish.json upload.ab_titles + covers", None),
         "C3": lambda: (up.get("pinned_comment") or "none", "publish.json upload.pinned_comment", None),
         "C4": lambda: ("record published_url in upload/youtube.json; link it from the previous video", RULE, None),
     }

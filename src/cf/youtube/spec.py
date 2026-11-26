@@ -92,13 +92,24 @@ def upload_problems(spec: dict) -> list[Problem]:
     if not isinstance(up, dict):
         return [Problem("upload", "must be an object")]
     out = [Problem(f"upload.{k}", "unknown key") for k in sorted(up)
-           if k not in (*UPLOAD_STRINGS, *UPLOAD_LISTS, "end_screen")]
+           if k not in (*UPLOAD_STRINGS, *UPLOAD_LISTS, "end_screen", "ab_titles")]
     for k in UPLOAD_STRINGS:
         if k in up and not (isinstance(up[k], str) and up[k].strip()):
             out.append(Problem(f"upload.{k}", "must be a non-empty string"))
     for k in UPLOAD_LISTS:
         if k in up and not (isinstance(up[k], list) and all(isinstance(x, str) and x.strip() for x in up[k])):
             out.append(Problem(f"upload.{k}", "must be a list of non-empty strings"))
+    if "ab_titles" in up:
+        ab = up["ab_titles"]
+        if not (isinstance(ab, list) and 2 <= len(ab) <= 3
+                and all(isinstance(x, str) and x.strip() and len(x) <= 100 and "<" not in x and ">" not in x
+                        for x in ab)):
+            out.append(Problem("upload.ab_titles", "must be a list of 2–3 titles, each 1–100 characters "
+                                                   "without < or >"))
+        else:
+            title = ((spec.get("languages") or {}).get(spec.get("master")) or {}).get("title")
+            if not isinstance(title, str) or ab[0] != title.strip():
+                out.append(Problem("upload.ab_titles", "the first must equal the master language's title"))
     es = up.get("end_screen")
     if es is not None:
         start = es.get("start_s") if isinstance(es, dict) else None

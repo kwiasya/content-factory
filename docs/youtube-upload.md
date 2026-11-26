@@ -97,7 +97,7 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 | Key | Page | Field | Applies | Source | Value |
 |---|---|---|---|---|---|
 | C1 | Visibility | Public or Schedule | all | A | as the author says |
-| C2 | Details | Thumbnail Test & compare | long | P | covers a, b, c |
+| C2 | Details | Test & compare: titles and thumbnails | long | P | one test: titles from `upload.ab_titles` (else none, thumbnails only), thumbnails from the master language's covers a, b, c (else none); skip when neither has 2 |
 | C3 | Comments | Pinned comment | all | P | `upload.pinned_comment`, else none |
 | C4 | Upload log | published_url | all | R | record it; link the Video from the previous video in the series |
 
@@ -135,8 +135,11 @@ Optional; every key optional. Unknown keys are a problem.
 "upload": {"tags": ["duke nukem 3d", "build engine"], "playlists": ["Build engine"], "game": "Duke Nukem 3D",
            "recording_date": "2026-11-20", "location": "Berlin", "related_video": "Duke Nukem 3D lies to you six times",
            "end_screen": {"start_s": 907, "elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]},
-           "cards": [], "pinned_comment": "Which lie got you?"}
+           "cards": [], "pinned_comment": "Which lie got you?",
+           "ab_titles": ["Duke Nukem 3D lies to you six times", "Six lies Duke Nukem 3D tells you"]}
 ```
+
+- `ab_titles`: 2–3 titles for Test & compare (C2), each 1–100 characters without `<` or `>`; the first is the master language's title. Without it the test covers thumbnails only.
 
 - A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
 - A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).

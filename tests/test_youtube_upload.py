@@ -144,8 +144,23 @@ class ResolveTest(Fixture):
                          "from 15:07: Video: previous in the series; Video: Best for viewer; Subscribe")
         self.assertEqual(rows["A31"].value, "none")
         self.assertIn("Private", rows["A33"].value)
-        self.assertEqual(rows["C2"].value, ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
+        self.assertEqual(rows["C2"].value,
+                         "titles: none (thumbnails only); thumbnails: "
+                         + ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
+        self.assertEqual(rows["C2"].source, "publish.json upload.ab_titles + covers")
         self.assertEqual(rows["C3"].value, "Which lie got you?")
+
+    def test_test_and_compare_runs_the_ab_titles_with_the_covers(self):
+        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times", "Six lies in Duke Nukem 3D"]
+        self.assertEqual(self.rows()["C2"].value,
+                         f"titles: {NAME} | Duke lies six times | Six lies in Duke Nukem 3D; thumbnails: "
+                         + ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
+        self.spec["covers"] = ["cover/c-a.jpg"]
+        self.assertEqual(self.rows()["C2"].value,
+                         f"titles: {NAME} | Duke lies six times | Six lies in Duke Nukem 3D; "
+                         "thumbnails: none: fewer than 2 covers")
+        del self.spec["upload"]["ab_titles"]
+        self.assertEqual(self.rows()["C2"].value, "skip: no upload.ab_titles and fewer than 2 covers")
 
     def test_readback_retries_only_what_this_run_set_and_reports_other_drift(self):
         b1 = self.rows()["B1"].value
@@ -319,6 +334,21 @@ class CheckUploadTest(Fixture):
         found = self.problems()
         self.assertTrue(any("upload.tagz" in p for p in found), found)
         self.assertTrue(any("upload.tags" in p and "list" in p for p in found), found)
+
+    def test_ab_titles_shape(self):
+        self.spec["upload"]["ab_titles"] = [NAME, "Duke lies six times"]
+        self.assertEqual(self.problems(), [])
+        self.spec["upload"]["ab_titles"] = [NAME, "b", "c"]
+        self.assertEqual(self.problems(), [])
+        for bad in ([NAME], [NAME, "b", "c", "d"], NAME, [NAME, 3], [NAME, " "], [NAME, "x" * 101],
+                    [NAME, "Duke <lies>"], ["Another title", NAME]):
+            self.spec["upload"]["ab_titles"] = bad
+            found = self.problems()
+            self.assertTrue(any(p.startswith("upload.ab_titles") for p in found), (bad, found))
+        self.spec["upload"]["ab_titles"] = ["Another title", NAME]
+        self.assertTrue(any("master" in p for p in self.problems()), self.problems())
+        del self.spec["upload"]["ab_titles"]
+        self.assertEqual(self.problems(), [])
 
     def test_channel_defaults_not_an_object_is_a_problem_line(self):
         (self.local / "channels" / "how-games-really-work" / "youtube.json").write_text("[1, 2]")
