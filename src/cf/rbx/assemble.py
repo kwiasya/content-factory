@@ -11,9 +11,10 @@ sum of the earlier shots' ``frames``. A frames directory that does not hold
 exactly frames 0 to N - 1 (N = the sum of the shots' frames) is refused.
 
 A narrated episode (``roblox-world``) burns no title (``title`` null) and takes its shot starts from the narration
-clock (``cf.rbx.narration.resolve``). Each shot bubble becomes ``{at, frames, emoji, head}``: ``at`` the episode
-frame, ``head`` its role's head box per bubble frame from the render's ``framing.json`` (next to the frames
-directory), null where the head is off screen. A bubble is refused when ``framing.json`` is missing, disagrees with
+clock (``cf.rbx.narration.resolve``). Each shot bubble becomes ``{at, frames, role, emoji, head}``: ``at`` the episode
+frame, ``frames`` how long it shows (``episode.shown_frames``: a later bubble on the same role replaces it in
+place), ``role`` the cast handle, ``head`` its role's head box per shown frame from the render's ``framing.json``
+(next to the frames directory), null where the head is off screen. A bubble is refused when ``framing.json`` is missing, disagrees with
 the clock, or has the head off screen on every frame of the bubble.
 """
 
@@ -24,7 +25,7 @@ import re
 from pathlib import Path
 
 from cf.rbx import narration
-from cf.rbx.episode import NARRATED_FORMATS, is_long
+from cf.rbx.episode import NARRATED_FORMATS, is_long, shown_frames
 
 FRAME = re.compile(r"^(\d+)\.(?:png|webp)$")
 STILLS = (".png", ".webp")
@@ -78,16 +79,16 @@ def bubble_props(episode: dict, starts: dict[str, int], framing_path: Path) -> l
         if (entry["start"], entry["frames"]) != (start, shot["frames"]):
             raise ValueError(f"{sid}: framing.json has it at frame {entry['start']} for {entry['frames']} frames; "
                              f"the clock at {start} for {shot['frames']}; render it again")
-        for j, bubble in enumerate(shot["bubbles"]):
+        for j, (bubble, shown) in enumerate(zip(shot["bubbles"], shown_frames(shot["bubbles"]))):
             boxes = entry["heads"].get(bubble["role"])
             if boxes is None:
                 raise ValueError(f"{sid} bubbles[{j}]: framing.json has no head for {bubble['role']}")
-            head = boxes[bubble["at_f"]:bubble["at_f"] + bubble["dur_f"]]
+            head = boxes[bubble["at_f"]:bubble["at_f"] + shown]
             if all(box is None for box in head):
                 raise ValueError(f"{sid} bubbles[{j}]: {bubble['role']}'s head is off screen on every frame of the "
                                  f"bubble")
-            bubbles.append({"at": start + bubble["at_f"], "frames": bubble["dur_f"], "emoji": bubble["emoji"],
-                            "head": head})
+            bubbles.append({"at": start + bubble["at_f"], "frames": shown, "role": bubble["role"],
+                            "emoji": bubble["emoji"], "head": head})
     return sorted(bubbles, key=lambda b: b["at"])
 
 

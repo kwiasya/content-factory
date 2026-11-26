@@ -76,7 +76,7 @@ export const bubblePlace = (
   });
 };
 
-export type BubbleInput = { at: number; frames: number; count: number; head: (Head | null)[] };
+export type BubbleInput = { at: number; frames: number; count: number; head: (Head | null)[]; follows?: number };
 
 const hits = (a: BubbleFrame, b: BubbleFrame, gap: number) =>
   a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
@@ -94,20 +94,30 @@ const moveClear = (frame: BubbleFrame, other: BubbleFrame, style: BubbleStyle): 
   return { ...frame, y0: top, y1: top + h };
 };
 
+const pickSide = (
+  chain: (Head | null)[], own: number, count: number, style: BubbleStyle,
+  clashes: (frames: BubbleFrame[]) => number, side?: "left" | "right",
+): BubbleFrame[] => {
+  const preferred = bubblePlace(chain, count, style, side).slice(-own);
+  const other = bubblePlace(chain, count, style, preferred[0].side === "right" ? "left" : "right").slice(-own);
+  return clashes(preferred) > 0 && clashes(other) < clashes(preferred) ? other : preferred;
+};
+
 export const bubblesPlace = (bubbles: BubbleInput[], style: BubbleStyle): BubbleFrame[][] => {
   const order = bubbles.map((_, index) => index).sort((a, b) => bubbles[a].at - bubbles[b].at || a - b);
   const placed: BubbleFrame[][] = [];
+  const chains: (Head | null)[][] = [];
   const done: number[] = [];
   for (const index of order) {
-    const { at, count, head } = bubbles[index];
+    const { at, count, head, follows } = bubbles[index];
     const earlier = (frame: number) => done
       .map((other) => placed[other][at + frame - bubbles[other].at])
       .filter((box): box is BubbleFrame => box !== undefined);
     const clashes = (frames: BubbleFrame[]) =>
       frames.filter((frame, i) => earlier(i).some((other) => hits(frame, other, style.gap_px))).length;
-    const preferred = bubblePlace(head, count, style);
-    const other = bubblePlace(head, count, style, preferred[0].side === "right" ? "left" : "right");
-    const sided = clashes(preferred) > 0 && clashes(other) < clashes(preferred) ? other : preferred;
+    chains[index] = follows === undefined ? head : [...chains[follows], ...head];
+    const sided = pickSide(chains[index], head.length, count, style, clashes,
+      follows === undefined ? undefined : placed[follows][0].side);
     placed[index] = sided.map((frame, i) => earlier(i).reduce(
       (box, prior) => (hits(box, prior, style.gap_px) ? moveClear(box, prior, style) : box), frame,
     ));

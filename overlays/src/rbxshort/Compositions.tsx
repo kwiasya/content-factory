@@ -111,7 +111,7 @@ const RbxShort = ({ format, title: propsTitle, bubbles = [], frames, inserts, au
         </AbsoluteFill>
         {fontsReady && bubbles.map((bubble, index) => (
           frame >= bubble.at && frame < bubble.at + bubble.frames
-            ? <EmojiBubble key={index} bubble={bubble} place={placed[index]} frame={frame} />
+            ? <EmojiBubble key={index} bubble={bubble} {...placed[index]} frame={frame} />
             : null
         ))}
         {fontsReady && title !== null && <FullTitle title={title} />}

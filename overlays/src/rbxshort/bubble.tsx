@@ -7,10 +7,26 @@ import type { Bubble } from "./types";
 const tokens = world.bubble;
 const emojiFamily = world.fonts.emoji.family;
 
-export const placeBubbles = (bubbles: Bubble[]): BubbleFrame[][] =>
-  bubblesPlace(bubbles.map(({ at, frames, emoji, head }) => ({ at, frames, count: emoji.length, head })), tokens);
+const replaced = (bubbles: Bubble[], { role, at }: Bubble) =>
+  bubbles.findIndex((other) => other.role === role && other.at + other.frames === at);
 
-export const EmojiBubble = ({ bubble, place, frame }: { bubble: Bubble; place: BubbleFrame[]; frame: number }) => {
+export const placeBubbles = (bubbles: Bubble[]): { place: BubbleFrame[]; swapIn: boolean; swapOut: boolean }[] => {
+  const follows = bubbles.map((bubble) => replaced(bubbles, bubble));
+  const placed = bubblesPlace(bubbles.map(({ at, frames, emoji, head }, index) => ({
+    at, frames, count: emoji.length, head, ...(follows[index] >= 0 ? { follows: follows[index] } : {}),
+  })), tokens);
+  return placed.map((place, index) => ({
+    place, swapIn: follows[index] >= 0, swapOut: follows.includes(index),
+  }));
+};
+
+export const EmojiBubble = ({ bubble, place, swapIn, swapOut, frame }: {
+  bubble: Bubble;
+  place: BubbleFrame[];
+  swapIn: boolean;
+  swapOut: boolean;
+  frame: number;
+}) => {
   const local = frame - bubble.at;
   const { x0, y0, x1, y1, tip } = place[local];
   const w = x1 - x0;
@@ -19,10 +35,10 @@ export const EmojiBubble = ({ bubble, place, frame }: { bubble: Bubble; place: B
   const baseX = Math.min(Math.max(tip[0], x0 + radius), x1 - radius);
   const half = tokens.tail_px * 0.6;
   const tail = tip[1] > y1 ? `${baseX - half},${y1 - 2} ${baseX + half},${y1 - 2} ${tip[0]},${tip[1]}` : null;
-  const grow = interpolate(local, [0, tokens.pop_f], [0, 1], {
+  const grow = interpolate(local, [0, swapIn ? tokens.out_f : tokens.pop_f], [swapIn ? 0.85 : 0, 1], {
     easing: Easing.out(Easing.back(1.8)), extrapolateRight: "clamp",
   });
-  const shrink = interpolate(local, [bubble.frames - tokens.out_f, bubble.frames], [1, 0], {
+  const shrink = swapOut ? 1 : interpolate(local, [bubble.frames - tokens.out_f, bubble.frames], [1, 0], {
     easing: Easing.in(Easing.quad), extrapolateLeft: "clamp", extrapolateRight: "clamp",
   });
   const scale = Math.min(grow, shrink);

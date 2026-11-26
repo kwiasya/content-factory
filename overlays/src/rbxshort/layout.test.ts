@@ -122,3 +122,22 @@ test("the fixture's two bubbles never overlap: the right-edge head's bubble move
   });
   assert.equal(second[6].y1, first[8].y0 - bubble.gap_px);
 });
+
+test("a bubble that replaces one on its role keeps its side and anchor and grows from there", () => {
+  const right = (f: number): [number, number, number, number] => [760 + 10 * f, 600, 880 + 10 * f, 740];
+  const one = { at: 0, frames: 2, count: 1, head: [right(0), right(1)] };
+  const two = { at: 2, frames: 2, count: 2, head: [right(2), right(3)], follows: 0 };
+  const [first, second] = bubblesPlace([one, two], bubble);
+  assert.equal(first[0].side, "left");
+  assert.deepEqual(second, bubblePlace([...one.head, ...two.head], 2, bubble, "left").slice(2));
+  assert.deepEqual(second[0], { x0: 830 - 252, y0: 434, x1: 830, y1: 574, side: "left", tip: [830, 600] });
+});
+
+test("a replacing bubble that would hit another role's bubble on its side takes the clear side", () => {
+  const other = { at: 0, frames: 4, count: 3, head: Array(4).fill(still(840, 640)) };
+  const one = { at: 1, frames: 1, count: 1, head: [still(300, 700)] };
+  const two = { at: 2, frames: 2, count: 3, head: [still(300, 700), still(300, 700)], follows: 1 };
+  const [, first, second] = bubblesPlace([other, one, two], bubble);
+  assert.equal(first[0].side, "right");
+  assert.deepEqual(second[0], { x0: 130, y0: 534, x1: 494, y1: 674, side: "left", tip: [360, 700] });
+});
