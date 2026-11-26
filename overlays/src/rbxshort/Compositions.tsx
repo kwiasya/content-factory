@@ -6,7 +6,8 @@ import type { CalculateMetadataFunction } from "remotion";
 import style from "../../../formats/roblox-family/style.json";
 import { fontStack, loadFonts, textMeasure } from "./fonts";
 import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "./inserts";
-import { insertBoxes, phoneFit } from "./layout";
+import { EmojiBubble } from "./bubble";
+import { burnedTitle, insertBoxes, phoneFit } from "./layout";
 import type { Box, LayoutKind } from "./layout";
 import { fitTitle } from "./titleFit";
 import type { Insert, RbxShortProps } from "./types";
@@ -80,7 +81,8 @@ const PictureInsert = ({ insert, frames, frame, kind }: {
   }
 };
 
-const RbxShort = ({ title, frames, inserts, audio, localFonts, layout: kind = "letterbox" }: RbxShortProps) => {
+const RbxShort = ({ format, title: propsTitle, bubbles = [], frames, inserts, audio, localFonts, layout: kind = "letterbox" }: RbxShortProps) => {
+  const title = burnedTitle({ format, title: propsTitle });
   const frame = useCurrentFrame();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const [fontHandle] = useState(() => delayRender("Load Roblox family fonts"));
@@ -106,7 +108,12 @@ const RbxShort = ({ title, frames, inserts, audio, localFonts, layout: kind = "l
               : null
           ))}
         </AbsoluteFill>
-        {fontsReady && <FullTitle title={title} />}
+        {fontsReady && bubbles.map((bubble, index) => (
+          frame >= bubble.at && frame < bubble.at + bubble.frames
+            ? <EmojiBubble key={index} bubble={bubble} frame={frame} />
+            : null
+        ))}
+        {fontsReady && title !== null && <FullTitle title={title} />}
         {fontsReady && watermark.text && (
           <span style={{
             position: "absolute", left: watermark.full_center.x, top: watermark.full_center.y, translate: "-50% -50%",
@@ -119,7 +126,7 @@ const RbxShort = ({ title, frames, inserts, audio, localFonts, layout: kind = "l
   }
   return (
     <AbsoluteFill style={{ background: layout.background }}>
-      {fontsReady && <TitleBand title={title} />}
+      {fontsReady && title !== null && <TitleBand title={title} />}
       <AbsoluteFill style={frameBox(layout.picture)}>
         {source && <Img src={staticFile(source)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
         {fontsReady && inserts.map((insert, index) => (

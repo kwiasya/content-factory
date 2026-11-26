@@ -10,8 +10,15 @@ export type Insert = FrameRange & (
   | { type: "time_card"; text: string }
 );
 
+export type Bubble = FrameRange & {
+  emoji: string[];
+  head: ([number, number, number, number] | null)[];
+};
+
 export type RbxShortProps = {
-  title: string;
+  format?: "roblox-family" | "roblox-world";
+  title: string | null;
+  bubbles?: Bubble[];
   layout?: "letterbox" | "full";
   frames: string[];
   fps: 30 | 60;

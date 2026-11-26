@@ -96,3 +96,70 @@ def test_webp_frames_are_accepted_but_not_mixed_with_png(tmp_path):
     (frames / "0003.png").write_bytes(b"png")
     with pytest.raises(ValueError, match="one format"):
         check_frames(frames, 4)
+
+
+
+WORLD = Path(__file__).resolve().parent / "fixtures" / "world"
+
+
+def _box(f):
+    return [100 + f, 600, 220 + f, 740]
+
+
+def _world(tmp_path, seller=None):
+    for name in ("episode.json", "vo-lines-en.json", "words-fish.json"):
+        (tmp_path / name).write_bytes((WORLD / name).read_bytes())
+    doc = json.loads((tmp_path / "episode.json").read_text(encoding="utf-8"))
+    (tmp_path / "render").mkdir()
+    frames = _frames(tmp_path / "render" / "frames", range(141))
+    shots = {"s02": {"start": 35, "frames": 20, "heads": {"customer_a": [_box(f) for f in range(20)],
+                                                         "customer_b": [None] * 8 + [_box(f) for f in range(12)]}},
+             "s04": {"start": 65, "frames": 14, "heads": {"seller": seller or [_box(f) for f in range(14)]}}}
+    framing = tmp_path / "render" / "framing.json"
+    framing.write_text(json.dumps({"schema": "cf-rbx-framing/1", "canvas": [1080, 1920], "shots": shots}),
+                       encoding="utf-8")
+    return doc, frames, framing
+
+
+def test_world_props_have_no_title_and_bubbles_at_episode_frames_with_their_head_boxes(tmp_path):
+    doc, frames, _ = _world(tmp_path)
+    props = assembler_props(doc, tmp_path, frames, None)
+    assert props["format"] == "roblox-world" and props["title"] is None and props["layout"] == "full"
+    assert props["bubbles"] == [
+        {"at": 37, "frames": 12, "emoji": ["❓"], "head": [_box(f) for f in range(2, 14)]},
+        {"at": 41, "frames": 12, "emoji": ["💬", "❓"], "head": [None, None] + [_box(f) for f in range(10)]},
+        {"at": 65, "frames": 12, "emoji": ["💥"], "head": [_box(f) for f in range(12)]},
+    ]
+
+
+def test_world_bubbles_need_framing_json(tmp_path):
+    doc, frames, framing = _world(tmp_path)
+    framing.unlink()
+    with pytest.raises(ValueError, match=r"framing\.json; .* does not exist"):
+        assembler_props(doc, tmp_path, frames, None)
+
+
+def test_a_bubble_whose_head_is_never_on_screen_is_refused(tmp_path):
+    doc, frames, _ = _world(tmp_path, seller=[None] * 12 + [_box(0), _box(1)])
+    with pytest.raises(ValueError, match="s04 bubbles\\[0\\]: seller's head is off screen on every frame"):
+        assembler_props(doc, tmp_path, frames, None)
+
+
+def test_framing_from_another_cut_is_refused(tmp_path):
+    doc, frames, framing = _world(tmp_path)
+    data = json.loads(framing.read_text(encoding="utf-8"))
+    data["shots"]["s04"]["start"] = 64
+    framing.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="s04: framing.json has it at frame 64 for 14 frames; the clock at 65 for 14"):
+        assembler_props(doc, tmp_path, frames, None)
+
+
+def test_old_roblox_family_props_are_unchanged(tmp_path):
+    (tmp_path / "phone").mkdir()
+    (tmp_path / "phone" / "chat.png").write_bytes(b"png")
+    frames = _frames(tmp_path / "frames", range(7))
+    assert assembler_props(EPISODE, tmp_path, frames, None) == {
+        "title": "POV: t 💀", "layout": "letterbox", "frames": str(frames.resolve()), "fps": 30, "audio": None,
+        "inserts": [{"type": "time_card", "at": 1, "frames": 2, "text": "later"},
+                    {"type": "phone_screen", "at": 5, "frames": 2,
+                     "image": str((tmp_path / "phone" / "chat.png").resolve())}]}

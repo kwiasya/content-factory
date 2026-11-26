@@ -34,8 +34,13 @@ export function filePath(directory, input, label) {
 
 export function readInputs(data, directory, insertKinds) {
   if (!isObject(data)) throw new Error("Props must be an object");
-  const { title, fps, frames: framesDir, inserts, audio, layout = "letterbox" } = data;
-  if (!isText(title) || /[\r\n\u2028\u2029]/u.test(title)) throw new Error("title must be non-empty and on one line");
+  const { title, fps, frames: framesDir, inserts, audio, layout = "letterbox", format = "roblox-family", bubbles } = data;
+  if (format !== "roblox-family" && format !== "roblox-world") throw new Error("format must be roblox-family or roblox-world");
+  const world = format === "roblox-world";
+  if (world && title !== null) throw new Error("title must be null: roblox-world burns no title");
+  if (!world && (!isText(title) || /[\r\n\u2028\u2029]/u.test(title))) throw new Error("title must be non-empty and on one line");
+  if (!world && bubbles !== undefined) throw new Error("bubbles are only for roblox-world");
+  if (world && !Array.isArray(bubbles)) throw new Error("bubbles must be an array");
   if (fps !== 30 && fps !== 60) throw new Error("fps must be 30 or 60");
   if (!isText(framesDir)) throw new Error("frames must name the PNG sequence directory");
   if (!Array.isArray(inserts)) throw new Error("inserts must be an array");
@@ -60,8 +65,26 @@ export function readInputs(data, directory, insertKinds) {
     const resolvedImage = image === undefined ? undefined : filePath(directory, image, `${label}.image`);
     return { type, at, frames: length, text, image: resolvedImage };
   });
+  const resolvedBubbles = (bubbles ?? []).map((bubble, index) => {
+    const label = `bubbles[${index}]`;
+    if (!isObject(bubble)) throw new Error(`${label} must be an object`);
+    const { at, frames: length, emoji, head } = bubble;
+    if (!Number.isSafeInteger(at) || at < 0 ||
+        !Number.isSafeInteger(length) || length < 1 || at + length > frames.length) {
+      throw new Error(`${label} must cover at least one frame within 0..${frames.length - 1}`);
+    }
+    if (!Array.isArray(emoji) || !emoji.length || !emoji.every(isText)) throw new Error(`${label}.emoji must list emoji`);
+    const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every(Number.isFinite);
+    if (!Array.isArray(head) || head.length !== length || !head.every((box) => box === null || isBox(box))) {
+      throw new Error(`${label}.head must hold one head box or null per frame`);
+    }
+    if (!head.some(isBox)) throw new Error(`${label} has no head on any frame`);
+    return { at, frames: length, emoji, head };
+  });
   return {
+    format,
     title,
+    bubbles: resolvedBubbles,
     fps,
     layout,
     frames,

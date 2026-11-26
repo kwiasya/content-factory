@@ -44,3 +44,28 @@ test("reads the layout and treats old props without one as letterbox", (t) => {
   assert.equal(readInputs({ ...props, layout: "letterbox" }, dir, []).layout, "letterbox");
   assert.throws(() => readInputs({ ...props, layout: "wide" }, dir, []), /layout must be letterbox or full/);
 });
+
+test("roblox-world props carry no title and bubbles with a head box per frame", (t) => {
+  const dir = fixture(t, ["0.png", "1.png", "2.png"]);
+  const bubble = { at: 1, frames: 2, emoji: ["❓"], head: [null, [10, 20, 30, 40]] };
+  const props = { format: "roblox-world", title: null, frames: "frames", fps: 30, audio: null, inserts: [], layout: "full", bubbles: [bubble] };
+  const inputs = readInputs(props, dir, []);
+  assert.equal(inputs.title, null);
+  assert.equal(inputs.format, "roblox-world");
+  assert.deepEqual(inputs.bubbles, [bubble]);
+  assert.throws(() => readInputs({ ...props, title: "POV" }, dir, []), /roblox-world burns no title/);
+  assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, at: 2 }] }, dir, []), /within 0\.\.2/);
+  assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, head: [null] }] }, dir, []), /one head box or null per frame/);
+  assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, head: [null, null] }] }, dir, []), /no head on any frame/);
+  assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, emoji: [] }] }, dir, []), /emoji/);
+});
+
+test("old roblox-family props read as before and take no bubbles", (t) => {
+  const dir = fixture(t, ["0.png"]);
+  const props = { title: "When Mom finds out 😭", frames: "frames", fps: 30, audio: null, inserts: [] };
+  const inputs = readInputs(props, dir, []);
+  assert.equal(inputs.format, "roblox-family");
+  assert.deepEqual(inputs.bubbles, []);
+  assert.throws(() => readInputs({ ...props, title: null }, dir, []), /title must be non-empty/);
+  assert.throws(() => readInputs({ ...props, bubbles: [] }, dir, []), /bubbles are only for roblox-world/);
+});

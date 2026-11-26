@@ -20,8 +20,8 @@ const entry = "src/index.ts";
 const composition = "RbxShort";
 const config = "--config=remotion.rbxshort.config.ts";
 const usage = `Usage
-  node overlays/rbxshort.mjs render --props FILE --out DIR [--name NAME] [--frames START-END] [--master]
-  node overlays/rbxshort.mjs stills --props FILE --out DIR --frames phone=30,shatter=60
+  node overlays/rbxshort.mjs render --props FILE --out DIR [--name NAME] [--frames START-END] [--master] [--canvas test|final]
+  node overlays/rbxshort.mjs stills --props FILE --out DIR --frames phone=30,shatter=60 [--canvas test|final]
   node overlays/rbxshort.mjs studio --props FILE [--port 3000] [--no-open]
 See overlays/src/rbxshort/README.md for props and examples.`;
 
@@ -74,7 +74,8 @@ function stageProps(inputs, work, studio) {
     : insert);
   const audio = studio && inputs.audio ? stageFile(inputs.audio, publicDir, "audio/mix.wav") : null;
   const propsPath = join(work, "props.json");
-  writeFileSync(propsPath, JSON.stringify({ title: inputs.title, fps: inputs.fps, layout: inputs.layout, frames, inserts, audio, localFonts: true }));
+  const world = inputs.format === "roblox-world" ? { format: inputs.format, bubbles: inputs.bubbles } : {};
+  writeFileSync(propsPath, JSON.stringify({ ...world, title: inputs.title, fps: inputs.fps, layout: inputs.layout, frames, inserts, audio, localFonts: true }));
   return { publicDir, flags: [`--props=${propsPath}`, config] };
 }
 
@@ -82,6 +83,16 @@ function bundleOnce(publicDir, work) {
   const bundle = join(work, "bundle");
   run(remotion, ["bundle", entry, `--public-dir=${publicDir}`, `--out-dir=${bundle}`, config], 600);
   return bundle;
+}
+
+function canvasScale(format, canvas) {
+  if (canvas === undefined) return [];
+  const { canvases } = JSON.parse(readFileSync(join(root, "formats", format, "style.json"), "utf8"));
+  const scale = canvases?.[canvas]?.scale;
+  if (!Number.isFinite(scale)) {
+    throw new Error(`--canvas ${canvas}: formats/${format}/style.json has canvases ${Object.keys(canvases ?? {}).join(", ") || "none"}`);
+  }
+  return [`--scale=${scale}`];
 }
 
 const safeName = (name) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(name);
@@ -148,7 +159,7 @@ function main() {
     allowPositionals: true,
     options: {
       props: { type: "string" }, out: { type: "string" }, name: { type: "string" }, frames: { type: "string" },
-      master: { type: "boolean" }, port: { type: "string" }, "no-open": { type: "boolean" },
+      master: { type: "boolean" }, canvas: { type: "string" }, port: { type: "string" }, "no-open": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -182,6 +193,7 @@ function main() {
   }
 
   if (!values.out) throw new Error("--out is required");
+  const scale = canvasScale(inputs.format, values.canvas);
   const out = resolve(values.out);
   const name = values.name ?? "rbxshort";
   if (!safeName(name)) throw new Error("--name must use letters, digits, dashes and underscores");
@@ -203,7 +215,7 @@ function main() {
       for (const still of stills) {
         run(remotion, [
           "still", bundle, composition, join(work, still.name), ...flags,
-          `--frame=${still.frame}`, "--image-format=png",
+          `--frame=${still.frame}`, "--image-format=png", ...scale,
         ], 180);
       }
       publish(work, out, outputNames);
@@ -219,7 +231,7 @@ function main() {
     mkdirSync(dirname(picture));
     run(remotion, [
       "render", bundle, composition, picture, ...flags, ...codec, "--muted",
-      "--image-format=png", "--concurrency=4", `--frames=${start}-${end}`,
+      "--image-format=png", "--concurrency=4", `--frames=${start}-${end}`, ...scale,
     ], 3600);
 
     const mp4 = join(work, outputNames[0]);
