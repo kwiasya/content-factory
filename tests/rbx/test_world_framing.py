@@ -54,3 +54,15 @@ def test_a_pov_shift_without_a_title_box_only_keeps_the_props_in_the_zone():
     zone = (60, 220, 940, 1490)
     assert pov_shift([IN_TITLE], [[300, 1000, 500, 1200]], zone, None, 24) == (0.0, 0.0)
     assert pov_shift([IN_TITLE], [[300, 1400, 500, 1600]], zone, None, 24) == (0.0, -134.0)
+
+
+@pytest.mark.parametrize("fmt, code", [("roblox-world", 0), ("roblox-family", 1)])
+def test_the_zones_cli_checks_a_render_against_its_episodes_format_style(tmp_path, capsys, fmt, code):
+    from cf.rbx import __main__ as cli
+
+    video = tmp_path / "video"
+    (video / "renders" / "v01").mkdir(parents=True)
+    (video / "episode.json").write_text(json.dumps({"schema": "cf-rbx-episode/3", "format": fmt}), encoding="utf-8")
+    (video / "renders" / "v01" / "framing.json").write_text(json.dumps(_framing([IN_TITLE])), encoding="utf-8")
+    assert cli.main(["zones", str(video), "--render", "v01"]) == code
+    capsys.readouterr()

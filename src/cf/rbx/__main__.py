@@ -274,7 +274,12 @@ def _zones(args) -> int:
               f"--out {render}")
         return 2
     framing = json.loads(path.read_text(encoding="utf-8"))
-    style = zones.load_style(args.style) if args.style else zones.load_style()
+    if args.style:
+        style = zones.load_style(args.style)
+    elif (video / "episode.json").is_file():
+        style = zones.episode_style(episode.load(video / "episode.json"))
+    else:
+        style = zones.load_style()
     failures, exits = zones.classify(framing, style)
     for line in zones.lines(failures) + zones.lines(exits):
         print(line)
