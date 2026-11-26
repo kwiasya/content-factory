@@ -6,7 +6,7 @@ import type { CalculateMetadataFunction } from "remotion";
 import style from "../../../formats/roblox-family/style.json";
 import { fontStack, loadFonts, textMeasure } from "./fonts";
 import { DayNight, PhoneScreen, ShatterCard, TimeCard } from "./inserts";
-import { EmojiBubble } from "./bubble";
+import { EmojiBubble, placeBubbles } from "./bubble";
 import { burnedTitle, insertBoxes, phoneFit } from "./layout";
 import type { Box, LayoutKind } from "./layout";
 import { fitTitle } from "./titleFit";
@@ -83,6 +83,7 @@ const PictureInsert = ({ insert, frames, frame, kind }: {
 
 const RbxShort = ({ format, title: propsTitle, bubbles = [], frames, inserts, audio, localFonts, layout: kind = "letterbox" }: RbxShortProps) => {
   const title = burnedTitle({ format, title: propsTitle });
+  const placed = useMemo(() => placeBubbles(bubbles), [bubbles]);
   const frame = useCurrentFrame();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const [fontHandle] = useState(() => delayRender("Load Roblox family fonts"));
@@ -110,7 +111,7 @@ const RbxShort = ({ format, title: propsTitle, bubbles = [], frames, inserts, au
         </AbsoluteFill>
         {fontsReady && bubbles.map((bubble, index) => (
           frame >= bubble.at && frame < bubble.at + bubble.frames
-            ? <EmojiBubble key={index} bubble={bubble} frame={frame} />
+            ? <EmojiBubble key={index} bubble={bubble} place={placed[index]} frame={frame} />
             : null
         ))}
         {fontsReady && title !== null && <FullTitle title={title} />}

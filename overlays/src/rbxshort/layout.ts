@@ -54,7 +54,9 @@ const clamp = (value: number, low: number, high: number) => Math.min(Math.max(va
 
 const centreX = ([x0, , x1]: Head) => (x0 + x1) / 2;
 
-export const bubblePlace = (head: (Head | null)[], count: number, style: BubbleStyle): BubbleFrame[] => {
+export const bubblePlace = (
+  head: (Head | null)[], count: number, style: BubbleStyle, sideAt?: "left" | "right",
+): BubbleFrame[] => {
   const first = head.find((box) => box !== null);
   if (!first) throw new Error("A bubble has no head on any frame");
   let last = first;
@@ -62,7 +64,7 @@ export const bubblePlace = (head: (Head | null)[], count: number, style: BubbleS
   const { w, h } = bubbleSize(count, style);
   const popX = centreX(first);
   const room = { left: popX - style.box.x0, right: style.box.x1 - popX };
-  const side = room.right >= w || room.right >= room.left ? "right" : "left";
+  const side = sideAt ?? (room.right >= w || room.right >= room.left ? "right" : "left");
   const anchors = held.map((box): [number, number] => [centreX(box), box[1]]);
   return anchors.map((_, i) => {
     const recent = anchors.slice(Math.max(0, i - style.smooth_f + 1), i + 1);
@@ -72,6 +74,46 @@ export const bubblePlace = (head: (Head | null)[], count: number, style: BubbleS
     const top = clamp(y0 - style.tail_px - h, style.box.y0, style.box.y1 - h);
     return { x0, y0: top, x1: x0 + w, y1: top + h, side, tip: [cx, y0] };
   });
+};
+
+export type BubbleInput = { at: number; frames: number; count: number; head: (Head | null)[] };
+
+const hits = (a: BubbleFrame, b: BubbleFrame, gap: number) =>
+  a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap;
+
+const moveClear = (frame: BubbleFrame, other: BubbleFrame, style: BubbleStyle): BubbleFrame => {
+  const h = frame.y1 - frame.y0;
+  const up = other.y0 - style.gap_px - h;
+  const down = other.y1 + style.gap_px;
+  const fitsUp = up >= style.box.y0;
+  const fitsDown = down + h <= style.box.y1;
+  const above = frame.y0 + frame.y1 <= other.y0 + other.y1;
+  const top = (above ? fitsUp || !fitsDown : !fitsDown && fitsUp)
+    ? Math.max(up, style.box.y0)
+    : Math.min(down, style.box.y1 - h);
+  return { ...frame, y0: top, y1: top + h };
+};
+
+export const bubblesPlace = (bubbles: BubbleInput[], style: BubbleStyle): BubbleFrame[][] => {
+  const order = bubbles.map((_, index) => index).sort((a, b) => bubbles[a].at - bubbles[b].at || a - b);
+  const placed: BubbleFrame[][] = [];
+  const done: number[] = [];
+  for (const index of order) {
+    const { at, count, head } = bubbles[index];
+    const earlier = (frame: number) => done
+      .map((other) => placed[other][at + frame - bubbles[other].at])
+      .filter((box): box is BubbleFrame => box !== undefined);
+    const clashes = (frames: BubbleFrame[]) =>
+      frames.filter((frame, i) => earlier(i).some((other) => hits(frame, other, style.gap_px))).length;
+    const preferred = bubblePlace(head, count, style);
+    const other = bubblePlace(head, count, style, preferred[0].side === "right" ? "left" : "right");
+    const sided = clashes(preferred) > 0 && clashes(other) < clashes(preferred) ? other : preferred;
+    placed[index] = sided.map((frame, i) => earlier(i).reduce(
+      (box, prior) => (hits(box, prior, style.gap_px) ? moveClear(box, prior, style) : box), frame,
+    ));
+    done.push(index);
+  }
+  return placed;
 };
 
 export const burnedTitle = ({ format, title }: { format?: string; title: string | null }): string | null =>

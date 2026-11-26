@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bubblePlace, burnedTitle, insertBoxes, phoneFit, phoneFrame, PHONE } from "./layout.ts";
+import type { BubbleFrame } from "./layout.ts";
+import { bubblePlace, bubblesPlace, burnedTitle, insertBoxes, phoneFit, phoneFrame, PHONE } from "./layout.ts";
 
 const style = JSON.parse(readFileSync(new URL("../../../formats/roblox-family/style.json", import.meta.url), "utf8"));
 
@@ -85,4 +86,39 @@ test("roblox-world and a null title burn no title; old roblox-family props keep 
   assert.equal(burnedTitle({ format: "roblox-family", title: "POV: t" }), "POV: t");
   assert.equal(burnedTitle({ format: "roblox-family", title: null }), null);
   assert.equal(burnedTitle({ format: "roblox-world", title: "POV: t" }), null);
+});
+
+const still = (x0: number, y0: number): [number, number, number, number] => [x0, y0, x0 + 120, y0 + 140];
+const apart = (a: BubbleFrame, b: BubbleFrame) =>
+  a.x1 + bubble.gap_px <= b.x0 || b.x1 + bubble.gap_px <= a.x0 || a.y1 + bubble.gap_px <= b.y0 || b.y1 + bubble.gap_px <= a.y0;
+
+test("a later bubble that would hit an earlier one takes its other side when that side is clear", () => {
+  const earlier = { at: 0, frames: 3, count: 1, head: [still(300, 600), still(300, 600), still(300, 600)] };
+  const later = { at: 1, frames: 2, count: 1, head: [still(280, 620), still(280, 620)] };
+  const [a, b] = bubblesPlace([later, earlier], bubble).reverse();
+  assert.deepEqual(a, bubblePlace(earlier.head, 1, bubble));
+  assert.deepEqual(b, Array(2).fill({ x0: 200, y0: 454, x1: 340, y1: 594, side: "left", tip: [340, 620] }));
+});
+
+test("when both sides hit, the later bubble moves away from the earlier one vertically and the earlier stays", () => {
+  const earlier = { at: 0, frames: 2, count: 1, head: [still(300, 600), still(300, 600)] };
+  const later = { at: 0, frames: 2, count: 1, head: [still(400, 620), still(400, 620)] };
+  const [a, b] = bubblesPlace([earlier, later], bubble);
+  assert.deepEqual(a, bubblePlace(earlier.head, 1, bubble));
+  assert.deepEqual(b[0], { x0: 460, y0: 590, x1: 600, y1: 730, side: "right", tip: [460, 620] });
+});
+
+test("the fixture's two bubbles never overlap: the right-edge head's bubble moves up off the moving one", () => {
+  const a = Array.from({ length: 20 }, (_, f) => [260 + 4 * f, 700, 420 + 4 * f, 880] as [number, number, number, number]);
+  const b = Array(20).fill([800, 640, 960, 820]);
+  const [first, second] = bubblesPlace([
+    { at: 2, frames: 14, count: 2, head: [null, ...a.slice(3, 16)] },
+    { at: 4, frames: 12, count: 3, head: b.slice(4, 16) },
+  ], bubble);
+  assert.deepEqual(first, bubblePlace([null, ...a.slice(3, 16)], 2, bubble));
+  second.forEach((frame, i) => {
+    assert.ok(apart(frame, first[i + 2]), `frame ${i + 4}`);
+    assert.ok(frame.y0 >= bubble.box.y0 && frame.y1 <= bubble.box.y1);
+  });
+  assert.equal(second[6].y1, first[8].y0 - bubble.gap_px);
 });

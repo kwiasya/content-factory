@@ -1,14 +1,16 @@
-import { useMemo } from "react";
 import { Easing, interpolate } from "remotion";
 import world from "../../../formats/roblox-world/style.json";
-import { bubblePlace } from "./layout";
+import { bubblesPlace } from "./layout";
+import type { BubbleFrame } from "./layout";
 import type { Bubble } from "./types";
 
 const tokens = world.bubble;
 const emojiFamily = world.fonts.emoji.family;
 
-export const EmojiBubble = ({ bubble, frame }: { bubble: Bubble; frame: number }) => {
-  const place = useMemo(() => bubblePlace(bubble.head, bubble.emoji.length, tokens), [bubble]);
+export const placeBubbles = (bubbles: Bubble[]): BubbleFrame[][] =>
+  bubblesPlace(bubbles.map(({ at, frames, emoji, head }) => ({ at, frames, count: emoji.length, head })), tokens);
+
+export const EmojiBubble = ({ bubble, place, frame }: { bubble: Bubble; place: BubbleFrame[]; frame: number }) => {
   const local = frame - bubble.at;
   const { x0, y0, x1, y1, tip } = place[local];
   const w = x1 - x0;
