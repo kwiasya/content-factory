@@ -8,6 +8,8 @@ which its head is cut at the canvas edge, and optionally ``skip``: the cast memb
 of a pov_hands shot; shots.title_only_heads). ``check`` fails a frame whose face box enters the title box
 (style.json ``layout_full.title_box``) or leaves the face keep-in (``safe_zone.face_keep_in``), apart from exits.
 ``sheet`` draws one mid-frame per shot with the title box, the UI keep-outs (``safe_zone``) and the face boxes.
+Each episode reads its Format's ``style.json`` (``episode_style``); an untitled Format (``episode.UNTITLED_FORMATS``)
+burns no title, so its layouts have no title box and nothing is checked or drawn for one.
 """
 
 from __future__ import annotations
@@ -18,8 +20,12 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from cf.rbx.episode import UNTITLED_FORMATS
+
 SCHEMA = "cf-rbx-framing/1"
-STYLE_PATH = Path(__file__).resolve().parents[3] / "formats" / "roblox-family" / "style.json"
+FORMATS = Path(__file__).resolve().parents[3] / "formats"
+DEFAULT_FORMAT = "roblox-family"
+STYLE_PATH = FORMATS / DEFAULT_FORMAT / "style.json"
 TILE_W = 270
 COLUMNS = 4
 TITLE_COLOR = (255, 214, 0)
@@ -40,6 +46,18 @@ def load_style(path: Path | str = STYLE_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def episode_style(episode: dict) -> dict:
+    """The style.json of the episode's Format (roblox-family for a version 1 file without one); an untitled
+    Format's layouts lose their title box."""
+    fmt = episode.get("format", DEFAULT_FORMAT)
+    style = load_style(FORMATS / fmt / "style.json")
+    if fmt in UNTITLED_FORMATS:
+        for layout in style.values():
+            if isinstance(layout, dict):
+                layout.pop("title_box", None)
+    return style
+
+
 def write_framing(path: Path, canvas, window, shots: dict) -> Path:
     """Write framing.json, keeping the shots of an earlier framing.json at path that this render did not build."""
     path = Path(path)
@@ -58,13 +76,14 @@ def _box(spec: dict) -> tuple[float, float, float, float]:
 
 
 def zones(style: dict, canvas=(1080, 1920)) -> dict:
-    """The title box and the face keep-in as (x0, y0, x1, y1) and the UI keep-outs as a list of them."""
+    """The title box (None without one) and the face keep-in as (x0, y0, x1, y1) and the UI keep-outs as a list of
+    them."""
     width, height = canvas
     safe = style["safe_zone"]
     keep = safe["face_keep_in"]
     rail = safe["right_rail"]
     return {
-        "title": _box(style["layout_full"]["title_box"]),
+        "title": _box(style["layout_full"]["title_box"]) if "title_box" in style["layout_full"] else None,
         "keep_in": (keep["x0"], keep["y0"], keep["x1"], keep["y1"]),
         "keep_out": [(0, 0, width, safe["top"]), (0, height - safe["bottom"], width, height),
                      (0, 0, safe["left"], height), (width - safe["right"], 0, width, height),
@@ -195,7 +214,7 @@ def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
     exit_frames counts it as the head leaving or entering the frame (reason ``exit``); an exit frame still fails for
     entering the title box unless the head is cut on it. Listed frames are not problems."""
     found = zones(style, framing["canvas"])
-    tx0, ty0, tx1, ty1 = found["title"]
+    title = found["title"]
     kx0, ky0, kx1, ky1 = found["keep_in"]
     failures, exits = [], []
     for shot_id, shot in framing["shots"].items():
@@ -211,7 +230,7 @@ def classify(framing: dict, style: dict) -> tuple[list[dict], list[dict]]:
                 reasons = []
                 if handle not in title_only and (x0 < kx0 or y0 < ky0 or x1 > kx1 or y1 > ky1):
                     reasons.append("leaves the face keep-in")
-                if min(x1, tx1) > max(x0, tx0) and min(y1, ty1) > max(y0, ty0):
+                if title and min(x1, title[2]) > max(x0, title[0]) and min(y1, title[3]) > max(y0, title[1]):
                     reasons.append("enters the title box")
                 if reasons:
                     found_reasons[f] = (box, reasons)
@@ -342,7 +361,8 @@ def sheet(framing: dict, style: dict, out: Path, *, mp4: Path | None = None, fra
             picture = Image.alpha_composite(picture.convert("RGBA"), shade).convert("RGB")
             draw = ImageDraw.Draw(picture)
             draw.rectangle(found["keep_in"], outline=KEEP_IN_COLOR, width=LINE_PX)
-            draw.rectangle(found["title"], outline=TITLE_COLOR, width=LINE_PX)
+            if found["title"]:
+                draw.rectangle(found["title"], outline=TITLE_COLOR, width=LINE_PX)
             local = mid - shot["start"]
             for handle, boxes in shot["heads"].items():
                 box = boxes[local] if local < len(boxes) else None

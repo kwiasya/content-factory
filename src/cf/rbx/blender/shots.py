@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 import random
 import subprocess
@@ -251,9 +250,10 @@ def pov_props(shot: dict) -> list:
 
 
 def pov_shift(heads, keep, zone, title, margin: float) -> tuple[float, float] | None:
-    """The least canvas move (right, down) that takes every head box out of the title box and keeps every keep box
-    (a held prop) inside the zone, each by margin, or None when no move does; boxes are [x0, y0, x1, y1]."""
-    big = float(sum(abs(v) for v in (*zone, *title))) * 4
+    """The least canvas move (right, down) that takes every head box out of the title box (None: no title box) and
+    keeps every keep box (a held prop) inside the zone, each by margin, or None when no move does; boxes are
+    [x0, y0, x1, y1]."""
+    big = float(sum(abs(v) for v in (*zone, *(title or ())))) * 4
     if keep:
         lo_x, hi_x = zone[0] + margin - min(b[0] for b in keep), zone[2] - margin - max(b[2] for b in keep)
         lo_y, hi_y = zone[1] + margin - min(b[1] for b in keep), zone[3] - margin - max(b[3] for b in keep)
@@ -262,7 +262,7 @@ def pov_shift(heads, keep, zone, title, margin: float) -> tuple[float, float] | 
     if lo_x > hi_x or lo_y > hi_y:
         return None
     blocked = {(title[0] - b[2] - margin, title[2] - b[0] + margin, title[1] - b[3] - margin, title[3] - b[1] + margin)
-               for b in heads}
+               for b in heads} if title else set()
     xs = sorted({v for v in [0.0, lo_x, hi_x] + [e for r in blocked for e in r[:2]] if lo_x <= v <= hi_x}, key=abs)
     ys = sorted({v for v in [0.0, lo_y, hi_y] + [e for r in blocked for e in r[2:]] if lo_y <= v <= hi_y}, key=abs)
     best = None
@@ -1299,9 +1299,9 @@ def _aim_round(scene, camera, shot: dict, aimed: dict, start: int, zone, aim, mi
 def _aim_pov(scene, camera, shot: dict, heads: dict, keep: dict, start: int, aspect: str, zone,
              min_lens: float) -> dict:
     result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False, "held": 0}
-    style = json.loads(Path(look.STYLE_PATH).read_text(encoding="utf-8"))
-    spec = style[preset(aspect)["frame_window"]]["title_box"]
-    title = (spec["x"], spec["y"], spec["x"] + spec["w"], spec["y"] + spec["h"])
+    style = look.load_style()
+    spec = style[preset(aspect)["frame_window"]].get("title_box")
+    title = None if spec is None else (spec["x"], spec["y"], spec["x"] + spec["w"], spec["y"] + spec["h"])
     frames = shot["frames"]
     shaking = jolt_frames(shot, scene.render.fps)
     size = max(scene.render.resolution_x, scene.render.resolution_y) * scene.render.resolution_percentage / 100
@@ -1380,7 +1380,7 @@ def aim_shot(scene, camera, shot: dict, heads: dict, start: int, aspect: str, *,
     runs = [({}, {})]
     found, base, keyed = _aim_round(scene, camera, shot, aimed, start, zone, aim, min_lens, face, {}, {},
                                     list(home), False)
-    style = json.loads(Path(look.STYLE_PATH).read_text(encoding="utf-8"))
+    style = look.load_style()
     zooms = impulse_zoom(shot, scene.render.fps) if face else {}
     counts = []
 

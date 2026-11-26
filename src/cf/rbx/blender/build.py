@@ -7,9 +7,10 @@ From the repository root, with the series assets built::
         [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
 
 Each shot is built in a fresh file: its room from its set (``cf.rbx.blender.sets``:
-``house`` or ``family_home``), its cast from ``cast/cast.blend``, their clips from
+``house``, ``family_home`` or ``town``), its cast from ``cast/cast.blend``, their clips from
 ``actions/actions.blend`` and ``library.json``, faces from ``faces/manifest.json``,
-props from ``props/manifest.json``. The episode must validate.
+props from ``props/manifest.json``. The episode must validate. Its Format's ``style.json`` gives the frame window,
+face aim and title box (``zones.episode_style``: an untitled Format has no title box to keep heads out of).
 Roots follow ``mark``/``pos`` and ``path``; clips play in NLA strips with animated
 time (``from``, ``speed``, loop wrap or hold; a locomotion clip without ``speed`` matches
 its path, ``cf.rbx.timing``) and cross-fade on a switch, a one-shot settling into its idle;
@@ -18,8 +19,9 @@ the clips; ``look_at`` turns the head; face decals switch on their frames, calm 
 object turns every frame (``plan.spin_keys``); a vehicle prop drives its path nose first
 (``drive_vehicle``); ``cables`` bake once per shot (``key_cables``); props are
 staged with ``props.stage_prop`` at their library grip (held props scale with the
-holder); the camera is the room's manifest camera unless the shot names a subject, a
-door or a ``camera_override``; a ``wide`` with a cast moves in to frame it
+holder; a prop worn on the ``eyes`` rides the Head bone at eye level, ``eye_spot``); the camera is the room's manifest camera unless the shot names a subject, a
+door or a ``camera_override`` (``window_out`` is always the manifest camera, with the window pane it looks
+through hidden, ``hide_window_pane``); a ``wide`` with a cast moves in to frame it
 (``shots.frame_wide``), and a subject camera sees past the room's walls and
 furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
 so the numbering has no gaps. Frames render with the episode's look preset (``look.picture_key``: vertical_full for
@@ -61,20 +63,23 @@ from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, head_parts, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, frame_list, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import (apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share, frame_window,
-                                 picture_key, preset)
-from cf.rbx.blender.props import hide_unlisted, prop_anchor, room_anchors, spot_offset, stage_prop
+from cf.rbx.blender.look import (WINDOW_MATERIAL, apply_look, cast_only_fill, face_fill, face_fill_props,
+                                 face_fill_share, frame_window, picture_key, preset, use_style)
+from cf.rbx.blender.props import (HAND_BONES, HIPS_BONE, hide_unlisted, hold_keys, prop_anchor, prop_states, room_anchors,
+                                  spot_offset, stage_prop)
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
-from cf.rbx.blender.shots import (aim_shot, body_meshes, cast_points, contact_sheet, exit_points, frame_wide,
-                                  framed_cast, head_boxes_cut, jolt_frames, lens_floor, make_camera, plan_camera,
-                                  pov_framing, pov_props, rig_heads, title_only_heads, unchecked_heads)
+from cf.rbx.blender.shots import (HALF_SENSOR_MM, HEAD_SAMPLE_STEP, MIN_LENS_MM, POV_BACK_MAX_M,
+                                  POV_BACK_STEP_M, POV_MARGIN, POV_NEAR_M, aim_shot, body_meshes, cast_points,
+                                  contact_sheet, exit_points, frame_wide, framed_cast, head_boxes_cut, jolt_frames,
+                                  lens_floor, make_camera, plan_camera, pov_framing, pov_props, rig_heads,
+                                  title_only_heads, unchecked_heads, window_aspect)
 from cf.rbx.episode import (ROLE_SCALE, episode_path as episode_file, full_short, is_long, load, screen_image,
                             validate)
 from cf.rbx import zones
 from cf.rbx.zones import write_framing
-from cf.rbx.cast import HEAD_BONE
+from cf.rbx.cast import FACE_CENTER_Z, FACE_SPAN, HEAD_BONE
 from cf.rbx.props import NOSE_HEADING, PropSpec, Vehicle, load_props
 from cf.rbx.timing import SET_MANIFESTS, derive_speeds
 
@@ -88,6 +93,7 @@ SET_PROP_COPIES = {
     "family_home.lil.Lime RC truck": "rc_truck",
 }
 BODY_SPOTS = {"back_pocket": POCKET, "front_pocket": (POCKET[0], 0.16, POCKET[2]), "belt": (0.0, 0.18, 0.9)}
+EYES_V = 0.595
 
 
 def load_faces(path: Path = FACES_MANIFEST) -> dict[str, Path]:
@@ -308,6 +314,101 @@ def key_cables(scene, shot: dict, objects: dict, start: int) -> list[str]:
     return lines
 
 
+def eye_spot(character: Character, rig, height_m: float):
+    """Where a prop height_m tall worn on the eyes sits, as (offset, XYZ rotation in radians) in the Head bone's
+    space on the rest pose: its bottom centre height_m / 2 below the eye line of the face decal (EYES_V up it) on
+    the front of the head, its axes those of the wearer's root, so a model facing +Y looks where the face does."""
+    lo, hi = (Vector(tuple(f(v.co[i] for v in bpy.data.objects[character.head].data.vertices) for i in range(3)))
+              for f in (min, max))
+    eyes = lo.z + FACE_CENTER_Z * (hi.z - lo.z) + (EYES_V - 0.5) * FACE_SPAN * (hi.x - lo.x)
+    rest = rig.data.bones[HEAD_BONE].matrix_local
+    offset = rest.inverted() @ Vector(((lo.x + hi.x) / 2, hi.y, eyes - height_m / 2))
+    return tuple(offset), tuple(rest.to_3x3().normalized().inverted().to_euler("XYZ"))
+
+
+def mount_on_eyes(obj, prop: dict, rigs: dict, turns: dict, start: int) -> None:
+    """Move a staged prop's worn states on the eyes from the Hips bone to the Head bone, turned by turns[handle]
+    (eye_spot). A prop worn on the eyes and elsewhere on the body by the same cast member cannot be built."""
+    states = prop_states(prop)
+    eyes = [state for state in states if state.get("spot") == "eyes"]
+    for handle in {state["worn_by"] for state in eyes}:
+        if any(state.get("worn_by") == handle and state["spot"] != "eyes" for state in states):
+            raise ValueError(f"{prop['id']}: worn by {handle} on the eyes and on another body spot")
+        rig = rigs[handle]
+        next(c for c in obj.constraints if c.type == "CHILD_OF" and c.target == rig
+             and c.subtarget == HIPS_BONE).subtarget = HEAD_BONE
+    for state in eyes:
+        obj.rotation_mode = "XYZ"
+        obj.rotation_euler = turns[state["worn_by"]]
+        obj.keyframe_insert("rotation_euler", frame=bf(start + state["at"]))
+    if eyes:
+        hold_keys(obj)
+
+
+def hide_window_pane(room: dict, location) -> None:
+    """Hide the room's window pane (a mesh with a window_exterior material) nearest the camera location, the
+    backdrop a window_out camera looks in through; print a WARN window_out line when the room has none."""
+    panes = [obj for obj in bpy.data.collections[room["collection"]].all_objects if obj.type == "MESH"
+             and any(slot.material and WINDOW_MATERIAL in slot.material.name for slot in obj.material_slots)]
+    if not panes:
+        print(f"WARN window_out {room['collection']}: no window pane to hide")
+        return
+    bpy.context.view_layer.update()
+
+    def gap(obj):
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        return (sum(corners, Vector()) / len(corners) - Vector(location)).length
+
+    min(panes, key=gap).hide_render = True
+
+
+def level_pov(scene, plan: dict, rig, props, start: int, frames: int, name: str = "") -> dict:
+    """Frame a ``pov_level`` pov_hands shot: ``{location, rotation, lens}`` with the look level along the planned
+    eye's heading at its height. The camera steps back from the eye by POV_BACK_STEP_M, up to POV_BACK_MAX_M, to
+    the first place where both hands and the visible props (their bounding-box centres), sampled over the shot,
+    fit inside POV_MARGIN of the frame at a lens no wider than MIN_LENS_MM, so the hands sit low in the frame with
+    the room in front of them; when none does, it keeps the last place at MIN_LENS_MM and prints a WARN pov_level
+    line. The lens is never longer than the plan's."""
+    eye, target = Vector(plan["location"]), Vector(plan["target"])
+    ahead = Vector((target.x - eye.x, target.y - eye.y, 0.0)).normalized()
+    turn = ahead.to_track_quat("-Z", "Y")
+    back = turn.inverted()
+    points = []
+    for f in sorted({*range(0, frames, HEAD_SAMPLE_STEP), frames - 1}):
+        scene.frame_set(bf(start + f))
+        points += [rig.matrix_world @ rig.pose.bones[bone].head for bone in HAND_BONES.values()]
+        for obj in props:
+            if obj.hide_render:
+                continue
+            corners = [part.matrix_world @ Vector(c) for part in obj.children_recursive if part.type == "MESH"
+                       for c in part.bound_box]
+            if corners:
+                points.append(sum(corners, Vector()) / len(corners))
+    half_h = HALF_SENSOR_MM
+    half_w = half_h * window_aspect(scene)
+
+    def fit(location):
+        spread_x = spread_y = 1e-6
+        for point in points:
+            seen = back @ (point - location)
+            if seen.z > -POV_NEAR_M:
+                return None
+            spread_x, spread_y = max(spread_x, abs(seen.x / seen.z)), max(spread_y, abs(seen.y / seen.z))
+        return min(POV_MARGIN * half_w / spread_x, POV_MARGIN * half_h / spread_y)
+
+    steps = round(POV_BACK_MAX_M / POV_BACK_STEP_M)
+    for step in range(steps + 1):
+        location = eye - ahead * (step * POV_BACK_STEP_M)
+        lens = fit(location)
+        if lens is not None and lens >= MIN_LENS_MM:
+            break
+    else:
+        lens = MIN_LENS_MM
+        print(f"WARN pov_level {name}: the hands and props do not fit a level look {POV_BACK_MAX_M:g} m back "
+              f"at {MIN_LENS_MM:g} mm", flush=True)
+    return {"location": tuple(location), "rotation": tuple(turn.to_euler()), "lens": min(plan["lens"], lens)}
+
+
 def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: dict, characters: dict,
                 objects: dict, light: str, aspect: str = "vertical"):
     """The shot's camera. A wide without a subject frames its cast from the room's wide
@@ -321,7 +422,7 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
     preset with a frame window every camera is then shifted so the shot's heads, with their hair and
     accessories, stay in the face zone (shots.aim_shot), and aimed again when the placement fails the zones check;
-    pov_hands shifts the least that takes every head out of the title box with its held props (shots.pov_props) in
+    pov_hands with ``pov_level`` keeps a level look (level_pov); pov_hands shifts the least that takes every head out of the title box with its held props (shots.pov_props) in
     the zone, printing a ``WARN pov aim`` line with the numbers when it cannot; a camera the rig planned may widen its lens to fit down to
     ×0.60, an authored camera_override down to ×0.75 for a face shot and ×0.80 otherwise (shots.lens_floor), pov_hands
     not at all."""
@@ -332,9 +433,16 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     pov = shot["camera"] == "pov_hands" and "subject" in shot and "camera_override" not in shot
     min_lens = lens_floor(shot)
     doorway = "door" in shot and shot["door"] in room.get("doorways", {})
-    if "camera_override" not in shot and "subject" not in shot and ("door" not in shot or doorway):
-        preset = room["doorways"][shot["door"]] if doorway else shot["camera"]
+    window = shot["camera"] == "window_out"
+    if "camera_override" not in shot and (window or "subject" not in shot and ("door" not in shot or doorway)):
+        preset = "window_out" if window else room["doorways"][shot["door"]] if doorway else shot["camera"]
+        if window and preset not in room["cameras"]:
+            print(f"WARN window_out {shot['id']}: the {shot['set']} {shot['room']} room manifest has no "
+                  "cameras.window_out (rebuild the set), so the shot uses its wide camera")
+            preset = "wide"
         placement = plan.room_camera(room["cameras"][preset], tuple(window_size))
+        if preset == "window_out":
+            hide_window_pane(room, placement["location"])
         if shot["camera"] == "wide" and rigs:
             width, height = window_size
             fitted = [obj for prop_id, obj in objects.items() if prop_id in plan.wide_props(shot)]
@@ -347,8 +455,12 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
                                            "rot": [math.degrees(a) for a in aim], "lens": placement["lens"]})
     if pov:
         eye = plan_camera(shot, heads=sampled["heads"], facings=sampled["facings"], hands=sampled["hands"])
-        framing = pov_framing(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"], solid,
-                              name=shot["id"])
+        if shot.get("pov_level"):
+            framing = level_pov(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"],
+                                name=shot["id"])
+        else:
+            framing = pov_framing(scene, eye, rigs[shot["subject"]], list(objects.values()), start, shot["frames"],
+                                  solid, name=shot["id"])
         shot = dict(shot, camera_override={"pos": list(framing["location"]),
                                            "rot": [math.degrees(a) for a in framing["rotation"]],
                                            "lens": framing["lens"]})
@@ -440,16 +552,21 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
         carriers[prop_id] = (obj, spec.carry if spec and spec.carry else (0.0, 0.0, obj["cf_height_m"]))
     spots = {(state["worn_by"], state["spot"]): spot_offset(bpy.data.objects[characters[state["worn_by"]].root],
                                                             rigs[state["worn_by"]], BODY_SPOTS[state["spot"]])
-             for prop in shot.get("props", ()) for state in prop.get("states", [prop]) if "worn_by" in state}
+             for prop in shot.get("props", ()) for state in prop.get("states", [prop])
+             if "worn_by" in state and state["spot"] != "eyes"}
     clock = Clock(episode)
     for prop in shot.get("props", ()):
         spec = props.get(prop["id"])
         grips = {hand: (grip.offset, tuple(math.radians(a) for a in grip.rotation_deg))
                  for hand, grip in spec.grip.items()} if spec else None
         vehicle = spec.vehicle if spec else None
-        stage_prop(objects[prop["id"]], prop, marks, slots, rigs, start=start, hand_grips=grips,
-                   carriers=carriers, spots=spots, frames=shot["frames"],
-                   nose_deg=NOSE_HEADING[vehicle.nose] if vehicle else 0.0)
+        obj = objects[prop["id"]]
+        eyes = {state["worn_by"]: eye_spot(characters[state["worn_by"]], rigs[state["worn_by"]], obj["cf_height_m"])
+                for state in prop.get("states", [prop]) if state.get("spot") == "eyes"}
+        stage_prop(obj, prop, marks, slots, rigs, start=start, hand_grips=grips, carriers=carriers,
+                   spots={**spots, **{(handle, "eyes"): offset for handle, (offset, _) in eyes.items()}},
+                   frames=shot["frames"], nose_deg=NOSE_HEADING[vehicle.nose] if vehicle else 0.0)
+        mount_on_eyes(obj, prop, rigs, {handle: turn for handle, (_, turn) in eyes.items()}, start)
         if prop.get("vehicle") and "path" in prop:
             if vehicle is None:
                 print(f"WARN vehicle {shot['id']}: {prop['id']} has no vehicle entry in extras.json, "
@@ -477,6 +594,8 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     if problems:
         raise ValueError("the episode does not validate:\n" + "\n".join(problems))
     clock = Clock(episode)
+    style = zones.episode_style(episode)
+    use_style(style)
     library = load_library()
     faces = load_faces()
     props = load_props()
@@ -505,7 +624,7 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
                                ("title_only", title_only_heads(shot, list(boxes)))):
                 if found:
                     framing[shot_id][key] = found
-            for line in zones.shot_lines(shot_id, framing[shot_id], zones.load_style(),
+            for line in zones.shot_lines(shot_id, framing[shot_id], style,
                                          preset(picture_key(episode))["resolution"]):
                 print(f"WARN zones {line}")
         if save_blend:

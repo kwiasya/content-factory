@@ -24,6 +24,21 @@ def load_preset(path: Path | str = LOOK_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+_style: dict | None = None
+
+
+def use_style(style: dict | None) -> None:
+    """Read the frame window, face aim and title box from style (an episode's Format style,
+    zones.episode_style) from now on; None goes back to STYLE_PATH."""
+    global _style
+    _style = style
+
+
+def load_style() -> dict:
+    """The style tokens in use: the one use_style set, else STYLE_PATH."""
+    return _style if _style is not None else json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+
+
 PICTURE_SIZE = {aspect: tuple(spec["resolution"]) for aspect, spec in load_preset()["presets"].items()}
 
 
@@ -44,7 +59,7 @@ def frame_window(key: str, picture: dict | None = None) -> tuple[int, int, int, 
     picture = preset(key) if picture is None else picture
     if "frame_window" not in picture:
         return (0, 0, *picture["resolution"])
-    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+    style = load_style()
     try:
         box = style[picture["frame_window"]]["frame_window"]
     except KeyError:
@@ -63,7 +78,7 @@ def face_aim_y(key: str, picture: dict | None = None) -> float | None:
     picture = preset(key) if picture is None else picture
     if "frame_window" not in picture:
         return None
-    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
+    style = load_style()
     aim = style.get(picture["frame_window"], {}).get("face_aim_y")
     if aim is None:
         raise ValueError(f"{STYLE_PATH}: no {picture['frame_window']}.face_aim_y for look preset {key!r}")
@@ -72,13 +87,15 @@ def face_aim_y(key: str, picture: dict | None = None) -> float | None:
 
 def face_zone(key: str, picture: dict | None = None) -> tuple[float, float, float, float] | None:
     """The canvas box (x0, y0, x1, y1) every head stays in for a preset that frames a window: the face keep-in
-    (style.json safe_zone.face_keep_in) below the bottom of its layout's title_box. None without frame_window."""
+    (style.json safe_zone.face_keep_in) below the bottom of its layout's title_box, the whole keep-in for a layout
+    without one. None without frame_window."""
     picture = preset(key) if picture is None else picture
     if "frame_window" not in picture:
         return None
-    style = json.loads(Path(STYLE_PATH).read_text(encoding="utf-8"))
-    keep, title = style["safe_zone"]["face_keep_in"], style[picture["frame_window"]]["title_box"]
-    return keep["x0"], max(keep["y0"], title["y"] + title["h"]), keep["x1"], keep["y1"]
+    style = load_style()
+    keep, title = style["safe_zone"]["face_keep_in"], style[picture["frame_window"]].get("title_box")
+    top = keep["y0"] if title is None else max(keep["y0"], title["y"] + title["h"])
+    return keep["x0"], top, keep["x1"], keep["y1"]
 
 
 def camera_sensor_shift(key: str, picture: dict | None = None) -> tuple[str, float, float, float]:
