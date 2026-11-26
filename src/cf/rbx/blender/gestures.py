@@ -146,6 +146,26 @@ def _swing(frame, right, look, lean):
                  right=(0.38, -0.05, 0.5), left=(-0.38, -0.05, 0.5), Head=(3, 0, 14 * look), Spine2=(0, 3 * lean, 0))
 
 
+def _turning(frame, yaw, step=None, look=0.0):
+    legs = {**_leg(step, -24, 46, foot=8)} if step else {}
+    return _beat(frame, Hips=(0, 0, yaw), Head=(0, 0, look), **legs)
+
+
+SOB_FISTS = dict(right=(0.3, 0.05, 0.95), left=(-0.3, 0.05, 0.935))
+
+
+def _sob(frame, heave):
+    return _beat(frame, **SOB_FISTS, Head=(4 + 9 * heave, 0, 3 - 7 * heave), Spine2=(3 + 7 * heave, 0, 0),
+                 RightShoulder=(0, 11 * heave, 0), LeftShoulder=(0, -11 * heave, 0))
+
+
+def _typing(frame, right_up, look):
+    lift = 0.045
+    return _beat(frame, right=(0.14, 0.32, 0.7 + lift * right_up), left=(-0.14, 0.32, 0.7 + lift * (1 - right_up)),
+                 Spine=(8, 0, 0), Head=(2, 0, 6 * look),
+                 RightHand=(-20 * right_up, 0, 0), LeftHand=(-20 * (1 - right_up), 0, 0))
+
+
 def _plant(frame, up, knee):
     return _beat(frame, hips=(1.25, up), **SPLAT, **_leg("Right", 0, knee, foot=-40), **_leg("Left", 0, knee, foot=-40))
 
@@ -342,6 +362,25 @@ GESTURES = {
                           ("sit", "sofa", "fidget"), (_marker("seat", 0, "Hips"),), True,
                           "Seated on the sit_idle base (same root): the hands rest on the seat beside the hips, "
                           "the lower legs swing in turn and the head looks left and right (32 f).", base="sit_idle"),
+    "turn_around": Gesture((
+        _turning(0, 0), _turning(2, 12, look=18), _turning(4, 60, "Right", 30), _turning(6, 115, "Left", 25),
+        _turning(8, 165, "Right", 10), _turning(10, 186), _turning(13, 180),
+    ), ("turn", "standing", "reaction"), (_marker("turned", 10, "Hips"),),
+        notes="A quick 180 degree turn in place on two steps, the head leading, that settles on the idle stance "
+              "facing the root's back and holds it (settle false: the root never turns, so a settle into idle "
+              "would turn the body back). turned is the first frame facing back; for a longer hold, give the next "
+              "shot's entry facing + 180.", settle=False),
+    "cry_seated": Gesture((_sob(0, 0), _sob(5, 1), _sob(10, 0), _sob(15, 1)),
+                          ("sit", "drive", "cry"), (_marker("seat", 0, "Hips"), _marker("sob", 5)), True,
+                          "Seated on the drive_seated base (same root and seat): the fists come up beside the face "
+                          "below the eye line and the shoulders heave twice a loop (20 f). Pair with the cry or sob "
+                          "decal; cut or chain from drive_seated.", base="drive_seated"),
+    "type_seated": Gesture((_typing(0, 1, 0), _typing(4, 0, 0.5), _typing(8, 1, 1), _typing(12, 0, 0.5)),
+                           ("sit", "chair", "type"), (_marker("seat", 0, "Hips"), _marker("key", 4, "RightHand")),
+                           True,
+                           "Seated on the sit_idle base (same root as sit_enter and sit_chair_idle): leaning in, both "
+                           "hands type on a keyboard 0.32 m in front at 0.7 m above the root, a hand tapping every "
+                           "4 f while the head scans the screen (16 f).", base="sit_idle"),
 }
 
 PREVIEW_SIZE = (400, 560)
