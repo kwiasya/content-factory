@@ -341,7 +341,8 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         "A32": lambda: ("wait for the checks, screenshot, record copyright and ad results; stop on a claim",
                         RULE, None),
         "A33": lambda: ("Private → Save (never Public or Schedule in phases A and B)", RULE, None),
-        "B1": lambda: ("every A field on Video details; fix it or report it", RULE, None),
+        "B1": lambda: (("read back every A field on Video details; retry only a field this run set that Studio did not "
+                        "save, report any other drift and leave it"), RULE, None),
         "B2": lambda: (lang_texts, "publish.json languages + channel defaults links_block", None),
         "B3": lambda: (subs, "publish.json srt", None),
         "B4": lambda: (dubs, "publish.json dubs", None),

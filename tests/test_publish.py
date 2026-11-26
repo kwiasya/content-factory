@@ -23,7 +23,7 @@ class PublishTest(unittest.TestCase):
                        "hashtags": ["#beachday", "#Shorts"], "location_tag": "Praia"}
         self._write_script()
         real_trash = pub._to_trash
-        trashed = lambda p: real_trash(p, self.trash)  # noqa: E731
+        trashed = lambda p: real_trash(p, self.trash)
         self.patches = [mock.patch.object(pub, "_orientation", return_value="вертикаль"),
                         mock.patch.object(pub, "_duration_s", return_value=9.0),
                         mock.patch.object(pub, "_to_trash", side_effect=trashed)]

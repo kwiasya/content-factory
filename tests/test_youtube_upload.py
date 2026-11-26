@@ -142,6 +142,12 @@ class ResolveTest(Fixture):
         self.assertEqual(rows["C2"].value, ", ".join(f"{NAME} — обложка {k}.jpg" for k in "abc"))
         self.assertEqual(rows["C3"].value, "Which lie got you?")
 
+    def test_readback_retries_only_what_this_run_set_and_reports_other_drift(self):
+        b1 = self.rows()["B1"].value
+        self.assertNotRegex(b1, r"(?i)\bfix\b")
+        self.assertIn("retry only a field this run set that Studio did not save", b1)
+        self.assertIn("report any other drift and leave it", b1)
+
     def test_upload_block_wins_over_defaults(self):
         self.spec["upload"].update(playlists=["Build engine"], game="Duke Nukem 3D: Atomic Edition")
         rows = self.rows()
