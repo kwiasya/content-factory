@@ -5,18 +5,21 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import subprocess
 import tempfile
 import wave
 from bisect import bisect_left
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 from cf import render_check as rc
 from cf.library import refs
 from cf.library.errors import RefError
+from cf.rbx import narration
 from cf.rbx.episode import SOUND_KINDS, format_style
 
 SCHEMA = "cf-rbx-sound/2"
@@ -171,11 +174,29 @@ def _sound_tokens(episode: dict) -> dict:
     return {"allow_loop": True, "trim_peak_overshoot": False, **tokens}
 
 
-def draft(episode: dict, library) -> dict:
+def _slot_cues(clock, episode: dict, library, cues: list[dict], unplaced: list[dict]) -> None:
+    fps = episode["fps"]
+    for sid, slot in clock.slots.items():
+        shot, at = narration.in_shot(clock, slot["start_f"])
+        asset = _resolve_ref(library, slot["ref"])
+        if asset is None:
+            unplaced.append({"shot": shot, "at": at, "kind": slot["kind"], "hint": slot["ref"], "slot": sid})
+            continue
+        one = _one_shot(slot["kind"], asset)
+        room = round((slot["end_f"] - slot["start_f"]) / fps, 3)
+        if one["dur"] > room:
+            one = {**one, "dur": room, "fade_out": TAIL_FADE_S}
+        cues.append({"ref": slot["ref"], "kind": slot["kind"], "slot": sid, "abs": slot["start_f"], "shot": shot,
+                     "at": at, **one})
+
+
+def draft(episode: dict, library, clock=None) -> dict:
     """The cue sheet for ``episode``: one cue per ``@sfx/...`` ref of its sound hints, at its frame in its shot; a
     ``bed`` hint starts a bed span that runs to the next one, and the run that reaches it is anchored there with
     ``until``. A hint without a ref the Library resolves goes to ``unplaced``. Long-format drafts preserve
-    reaction roles and seed each role's editable palette with its distinct resolved refs."""
+    reaction roles and seed each role's editable palette with its distinct resolved refs. With the narration
+    ``clock`` of a narrated episode, each meme slot gets a slot cue (``slot``, its id) at the slot's frame, cut to
+    the slot's ``dur_f``."""
     fps = episode["fps"]
     cues: list[dict] = []
     use_palettes = "palette_repeat_s" in _sound_tokens(episode)
@@ -210,6 +231,8 @@ def draft(episode: dict, library) -> dict:
                 if "end" in c:
                     c["until"] = _anchor(c.pop("end"), episode)
                 cues.append(c)
+    if clock is not None:
+        _slot_cues(clock, episode, library, cues, unplaced)
     cues.sort(key=lambda c: (c["abs"], c["kind"] != "bed"))
     return {"schema": SCHEMA, "fps": fps, "cues": [{k: v for k, v in c.items() if k != "abs"} for c in cues],
             "unplaced": unplaced, **({"palettes": palettes} if use_palettes else {})}
@@ -641,6 +664,30 @@ def _cue_problem(c: dict, lengths: dict, starts: dict, fps: int, library, loop: 
     return None
 
 
+def voice_overlaps(sheet: dict, episode: dict, clock, library) -> list[str]:
+    """One line per cue of a checked ``sheet`` that plays over a narration word of ``clock``, the word widened by
+    the Format's ``narration.word_guard_f`` on each side; a bed, and an ``sfx`` marked ``under_voice``, may."""
+    guard = format_style(episode["format"])["narration"]["word_guard_f"]
+    fps = episode["fps"]
+    words = [(lid, w, a, b) for lid, line in clock.lines.items() for w, a, b in line["words"]]
+    cues = upgrade(sheet, episode)["cues"]
+    starts = _starts(episode)
+    out = []
+    for k, c in enumerate(cues):
+        if c["kind"] == "bed" or (c["kind"] == "sfx" and c.get("under_voice") is True):
+            continue
+        full = _full(c, library.resolve(c["ref"]), starts, fps)
+        lo = _abs(c, starts)
+        hi = lo + math.ceil(round(full["dur"] * fps, 6))
+        hit = next(((lid, w, a, b) for lid, w, a, b in words if lo < b + guard and hi > a - guard), None)
+        if hit:
+            lid, w, a, b = hit
+            out.append(f"cues[{k}] {c['ref']} {c['shot']}+{c['at']}: plays over the word {w!r} of line {lid} "
+                       f"(frames {a}-{b}, guard {guard} frames); move it into a gap between lines, or mark an sfx "
+                       f"under_voice")
+    return out
+
+
 def placed(sheet: dict, episode: dict, library=None) -> list[dict]:
     """The cues of a checked ``sheet`` at absolute episode frames, in time order (the bed first on a frame), with
     ``dur`` worked out from ``until`` against ``episode``; with ``library``, every optional field filled."""
@@ -796,6 +843,105 @@ def duck_envelope(starts: list[int], total: int, depth_db: float, hold_s: float,
     return 10 ** (-down[:total] / 20)
 
 
+def span_envelope(spans: list[tuple[int, int]], total: int, depth_db: float, pad_s: float) -> np.ndarray:
+    """The bed's gain per sample of a mix ``total`` samples long: ``depth_db`` down over each span (start and end
+    samples) widened by ``pad_s`` on each side, reached in ``DUCK_ATTACK_S`` before it and left over
+    ``DUCK_RELEASE_S`` after; spans that overlap take the deeper one."""
+    attack, release, pad = (round(RATE * x) for x in (DUCK_ATTACK_S, DUCK_RELEASE_S, pad_s))
+    off = pad + attack
+    down = np.zeros(total + 2 * off + release)
+    for a, b in spans:
+        shape = depth_db * np.r_[np.linspace(0, 1, attack, endpoint=False), np.ones(b - a + 2 * pad),
+                                 np.linspace(1, 0, release, endpoint=False)]
+        seg = down[a:a + len(shape)]
+        np.maximum(seg, shape[:len(seg)], out=seg)
+    return 10 ** (-down[off:off + total] / 20)
+
+
+class _Paths:
+    def resolve(self, ref):
+        return SimpleNamespace(path=ref)
+
+
+def _voice_cues(clock, fps: int, video: Path, target: float) -> list[dict]:
+    """One cue per narration line of ``clock``: its take (``file`` under ``video``) from ``src_from_f`` to
+    ``src_to_f``, at the line's start, with the gain that brings that window to ``target`` LUFS under
+    ``CUE_PEAK_DBTP``."""
+    cues = []
+    for line in clock.lines.values():
+        path = Path(video) / line["file"]
+        start, dur = line["src_from_f"] / fps, (line["src_to_f"] - line["src_from_f"]) / fps
+        loud = window_loudness(SimpleNamespace(path=path, loudness=None), start, dur)
+        g = min(target - loud["i"], CUE_PEAK_DBTP - loud["tp"])
+        cues.append({"ref": str(path), "kind": "voice", "at": line["start_f"], "src_start": start, "dur": dur,
+                     "gain_db": round(max(GAIN_RANGE_DB[0], min(GAIN_RANGE_DB[1], g)), 2), "fade_in": 0.0,
+                     "fade_out": 0.0})
+    return cues
+
+
+def _bus(cues: list[dict], frames: int, fps: int, library, tmp: Path, name: str) -> np.ndarray:
+    total = frames * RATE // fps
+    if not cues:
+        return np.zeros((total, 2), "<f4")
+    files, graph = audio_graph(cues, frames, fps, library)
+    out = tmp / f"{name}.f32"
+    _ffmpeg([*(a for f in files for a in ("-i", f)), "-filter_complex", graph, "-map", "[aout]",
+             "-f", "f32le", "-c:a", "pcm_f32le", str(out)])
+    return np.fromfile(out, "<f4").reshape(-1, 2)[:total]
+
+
+def _narrated_mix(cues: list[dict], frames: int, fps: int, library, tokens: dict, clock, video: Path, tmp: Path,
+                  raw: Path) -> None:
+    """The raw mix of a narrated episode: the bed, the other cues and the voice bus (``_voice_cues``) placed
+    apart; the bed ducked by ``narration_duck_db`` under each line window (``span_envelope``, padded by
+    ``narration_duck_pad_s``) and by ``bed_duck_db`` under every other cue (``duck_envelope``), the deeper one
+    winning; then the three summed."""
+    total = frames * RATE // fps
+    bed = _bus([c for c in cues if c["kind"] == "bed"], frames, fps, library, tmp, "bed")
+    fx = _bus([c for c in cues if c["kind"] != "bed"], frames, fps, library, tmp, "fx")
+    voice = _bus(_voice_cues(clock, fps, video, tokens["voice_lufs"]), frames, fps, _Paths(), tmp, "voice")
+    spans = [(RATE * ln["start_f"] // fps, RATE * ln["end_f"] // fps) for ln in clock.lines.values()]
+    gain = span_envelope(spans, total, tokens["narration_duck_db"], tokens["narration_duck_pad_s"])
+    if tokens.get("bed_duck_db"):
+        starts = [RATE * c["at"] // fps for c in cues if c["kind"] != "bed"]
+        gain = np.minimum(gain, duck_envelope(starts, total, tokens["bed_duck_db"], tokens.get("bed_duck_s", 0.25)))
+    summed = (bed * gain[:len(bed), None]).astype("<f4")
+    summed[:len(fx)] += fx
+    summed[:len(voice)] += voice
+    joined = tmp / "sum.f32"
+    summed.tofile(joined)
+    _ffmpeg(["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", str(joined), "-c:a", "pcm_f32le", str(raw)])
+
+
+def narration_problems(sheet: dict, episode: dict, clock, library, video: Path) -> list[str]:
+    """One line per reason a checked ``sheet`` of a narrated episode cannot be mixed against its ``clock``: a
+    clock problem, a shot whose ``frames`` differ from the clock's, a missing take, a slot cue that names no
+    narration slot or sits off its frame, an ``under_voice`` that is not true or false on an ``sfx``, and every
+    cue over a word (``voice_overlaps``)."""
+    if clock.problems:
+        return list(clock.problems)
+    problems = [f"{s['id']} is {s['frames']} frames, the narration clock gives it {clock.shots[s['id']][1]}; run "
+                f"`python -m cf.rbx clock <video> --write`" for s in episode["shots"]
+                if s["frames"] != clock.shots[s["id"]][1]]
+    problems += [f"line {lid}: its take {Path(video) / ln['file']} does not exist" for lid, ln in clock.lines.items()
+                 if not (Path(video) / ln["file"]).is_file()]
+    for k, c in enumerate(upgrade(sheet, episode)["cues"]):
+        where = f"cues[{k}] {c['ref']} {c['shot']}+{c['at']}"
+        if "under_voice" in c and (c["kind"] != "sfx" or not isinstance(c["under_voice"], bool)):
+            problems.append(f"{where}: under_voice is true or false, on an sfx only")
+        if "slot" not in c:
+            continue
+        slot = clock.slots.get(c["slot"])
+        if slot is None:
+            problems.append(f"{where}: slot {c['slot']!r} is not a narration slot")
+            continue
+        shot, at = narration.in_shot(clock, slot["start_f"])
+        if (c["shot"], c["at"]) != (shot, at):
+            problems.append(f"{where}: slot {c['slot']} starts at {shot}+{at} on the narration clock; run "
+                            f"`python -m cf.rbx clock <video> --write`")
+    return problems or voice_overlaps(sheet, episode, clock, library)
+
+
 def _ducked_mix(cues: list[dict], frames: int, fps: int, library, loop: bool, tokens: dict, tmp: Path,
                 raw: Path) -> None:
     """The raw mix with the bed ducked under every other cue by ``bed_duck_db`` for ``bed_duck_s``: the bed and
@@ -834,7 +980,7 @@ def audibility_warnings(path: Path, sheet: dict, episode: dict, min_db: float) -
             f"{', '.join(buried)}"]
 
 
-def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
+def mix(sheet: dict, library, out: Path, episode: dict, clock=None, video: Path | None = None) -> dict:
     """Mix ``sheet`` into the WAV ``out`` (16-bit, stereo, 48 kHz, exactly the episode long) at
     ``rc.TARGET_LUFS`` and at most ``MIX_TP`` dBTP: the raw mix is brought to the target by a gain and a 4x
     oversampled limiter at ``LIMIT_DBFS``, then by two-pass linear ``loudnorm`` rounds: at least one, and more
@@ -846,8 +992,12 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     two-decimal measurement and final PCM quantization. Every cue is placed by its shot in ``episode``,
     which also sets the length.
     ``sheet`` is checked first (``check``): a problem, or a raw mix at or below ``rc.SILENCE_LUFS``, raises
-    ``SheetError`` before anything is written. Hit-density warnings are logged and returned in ``warnings``."""
+    ``SheetError`` before anything is written. Hit-density warnings are logged and returned in ``warnings``.
+    With the narration ``clock`` of a narrated episode and its Video folder ``video``, the voice bus comes in and
+    the bed ducks under it (``_narrated_mix``), after ``narration_problems``."""
     problems = check(sheet, episode, library)
+    if not problems and clock is not None:
+        problems = narration_problems(sheet, episode, clock, library, video)
     if problems:
         raise SheetError("\n".join(problems))
     warnings = density_warnings(sheet, episode)
@@ -870,7 +1020,9 @@ def mix(sheet: dict, library, out: Path, episode: dict) -> dict:
     trim_peak = _sound_tokens(episode)["trim_peak_overshoot"]
     with tempfile.TemporaryDirectory(prefix="cf-rbx-mix-") as tmp:
         raw = Path(tmp) / "raw.wav"
-        if duck:
+        if clock is not None:
+            _narrated_mix(cues, frames, episode["fps"], library, tokens, clock, video, Path(tmp), raw)
+        elif duck:
             _ducked_mix(cues, frames, episode["fps"], library, loop, tokens, Path(tmp), raw)
         else:
             files, graph = audio_graph(cues, frames, episode["fps"], library, loop)

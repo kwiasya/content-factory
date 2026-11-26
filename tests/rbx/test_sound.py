@@ -1332,3 +1332,157 @@ def test_a_cue_late_in_a_long_mix_at_22050_hz_is_measured_at_its_own_time():
     x[start:start + rate // 10] *= 3.2
     late, = sound.rise_db(x, rate, [190.0])
     assert late == pytest.approx(10.1, abs=1.5)
+
+
+def _family_mix_sha(tmp_path, ep):
+    import hashlib
+
+    song = _tone(tmp_path / "golden" / "song.wav", "sine=f=220:d=5,volume=-12dB")
+    tick = _tone(tmp_path / "golden" / "tick.wav", "sine=f=3000:d=0.1")
+    lib = FakeLibrary(SimpleNamespace(ref="@sfx/song", path=song, duration_s=5.0, loudness=None),
+                      SimpleNamespace(ref="@sfx/tick", path=tick, duration_s=0.1, loudness=None))
+    sheet = {"schema": sound.SCHEMA, "fps": 30, "cues": [
+        _cue("@sfx/song", 0, kind="bed", dur=4.0, gain_db=-4.0, fade_in=0.02, fade_out=0.02),
+        _cue("@sfx/tick", 20, dur=0.1), _cue("@sfx/tick", 75, dur=0.1, gain_db=-3.0)]}
+    out = tmp_path / "golden" / "mix.wav"
+    sound.mix(sheet, lib, out, ep)
+    return hashlib.sha256(out.read_bytes()).hexdigest()
+
+
+@needs_ffmpeg
+def test_a_family_short_mix_is_byte_identical_to_its_golden(tmp_path):
+    ep = {"format": "roblox-family", "fps": 30, "shots": [_shot("s01", 120)]}
+    assert _family_mix_sha(tmp_path, ep) == "947e6102e14c9d9889d9880f4d845d9ddae18c6f14cced37a3f2a97eb67fa734"
+
+
+@needs_ffmpeg
+def test_a_ducked_family_mix_is_byte_identical_to_its_golden(tmp_path, sound_format):
+    ep = {"format": sound_format("duck-golden", inherit=False, bed_duck_db=4, bed_duck_s=0.25,
+                                 trim_peak_overshoot=True), "fps": 30, "shots": [_shot("s01", 120)]}
+    assert _family_mix_sha(tmp_path, ep) == "f0bf92cedd5835b47819a8b230bb1df443f84aaae9f66481e731b46882dad56b"
+
+
+WORLD = Path(__file__).resolve().parent / "fixtures" / "world"
+BOOM = "@sfx/vine-boom-sound-effect-kt89xiq"
+
+
+def _world(tmp_path):
+    import json
+    import shutil
+
+    from cf.rbx import narration
+
+    video = tmp_path / "world"
+    video.mkdir()
+    for p in WORLD.iterdir():
+        shutil.copy(p, video / p.name)
+    _tone(video / "audio" / "vo-fish" / "L01.wav", "sine=f=1000:d=2.0")
+    _tone(video / "audio" / "vo-fish" / "L02.wav", "sine=f=1000:d=1.5,volume=-4dB")
+    doc = json.loads((video / "episode.json").read_text(encoding="utf-8"))
+    return video, doc, narration.resolve(doc, video)
+
+
+def _world_lib(tmp_path):
+    boom = _tone(tmp_path / "pack" / "boom.wav", "sine=f=3000:d=1.2,volume=-6dB")
+    bed = _tone(tmp_path / "pack" / "bed.wav", "sine=f=220:d=8,volume=-12dB")
+    return FakeLibrary(SimpleNamespace(ref=BOOM, path=boom, duration_s=1.2, loudness=None),
+                       SimpleNamespace(ref="@sfx/bed", path=bed, duration_s=8.0, loudness=None))
+
+
+@needs_ffmpeg
+def test_draft_puts_each_narration_slot_cue_on_its_clock_frame_cut_to_the_slot(tmp_path):
+    video, doc, clock = _world(tmp_path)
+    sheet = sound.draft(doc, _world_lib(tmp_path), clock)
+    slot, = [c for c in sheet["cues"] if "slot" in c]
+    assert {k: slot[k] for k in ("ref", "kind", "slot", "shot", "at")} == {
+        "ref": BOOM, "kind": "hit", "slot": "m01", "shot": "s04", "at": 0}
+    assert slot["dur"] == 0.6 and slot["fade_out"] == sound.TAIL_FADE_S
+
+
+def _slot_cue(**kw):
+    return _cue(BOOM, 0, "s04", **{"slot": "m01", "dur": 0.6, **kw})
+
+
+@needs_ffmpeg
+def test_a_meme_over_a_narration_word_is_an_overlap_unless_it_is_the_bed_or_an_sfx_under_the_voice(tmp_path):
+    video, doc, clock = _world(tmp_path)
+    lib = _world_lib(tmp_path)
+    clean = _sheet(_cue("@sfx/bed", 0, kind="bed", until="end"), _slot_cue(),
+                   _cue(BOOM, 0, "s02", kind="sfx", dur=0.3, under_voice=True))
+    assert sound.voice_overlaps(clean, doc, clock, lib) == []
+    over = _sheet(_slot_cue(), _cue(BOOM, 0, "s02", dur=0.3))
+    assert sound.voice_overlaps(over, doc, clock, lib) == [
+        f"cues[1] {BOOM} s02+0: plays over the word 'nobody' of line L01 (frames 35-45, guard 2 frames); move it "
+        f"into a gap between lines, or mark an sfx under_voice"]
+    near = _sheet(_cue(BOOM, 7, "s05", dur=0.15))
+    assert sound.voice_overlaps(near, doc, clock, lib)[0].startswith(f"cues[0] {BOOM} s05+7: plays over the "
+                                                                     f"word 'Huh' of line L02 (frames 91-99")
+    clear = _sheet(_cue(BOOM, 7, "s05", dur=0.1))
+    assert sound.voice_overlaps(clear, doc, clock, lib) == []
+
+
+def test_span_envelope_holds_the_depth_over_each_span_widened_by_the_pad():
+    total, pad = 96000, round(0.08 * 48000)
+    gain = sound.span_envelope([(48000, 72000)], total, 9.0, 0.08)
+    low = 10 ** (-9 / 20)
+    assert gain[:48000 - pad - round(sound.DUCK_ATTACK_S * 48000)].min() == 1.0
+    assert gain[48000 - pad:72000 + pad] == pytest.approx(low)
+    assert gain[72000 + pad + round(sound.DUCK_RELEASE_S * 48000):].min() == 1.0
+    assert len(gain) == total
+
+
+def _tone_db(path, f, t0, t1):
+    import numpy as np
+
+    with wave.open(str(path)) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2)[:, 0] / 32768
+    seg = x[round(t0 * 48000):round(t1 * 48000)]
+    t = np.arange(len(seg)) / 48000
+    return 20 * np.log10(2 * abs(np.mean(seg * np.exp(-2j * np.pi * f * t))))
+
+
+def _world_sheet(**slot):
+    return _sheet(_cue("@sfx/bed", 0, kind="bed", until="end", gain_db=-6.0), _slot_cue(**slot))
+
+
+@needs_ffmpeg
+def test_a_narrated_mix_lays_the_voice_on_the_clock_and_ducks_the_bed_under_every_line(tmp_path):
+    video, doc, clock = _world(tmp_path)
+    out = tmp_path / "mix.wav"
+    report = sound.mix(_world_sheet(), _world_lib(tmp_path), out, doc, clock, video)
+    with wave.open(str(out)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getnframes()) == (48000, 2, 141 * 1600)
+    measured = render_check.measure_loudness(out, -14.0, -1.5)
+    assert abs(measured["input_i"] + 14.0) <= 0.5 and measured["input_tp"] <= -1.0
+    assert report["converged"]
+    ducked = _tone_db(out, 220, 0.8, 1.6) - _tone_db(out, 220, 4.45, 4.65)
+    assert ducked == pytest.approx(-9.0, abs=0.5)
+    assert _tone_db(out, 1000, 0.8, 1.6) == pytest.approx(_tone_db(out, 1000, 3.2, 3.8), abs=0.5)
+    assert _tone_db(out, 1000, 0.05, 0.12) < _tone_db(out, 1000, 0.8, 1.6) - 40
+
+
+@needs_ffmpeg
+def test_a_narrated_mix_refuses_a_meme_over_a_word(tmp_path):
+    video, doc, clock = _world(tmp_path)
+    sheet = _world_sheet()
+    sheet["cues"].append(_cue(BOOM, 0, "s02", dur=0.3))
+    with pytest.raises(sound.SheetError, match=r"cues\[2\] .* s02\+0: plays over the word 'nobody'"):
+        sound.mix(sheet, _world_lib(tmp_path), tmp_path / "mix.wav", doc, clock, video)
+    assert not (tmp_path / "mix.wav").exists()
+
+
+@needs_ffmpeg
+def test_a_narrated_mix_refuses_a_slot_cue_off_its_clock_frame_or_an_unknown_slot(tmp_path):
+    video, doc, clock = _world(tmp_path)
+    lib = _world_lib(tmp_path)
+    moved = _world_sheet()
+    moved["cues"][1]["at"] = 3
+    with pytest.raises(sound.SheetError) as e:
+        sound.mix(moved, lib, tmp_path / "mix.wav", doc, clock, video)
+    assert str(e.value) == (f"cues[1] {BOOM} s04+3: slot m01 starts at s04+0 on the narration clock; run "
+                            f"`python -m cf.rbx clock <video> --write`")
+    with pytest.raises(sound.SheetError, match=r"cues\[1\] .*: slot 'm09' is not a narration slot"):
+        sound.mix(_world_sheet(slot="m09"), lib, tmp_path / "mix.wav", doc, clock, video)
+    doc["shots"][0]["frames"] = 30
+    with pytest.raises(sound.SheetError, match=r"s01 is 30 frames, the narration clock gives it 35; run "):
+        sound.mix(_world_sheet(), lib, tmp_path / "mix.wav", doc, clock, video)
