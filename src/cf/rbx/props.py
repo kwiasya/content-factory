@@ -56,6 +56,13 @@ CATALOGUE = {
     "tv_remote_2": (None, .28),
     "router": (None, .38),
     "hot_sauce": (None, .30),
+    "letter": (None, .24),
+    "tray": (None, .46),
+    "chalk": (None, .09),
+    "driver_car": (None, 5.4),
+    "police_car": (None, 5.4),
+    "teacher_glasses": ("teacher_glasses.glb", .397),
+    "teacher_glasses_cracked": ("teacher_glasses_cracked.glb", .397),
 }
 _FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
 

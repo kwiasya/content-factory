@@ -40,6 +40,8 @@ DOOR_IDS = {
     "Bath": "bath_door",
 }
 BACKDROPS = ("bath",)
+WINDOW_OUT = {"kitchen": ((-0.6, 10.9, 2.15), (0.36, 5.58, 0.85), 28)}
+FACADE = ("F1BC76", "FFF0D9", "B5532F")
 
 MARKS = {
     "living": {
@@ -625,6 +627,69 @@ class FamilyHome(house.HouseBuilder):
         for name, preset in self.spec["doorways"].items():
             self.spec["cameras"][preset]["door"] = name
 
+    def window_out(self, room):
+        """Dress the outside of the room's window and place the window_out camera on the garden side.
+
+        The exterior wall, casing, sill, eave and lawn sit in their own collection under the room, so only this
+        room's scene holds them; they stand 1 cm clear of the house and cast no shadows, so every inside view
+        renders as before, the window's daylight plane in front of them. The camera's entry names that plane
+        under ``hide``, for the builder to hide in its shots."""
+        pos, target, lens = WINDOW_OUT[room]
+        daylight = next(obj for obj in self.architecture.objects if obj.name.endswith("window daylight"))
+        (x0, y, z0), (x1, _, z1) = mesh_bounds(daylight)
+        y += 0.01
+        outside = self.collection(self.name + ".exterior", self.roots[room])
+        wall, trim, roof = FACADE
+        paint = self.material("exterior_facade", wall, 0.6)
+        shader = paint.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Emission Color"].default_value = paint.diffuse_color
+        shader.inputs["Emission Strength"].default_value = 0.45
+        casing = self.material("exterior_trim", trim, 0.48)
+        bounds = self.spec["bounds"]
+
+        def slab(label, a, b, mat):
+            obj = self.box(label, [(p + q) / 2 for p, q in zip(a, b)], [abs(q - p) for p, q in zip(a, b)], mat,
+                           collection=outside, name=f"{self.name}.exterior.{label}")
+            obj.visible_shadow = False
+
+        left, right, top = bounds[0] - 0.13, bounds[2], 3.75
+        slab("wall_left", (left, y, 0), (x0, y + 0.12, top), paint)
+        slab("wall_right", (x1, y, 0), (right, y + 0.12, top), paint)
+        slab("wall_below", (x0, y, 0), (x1, y + 0.12, z0), paint)
+        slab("wall_above", (x0, y, z1), (x1, y + 0.12, top), paint)
+        slab("side_wall", (left, bounds[1], 0), (left + 0.12, y + 0.12, top), paint)
+        for x in (x0, x1):
+            slab("casing_side", (x - 0.06, y + 0.12, z0 - 0.04), (x + 0.06, y + 0.2, z1 + 0.06), casing)
+        slab("casing_head", (x0 - 0.12, y + 0.12, z1), (x1 + 0.12, y + 0.22, z1 + 0.12), casing)
+        slab("sill", (x0 - 0.16, y + 0.12, z0 - 0.08), (x1 + 0.16, y + 0.34, z0), casing)
+        slab("eave", (left - 0.3, y, top), (right, y + 0.7, top + 0.16), self.material("exterior_roof", roof, 0.6))
+        slab("lawn", (left - 8, y + 0.12, -0.3), (right + 4, y + 9, 0.0), self.material("exterior_lawn", "63B548", 0.85))
+        slab("flower_bed", (x0, y + 0.12, 0), (x1, y + 0.7, 0.14), self.material("exterior_soil", "6E4A33", 0.9))
+        for i in range(8):
+            colour = ("F05A7E", "FFD23F", "FFFFFF", "B46BF0")[i % 4]
+            x = x0 + 0.2 + i * (x1 - x0 - 0.4) / 7
+            slab(f"flower_{i}", (x - 0.09, y + 0.32, 0.14), (x + 0.09, y + 0.5, 0.32),
+                 self.material("exterior_flower_" + colour, colour, 0.6))
+        location, aim = self.local(pos), self.local(target)
+        data = self.bpy.data.cameras.new(f"{self.name}.window_out")
+        data.sensor_fit = self.picture["sensor_fit"]
+        data.sensor_width = data.sensor_height = self.picture["sensor_mm"]
+        data.lens = lens
+        obj = self.bpy.data.objects.new(f"{self.name}.camera.window_out", data)
+        self.cameras.objects.link(obj)
+        obj.location = location
+        obj.rotation_euler = (self.Vector(aim) - self.Vector(location)).to_track_quat("-Z", "Y").to_euler()
+        self.spec["cameras"]["window_out"] = {
+            "object": obj.name,
+            "location": location,
+            "target": aim,
+            "lens_mm": lens,
+            "sensor_width_mm": data.sensor_width,
+            "sensor_fit": data.sensor_fit,
+            "hide": [daylight.name],
+        }
+        self.spec["previews"]["window_out"] = f"previews/{room}_window_out.png"
+
     def door_leaves(self, room, room_doors):
         """Give the active room its own copy of each physical leaf visible from either side."""
         source = self.source["Doors"]
@@ -718,6 +783,8 @@ class FamilyHome(house.HouseBuilder):
         self.anchors(room, doors)
         self.door_leaves(room, doors)
         self.cameras_for(room, doors)
+        if room in WINDOW_OUT:
+            self.window_out(room)
         practicals = []
         for src in self.source[room.title()].objects:
             if src.type == "LIGHT" and "practical" in src.name.lower():
@@ -792,14 +859,26 @@ class FamilyHome(house.HouseBuilder):
         return manifest
 
     def render_previews(self):
+        """Render each room's preview cameras; the window_out preview hides what its camera entry lists."""
         paths = []
         for room, scene in self.scenes.items():
             self.bpy.context.window.scene = scene
-            path = self.output / self.specs[room]["previews"]["wide"]
-            path.parent.mkdir(exist_ok=True)
-            scene.render.filepath = str(path)
-            self.bpy.ops.render.render(write_still=True, scene=scene.name)
-            paths.append(path)
+            wide = scene.camera
+            for preset, relative in self.specs[room]["previews"].items():
+                camera = self.specs[room]["cameras"][preset]
+                scene.camera = self.bpy.data.objects[camera["object"]]
+                hidden = [self.bpy.data.objects[name] for name in camera.get("hide", ())]
+                for obj in hidden:
+                    obj.hide_render = True
+                path = self.output / relative
+                path.parent.mkdir(exist_ok=True)
+                scene.render.filepath = str(path)
+                self.bpy.ops.render.render(write_still=True, scene=scene.name)
+                for obj in hidden:
+                    obj.hide_render = False
+                if preset == "wide":
+                    paths.append(path)
+            scene.camera = wide
         contact_sheet(paths, self.output / "previews/sheet.png", columns=2, tile_width=640)
 
 

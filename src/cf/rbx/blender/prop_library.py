@@ -1,7 +1,8 @@
 """Build and extend the Roblox family prop manifest from downloaded and original GLBs.
 
 Run in headless Blender with --python-use-system-env. Repeat --downloads to search
-multiple source directories. Existing manifest rows and their files are preserved.
+multiple source directories; the cast accessories folder is always searched too. Existing manifest rows and
+their files are preserved.
 """
 from __future__ import annotations
 
@@ -60,6 +61,9 @@ HAND_CONTACT = {
     "tv_remote_2": (.035, .110, .024),
     "router": (.10, .160, .030),
     "hot_sauce": (.000, .120, .120),
+    "letter": (.000, .110, .004),
+    "tray": (.170, .176, .022),
+    "chalk": (.000, .040, .008),
 }
 
 
@@ -106,6 +110,12 @@ VEHICLES = {
         + [f"Rim bolt.{b:03d}" if b else "Rim bolt" for b in range(6 * i, 6 * i + 6)] for i in range(4)]},
 }
 COPIES = {"plate_2": "plate", "plate_3": "plate", "plate_4": "plate", "iphone_2": "iphone"}
+CAR_SEAT = (-.45, -.2)
+CAR_HALF = (1.1, 2.5)
+VEHICLES.update({car: {"nose": "+Y", "axle": "X", "wheel_radius_m": .38,
+                       "wheels": [[f"{car} {part} {i}" for part in ("tyre", "hub", "spoke")] for i in range(4)]}
+                 for car in ("driver_car", "police_car")})
+CAST_ORIGINALS = {"teacher_glasses", "teacher_glasses_cracked"}
 TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
 
 
@@ -240,6 +250,114 @@ def _hot_sauce(white):
     _box("Chili stem", (.006, .004, .008), (-.017, -.0305, .083), stem, .001)
 
 
+def _car(car):
+    """A blocky Roblox car, nose +Y, built round the driver's seat: the seat top (.42 m) stands over the origin.
+
+    The wheel parts carry the prop id, so two cars can share a shot. Two specks at opposite corners centre the bounds on the seat, since the library puts a model's bottom
+    centre at its origin. The cabin has no glass, so the driver shows through the open windows."""
+    police = car == "police_car"
+    sx, sy = CAR_SEAT
+    paint = _material("Car paint", (.95, .95, .95) if police else (.95, .42, .05), roughness=.35)
+    trim = _material("Car trim", (.02, .05, .25) if police else (.08, .08, .09), roughness=.4)
+    seat = _material("Seat cloth", (.12, .12, .14), roughness=.8)
+    tyre = _material("Tyre rubber", (.03, .03, .035), roughness=.9)
+    hub = _material("Hub silver", (.75, .78, .8), metal=.6, roughness=.3)
+    lamp = _material("Headlamp", (1., .95, .7), glow=(1., .95, .7))
+    tail = _material("Tail lamp", (.9, .05, .03), glow=(.9, .05, .03))
+
+    def box(name, a, b, mat, bevel=.03):
+        centre = [(p + q) / 2 - o for p, q, o in zip(a, b, (sx, sy, 0))]
+        return _box(name, [abs(q - p) for p, q in zip(a, b)], centre, mat, bevel)
+
+    box("Chassis", (-1.0, -2.3, .25), (1.0, 2.3, .45), trim)
+    box("Hood", (-1.0, .9, .45), (1.0, 2.3, 1.0), paint, .06)
+    box("Trunk", (-1.0, -2.3, .45), (1.0, -1.45, 1.0), paint, .06)
+    for x in (-1.0, .9):
+        box("Door panel", (x, -1.45, .45), (x + .1, .9, .98), paint, .03)
+    box("Cabin floor", (-.9, -1.45, .25), (.9, .9, .3), seat)
+    box("Dashboard", (-.9, .65, .62), (.9, .9, 1.02), trim)
+    box("Roof", (-1.0, -1.45, 1.72), (1.0, .75, 1.84), paint, .05)
+    for x in (-1.0, .9):
+        for y0, y1 in ((.7, .85), (-1.45, -1.3)):
+            box("Pillar", (x, y0, .98), (x + .1, y1, 1.72), paint, .02)
+    box("Windscreen frame", (-1.0, .75, .98), (1.0, .85, 1.04), paint, .02)
+    for x in (sx, -sx):
+        box("Seat cushion", (x - .27, sy - .25, .3), (x + .27, sy + .25, .42), seat, .04)
+        box("Seat back", (x - .27, sy - .38, .42), (x + .27, sy - .25, 1.15), seat, .04)
+    box("Rear bench", (-.85, -1.4, .3), (.85, -.85, .42), seat, .04)
+    box("Steering column", (sx - .04, .45, .78), (sx + .04, .7, .86), trim, .01)
+    wheel = _turned("Steering wheel", [(.2, -.02), (.2, .02), (.16, .02), (.16, -.02)], trim,
+                    (0, .45 - sy, .95), 24)
+    wheel.rotation_euler.x = math.radians(65)
+    for x in (-.75, .55):
+        box("Headlamp", (x, 2.28, .7), (x + .2, 2.32, .85), lamp, .01)
+        box("Tail lamp", (x, -2.32, .7), (x + .2, -2.28, .85), tail, .01)
+    box("Bumper", (-1.05, 2.25, .3), (1.05, 2.4, .5), trim, .03)
+    box("Bumper", (-1.05, -2.4, .3), (1.05, -2.25, .5), trim, .03)
+    if police:
+        box("Livery", (-1.02, -1.45, .55), (1.02, .9, .72), trim, .01)
+        box("Light bar base", (-.6, -.5, 1.84), (.6, -.25, 1.9), trim, .01)
+        red = _material("Light bar red", (1., .04, .04), glow=(1., .04, .04))
+        blue = _material("Light bar blue", (.05, .25, 1.), glow=(.05, .25, 1.))
+        box("Light bar red", (-.55, -.48, 1.9), (-.02, -.27, 2.02), red, .015)
+        box("Light bar blue", (.02, -.48, 1.9), (.55, -.27, 2.02), blue, .015)
+        box("Push bar", (-.6, 2.4, .35), (.6, 2.5, .8), trim, .02)
+    for i, (x, y) in enumerate(((-.95, 1.45), (.95, 1.45), (-.95, -1.45), (.95, -1.45))):
+        centre = (x - sx, y - sy, .38)
+        rubber = _turned(f"{car} tyre {i}", [(.38, -.15), (.38, .15), (.24, .15), (.24, -.15)], tyre, centre, 32)
+        cap = _turned(f"{car} hub {i}", [(.24, -.13), (.24, .155), (0, .155), (0, -.13)], hub, centre, 24)
+        for obj in (rubber, cap):
+            obj.rotation_euler.y = math.radians(90)
+        spoke = _box(f"{car} spoke {i}", (.32, .06, .4), (centre[0] + math.copysign(.02, x), centre[1], centre[2]),
+                     trim, .01)
+        spoke.name = f"{car} spoke {i}"
+    hx, hy = CAR_HALF
+    e = 1e-4
+    mesh = bpy.data.meshes.new("Seat balance")
+    low = (-hx - abs(sx), -hy - abs(sy))
+    mesh.from_pydata([(low[0], low[1], 0), (low[0] + e, low[1], 0), (low[0], low[1] + e, 0),
+                      (-low[0], -low[1], 0), (-low[0] - e, -low[1], 0), (-low[0], -low[1] - e, 0)], [],
+                     [(0, 1, 2), (3, 4, 5)])
+    mesh.materials.append(trim)
+    speck = bpy.data.objects.new("Seat balance", mesh)
+    bpy.context.scene.collection.objects.link(speck)
+
+
+def _tray(white):
+    """A waiter's tray with a burger, fries and a soda."""
+    tray = _material("Tray", (.55, .3, .12), roughness=.4)
+    _box("Tray", (.46, .32, .018), (0, 0, .009), tray, .006)
+    for y in (-.155, .155):
+        _box("Tray rim", (.46, .012, .03), (0, y, .02), tray, .004)
+    for x in (-.225, .225):
+        _box("Tray rim", (.012, .32, .03), (x, 0, .02), tray, .004)
+    _plate(.45, .018, white, _material("Plate rim", (.03, .4, .43)))
+    bun = _material("Bun", (.85, .45, .12))
+    _turned("Bun base", [(.055, 0), (.055, .02), (0, .02)], bun, (-.07, 0, .03), 20)
+    _turned("Patty", [(.06, 0), (.06, .018), (0, .018)], _material("Patty", (.25, .1, .04)), (-.07, 0, .05), 20)
+    _turned("Cheese", [(.062, 0), (.062, .005), (0, .005)], _material("Cheese", (1., .75, .1)), (-.07, 0, .068), 20)
+    _turned("Bun top", [(.058, 0), (.05, .03), (.02, .042), (0, .044)], bun, (-.07, 0, .073), 20)
+    box = _material("Fries box", (.85, .08, .06))
+    _box("Fries box", (.06, .04, .07), (.07, -.06, .053), box, .004)
+    fry = _material("Fries", (1., .8, .2))
+    for i in range(5):
+        _box("Fry", (.008, .008, .06), (.05 + i * .01, -.06, .1 + (i % 2) * .01), fry, .001)
+    _turned("Soda cup", [(.035, 0), (.045, .12), (0, .12)], white, (.1, .07, .018), 20)
+    _turned("Soda lid", [(.047, 0), (.047, .01), (0, .012)], _material("Soda lid", (.1, .45, .9)), (.1, .07, .138), 20)
+    _box("Straw", (.008, .008, .08), (.11, .07, .18), _material("Straw", (.95, .2, .3)), .002)
+
+
+def _letter(white):
+    """A sealed envelope lying flat with a red stamp."""
+    paper = _material("Envelope", (.97, .93, .82), roughness=.8)
+    _box("Envelope", (.24, .15, .006), (0, 0, .003), paper, .002)
+    flap = _material("Envelope flap", (.9, .85, .72), roughness=.8)
+    for side in (-1, 1):
+        stripe = _box("Flap fold", (.135, .006, .002), (side * .055, .035, .0065), flap, .0005)
+        stripe.rotation_euler.z = math.radians(side * -28)
+    _box("Stamp", (.035, .04, .002), (.085, .045, .0065), _material("Stamp", (.85, .12, .1)), .0005)
+
+
 def _original_model(prop_id):
     graphite = _material("Graphite", (.027, .036, .048))
     silver = _material("Brushed silver", (.57, .67, .75), metal=.72, roughness=.27)
@@ -323,6 +441,14 @@ def _original_model(prop_id):
         _router(graphite, white)
     elif prop_id == "hot_sauce":
         _hot_sauce(white)
+    elif prop_id in {"driver_car", "police_car"}:
+        _car(prop_id)
+    elif prop_id == "tray":
+        _tray(white)
+    elif prop_id == "letter":
+        _letter(white)
+    elif prop_id == "chalk":
+        _box("Chalk stick", (.09, .014, .014), (0, 0, .007), white, .003)
     else:
         raise ValueError(f"No original model defined for {prop_id!r}")
 
@@ -414,7 +540,11 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
         source = next((p / name for p in folders if (p / name).is_file()), None)
         if source is None:
             raise FileNotFoundError(f"{name}: missing from {folders}")
-        if prop_id == "rc_truck":
+        if prop_id in CAST_ORIGINALS:
+            shutil.copyfile(source, target)
+            original.update(title=prop_id.replace("_", " ").capitalize(), source="cast/accessories/" + name)
+            _credit_file(target, original)
+        elif prop_id == "rc_truck":
             if hashlib.sha256(source.read_bytes()).hexdigest() != TRUCK_HASH:
                 raise ValueError(f"{source}: unrecognised original truck")
             shutil.copyfile(source, target)
@@ -517,6 +647,7 @@ def main(argv):
     local = props_path().parents[3]
     folders = args.downloads or [local / "asset-library/downloads/lil-bro-files-gadgets/models", Path.home() / "Downloads",
                                  local / "videos/rbx-gta-vi/renders/v05"]
+    folders = [*folders, props_path().parents[1] / "cast/accessories"]
     print(build([p.expanduser() for p in folders], args.out.expanduser(),
                 cover=args.cover.expanduser() if args.cover else None))
 
