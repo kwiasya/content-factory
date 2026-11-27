@@ -122,6 +122,9 @@ def test_words_aligns_each_take_into_a_words_file_the_clock_reads(video):
     assert clock.problems == [] and clock.lines["L02"]["words"][0][0] == "Huh"
     assert vo.words(video, doc, out_path=out, factory=lambda: aligner, out=lambda s: None) == 0
     assert len(aligner.calls) == 2
+    _wav(video / "audio" / "vo-fish" / "L02.wav", 2.5)
+    assert vo.words(video, doc, out_path=out, factory=lambda: aligner, out=lambda s: None) == 0
+    assert [c[0].name for c in aligner.calls[2:]] == ["L02.wav"]
 
 
 def test_words_refuses_a_missing_take(video):

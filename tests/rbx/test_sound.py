@@ -1510,3 +1510,29 @@ def test_cli_cues_and_mix_of_a_narrated_episode_run_on_its_clock(tmp_path, monke
     (video / "sound.json").write_text(json.dumps(_world_sheet()), encoding="utf-8")
     assert cli.main(["mix", str(video)]) == 0
     assert _tone_db(video / "audio" / "mix.wav", 1000, 0.8, 1.6) > -30
+
+
+def test_cli_cues_and_mix_of_a_narrated_episode_without_its_words_file_say_so(tmp_path, monkeypatch, capsys):
+    from cf.rbx import __main__ as cli
+
+    video, doc, clock = _world(tmp_path)
+    (video / "words-fish.json").unlink()
+    monkeypatch.setattr(cli, "_library", lambda args: _world_lib(tmp_path))
+    for cmd in ("cues", "mix"):
+        assert cli.main([cmd, str(video)]) == 1
+        assert f"narration words file {video / 'words-fish.json'} does not exist" in capsys.readouterr().out
+    assert not (video / "sound.json").exists()
+
+
+@needs_ffmpeg
+def test_each_voice_line_fades_in_and_out_at_its_window_edges(tmp_path):
+    import numpy as np
+
+    video, doc, clock = _world(tmp_path)
+    out = tmp_path / "mix.wav"
+    sound.mix(_sheet(_slot_cue()), _world_lib(tmp_path), out, doc, clock, video)
+    with wave.open(str(out)) as w:
+        x = np.abs(np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, 2)[:, 0].astype(float))
+    start, end = 6 * 1600, 61 * 1600
+    assert x[start:start + 72].max() < 0.5 * x[start + 720:start + 1440].max()
+    assert x[end - 72:end].max() < 0.5 * x[end - 1440:end - 720].max()

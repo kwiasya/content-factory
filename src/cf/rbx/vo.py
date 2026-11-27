@@ -4,6 +4,7 @@ VO): test takes from local Fish S2 Pro cloned from the narrator voice, word time
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -118,7 +119,8 @@ def words(video: Path, doc: dict, *, takes: Path | None = None, out_path: Path |
           factory: Callable = toon_words.StableAligner, out: Callable[[str], None] = print) -> int:
     """Align each narration line's take (``<takes>/<id>.wav``, default ``audio/vo-fish``) to its
     spoken text and write the word times to ``out_path`` (default ``narration.words``) as ``cf-toon-words/1``:
-    timing only, no ASR check. An entry of the same file and text is kept while its take is there. 0 when every line is aligned, 1
+    timing only, no ASR check. An entry is kept while its take is there with the same file, text and content
+    (``take_sha``, the SHA-256 of the WAV). 0 when every line is aligned, 1
     otherwise."""
     video = Path(video)
     target = Path(out_path) if out_path else words_file(doc, video)
@@ -137,7 +139,9 @@ def words(video: Path, doc: dict, *, takes: Path | None = None, out_path: Path |
             out(f"{lid}: no take {wav}")
             failed += 1
             continue
-        if isinstance(prev, dict) and prev.get("file") == rel and prev.get("text_sha") == sha:
+        take = hashlib.sha256(wav.read_bytes()).hexdigest()
+        if (isinstance(prev, dict) and prev.get("file") == rel and prev.get("text_sha") == sha
+                and prev.get("take_sha") == take):
             entries[lid] = prev
             continue
         aligner = aligner or factory()
@@ -147,7 +151,8 @@ def words(video: Path, doc: dict, *, takes: Path | None = None, out_path: Path |
             out(problem)
             failed += 1
             continue
-        entries[lid] = {"file": rel, "text_sha": sha, "words": toon_words.to_frames(aligned, doc["fps"])}
+        entries[lid] = {"file": rel, "text_sha": sha, "take_sha": take,
+                        "words": toon_words.to_frames(aligned, doc["fps"])}
         out(f"{lid}: {len(aligned)} words")
     name = aligner.name if aligner else (json.loads(target.read_text(encoding="utf-8")).get("aligner")
                                          if target.is_file() else None)

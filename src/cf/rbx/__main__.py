@@ -109,8 +109,14 @@ def _library(args):
 
 
 def _clock_of(ep: dict, video: Path):
-    """The narration clock of a narrated episode, else None."""
-    return narration.resolve(ep, video) if "narration" in ep else None
+    """The narration clock of a narrated episode, else None; ``sound.SheetError`` naming its problems (a missing
+    words file among them) when it has any."""
+    if "narration" not in ep:
+        return None
+    clock = narration.resolve(ep, video)
+    if clock.problems:
+        raise sound.SheetError("\n".join(clock.problems))
+    return clock
 
 
 def _write_cues(video: Path, library) -> dict:
@@ -150,20 +156,24 @@ def _cues(args) -> int:
     if (video / "sound.json").exists() and not args.force:
         print(f"{video / 'sound.json'} exists; edit it, or pass --force to draft it again from the episode")
         return 1
-    _write_cues(video, _library(args))
+    try:
+        _write_cues(video, _library(args))
+    except sound.SheetError as e:
+        print(e)
+        return 1
     return 0
 
 
 def _mix(args) -> int:
     video = _video(args.path)
     library = _library(args)
-    if (video / "sound.json").exists():
-        sheet = json.loads((video / "sound.json").read_text(encoding="utf-8"))
-    else:
-        sheet = _write_cues(video, library)
     out = Path(args.out) if args.out else video / "audio" / "mix.wav"
     ep = episode.load(video / "episode.json")
     try:
+        if (video / "sound.json").exists():
+            sheet = json.loads((video / "sound.json").read_text(encoding="utf-8"))
+        else:
+            sheet = _write_cues(video, library)
         report = sound.mix(sheet, library, out, ep, _clock_of(ep, video), video)
     except ValueError as e:
         print(e)

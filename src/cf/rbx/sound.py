@@ -858,6 +858,9 @@ def span_envelope(spans: list[tuple[int, int]], total: int, depth_db: float, pad
     return 10 ** (-down[off:off + total] / 20)
 
 
+VOICE_FADE_S = 0.008
+
+
 class _Paths:
     def resolve(self, ref):
         return SimpleNamespace(path=ref)
@@ -866,7 +869,7 @@ class _Paths:
 def _voice_cues(clock, fps: int, video: Path, target: float) -> list[dict]:
     """One cue per narration line of ``clock``: its take (``file`` under ``video``) from ``src_from_f`` to
     ``src_to_f``, at the line's start, with the gain that brings that window to ``target`` LUFS under
-    ``CUE_PEAK_DBTP``."""
+    ``CUE_PEAK_DBTP``, faded in and out over ``VOICE_FADE_S``."""
     cues = []
     for line in clock.lines.values():
         path = Path(video) / line["file"]
@@ -874,8 +877,8 @@ def _voice_cues(clock, fps: int, video: Path, target: float) -> list[dict]:
         loud = window_loudness(SimpleNamespace(path=path, loudness=None), start, dur)
         g = min(target - loud["i"], CUE_PEAK_DBTP - loud["tp"])
         cues.append({"ref": str(path), "kind": "voice", "at": line["start_f"], "src_start": start, "dur": dur,
-                     "gain_db": round(max(GAIN_RANGE_DB[0], min(GAIN_RANGE_DB[1], g)), 2), "fade_in": 0.0,
-                     "fade_out": 0.0})
+                     "gain_db": round(max(GAIN_RANGE_DB[0], min(GAIN_RANGE_DB[1], g)), 2),
+                     "fade_in": VOICE_FADE_S, "fade_out": VOICE_FADE_S})
     return cues
 
 
