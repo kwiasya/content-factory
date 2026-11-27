@@ -560,6 +560,8 @@ RECOLOURS = {
     "crop_blond": ("dad_short_crop", ("#c79c45", "#d8b25a", "#ae8636", "#ae8636")),
     "crop_ginger": ("dad_short_crop", ("#a5532b", "#b8653a", "#8a4422", "#8a4422")),
     "crop_chestnut": ("dad_short_crop", ("#6e4a2e", "#7d5636", "#5b3c24", "#5b3c24")),
+    "crop_grey": ("dad_short_crop", ("#8e8e92", "#a2a2a6", "#78787c", "#78787c")),
+    "blond_bun": ("mom_red_bun", ("#c99a42", "#dcb258", "#b2843a", "#d8466e")),
 }
 HAIRSTYLES.update({name: dict(HAIRSTYLES[shape], colors=colors) for name, (shape, colors) in RECOLOURS.items()})
 

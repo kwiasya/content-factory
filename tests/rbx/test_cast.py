@@ -398,8 +398,9 @@ def swatches(tmp_path):
 def test_every_town_role_but_none_other_has_outfits():
     assert set(clothing.OUTFITS) == set(TOWN_ROLES)
     assert all("default" in outfits for outfits in clothing.OUTFITS.values())
-    assert set(clothing.OUTFITS["kid"]) == {"default", "classmate_a", "classmate_b", "it"}
-    assert set(clothing.OUTFITS["neighbour"]) == {"default", "waiter", "resident_1", "resident_2"}
+    assert set(clothing.OUTFITS["kid"]) == {"default", "classmate_a", "classmate_b", "it", "suit"}
+    assert set(clothing.OUTFITS["neighbour"]) == {"default", "waiter", "resident_1", "resident_2", "boss", "date_a",
+                                                  "date_b"}
     assert set(clothing.OUTFITS["teacher"]) == {"default", "bare_eyes"}
 
 
@@ -433,7 +434,7 @@ def test_write_outfits_is_byte_stable_and_skips_shared_outfits(tmp_path, swatche
     swatches.rename(tmp_path / "clothing" / "swatches")
     first = clothing.write_outfits("kid", cast_root=tmp_path)
     assert sorted(p.relative_to(tmp_path).as_posix() for p in first) == sorted(
-        f"characters/kid/textures/{folder}{kind}.png" for folder in ("", "classmate_a/", "classmate_b/")
+        f"characters/kid/textures/{folder}{kind}.png" for folder in ("", "classmate_a/", "classmate_b/", "suit/")
         for kind in ("shirt", "pants"))
     before = {p: p.read_bytes() for p in first}
     clothing.write_outfits("kid", cast_root=tmp_path)
