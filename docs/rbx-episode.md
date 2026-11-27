@@ -29,7 +29,7 @@ The command prints one line per problem, then the `- WARN` lines, then `N proble
 - Exit 1: one or more problems.
 - Exit 2: the file cannot be read: missing, not UTF-8, not JSON, not an object, or a folder without `episode.json`.
 
-`clock` lays a narrated episode's shots on its narration clock (Narration, below): one row per shot (id, start frame, frames, `cut` for a flexible shot or `fixed`, and `(was N)` when the frames change), then `<frames> frames, <seconds> s`. `--words` times the lines by another `cf-toon-words/1` file than `narration.words` (another take of the same text); `--write` puts the frames into `episode.json` and the `shot` and `at` of each `slot` cue into `sound.json` when there is one, and changes nothing else. It exits 1, writing nothing, on any problem of the episode or the clock.
+`clock` lays a narrated episode's shots on its narration clock (Narration, below): one row per shot (id, start frame, frames, `cut` for a flexible shot or `fixed`, and `(was N)` when the frames change), then `<frames> frames, <seconds> s`. `--words` times the lines by another `cf-toon-words/1` file than `narration.words` (another take of the same text); `--write` puts the frames into `episode.json`, with `--words` also that file as `narration.words` (relative to the Video folder; a file outside it is refused), and the `shot` and `at` of each `slot` cue into `sound.json` when there is one, and changes nothing else. It exits 1, writing nothing, on any problem of the episode or the clock.
 
 Every message starts with where it is, for example `shots[3] s04 cast[1] big_bro faces[0]: the first face key must be at frame 0, got 6`.
 

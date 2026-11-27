@@ -137,3 +137,27 @@ def test_clock_cli_exits_1_on_a_problem(tmp_path, capsys):
     video = _video(tmp_path)
     assert cli.main(["clock", str(video), "--words", str(tmp_path / "none.json")]) == 1
     assert "does not exist" in capsys.readouterr().out
+
+
+def test_clock_write_with_words_points_the_narration_at_that_take(tmp_path, capsys):
+    from cf.rbx import episode
+
+    video = _video(tmp_path)
+    assert cli.main(["clock", str(video), "--words", str(video / "words-eleven.json"), "--write"]) == 0
+    doc = json.loads((video / "episode.json").read_text(encoding="utf-8"))
+    assert doc["narration"]["words"] == "words-eleven.json"
+    assert episode.check_path(video, faces_manifest=tmp_path / "none.json").problems == []
+    outside = tmp_path.parent / f"{tmp_path.name}-words.json"
+    outside.write_bytes((WORLD / "words-fish.json").read_bytes())
+    before = (video / "episode.json").read_bytes()
+    capsys.readouterr()
+    assert cli.main(["clock", str(video), "--words", str(outside), "--write"]) == 1
+    assert "inside the Video folder" in capsys.readouterr().out
+    assert (video / "episode.json").read_bytes() == before
+
+
+def test_srt_refuses_a_take_the_cut_is_not_timed_to(tmp_path, capsys):
+    video = _video(tmp_path)
+    assert cli.main(["srt", str(video), "--words", str(video / "words-eleven.json")]) == 1
+    assert "are not cut to these words" in capsys.readouterr().out
+    assert cli.main(["srt", str(video), "--words", str(video / "words-fish.json")]) == 0

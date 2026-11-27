@@ -52,7 +52,12 @@ def _clock(args) -> int:
     print(f"{clock.end_f} frames, {clock.end_f / doc['fps']:.2f} s")
     if args.write:
         sheet = path.parent / "sound.json"
-        narration.write(path, clock, sheet if sheet.is_file() else None)
+        try:
+            words = narration.words_ref(path.parent, args.words) if args.words else None
+        except ValueError as e:
+            print(e)
+            return 1
+        narration.write(path, clock, sheet if sheet.is_file() else None, words)
         print(f"wrote {path}" + (f" and {sheet}" if sheet.is_file() else ""))
     return 0
 
@@ -214,6 +219,11 @@ def _srt(args) -> int:
     if clock.problems:
         print("\n".join(clock.problems))
         return 1
+    off = [s["id"] for s in ep["shots"] if clock.shots[s["id"]][1] != s["frames"]]
+    if off:
+        print(f"shots {', '.join(off)} are not cut to these words; run python -m cf.rbx clock {video} --words "
+              f"<words.json> --write first")
+        return 1
     script = json.loads((video / ep["narration"]["script"]).read_text(encoding="utf-8"))
     out = Path(args.out) if args.out else video / f"{video.name}.en.srt"
     out.write_text(captions.srt(clock, script, ep["fps"]), encoding="utf-8")
@@ -337,7 +347,8 @@ def main(argv: list[str] | None = None) -> int:
                                      "then the length; --write puts the frames into episode.json and the slot cues "
                                      "of sound.json")
     k.add_argument("path", help="episode.json or a Video folder holding it")
-    k.add_argument("--words", help="cf-toon-words/1 file to time the lines by (default: the episode's narration.words)")
+    k.add_argument("--words", help="cf-toon-words/1 file to time the lines by (default: the episode's narration.words); "
+                                   "with --write it becomes narration.words, so it must be inside the Video folder")
     k.add_argument("--write", action="store_true", help="write the shots' frames and the slot cues")
     k.set_defaults(func=_clock)
     p = sub.add_parser("props", help="write overlays/rbxshort.mjs (short) or overlays/rbxlong.mjs (long) props from "

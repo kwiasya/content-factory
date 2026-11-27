@@ -171,10 +171,21 @@ def _dump(path: Path, doc: dict) -> None:
     Path(path).write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def write(doc_path: Path | str, clock: Clock, sound_path: Path | str | None = None) -> None:
-    """Write the clock's shot lengths into ``doc_path`` (episode.json) and, with ``sound_path``, the ``shot`` and
-    ``at`` of each cue there that names a narration ``slot``; nothing else changes. The clock has no problems."""
+def words_ref(episode_dir: Path | str, words_path: Path | str) -> str:
+    """``words_path`` as ``narration.words`` writes it: relative to the Video folder; ValueError outside it."""
+    try:
+        return Path(words_path).resolve().relative_to(Path(episode_dir).resolve()).as_posix()
+    except ValueError:
+        raise ValueError(f"{words_path}: the words file must be inside the Video folder {episode_dir}") from None
+
+
+def write(doc_path: Path | str, clock: Clock, sound_path: Path | str | None = None, words: str | None = None) -> None:
+    """Write the clock's shot lengths into ``doc_path`` (episode.json), with ``words`` (a ``words_ref``) also as
+    ``narration.words``, the take the clock was timed by, and, with ``sound_path``, the ``shot`` and ``at`` of each
+    cue there that names a narration ``slot``; nothing else changes. The clock has no problems."""
     doc = json.loads(Path(doc_path).read_text(encoding="utf-8"))
+    if words is not None:
+        doc["narration"]["words"] = words
     for shot in doc["shots"]:
         shot["frames"] = clock.shots[shot["id"]][1]
     _dump(Path(doc_path), doc)

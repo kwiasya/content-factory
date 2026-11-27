@@ -74,11 +74,11 @@ Format `roblox-world`, the narrated spin-off of Lil Bro Files. A narrator reads 
 | Hop from | Artifact in | Artifact out | Tool |
 |---|---|---|---|
 | writer | `brief.md` | `vo-lines-en.json`, `episode.json` with `narration` and `cut` anchors | `python -m cf.rbx validate`, `docs/rbx-episode.md` (Version 3) |
-| sound | lines | takes under `audio/`, their `words.json` (`cf-toon-words/1`), shot frames from the clock, `sound.json`, mix at −14 LUFS | `python -m cf.rbx clock <video> --write`, `python -m cf.rbx cues`, `python -m cf.rbx mix` |
+| sound | lines | takes under `audio/`, their `words.json` (`cf-toon-words/1`), shot frames from the clock, `sound.json`, mix at −14 LUFS | `python -m cf.rbx vo fish\|words\|eleven <video>`, `python -m cf.rbx clock <video> --words <words.json> --write`, `python -m cf.rbx cues`, `python -m cf.rbx mix` |
 | motion | clocked `episode.json` | `renders/vNN/` | `src/cf/rbx/blender/build.py` (Blender) |
-| finish | renders + mix + words | final MP4, EN SRT + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.render_check` |
+| finish | renders + mix + words | final MP4, EN SRT + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.rbx srt <video>`, `python -m cf.render_check` |
 
-A new take (Fish test pass, then the final ElevenLabs batch) gets its own `words.json`; pointing `narration.words` at it and running `clock --write` retimes the picture. Series rules: `formats/roblox-world/STYLE.md`.
+A new take (Fish test pass, then the final ElevenLabs batch) gets its own `words.json`; `clock --words <it> --write` retimes the picture and points `narration.words` at it, so the mix and the SRT use the same take. Series rules: `formats/roblox-world/STYLE.md`.
 
 ### Travel long (hybrid)
 
