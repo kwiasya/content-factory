@@ -128,3 +128,10 @@ export const bubblesPlace = (bubbles: BubbleInput[], style: BubbleStyle): Bubble
 
 export const burnedTitle = ({ format, title }: { format?: string; title: string | null }): string | null =>
   format === "roblox-world" ? null : title;
+
+type Stacked = { shot: string; role: string; at: number; frames: number };
+
+export const bubbleFollows = (bubbles: Stacked[]): number[] =>
+  bubbles.map(({ shot, role, at }) => bubbles.findIndex(
+    (other) => other.shot === shot && other.role === role && other.at + other.frames === at,
+  ));

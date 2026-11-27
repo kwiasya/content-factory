@@ -11,11 +11,11 @@ sum of the earlier shots' ``frames``. A frames directory that does not hold
 exactly frames 0 to N - 1 (N = the sum of the shots' frames) is refused.
 
 A narrated episode (``roblox-world``) burns no title (``title`` null) and takes its shot starts from the narration
-clock (``cf.rbx.narration.resolve``). Each shot bubble becomes ``{at, frames, role, emoji, head}``: ``at`` the episode
-frame, ``frames`` how long it shows (``episode.shown_frames``: a later bubble on the same role replaces it in
-place), ``role`` the cast handle, ``head`` its role's head box per shown frame from the render's ``framing.json``
-(next to the frames directory), null where the head is off screen. A bubble is refused when ``framing.json`` is missing, disagrees with
-the clock, or has the head off screen on every frame of the bubble.
+clock (``cf.rbx.narration.resolve``). Each shot bubble becomes ``{at, frames, shot, role, emoji, head}``: ``at`` the
+episode frame, ``frames`` how long it shows (``episode.shown_frames``: a later bubble on the same role replaces it
+in place), ``shot`` its shot id, ``role`` the cast handle, ``head`` its role's head box per shown frame from the
+render's ``framing.json`` (next to the frames directory), null where the head is off screen. A bubble is refused
+when ``framing.json`` is missing, disagrees with the clock, or has the head off screen on every frame of the bubble.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def bubble_props(episode: dict, starts: dict[str, int], framing_path: Path) -> l
             if all(box is None for box in head):
                 raise ValueError(f"{sid} bubbles[{j}]: {bubble['role']}'s head is off screen on every frame of the "
                                  f"bubble")
-            bubbles.append({"at": start + bubble["at_f"], "frames": shown, "role": bubble["role"],
+            bubbles.append({"at": start + bubble["at_f"], "frames": shown, "shot": sid, "role": bubble["role"],
                             "emoji": bubble["emoji"], "head": head})
     return sorted(bubbles, key=lambda b: b["at"])
 

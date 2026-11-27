@@ -1,17 +1,14 @@
 import { Easing, interpolate } from "remotion";
 import world from "../../../formats/roblox-world/style.json";
-import { bubblesPlace } from "./layout";
+import { bubbleFollows, bubblesPlace } from "./layout";
 import type { BubbleFrame } from "./layout";
 import type { Bubble } from "./types";
 
 const tokens = world.bubble;
 const emojiFamily = world.fonts.emoji.family;
 
-const replaced = (bubbles: Bubble[], { role, at }: Bubble) =>
-  bubbles.findIndex((other) => other.role === role && other.at + other.frames === at);
-
 export const placeBubbles = (bubbles: Bubble[]): { place: BubbleFrame[]; swapIn: boolean; swapOut: boolean }[] => {
-  const follows = bubbles.map((bubble) => replaced(bubbles, bubble));
+  const follows = bubbleFollows(bubbles);
   const placed = bubblesPlace(bubbles.map(({ at, frames, emoji, head }, index) => ({
     at, frames, count: emoji.length, head, ...(follows[index] >= 0 ? { follows: follows[index] } : {}),
   })), tokens);

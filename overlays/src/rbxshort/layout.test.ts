@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { BubbleFrame } from "./layout.ts";
-import { bubblePlace, bubblesPlace, burnedTitle, insertBoxes, phoneFit, phoneFrame, PHONE } from "./layout.ts";
+import { bubbleFollows, bubblePlace, bubblesPlace, burnedTitle, insertBoxes, phoneFit, phoneFrame, PHONE } from "./layout.ts";
 
 const style = JSON.parse(readFileSync(new URL("../../../formats/roblox-family/style.json", import.meta.url), "utf8"));
 
@@ -140,4 +140,12 @@ test("a replacing bubble that would hit another role's bubble on its side takes 
   const [, first, second] = bubblesPlace([other, one, two], bubble);
   assert.equal(first[0].side, "right");
   assert.deepEqual(second[0], { x0: 130, y0: 534, x1: 494, y1: 674, side: "left", tip: [360, 700] });
+});
+
+test("a bubble replaces only the one on its role in its own shot that ends where it starts", () => {
+  const b = (shot: string, role: string, at: number, frames: number) => ({ shot, role, at, frames });
+  assert.deepEqual(bubbleFollows([
+    b("s05", "cop", 10, 4), b("s05", "cop", 14, 12), b("s05", "driver", 26, 12),
+    b("s06", "cop", 26, 12), b("s06", "driver", 38, 12),
+  ]), [-1, 0, -1, -1, -1]);
 });

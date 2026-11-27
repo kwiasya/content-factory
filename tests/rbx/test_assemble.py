@@ -126,10 +126,12 @@ def test_world_props_have_no_title_and_bubbles_at_episode_frames_with_their_head
     props = assembler_props(doc, tmp_path, frames, None)
     assert props["format"] == "roblox-world" and props["title"] is None and props["layout"] == "full"
     assert props["bubbles"] == [
-        {"at": 37, "frames": 12, "role": "customer_a", "emoji": ["❓"], "head": [_box(f) for f in range(2, 14)]},
-        {"at": 41, "frames": 12, "role": "customer_b", "emoji": ["💬", "❓"],
+        {"at": 37, "frames": 12, "shot": "s02", "role": "customer_a", "emoji": ["❓"],
+         "head": [_box(f) for f in range(2, 14)]},
+        {"at": 41, "frames": 12, "shot": "s02", "role": "customer_b", "emoji": ["💬", "❓"],
          "head": [None, None] + [_box(f) for f in range(10)]},
-        {"at": 65, "frames": 12, "role": "seller", "emoji": ["💥"], "head": [_box(f) for f in range(12)]},
+        {"at": 65, "frames": 12, "shot": "s04", "role": "seller", "emoji": ["💥"],
+         "head": [_box(f) for f in range(12)]},
     ]
 
 
@@ -169,9 +171,9 @@ def test_old_roblox_family_props_are_unchanged(tmp_path):
 def test_a_bubble_replaced_on_its_role_shows_only_until_its_replacement(tmp_path):
     doc, frames, _ = _world(tmp_path)
     s02 = next(shot for shot in doc["shots"] if shot["id"] == "s02")
-    s02["bubbles"] = [{"role": "customer_a", "emoji": ["📜"], "at_f": 0, "dur_f": 12},
-                      {"role": "customer_a", "emoji": ["📜", "📜"], "at_f": 4, "dur_f": 12}]
+    s02["bubbles"] = [{"shot": "s02", "role": "customer_a", "emoji": ["📜"], "at_f": 0, "dur_f": 12},
+                      {"shot": "s02", "role": "customer_a", "emoji": ["📜", "📜"], "at_f": 4, "dur_f": 12}]
     bubbles = assembler_props(doc, tmp_path, frames, None)["bubbles"]
-    assert [(b["at"], b["frames"], b["role"]) for b in bubbles] == [(35, 4, "customer_a"), (39, 12, "customer_a"),
-                                                                     (65, 12, "seller")]
+    assert [(b["at"], b["frames"], b["shot"], b["role"]) for b in bubbles] == [
+        (35, 4, "s02", "customer_a"), (39, 12, "s02", "customer_a"), (65, 12, "s04", "seller")]
     assert bubbles[0]["head"] == [_box(f) for f in range(4)]

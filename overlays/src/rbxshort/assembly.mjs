@@ -68,11 +68,12 @@ export function readInputs(data, directory, insertKinds) {
   const resolvedBubbles = (bubbles ?? []).map((bubble, index) => {
     const label = `bubbles[${index}]`;
     if (!isObject(bubble)) throw new Error(`${label} must be an object`);
-    const { at, frames: length, role, emoji, head } = bubble;
+    const { at, frames: length, shot, role, emoji, head } = bubble;
     if (!Number.isSafeInteger(at) || at < 0 ||
         !Number.isSafeInteger(length) || length < 1 || at + length > frames.length) {
       throw new Error(`${label} must cover at least one frame within 0..${frames.length - 1}`);
     }
+    if (!isText(shot)) throw new Error(`${label}.shot must name the shot`);
     if (!isText(role)) throw new Error(`${label}.role must name the cast member`);
     if (!Array.isArray(emoji) || !emoji.length || !emoji.every(isText)) throw new Error(`${label}.emoji must list emoji`);
     const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every(Number.isFinite);
@@ -80,7 +81,7 @@ export function readInputs(data, directory, insertKinds) {
       throw new Error(`${label}.head must hold one head box or null per frame`);
     }
     if (!head.some(isBox)) throw new Error(`${label} has no head on any frame`);
-    return { at, frames: length, role, emoji, head };
+    return { at, frames: length, shot, role, emoji, head };
   });
   return {
     format,

@@ -47,7 +47,7 @@ test("reads the layout and treats old props without one as letterbox", (t) => {
 
 test("roblox-world props carry no title and bubbles with a head box per frame", (t) => {
   const dir = fixture(t, ["0.png", "1.png", "2.png"]);
-  const bubble = { at: 1, frames: 2, role: "kid_a", emoji: ["❓"], head: [null, [10, 20, 30, 40]] };
+  const bubble = { at: 1, frames: 2, shot: "s01", role: "kid_a", emoji: ["❓"], head: [null, [10, 20, 30, 40]] };
   const props = { format: "roblox-world", title: null, frames: "frames", fps: 30, audio: null, inserts: [], layout: "full", bubbles: [bubble] };
   const inputs = readInputs(props, dir, []);
   assert.equal(inputs.title, null);
@@ -59,6 +59,7 @@ test("roblox-world props carry no title and bubbles with a head box per frame", 
   assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, head: [null, null] }] }, dir, []), /no head on any frame/);
   assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, emoji: [] }] }, dir, []), /emoji/);
   assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, role: "" }] }, dir, []), /role must name/);
+  assert.throws(() => readInputs({ ...props, bubbles: [{ ...bubble, shot: undefined }] }, dir, []), /shot must name/);
 });
 
 test("old roblox-family props read as before and take no bubbles", (t) => {

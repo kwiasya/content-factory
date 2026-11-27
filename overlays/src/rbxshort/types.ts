@@ -11,6 +11,7 @@ export type Insert = FrameRange & (
 );
 
 export type Bubble = FrameRange & {
+  shot: string;
   role: string;
   emoji: string[];
   head: ([number, number, number, number] | null)[];
