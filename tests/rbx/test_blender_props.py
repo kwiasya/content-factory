@@ -536,7 +536,12 @@ for prop_id, spec in load_props(manifest).items():
         screen = next(o for o in root.children if o.name.split(".")[0] == spec.screen.object)
         normal = (screen.matrix_world.to_3x3() @ screen.data.polygons[0].normal).normalized()
         size = [(screen.matrix_world @ screen.data.vertices[i].co) for i in (0, 1, 3)]
-        out["screen"] = {"normal": list(normal), "uv": len(screen.data.uv_layers),
+        body = next(o for o in root.children if o.name.split(".")[0] == "Laptop body")
+        index = [m.name.split(".")[0] for m in body.data.materials].index("Laptop bezel")
+        lid = next(p for p in body.data.polygons if p.material_index == index)
+        lid_point = body.matrix_world @ body.data.vertices[lid.vertices[0]].co
+        lift = min((screen.matrix_world @ v.co - lid_point).dot(normal) for v in screen.data.vertices)
+        out["screen"] = {"normal": list(normal), "uv": len(screen.data.uv_layers), "lift": lift,
                          "aspect": (size[1] - size[0]).length / (size[2] - size[0]).length}
         image = base / "screens" / "error.png"
         image.parent.mkdir(exist_ok=True)
@@ -587,6 +592,7 @@ def test_office_props_are_credited_cc0_and_original_models_and_the_laptop_screen
     normal = result["screen"]["normal"]
     assert normal[1] < -0.8 and normal[2] > 0.2
     assert result["screen"]["uv"] == 1
+    assert 0.003 <= result["screen"]["lift"] <= 0.006
     assert result["screen"]["aspect"] == pytest.approx(0.9 / 0.52, rel=1e-3)
     assert result["cues"] == ["error.png"] and result["screen_material_users"]
 

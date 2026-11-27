@@ -238,7 +238,8 @@ class TownBuilder(house.HouseBuilder):
             self.bpy.ops.import_scene.gltf(filepath=str(kenney_file(kit, model)))
             imported = set(self.bpy.data.objects) - before
             self.bpy.context.view_layer.update()
-            parts = [(obj.data, obj.matrix_world.copy(), obj.name) for obj in imported if obj.type == "MESH"]
+            parts = sorted(((obj.data, obj.matrix_world.copy(), obj.name) for obj in imported if obj.type == "MESH"),
+                           key=lambda part: part[2])
             for obj in imported:
                 self.bpy.data.objects.remove(obj, do_unlink=True)
             self.kenney_meshes[key] = parts

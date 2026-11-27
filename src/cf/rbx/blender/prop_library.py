@@ -122,6 +122,7 @@ KENNEY = {
 }
 SCREENS = {"laptop": {"object": "Laptop screen", "uv_bounds": [0, 0, 1, 1]}}
 SCREEN_ASPECT = 0.9 / 0.52
+SCREEN_LIFT_M = 0.004
 TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
 
 
@@ -398,9 +399,10 @@ def _folder(white):
     _box("Label", (.07, .012, .001), (-.08, .123, .0155), white, .0003)
 
 
-def _laptop_screen():
+def _laptop_screen(size_m):
     """Rename the Kenney laptop's mesh, darken the lid panel into a bezel and lay a UV-mapped screen quad on it,
-    0.9 x 0.52 in shape, facing the user at -Y."""
+    0.9 x 0.52 in shape, facing the user at -Y, SCREEN_LIFT_M off the panel once the model is size_m across, so the
+    two never flicker."""
     body = next(o for o in bpy.data.objects if o.type == "MESH")
     body.name = "Laptop body"
     bezel = body.data.materials["metal"]
@@ -411,6 +413,8 @@ def _laptop_screen():
     index = list(body.data.materials).index(bezel)
     panel = [p for p in body.data.polygons if p.material_index == index]
     corners = [world @ body.data.vertices[i].co for p in panel for i in p.vertices]
+    extent = [world @ Vector(c) for c in body.bound_box]
+    scale = size_m / max(max(c[i] for c in extent) - min(c[i] for c in extent) for i in range(3))
     normal = (world.to_3x3() @ panel[0].normal).normalized()
     low = min(corners, key=lambda v: v.z)
     high = max(corners, key=lambda v: v.z)
@@ -421,7 +425,7 @@ def _laptop_screen():
     if width < height * SCREEN_ASPECT:
         height = width / SCREEN_ASPECT
     up.normalize()
-    middle = Vector(((x0 + x1) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2)) + normal * .0006
+    middle = Vector(((x0 + x1) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2)) + normal * SCREEN_LIFT_M / scale
     right = Vector((1, 0, 0))
     verts = [middle + right * sx * width / 2 + up * sy * height / 2 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     mesh = bpy.data.meshes.new("Laptop screen")
@@ -444,7 +448,7 @@ def _export_kenney(prop_id, source, target):
               "source": f"https://kenney.nl/assets/{slug} ({source.name})"}
     modification = None
     if prop_id == "laptop":
-        _laptop_screen()
+        _laptop_screen(CATALOGUE[prop_id][1])
         modification = "Dark bezel and a UV-mapped screen quad on the lid that episode screens drive."
     _export(target, credit, modification=modification)
 
