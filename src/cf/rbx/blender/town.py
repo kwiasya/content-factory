@@ -194,7 +194,7 @@ class TownBuilder(house.HouseBuilder):
         self.span("casing", (a - w / 2, y - 0.06, top - w / 2), (b + w / 2, y + 0.26, top + w / 2), trim)
         if not door:
             if sill:
-                self.span("sill", (a - 0.14, y - 0.16, bottom - 0.08), (b + 0.14, y + 0.26, bottom), trim)
+                self.span("sill", (a - 0.14, y - 0.16, bottom - 0.07), (b + 0.14, y + 0.26, bottom + 0.01), trim)
             else:
                 self.span("casing", (a, y - 0.06, bottom - w / 2), (b, y + 0.26, bottom + w / 2), trim)
             if mullion:
@@ -218,12 +218,12 @@ class TownBuilder(house.HouseBuilder):
         leaf.parent = knob.parent = pivot
         pivot.rotation_euler.z = math.radians(swing * angle)
 
-    def interior_box(self, x0, x1, y0, y1, height, wall, floor, *, ceiling=True):
-        """Walls behind a facade, seen through its open doors and windows."""
-        self.span("interior_floor", (x0, y0, -0.1), (x1, y1, 0.0), floor)
+    def interior_box(self, x0, x1, y0, y1, height, wall, floor, *, ceiling=True, sides=None):
+        """Walls behind a facade, seen through its open doors and windows; sides paints the left and right walls."""
+        self.span("interior_floor", (x0, y0, -0.1), (x1, y1, 0.015), floor)
         self.span("interior_back", (x0, y1, 0), (x1, y1 + 0.1, height), wall)
-        for x in (x0, x1):
-            self.span("interior_side", (x - 0.05, y0, 0), (x + 0.05, y1, height), wall)
+        for x, paint in zip((x0, x1), sides or (wall, wall)):
+            self.span("interior_side", (x - 0.05, y0, 0), (x + 0.05, y1, height), paint)
         if ceiling:
             self.span("interior_ceiling", (x0, y0, height), (x1, y1 + 0.1, height + 0.1), self.ceiling)
 
@@ -308,10 +308,10 @@ class TownBuilder(house.HouseBuilder):
         self.dark = self.paint("charcoal", "2A2F38", 0.5)
         self.white = self.paint("white_plastic", "F4F4F0", 0.45)
 
-    def ground(self, road=None, size=140, top=0.0):
-        """Lawn to the horizon, cut along X for a sunken road band (y0, y1)."""
+    def ground(self, road=None, size=140, top=-0.02):
+        """Lawn to the horizon just below the paving, cut along X for a sunken road band (y0, y1) under its curbs."""
         h = size / 2
-        bands = [(-h, h)] if road is None else [(-h, road[0]), (road[1], h)]
+        bands = [(-h, h)] if road is None else [(-h, road[0] - 0.1), (road[1] + 0.1, h)]
         for y0, y1 in bands:
             self.span("ground", (-h, y0, top - 0.3), (h, y1, top), self.grass)
 
@@ -324,13 +324,13 @@ class TownBuilder(house.HouseBuilder):
             self.span("lane_dash", (x, mid - 0.08, z), (x + 1.8, mid + 0.08, z + 0.006), self.line_yellow)
             x += 3.6
         for y in (y0, y1):
-            self.span("curb", (x0, y - 0.15, z), (x1, y + 0.15, 0.0), self.curb)
+            self.span("curb", (x0 - 0.5, y - 0.15, z), (x1 + 0.5, y + 0.15, 0.02), self.curb)
 
     def sidewalk_x(self, y0, y1, x0=-60, x1=60):
         self.span("sidewalk", (x0, y0, -0.06), (x1, y1, 0.0), self.sidewalk)
         x = x0
         while x < x1:
-            self.span("sidewalk_joint", (x, y0, 0.0), (x + 0.04, y1, 0.003), self.curb)
+            self.span("sidewalk_joint", (x, y0, 0.0), (x + 0.04, y1, 0.006), self.curb)
             x += 1.5
 
     def tree(self, x, y, scale=7.0, small=False):
@@ -340,11 +340,11 @@ class TownBuilder(house.HouseBuilder):
     def street_light(self, x, y, degrees):
         return self.kenney("roads", "light-square", (x, y, 0), 7.5, degrees)
 
-    def background_house(self, model, x, y, degrees, scale=8.5):
-        return self.kenney("suburban", model, (x, y, 0), scale, degrees)
+    def background_house(self, model, x, y, degrees, scale=8.5, z=0.0):
+        return self.kenney("suburban", model, (x, y, z), scale, degrees)
 
     def facade_house(self, x0, x1, y, *, storeys, wall, roof, doors=(), windows=(), glass=(), depth=6.0,
-                     interior=("F5E6C8", "E9D3AE")):
+                     interior=("F5E6C8", "E9D3AE"), overhang=0.35):
         """A house front on y facing -Y, with open doors (centre, width), mark windows without glass and
         glazed windows (centre, width, storey). Behind every opening stands a shallow room."""
         storey = 3.2
@@ -369,20 +369,18 @@ class TownBuilder(house.HouseBuilder):
         for x in (x0, x1):
             self.span("facade_side", (x - 0.1, y, 0), (x + 0.1, y + depth, top), wall)
         self.span("facade_back", (x0, y + depth, 0), (x1, y + depth + 0.2, top), wall)
-        self.span("foundation", (x0 - 0.06, y - 0.06, 0), (x1 + 0.06, y + 0.06, 0.35),
+        self.span("foundation", (x0 - 0.06, y - 0.05, 0), (x1 + 0.06, y + 0.06, 0.35),
                   self.paint("foundation_stone", "A79C8F", 0.85))
-        self.gable("roof", x0, x1, y, y + depth, top, 2.0, roof)
+        self.gable("roof", x0, x1, y, y + depth, top, 2.0, roof, overhang)
         back, side = (self.paint("room_" + h, h, 0.7) for h in interior)
-        self.interior_box(x0 + 0.2, x1 - 0.2, y + 0.2, y + 3.4, storey - 0.1, back, self.wood)
-        for x in (x0 + 0.2, x1 - 0.2):
-            self.span("interior_side_paint", (x - 0.06, y + 0.2, 0), (x + 0.06, y + 3.4, storey - 0.1), side)
+        self.interior_box(x0 + 0.2, x1 - 0.2, y + 0.2, y + 3.4, storey - 0.1, back, self.wood, sides=(side, side))
         door_paint = roof
         self.dress_interior(x0, x1, y, doors, windows)
         for centre, width in doors:
             a, b = centre - width / 2, centre + width / 2
             self.frame(a, b, y, 0, 2.45, self.trim, door=True)
             self.open_door(b, y, width - 0.04, 2.4, door_paint, swing=-1)
-            self.span("doorstep", (a - 0.2, y - 0.5, 0), (b + 0.2, y, 0.02), self.paint("step", "BDB3A6", 0.8))
+            self.span("doorstep", (a - 0.2, y - 0.5, 0), (b + 0.2, y + 0.05, 0.02), self.paint("step", "BDB3A6", 0.8))
         for centre, width in windows:
             self.frame(centre - width / 2, centre + width / 2, y, 0.95, 2.35, self.trim)
         for a, b, bottom, high in upper:
@@ -411,15 +409,15 @@ class TownBuilder(house.HouseBuilder):
             self.cylinder("lamp_base", (side, back - 0.25, 0.95), 0.06, 0.3, self.brass)
             self.cylinder("lamp_shade", (side, back - 0.25, 1.2), 0.18, 0.22, self.paint("lamp_shade", "FFF4D6",
                                                                                             0.6, 0.6))
-            self.span("rug", (centre - 0.8, y + 0.6, 0), (centre + 0.8, y + 2.4, 0.012),
+            self.span("rug", (centre - 0.8, y + 0.6, 0), (centre + 0.8, y + 2.4, 0.03),
                       self.paint("rug_" + str(i), ("C8443A", "3F7FC4")[i % 2], 0.9))
         curtain = self.paint("curtain", "F2E2A8", 0.8)
         for centre, width in windows:
             for edge in (centre - width / 2, centre + width / 2 - 0.28):
                 self.span("curtain", (edge, y + 0.25, 0.9), (edge + 0.28, y + 0.35, 2.6), curtain)
-            self.cylinder("plant_pot", (centre + width / 2 + 0.35, y + 0.6, 0.2), 0.16, 0.4,
+            self.cylinder("plant_pot", (centre + width / 2 + 0.34, y + 0.6, 0.2), 0.16, 0.4,
                           self.paint("pot_orange", "E57B3A"))
-            self.block("plant", (centre + width / 2 + 0.35, y + 0.6, 0.6), (0.4, 0.4, 0.4),
+            self.block("plant", (centre + width / 2 + 0.34, y + 0.6, 0.6), (0.4, 0.4, 0.4),
                        self.paint("leaf", "2F8F3A", 0.7), edge=0.05)
 
     def flower_bed(self, x0, x1, y0, y1):
@@ -438,7 +436,7 @@ class TownBuilder(house.HouseBuilder):
         green = self.paint("bush", "3E9E3A", 0.8)
         light = self.paint("bush_light", "5BBF4A", 0.8)
         self.block("bush", (x, y, size / 2), (size, size, size), green, edge=0.08)
-        self.block("bush", (x + size * 0.25, y - size * 0.2, size * 0.75), (size * 0.6, size * 0.6, size * 0.5),
+        self.block("bush", (x + size * 0.25, y - size * 0.22, size * 0.78), (size * 0.6, size * 0.6, size * 0.5),
                    light, edge=0.06)
 
     def fence_x(self, x0, x1, y, degrees=0.0, scale=4.0):
@@ -486,7 +484,8 @@ class TownBuilder(house.HouseBuilder):
                           interior=("FFF1D6", "CFE6F5"))
         self.facade_house(8.8, 14.0, 0.35, storeys=2, wall=self.paint("neighbour_mint", "8FD6A2", 0.6, 0.1),
                           roof=self.paint("roof_brick", "B8442F"), doors=[(10.0, 1.2)],
-                          glass=[(12.3, 1.6, 0), (10.0, 1.2, 1), (12.3, 1.6, 1)], interior=("FDEBD0", "F4D9B5"))
+                          glass=[(12.3, 1.6, 0), (10.0, 1.2, 1), (12.3, 1.6, 1)], interior=("FDEBD0", "F4D9B5"),
+                          overhang=0.3)
         self.facade_house(-8.4, -2.9, 0.35, storeys=2, wall=self.paint("neighbour_butter", "F5D66E", 0.6, 0.1),
                           roof=self.paint("roof_teal", "2D8C8C"), doors=[(-7.2, 1.2)],
                           glass=[(-4.6, 1.6, 0), (-7.2, 1.2, 1), (-4.6, 1.6, 1)])
@@ -498,10 +497,10 @@ class TownBuilder(house.HouseBuilder):
         self.bush(13.3, -0.6, 0.8)
         for x in (-9.0, 9.0):
             self.street_light(x, -5.6, 0)
-        for model, x, y in (("building-type-c", -15.0, 4.5), ("building-type-f", 20.0, 4.5),
-                            ("building-type-b", -6.0, -21.0), ("building-type-h", 4.0, -21.0),
-                            ("building-type-e", 14.0, -21.0), ("building-type-a", -16.0, -21.0)):
-            self.background_house(model, x, y, 180 if y < 0 else 0)
+        for model, x, y, z in (("building-type-c", -15.0, 4.5, 0.0), ("building-type-f", 20.1, 4.5, 0.0),
+                               ("building-type-b", -6.0, -21.0, 0.0), ("building-type-h", 4.0, -21.3, 0.02),
+                               ("building-type-e", 14.0, -21.0, 0.0), ("building-type-a", -16.0, -21.3, 0.02)):
+            self.background_house(model, x, y, 180 if y < 0 else 0, z=z)
         for x in (-10.0, 0.0, 10.0):
             self.tree(x, -17.0, 6.0, small=True)
         self.kenney("cars", "sedan", (-6.0, -11.2, -0.12), 1.6, 90)
@@ -514,7 +513,7 @@ class TownBuilder(house.HouseBuilder):
         booth = self.paint("kiosk_red", "E8433A", 0.55, 0.12)
         cream = self.paint("kiosk_cream", "FFF2D6", 0.6)
         self.current_wall = booth
-        self.wall_x("kiosk_front", 0.95, -1.8, 1.8, 2.7, [(-1.35, 1.35, 1.05, 2.3)], booth)
+        self.wall_x("kiosk_front", 0.95, -1.8, 1.8, 2.7, [(-1.35, 1.35, 1.02, 2.3)], booth)
         self.span("kiosk_side", (-1.8, 1.15, 0), (-1.6, 3.4, 2.7), booth)
         self.span("kiosk_side", (1.6, 1.15, 0), (1.8, 3.4, 2.7), booth)
         self.span("kiosk_back", (-1.8, 3.4, 0), (1.8, 3.6, 2.7), booth)
@@ -820,10 +819,10 @@ class TownBuilder(house.HouseBuilder):
         for x, y in ((-7.0, 2.5), (7.0, 3.0)):
             self.tree(x, y, 6.5)
         for x in (-5.4, 5.4):
-            self.cylinder("planter", (x, 3.6, 0.3), 0.35, 0.6, self.paint("pot_orange", "E57B3A"))
+            self.cylinder("planter", (x, 3.6, 0.29), 0.35, 0.58, self.paint("pot_orange", "E57B3A"))
             self.bush(x, 3.6, 0.6)
         self.street_light(-6.0, -1.0, 90)
-        for model, x, y, a in (("building-type-n", -13, 7, 0), ("building-type-p", 12, 7, 0),
+        for model, x, y, a in (("building-type-n", -13.1, 7, 0), ("building-type-p", 12, 7, 0),
                                ("building-type-q", 0, -22, 180)):
             self.background_house(model, x, y, a)
 
@@ -845,7 +844,7 @@ class TownBuilder(house.HouseBuilder):
         for x in (x0, x1):
             self.span("facade_side", (x - 0.1, y, 0), (x + 0.1, y + 8.0, 3.6), wall)
         self.span("facade_back", (x0, y + 8.0, 0), (x1, y + 8.2, 3.6), wall)
-        self.span("foundation", (x0 - 0.06, y - 0.06, 0), (x1 + 0.06, y + 0.06, 0.3),
+        self.span("foundation", (x0 - 0.06, y - 0.05, 0), (x1 + 0.06, y + 0.06, 0.3),
                   self.paint("foundation_stone", "A79C8F", 0.85))
         self.gable("roof", x0, x1, y, y + 8.0, 3.6, 2.2, roof)
         self.frame(*door, y, 0, 2.45, self.trim, door=True)
@@ -856,22 +855,21 @@ class TownBuilder(house.HouseBuilder):
         self.open_door(door[1] - 0.02, y, 0.88, 2.4, door_paint, swing=-1, angle=95)
         kitchen_back, kitchen_side = (self.paint("kitchen_" + h, h, 0.72) for h in KITCHEN_PAINT)
         hall_back, hall_side = (self.paint("hall_" + h, h, 0.72) for h in HALL_PAINT)
-        self.interior_box(-5.3, -0.3, y + 0.2, y + 2.6, 3.4, kitchen_back, self.wood)
-        self.span("kitchen_side", (-0.36, y + 0.2, 0), (-0.24, y + 2.6, 3.4), kitchen_side)
+        self.interior_box(-5.3, -0.35, y + 0.2, y + 2.6, 3.4, kitchen_back, self.wood,
+                          sides=(kitchen_back, kitchen_side))
         self.span("hood", (-3.2, y + 2.15, 1.95), (-1.6, y + 2.6, 2.1), self.white)
         self.span("hood_flue", (-2.65, y + 2.35, 2.1), (-2.15, y + 2.6, 3.0), self.white)
         self.span("upper_cabinet", (-5.0, y + 2.25, 1.6), (-3.6, y + 2.6, 2.5),
                   self.paint("maple_cabinet", "AE6639", 0.53))
-        self.span("fridge", (-0.95, y + 1.8, 0), (-0.35, y + 2.55, 2.0), self.paint("fridge", "D6EBEA", 0.4))
-        self.interior_box(-0.24, 3.0, y + 0.2, y + 3.4, 3.4, hall_back, self.wood)
-        self.span("hall_side", (2.94, y + 0.2, 0), (3.06, y + 3.4, 3.4), hall_side)
+        self.span("fridge", (-0.95, y + 1.8, 0), (-0.36, y + 2.55, 2.0), self.paint("fridge", "D6EBEA", 0.4))
+        self.interior_box(-0.24, 3.0, y + 0.2, y + 3.4, 3.4, hall_back, self.wood, sides=(hall_back, hall_side))
         self.span("coat_rack", (1.6, y + 3.3, 1.6), (2.6, y + 3.38, 1.7), self.paint("post_wood", "8A5A35"))
-        self.span("rug", (0.4, y + 0.6, 0.0), (2.0, y + 2.6, 0.01), self.paint("rug_red", "C8443A", 0.9))
+        self.span("rug", (0.4, y + 0.6, 0.0), (2.0, y + 2.6, 0.03), self.paint("rug_red", "C8443A", 0.9))
         for a, b in side_windows:
             self.frame(a, b, y, 0.95, 2.35, self.trim, mullion=True)
             self.pane(a, b, y, 0.95, 2.35)
         self.span("path", (door[0], -9.0, 0), (door[1], y, 0.02), self.sidewalk)
-        self.span("doorstep", (door[0] - 0.2, y - 0.6, 0), (door[1] + 0.2, y, 0.03),
+        self.span("doorstep", (door[0] - 0.2, y - 0.6, 0), (door[1] + 0.2, y + 0.05, 0.03),
                   self.paint("step", "BDB3A6", 0.8))
         self.flower_bed(-5.3, -4.3, y - 0.8, y - 0.2)
         self.flower_bed(2.4, 6.2, y - 0.8, y - 0.2)
