@@ -21,8 +21,8 @@ object turns every frame (``plan.spin_keys``); a vehicle prop drives its path no
 staged with ``props.stage_prop`` at their library grip (held props scale with the
 holder; a prop worn on the ``eyes`` rides the Head bone: a cast accessory model as modelled, ``accessory_object``,
 else at eye level, ``eye_spot``); the camera is the room's manifest camera unless the shot names a subject, a
-door or a ``camera_override`` (``window_out`` is always the manifest camera, with the window pane it looks
-through hidden, ``hide_window_pane``); a ``wide`` with a cast moves in to frame it
+door or a ``camera_override`` (``window_out`` is always the manifest camera); a manifest camera hides the objects its
+entry lists under ``hide`` (``hide_for_camera``: the window pane window_out looks in through); a ``wide`` with a cast moves in to frame it
 (``shots.frame_wide``), and a subject camera sees past the room's walls and
 furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
 so the numbering has no gaps. Frames render with the episode's look preset (``look.picture_key``: vertical_full for
@@ -64,10 +64,10 @@ from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, head_parts, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, frame_list, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import (WINDOW_MATERIAL, apply_look, cast_only_fill, face_fill, face_fill_props,
-                                 face_fill_share, frame_window, picture_key, preset, use_style)
-from cf.rbx.blender.props import (HAND_BONES, HIPS_BONE, hide_unlisted, hold_keys, prop_anchor, prop_states, room_anchors,
-                                  spot_offset, stage_prop)
+from cf.rbx.blender.look import (apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share,
+                                 frame_window, picture_key, preset, use_style)
+from cf.rbx.blender.props import (HAND_BONES, HIPS_BONE, hide_unlisted, hold_keys, prop_anchor, prop_states,
+                                  room_anchors, spot_offset, stage_prop)
 from cf.rbx.blender.render import check_render_space, render_frames
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
@@ -374,21 +374,15 @@ def mount_on_eyes(obj, prop: dict, rigs: dict, turns: dict, start: int) -> None:
         hold_keys(obj)
 
 
-def hide_window_pane(room: dict, location) -> None:
-    """Hide the room's window pane (a mesh with a window_exterior material) nearest the camera location, the
-    backdrop a window_out camera looks in through; print a WARN window_out line when the room has none."""
-    panes = [obj for obj in bpy.data.collections[room["collection"]].all_objects if obj.type == "MESH"
-             and any(slot.material and WINDOW_MATERIAL in slot.material.name for slot in obj.material_slots)]
-    if not panes:
-        print(f"WARN window_out {room['collection']}: no window pane to hide")
-        return
-    bpy.context.view_layer.update()
-
-    def gap(obj):
-        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        return (sum(corners, Vector()) / len(corners) - Vector(location)).length
-
-    min(panes, key=gap).hide_render = True
+def hide_for_camera(camera: dict, shot_id: str) -> None:
+    """Hide from the render every object a room camera entry lists under ``hide`` (the window_out camera's window
+    pane, the backdrop it would otherwise look through); print a WARN hide line for a name the room lacks."""
+    for name in camera.get("hide", ()):
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            print(f"WARN hide {shot_id}: {name} is not in the room")
+            continue
+        obj.hide_render = True
 
 
 def level_pov(scene, plan: dict, rig, props, start: int, frames: int, name: str = "") -> dict:
@@ -451,7 +445,8 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
     get the look's face fill from the camera, medium and two_shot a share of it (plan.face_fill_scale). In a
     preset with a frame window every camera is then shifted so the shot's heads, with their hair and
     accessories, stay in the face zone (shots.aim_shot), and aimed again when the placement fails the zones check;
-    pov_hands with ``pov_level`` keeps a level look (level_pov); pov_hands shifts the least that takes every head out of the title box with its held props (shots.pov_props) in
+    pov_hands with ``pov_level`` keeps a level look (level_pov);
+    pov_hands shifts the least that takes every head out of the title box with its held props (shots.pov_props) in
     the zone, printing a ``WARN pov aim`` line with the numbers when it cannot; a camera the rig planned may widen its lens to fit down to
     ×0.60, an authored camera_override down to ×0.75 for a face shot and ×0.80 otherwise (shots.lens_floor), pov_hands
     not at all."""
@@ -470,8 +465,7 @@ def shot_camera(scene, shot: dict, room: dict, window_size, start: int, rigs: di
                   "cameras.window_out (rebuild the set), so the shot uses its wide camera")
             preset = "wide"
         placement = plan.room_camera(room["cameras"][preset], tuple(window_size))
-        if preset == "window_out":
-            hide_window_pane(room, placement["location"])
+        hide_for_camera(room["cameras"][preset], shot["id"])
         if shot["camera"] == "wide" and rigs:
             width, height = window_size
             fitted = [obj for prop_id, obj in objects.items() if prop_id in plan.wide_props(shot)]

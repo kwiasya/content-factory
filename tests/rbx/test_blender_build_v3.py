@@ -106,14 +106,14 @@ pane = panes[0]
 middle = centre(pane)
 outside = middle + (middle - Vector((0, 0, middle.z))).normalized() * 1.2
 room["cameras"]["window_out"] = {"location": list(outside), "target": [0.0, 0.0, 0.8], "lens_mm": 30,
-                                 "sensor_width_mm": 36.0, "sensor_fit": "VERTICAL"}
+                                 "sensor_width_mm": 36.0, "sensor_fit": "VERTICAL", "hide": [pane.name, "nothing"]}
 shot = {"id": "s3", "set": "family_home", "room": "kitchen", "camera": "window_out", "frames": 2, "cast": []}
 camera = shot_camera(scene, shot, room, (1920, 1080), 0, {}, {}, {}, "day", "landscape")
 out["window"] = {"camera": list(camera.location), "outside": list(outside),
                  "hidden": [o.name for o in panes if o.hide_render], "pane": pane.name}
-del room["cameras"]["window_out"]
 scene = fresh()
 room = append_room(scene, "family_home", "kitchen")
+room["cameras"].pop("window_out", None)
 apply_look(scene, fps=30, light="day", aspect="landscape", practicals=[])
 camera = shot_camera(scene, dict(shot, id="s4"), room, (1920, 1080), 0, {}, {}, {}, "day", "landscape")
 out["fallback"] = {"camera": list(camera.location), "wide": room["cameras"]["wide"]["location"]}
@@ -155,8 +155,9 @@ def test_a_prop_worn_on_the_eyes_rides_the_head_bone_in_front_of_the_face_and_hi
     assert eyes["hidden"] == [True, False]
 
 
-def test_a_window_out_camera_stands_at_the_manifest_camera_and_hides_the_pane_it_looks_through(kitchen):
-    _, r = kitchen
+def test_a_window_out_camera_stands_at_the_manifest_camera_and_hides_what_its_entry_lists(kitchen):
+    stdout, r = kitchen
+    assert "WARN hide s3: nothing is not in the room" in stdout
     window = r["window"]
     assert window["camera"] == pytest.approx(window["outside"], abs=1e-4)
     assert window["hidden"] == [window["pane"]]
