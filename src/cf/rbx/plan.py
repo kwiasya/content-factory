@@ -383,7 +383,8 @@ def clip_influence(segments: list[dict], index: int, f: int) -> float:
 SEATED_HIPS_M = 0.42
 SEAT_HEIGHT_M = {"family_home": {"sofa": 0.469, "seat_big": 0.459, "seat_lil": 0.459, "seat_mom": 0.459,
                                  "seat_dad": 0.459},
-                 "town": {"stop": 0.42, "police_car": 0.42, "desk_a": 0.34, "desk_b": 0.34, "desk": 0.459}}
+                 "town": {"stop": 0.42, "police_car": 0.42, "desk_a": 0.34, "desk_b": 0.34, "desk": 0.459,
+                          "seat_a": 0.46, "seat_b": 0.46, "boss_seat": 0.459}}
 SEAT_FOOTPRINT_M = {"family_home": {"Lounge sofa": 0.469}}
 
 

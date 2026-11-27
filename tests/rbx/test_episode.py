@@ -652,7 +652,7 @@ def test_screens(long_doc):
                        {"surface": "tv", "at": 99}]
     has(long_doc, "s003 screens[1]", "image '../off.png' must be a path inside the episode folder")
     has(long_doc, "s003 screens tv[1]", "at 0 must be later than the previous screen change's 0")
-    has(long_doc, "s003 screens[2]", "surface 'canvas' is not a screen of living (tv)")
+    has(long_doc, "s003 screens[2]", "surface 'canvas' is not a screen of living or of a prop in this shot (tv)")
     has(long_doc, "s003 screens[3]", "missing field 'image'")
     has(long_doc, "s003 screens tv[2]", "at 99 is outside the shot's 86 frames")
 
@@ -1602,9 +1602,31 @@ def test_town_set_and_roles(world):
 def test_town_rooms_freeze_their_marks_slots_and_screens():
     assert ep.SETS["town"] == ("town_street", "kiosk", "road", "classroom", "it_room", "cafe", "lil_bro_house")
     assert ep.TOWN_MARKS["lil_bro_house"][-1] == "narrator" and "crowd_8" in ep.TOWN_MARKS["lil_bro_house"]
-    assert ep.TOWN_SLOTS == {"kiosk": ("counter_top",)}
+    assert ep.TOWN_SLOTS == {"kiosk": ("counter_top",), "classroom": ("desk_a_top", "desk_b_top"),
+                             "it_room": ("desk_front", "desk_left", "desk_right")}
     assert ep.TOWN_SCREENS == {"classroom": ("board",), "it_room": ("monitor",)}
     assert set(ep.TOWN_MARKS) == set(ep.SETS["town"])
+    assert ep.TOWN_MARKS["cafe"] == ("table", "seat_a", "seat_b")
+    assert ep.TOWN_MARKS["it_room"] == ("desk", "boss_seat")
+
+
+def test_a_screen_prop_in_the_shot_is_a_screen_surface(world):
+    classroom, office = world["shots"][2], world["shots"][3]
+    office["room"] = "it_room"
+    classroom["props"] = [{"id": "laptop", "slot": "desk_a_top"}]
+    classroom["screens"] = [{"surface": "laptop", "image": "screens/laptop_desktop.png", "at": 0},
+                            {"surface": "laptop", "image": "screens/laptop_error.png", "at": 2},
+                            {"surface": "board", "image": "screens/board.png", "at": 0}]
+    office["props"] = [{"id": "nameplate", "slot": "desk_front", "facing": 90},
+                       {"id": "coffee_cup", "slot": "desk_right"}, {"id": "folder", "slot": "desk_left"}]
+    assert world_findings(world).problems == []
+    assert ep.SCREEN_PROPS == ("laptop",)
+    office["screens"] = [{"surface": "laptop", "image": "screens/laptop_error.png", "at": 0},
+                         {"surface": "coffee_cup", "image": "screens/laptop_error.png", "at": 0}]
+    world_has(world, "s04 screens[0]", "surface 'laptop' is not a screen of it_room or of a prop in this shot (monitor)")
+    world_has(world, "s04 screens[1]", "surface 'coffee_cup' is not a screen of it_room")
+    classroom["screens"].append({"surface": "laptop", "image": "screens/laptop_error.png", "at": 2})
+    world_has(world, "s03 screens laptop[2]", "at 2 must be later than the previous screen change's 2")
 
 
 def test_window_out_frames_the_family_home_kitchen_only(world):
@@ -1650,3 +1672,5 @@ def test_town_seats_raise_a_seated_body():
     library = SimpleNamespace(entries={"sit_chair_idle": spec})
     entry = {"role": "kid", "clip": "sit_chair_idle", "mark": "desk_a"}
     assert seat_lift(entry, "town", library, 4)[0] == pytest.approx(0.34 - 0.42 * 0.72)
+    assert SEAT_HEIGHT_M["town"]["seat_a"] == SEAT_HEIGHT_M["town"]["seat_b"] == 0.46
+    assert SEAT_HEIGHT_M["town"]["boss_seat"] == SEAT_HEIGHT_M["town"]["desk"]

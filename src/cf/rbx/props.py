@@ -7,12 +7,14 @@ space) and its credit (title, author, licence, source). A model's origin is its
 bottom centre. ``cf.rbx.blender.prop_library`` rebuilds the manifest from
 ``CATALOGUE``: downloads and original models with credit in glTF ``asset.extras``.
 An optional sibling ``extras.json`` (``"schema": "cf-rbx-prop-extras/1"``; a file without it
-is read the same, another schema is refused) maps prop IDs to ``carry``, ``lod_file`` and ``vehicle``.
+is read the same, another schema is refused) maps prop IDs to ``carry``, ``lod_file``, ``vehicle`` and ``screen``.
 A carrier may define its local ``carry`` point in metres. Pass ``prefer_lod=True``
 to load the optional decimated model at the same size and grip. A ``vehicle`` gives
 the model's ``nose`` axis (``+X``, ``-X``, ``+Y`` or ``-Y``), its horizontal ``axle``
 axis across the nose (``X`` or ``Y``), ``wheel_radius_m`` at size_m and ``wheels``:
-one list of model object names per wheel, the parts that roll together.
+one list of model object names per wheel, the parts that roll together. A ``screen`` names the model's
+UV-mapped mesh (``object``) that an episode's ``screens`` entries drive, and its ``uv_bounds``
+(u_min, v_min, u_max, v_max), as a room screen in a set manifest.
 """
 
 from __future__ import annotations
@@ -63,6 +65,10 @@ CATALOGUE = {
     "police_car": (None, 5.4),
     "teacher_glasses": ("teacher_glasses.glb", .397),
     "teacher_glasses_cracked": ("teacher_glasses_cracked.glb", .397),
+    "laptop": ("laptop.glb", .46),
+    "coffee_cup": ("cup-coffee.glb", .14),
+    "nameplate": (None, .32),
+    "folder": (None, .34),
 }
 _FLAGS = re.compile("[\U0001F1E6-\U0001F1FF]")
 
@@ -82,6 +88,12 @@ class Vehicle:
 
 
 @dataclass(frozen=True)
+class Screen:
+    object: str
+    uv_bounds: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
 class PropSpec:
     id: str
     file: Path
@@ -94,6 +106,7 @@ class PropSpec:
     carry: tuple[float, float, float] | None = None
     lod_file: Path | None = None
     vehicle: Vehicle | None = None
+    screen: Screen | None = None
 
 
 def props_path() -> Path:
@@ -132,6 +145,22 @@ def _vehicle(raw, where: str) -> Vehicle:
     return Vehicle(raw["nose"], raw["axle"], float(radius), tuple(tuple(w) for w in wheels))
 
 
+SCREEN_FIELDS = {"object", "uv_bounds"}
+
+
+def _screen(raw, where: str) -> Screen:
+    if not isinstance(raw, dict) or raw.keys() != SCREEN_FIELDS:
+        raise ValueError(f"{where}: screen needs exactly {sorted(SCREEN_FIELDS)}")
+    if not (isinstance(raw["object"], str) and raw["object"].strip()):
+        raise ValueError(f"{where}: screen object must name a mesh of the model")
+    bounds = raw["uv_bounds"]
+    if not (isinstance(bounds, list) and len(bounds) == 4
+            and all(type(v) in (int, float) and math.isfinite(v) for v in bounds)
+            and bounds[0] < bounds[2] and bounds[1] < bounds[3]):
+        raise ValueError(f"{where}: screen uv_bounds must be [u_min, v_min, u_max, v_max] with min below max")
+    return Screen(raw["object"], tuple(float(v) for v in bounds))
+
+
 def _model_path(raw, directory: Path, where: str) -> Path:
     file = PurePosixPath(raw) if isinstance(raw, str) else None
     if file is None or file.is_absolute() or ".." in file.parts or not (directory / file).is_file():
@@ -147,9 +176,10 @@ def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
         raise ValueError(f"{where}: invalid id")
     file = _model_path(raw["file"], directory, f"{where}: file")
     options = extras.get(raw["id"], {})
-    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file", "vehicle"}:
-        raise ValueError(f"{where}: extras accepts only carry, lod_file and vehicle")
+    if not isinstance(options, dict) or options.keys() - {"carry", "lod_file", "vehicle", "screen"}:
+        raise ValueError(f"{where}: extras accepts only carry, lod_file, vehicle and screen")
     vehicle = _vehicle(options["vehicle"], where) if "vehicle" in options else None
+    screen = _screen(options["screen"], where) if "screen" in options else None
     lod = _model_path(options["lod_file"], directory, f"{where}: lod_file") if "lod_file" in options else None
     carry = _vector(options["carry"], f"{where}: carry") if "carry" in options else None
     if type(raw["size_m"]) not in (int, float) or raw["size_m"] <= 0:
@@ -166,7 +196,7 @@ def _prop(raw, directory: Path, extras: dict, prefer_lod: bool) -> PropSpec:
         if not (isinstance(raw[field], str) and raw[field].strip()):
             raise ValueError(f"{where}: {field} must be non-empty text")
     return PropSpec(raw["id"], lod if prefer_lod and lod else file, float(raw["size_m"]), grip,
-                    raw["title"], raw["author"], raw["licence"], raw["source"], carry, lod, vehicle)
+                    raw["title"], raw["author"], raw["licence"], raw["source"], carry, lod, vehicle, screen)
 
 
 def load_props(path: Path | str | None = None, *, prefer_lod: bool = False) -> dict[str, PropSpec]:

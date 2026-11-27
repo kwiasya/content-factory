@@ -529,6 +529,19 @@ def key_screens(shot: dict, room: dict, start: int, episode_dir: Path) -> None:
                 set_image(bpy.data.objects[screen["object"]], screen["uv_bounds"], image, start + f)
 
 
+def key_prop_screens(shot: dict, objects: dict, props: dict[str, PropSpec], start: int, episode_dir: Path) -> None:
+    """Switch the screen mesh of each screen prop in the shot on the shot's ``screens`` entries naming its id."""
+    for prop_id, root in objects.items():
+        spec = props.get(prop_id)
+        entries = sorted((e for e in shot.get("screens", ()) if e["surface"] == prop_id), key=lambda e: e["at"])
+        if not entries or spec is None or spec.screen is None:
+            continue
+        name = spec.screen.object
+        mesh = next(o for o in root.children_recursive if o.type == "MESH" and o.name.split(".")[0] == name)
+        for entry in entries:
+            set_image(mesh, spec.screen.uv_bounds, Path(episode_dir) / entry["image"], start + entry["at"])
+
+
 def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionLibrary,
                faces: dict[str, Path], props: dict[str, PropSpec], episode_dir: Path):
     """Build one shot into an empty scene, with a frame handler that switches its faces; return its cast's
@@ -570,6 +583,7 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     objects = {prop["id"]: accessory_object(scene, prop["id"], accessories[prop["id"]]) if accessories[prop["id"]]
                else prop_object(scene, prop["id"], props.get(prop["id"])) for prop in shot.get("props", ())}
     hide_unlisted(objects, shot, start=start)
+    key_prop_screens(shot, objects, props, start, episode_dir)
     hide_set_copies(shot)
     carriers = {}
     for prop_id, obj in objects.items():

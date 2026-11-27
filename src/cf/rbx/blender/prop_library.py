@@ -116,6 +116,12 @@ VEHICLES.update({car: {"nose": "+Y", "axle": "X", "wheel_radius_m": .38,
                        "wheels": [[f"{car} {part} {i}" for part in ("tyre", "hub", "spoke")] for i in range(4)]}
                  for car in ("driver_car", "police_car")})
 CAST_ORIGINALS = {"teacher_glasses", "teacher_glasses_cracked"}
+KENNEY = {
+    "laptop": ("Laptop", "Furniture Kit", "kenney-furniture-kit/extracted/Models/GLTF format"),
+    "coffee_cup": ("Coffee cup", "Food Kit", "kenney-food-kit/extracted/Models/GLB format"),
+}
+SCREENS = {"laptop": {"object": "Laptop screen", "uv_bounds": [0, 0, 1, 1]}}
+SCREEN_ASPECT = 0.9 / 0.52
 TRUCK_HASH = "77f52eb22f53cd943ec5aab4c533413f600ee201e450e4a92a4530ac98969e09"
 
 
@@ -358,6 +364,91 @@ def _letter(white):
     _box("Stamp", (.035, .04, .002), (.085, .045, .0065), _material("Stamp", (.85, .12, .1)), .0005)
 
 
+def _nameplate(red):
+    """A black desk plaque on a walnut foot, a gold crown with gems on both faces, no text."""
+    walnut = _material("Walnut foot", (.30, .14, .05), roughness=.55)
+    plaque = _material("Plaque black", (.03, .03, .035), roughness=.35)
+    gold = _material("Crown gold", (1., .72, .06), metal=.3, roughness=.35)
+    blue = _material("Crown sapphire", (.05, .35, .95))
+    _box("Walnut foot", (.32, .08, .022), (0, 0, .011), walnut, .004)
+    _box("Plaque", (.30, .026, .11), (0, 0, .077), plaque, .004)
+    for side in (-1, 1):
+        y = side * .0145
+        _box("Crown band", (.13, .004, .03), (0, y, .052), gold, .001)
+        for x, edge, lean in ((-.05, .036, 12), (0, .046, 0), (.05, .036, -12)):
+            spike = _box("Crown point", (edge, .004, edge), (x, y, .067), gold, .001)
+            spike.rotation_euler = (0, math.radians(45 + lean), 0)
+            tip = math.hypot(edge, edge) / 2
+            _box("Crown pearl", (.013, .005, .013),
+                 (x - math.sin(math.radians(lean)) * tip, y, .067 + math.cos(math.radians(lean)) * tip), gold, .003)
+        for x, gem in ((-.038, blue), (0, red), (.038, blue)):
+            _box("Crown gem", (.016, .006, .014), (x, y + side * .001, .052), gem, .002)
+
+
+def _folder(white):
+    """A closed manila folder lying flat with a few papers sticking out of it."""
+    manila = _material("Manila folder", (.93, .72, .32), roughness=.75)
+    paper = _material("Paper", (.97, .97, .95), roughness=.85)
+    _box("Folder back", (.34, .24, .004), (0, 0, .002), manila, .001)
+    for i, (dx, dy, turn) in enumerate(((.014, .03, 4), (-.01, .022, -3), (.004, .014, 1))):
+        sheet = _box("Paper", (.30, .22, .002), (dx, dy, .005 + i * .002), paper, .0005)
+        sheet.rotation_euler.z = math.radians(turn)
+    _box("Folder front", (.33, .235, .004), (-.004, -.004, .013), manila, .001)
+    _box("Folder tab", (.09, .018, .004), (-.08, .1245, .013), manila, .001)
+    _box("Label", (.07, .012, .001), (-.08, .123, .0155), white, .0003)
+
+
+def _laptop_screen():
+    """Rename the Kenney laptop's mesh, darken the lid panel into a bezel and lay a UV-mapped screen quad on it,
+    0.9 x 0.52 in shape, facing the user at -Y."""
+    body = next(o for o in bpy.data.objects if o.type == "MESH")
+    body.name = "Laptop body"
+    bezel = body.data.materials["metal"]
+    shader = next(n for n in bezel.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    shader.inputs["Base Color"].default_value = (.02, .022, .028, 1.)
+    bezel.name = "Laptop bezel"
+    world = body.matrix_world
+    index = list(body.data.materials).index(bezel)
+    panel = [p for p in body.data.polygons if p.material_index == index]
+    corners = [world @ body.data.vertices[i].co for p in panel for i in p.vertices]
+    normal = (world.to_3x3() @ panel[0].normal).normalized()
+    low = min(corners, key=lambda v: v.z)
+    high = max(corners, key=lambda v: v.z)
+    x0, x1 = min(v.x for v in corners), max(v.x for v in corners)
+    up = Vector((0, high.y - low.y, high.z - low.z))
+    height = up.length
+    width = min(x1 - x0, height * SCREEN_ASPECT)
+    if width < height * SCREEN_ASPECT:
+        height = width / SCREEN_ASPECT
+    up.normalize()
+    middle = Vector(((x0 + x1) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2)) + normal * .0006
+    right = Vector((1, 0, 0))
+    verts = [middle + right * sx * width / 2 + up * sy * height / 2 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    mesh = bpy.data.meshes.new("Laptop screen")
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    uv = mesh.uv_layers.new(name="UVMap")
+    for point, coord in zip(uv.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        point.uv = coord
+    mesh.materials.append(_material("Laptop screen off", (.015, .03, .07), roughness=.25))
+    screen = bpy.data.objects.new("Laptop screen", mesh)
+    bpy.context.scene.collection.objects.link(screen)
+
+
+def _export_kenney(prop_id, source, target):
+    """Re-export a Kenney CC0 model with its colours embedded and Kenney's credit; the laptop gains its screen."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source))
+    title, kit, _ = KENNEY[prop_id]
+    slug = kit.lower().replace(" ", "-")
+    credit = {"title": f"{title} (Kenney {kit})", "author": "Kenney", "licence": "CC0-1.0",
+              "source": f"https://kenney.nl/assets/{slug} ({source.name})"}
+    modification = None
+    if prop_id == "laptop":
+        _laptop_screen()
+        modification = "Dark bezel and a UV-mapped screen quad on the lid that episode screens drive."
+    _export(target, credit, modification=modification)
+
+
 def _original_model(prop_id):
     graphite = _material("Graphite", (.027, .036, .048))
     silver = _material("Brushed silver", (.57, .67, .75), metal=.72, roughness=.27)
@@ -447,6 +538,10 @@ def _original_model(prop_id):
         _tray(white)
     elif prop_id == "letter":
         _letter(white)
+    elif prop_id == "nameplate":
+        _nameplate(red)
+    elif prop_id == "folder":
+        _folder(white)
     elif prop_id == "chalk":
         _box("Chalk stick", (.09, .014, .014), (0, 0, .007), white, .003)
     else:
@@ -536,6 +631,11 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         _original_model(prop_id)
         _export(target, original)
+    elif prop_id in KENNEY:
+        source = props_path().parents[3] / "asset-library/downloads" / KENNEY[prop_id][2] / name
+        if not source.is_file():
+            raise FileNotFoundError(f"{source}: the Kenney {KENNEY[prop_id][1]} is not downloaded")
+        _export_kenney(prop_id, source, target)
     else:
         source = next((p / name for p in folders if (p / name).is_file()), None)
         if source is None:
@@ -564,6 +664,8 @@ def _entry(prop_id, name, size_m, folders, stage, cover):
         options["carry"] = list(CARRY[prop_id])
     if prop_id in VEHICLES:
         options["vehicle"] = VEHICLES[prop_id]
+    if prop_id in SCREENS:
+        options["screen"] = SCREENS[prop_id]
     return {"id": prop_id, "file": relative.as_posix(), "size_m": size_m,
             "grip": grips(model_height(target, size_m), prop_id), **glb_credit(target)}, options
 

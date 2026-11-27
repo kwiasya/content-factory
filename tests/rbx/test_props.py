@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from cf.rbx.props import EXTRAS_SCHEMA, SCHEMA, Vehicle, glb_credit, load_props
+from cf.rbx.props import EXTRAS_SCHEMA, SCHEMA, Screen, Vehicle, glb_credit, load_props
 
 BURGER = {
     "id": "burger", "file": "burger/burger.glb", "size_m": 0.36,
@@ -141,3 +141,36 @@ def test_a_sidecar_without_the_extras_schema_is_read_and_a_wrong_one_refused(tmp
     sidecar.write_text(json.dumps({"schema": "cf-rbx-prop-extras/9", "burger": {"carry": [0, 0, 1]}}))
     with pytest.raises(ValueError, match="cf-rbx-prop-extras/1"):
         load_props(path)
+
+
+def test_optional_screen_names_the_uv_mapped_mesh_and_its_bounds(tmp_path):
+    path = _write(tmp_path, BURGER)
+    assert load_props(path)["burger"].screen is None
+    (tmp_path / "extras.json").write_text(json.dumps(
+        {"schema": EXTRAS_SCHEMA, "burger": {"screen": {"object": "Laptop screen", "uv_bounds": [0, 0, 1, 1]}}}))
+    assert load_props(path)["burger"].screen == Screen("Laptop screen", (0.0, 0.0, 1.0, 1.0))
+
+
+@pytest.mark.parametrize(("screen", "error"), [
+    ({"object": "", "uv_bounds": [0, 0, 1, 1]}, "screen object"),
+    ({"object": "Lid", "uv_bounds": [0, 0, 1]}, "uv_bounds"),
+    ({"object": "Lid", "uv_bounds": [0, 0, 0, 1]}, "uv_bounds"),
+    ({"object": "Lid", "uv_bounds": [0, 0, 1, True]}, "uv_bounds"),
+    ({"object": "Lid"}, "screen needs exactly"),
+])
+def test_rejects_invalid_screens(tmp_path, screen, error):
+    path = _write(tmp_path, BURGER)
+    (tmp_path / "extras.json").write_text(json.dumps({"schema": EXTRAS_SCHEMA, "burger": {"screen": screen}}))
+    with pytest.raises(ValueError, match=error):
+        load_props(path)
+
+
+def test_the_catalogue_lists_the_office_props_and_every_screen_prop():
+    from cf.rbx.episode import SCREEN_PROPS
+    from cf.rbx.props import CATALOGUE
+
+    assert CATALOGUE["laptop"] == ("laptop.glb", .46)
+    assert CATALOGUE["coffee_cup"] == ("cup-coffee.glb", .14)
+    assert CATALOGUE["nameplate"] == (None, .32)
+    assert CATALOGUE["folder"] == (None, .34)
+    assert set(SCREEN_PROPS) <= set(CATALOGUE)

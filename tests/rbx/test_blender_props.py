@@ -511,3 +511,87 @@ def test_new_original_props_are_credited_blocky_models_at_their_size(tmp_path):
     assert any(node["name"].startswith("Chili") for node in sauce["nodes"])
     assert dims["hot_sauce"][2] > 2 * max(dims["hot_sauce"][:2])
     assert 0.2 <= dims["hot_sauce"][2] <= 0.34
+
+
+OFFICE_SCRIPT = """
+import json, sys
+from pathlib import Path
+import bpy
+from mathutils import Vector
+from cf.rbx.blender import prop_library as lib
+from cf.rbx.blender.build import key_prop_screens, prop_object
+from cf.rbx.props import CATALOGUE, load_props
+
+base = Path(sys.argv[-1])
+lib.CATALOGUE = {key: CATALOGUE[key] for key in ("laptop", "coffee_cup", "nameplate", "folder")}
+manifest = lib.build([base], base / "props")
+out = {"manifest": str(manifest), "dims": {}}
+for prop_id, spec in load_props(manifest).items():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    root = prop_object(bpy.context.scene, prop_id, spec)
+    bpy.context.view_layer.update()
+    corners = [o.matrix_world @ Vector(c) for o in root.children for c in o.bound_box]
+    out["dims"][prop_id] = [max(c[i] for c in corners) - min(c[i] for c in corners) for i in range(3)]
+    if prop_id == "laptop":
+        screen = next(o for o in root.children if o.name.split(".")[0] == spec.screen.object)
+        normal = (screen.matrix_world.to_3x3() @ screen.data.polygons[0].normal).normalized()
+        size = [(screen.matrix_world @ screen.data.vertices[i].co) for i in (0, 1, 3)]
+        out["screen"] = {"normal": list(normal), "uv": len(screen.data.uv_layers),
+                         "aspect": (size[1] - size[0]).length / (size[2] - size[0]).length}
+        image = base / "screens" / "error.png"
+        image.parent.mkdir(exist_ok=True)
+        picture = bpy.data.images.new("error", 16, 9)
+        picture.filepath_raw = str(image)
+        picture.file_format = "PNG"
+        picture.save()
+        shot = {"screens": [{"surface": "laptop", "image": "screens/error.png", "at": 3},
+                            {"surface": "board", "image": "screens/error.png", "at": 0}]}
+        key_prop_screens(shot, {"laptop": root}, {"laptop": spec}, 10, base)
+        nodes = screen.active_material.node_tree.nodes
+        out["cues"] = sorted(Path(n.image.filepath).name for n in nodes if n.get("cf_cue"))
+        out["screen_material_users"] = screen.active_material.get("cf_screen", False)
+print("RESULT" + json.dumps(out))
+"""
+
+
+def test_office_props_are_credited_cc0_and_original_models_and_the_laptop_screen_is_a_screen_slot(tmp_path):
+    from cf.rbx import series_root
+    from cf.rbx.props import glb_credit, load_props
+
+    downloads = series_root().parents[1] / "asset-library/downloads"
+    if not BLENDER.is_file() or not (downloads / "kenney-food-kit").is_dir() \
+            or not (series_root() / "cast/cast.blend").is_file():
+        pytest.skip("needs Blender, the Kenney furniture and food kits and the family cast")
+    script = tmp_path / "office.py"
+    script.write_text(OFFICE_SCRIPT, encoding="utf-8")
+    run = subprocess.run([str(BLENDER), "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code",
+                          "1", "--python", str(script), "--", str(tmp_path)], text=True,
+                         capture_output=True, timeout=300, env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0, (run.stdout + run.stderr)[-4000:]
+    result = json.loads(next(line for line in run.stdout.splitlines() if line.startswith("RESULT"))[6:])
+    props = load_props(Path(result["manifest"]))
+    dims = result["dims"]
+
+    for prop_id in ("laptop", "coffee_cup"):
+        credit = glb_credit(props[prop_id].file)
+        assert credit["author"] == "Kenney" and credit["licence"] == "CC0-1.0"
+        assert credit["source"].startswith("https://kenney.nl/assets/")
+    for prop_id in ("nameplate", "folder"):
+        assert glb_credit(props[prop_id].file)["licence"] == "original"
+    for prop_id, prop in props.items():
+        assert max(dims[prop_id]) == pytest.approx(prop.size_m, rel=1e-3)
+        assert set(prop.grip) == {"left", "right"}
+    assert props["laptop"].screen.object == "Laptop screen"
+    assert props["laptop"].screen.uv_bounds == (0, 0, 1, 1)
+    assert all(props[p].screen is None for p in ("coffee_cup", "nameplate", "folder"))
+    normal = result["screen"]["normal"]
+    assert normal[1] < -0.8 and normal[2] > 0.2
+    assert result["screen"]["uv"] == 1
+    assert result["screen"]["aspect"] == pytest.approx(0.9 / 0.52, rel=1e-3)
+    assert result["cues"] == ["error.png"] and result["screen_material_users"]
+
+    plate = _glb_json(props["nameplate"].file)
+    assert sum(node["name"].startswith("Crown point") for node in plate["nodes"]) == 6
+    assert dims["nameplate"][2] < 0.2 and dims["folder"][2] < 0.03
+    width, depth, height = dims["laptop"]
+    assert width == pytest.approx(0.46, rel=1e-3) and 0.25 < height < width and depth > 0.3

@@ -12,7 +12,8 @@ from cf.rbx.timing import SET_MANIFESTS
 
 EXTERIORS = {"town_street", "kiosk", "road", "cafe", "lil_bro_house"}
 LICENCES = {"CC0-1.0", "CC-BY-4.0"}
-EPISODE_PROPS = ("letter", "tray", "chalk", "driver_car", "police_car", "teacher_glasses", "teacher_glasses_cracked")
+EPISODE_PROPS = ("letter", "tray", "chalk", "driver_car", "police_car", "teacher_glasses", "teacher_glasses_cracked",
+                 "laptop", "nameplate", "folder", "coffee_cup")
 
 
 def _load(set_id):
@@ -94,6 +95,7 @@ def test_episode_props_are_in_the_props_manifest_with_vehicles_on_the_cars():
         pytest.skip("props manifest is not installed")
     for prop_id in EPISODE_PROPS:
         assert prop_id in props, prop_id
+    assert props["laptop"].screen is not None
     for car in ("driver_car", "police_car"):
         vehicle = props[car].vehicle
         assert vehicle is not None and len(vehicle.wheels) == 4

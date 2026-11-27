@@ -174,12 +174,13 @@ TOWN_MARKS = {
     "kiosk": ("counter", "seller"),
     "road": ("stop", "car_window", "police_car"),
     "classroom": ("board", "desk_teacher", "desk_a", "desk_b"),
-    "it_room": ("desk",),
-    "cafe": ("table",),
+    "it_room": ("desk", "boss_seat"),
+    "cafe": ("table", "seat_a", "seat_b"),
     "lil_bro_house": ("front_door_1", "front_door_2", "window_a", "window_b",
                       *(f"crowd_{n}" for n in range(1, 9)), "narrator"),
 }
-TOWN_SLOTS = {"kiosk": ("counter_top",)}
+TOWN_SLOTS = {"kiosk": ("counter_top",), "classroom": ("desk_a_top", "desk_b_top"),
+              "it_room": ("desk_front", "desk_left", "desk_right")}
 TOWN_OBJECTS: dict[str, dict[str, tuple[str, ...]]] = {}
 TOWN_DOORS: dict[str, tuple[str, ...]] = {}
 TOWN_SCREENS = {"classroom": ("board",), "it_room": ("monitor",)}
@@ -193,6 +194,7 @@ SET_DOORS = {
     "town": TOWN_DOORS,
 }
 SET_SCREENS = {"house": {}, "family_home": FAMILY_HOME_SCREENS, "town": TOWN_SCREENS}
+SCREEN_PROPS = ("laptop",)
 SET_STATE_TWEEN_S = 1 / 3
 POS_FACING_DEG = 180
 LIGHTS = ("day", "night", "dark")
@@ -864,7 +866,8 @@ def _cables(c: _Check, shot: dict, s: _Shot) -> None:
 
 def _screens(c: _Check, shot: dict, s: _Shot) -> None:
     items = c.lst(shot, "screens", s.where)
-    surfaces = SET_SCREENS[s.set].get(s.room, ()) if s.room else ()
+    listed = {p["id"] for p in shot.get("props", ()) if isinstance(p, dict) and p.get("id") in SCREEN_PROPS}
+    surfaces = (*SET_SCREENS[s.set].get(s.room, ()), *sorted(listed)) if s.room else ()
     per_surface: dict[str, list] = {}
     for j, item in enumerate(items):
         w = f"{s.where} screens[{j}]"
@@ -876,7 +879,8 @@ def _screens(c: _Check, shot: dict, s: _Shot) -> None:
         if s.room is None or "surface" not in item:
             continue
         if not isinstance(surface, str) or surface not in surfaces:
-            c.bad(w, f"surface {surface!r} is not a screen of {s.room} ({_one_of(surfaces) or 'none'})")
+            c.bad(w, f"surface {surface!r} is not a screen of {s.room} or of a prop in this shot "
+                     f"({_one_of(surfaces) or 'none'})")
             continue
         per_surface.setdefault(surface, []).append(item)
     for surface, entries in per_surface.items():

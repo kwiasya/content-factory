@@ -56,8 +56,8 @@ MARKS = {
     "road": {"stop": (1.3, 1.0, 0), "police_car": (1.3, -6.5, 0), "car_window": (0.15, 1.1, 270)},
     "classroom": {"board": (0.4, 3.0, 0), "desk_teacher": (-2.9, 3.05, 180), "desk_a": (-1.3, -0.9, 0),
                   "desk_b": (1.3, -0.9, 0)},
-    "it_room": {"desk": (0.0, 0.35, 0)},
-    "cafe": {"table": (0.0, 0.2, 180)},
+    "it_room": {"desk": (0.0, 0.35, 0), "boss_seat": (-0.95, 0.45, 210)},
+    "cafe": {"table": (0.0, 0.2, 180), "seat_a": (-1.55, 0.5, 270), "seat_b": (-0.25, 0.5, 90)},
     "lil_bro_house": {
         "front_door_1": (0.75, 1.15, 180),
         "front_door_2": (1.65, 1.15, 180),
@@ -74,7 +74,10 @@ MARKS = {
         "narrator": (-8.5, -8.5, 299),
     },
 }
-SLOTS = {"kiosk": {"counter_top": (0.55, 0.9, 1.05)}}
+SLOTS = {"kiosk": {"counter_top": (0.55, 0.9, 1.05)},
+         "classroom": {"desk_a_top": (-1.3, -0.3, 0.622), "desk_b_top": (1.3, -0.3, 0.622)},
+         "it_room": {"desk_front": (-0.55, 0.93, 0.762), "desk_left": (-0.62, 1.2, 0.762),
+                     "desk_right": (0.7, 1.0, 0.762)}}
 FOCUS = {"town_street": "porch", "kiosk": "seller", "road": "car_window", "classroom": "desk_teacher",
          "it_room": "desk", "cafe": "table", "lil_bro_house": "front_door_1"}
 WIDES = {
@@ -709,6 +712,24 @@ class TownBuilder(house.HouseBuilder):
         for dx in (-0.42, 0.39):
             self.span("pupil_desk_leg", (x + dx, y + 0.38, 0), (x + dx + 0.04, y + 0.82, 0.58), metal)
 
+    def office_chair(self, x, y, facing):
+        """A black swivel chair turned to facing, its seat top at 0.459 m over (x, y), as the gaming chair's."""
+        leather = self.paint("office_chair", "23252B", 0.45)
+        turn = math.radians(facing)
+        parts = (("office_chair_seat", (-0.27, -0.23, 0.40), (0.27, 0.25, 0.459), leather),
+                 ("office_chair_back", (-0.27, -0.30, 0.459), (0.27, -0.22, 1.2), leather),
+                 ("office_chair_arm", (-0.31, -0.2, 0.459), (-0.27, 0.18, 0.62), self.dark),
+                 ("office_chair_arm", (0.27, -0.2, 0.459), (0.31, 0.18, 0.62), self.dark),
+                 ("office_chair_base", (-0.3, -0.03, 0.02), (0.3, 0.03, 0.06), self.dark),
+                 ("office_chair_base", (-0.03, -0.3, 0.025), (0.03, 0.3, 0.055), self.dark))
+        for label, a, b, mat in parts:
+            obj = self.span(label, a, b, mat)
+            cx, cy, cz = obj.location
+            obj.location = (x + cx * math.cos(turn) - cy * math.sin(turn), y + cx * math.sin(turn) + cy * math.cos(turn),
+                            cz)
+            obj.rotation_euler.z = turn
+        self.cylinder("office_chair_post", (x, y, 0.23), 0.04, 0.34, self.dark)
+
     def it_room(self):
         """A blue server-room office: the computer desk with the `monitor` screen, keyboard and a rack."""
         x0, x1, y0, y1, h = -2.8, 2.8, -2.5, 2.5, 3.0
@@ -743,6 +764,7 @@ class TownBuilder(house.HouseBuilder):
         self.span("chair_back", (-0.27, 0.05, 0.459), (0.27, 0.13, 1.25), chair)
         self.cylinder("chair_post", (0.0, 0.35, 0.2), 0.04, 0.4, self.dark)
         self.span("chair_base", (-0.3, 0.32, 0.02), (0.3, 0.38, 0.06), self.dark)
+        self.office_chair(*MARKS["it_room"]["boss_seat"])
         rack = self.paint("rack_black", "1C1F26", 0.4)
         self.span("server_rack", (1.6, 1.4, 0), (2.5, 2.3, 2.0), rack)
         colours = ("3BFF6A", "35C8FF", "FFB238")
