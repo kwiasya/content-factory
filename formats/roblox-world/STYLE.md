@@ -37,7 +37,7 @@ As in `roblox-family`, with these changes:
 
 ## Bubbles
 
-An emoji-only speech bubble over a speaker's head (`bubble` tokens): white, a 6 px black outline and a soft shadow, emoji at 96 px, popping in over `pop_f` (6) frames and out over `out_f` (4). It follows the head inside `bubble.box`, never covers a face, holds at least `min_dur_f` (12) frames, holds 1–3 emoji (`max_emoji`), and at most two show at once (`max_on_screen`). Never a letter or a digit.
+An emoji-only speech bubble over a speaker's head (`bubble` tokens): white, a 6 px black outline and a soft shadow, emoji at 96 px, popping in over `pop_f` (3) frames and out over `out_f` (2). It follows the head inside `bubble.box`, never covers a face, holds at least `min_dur_f` (12) frames, holds 1–3 emoji (`max_emoji`), and at most two show at once (`max_on_screen`). Never a letter or a digit.
 
 ## Sound
 

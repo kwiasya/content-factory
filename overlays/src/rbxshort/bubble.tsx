@@ -1,6 +1,6 @@
-import { Easing, interpolate } from "remotion";
 import world from "../../../formats/roblox-world/style.json";
 import { bubbleFollows, bubblesPlace } from "./layout";
+import { bubbleScale } from "./pop";
 import type { BubbleFrame } from "./layout";
 import type { Bubble } from "./types";
 
@@ -32,18 +32,12 @@ export const EmojiBubble = ({ bubble, place, swapIn, swapOut, frame }: {
   const baseX = Math.min(Math.max(tip[0], x0 + radius), x1 - radius);
   const half = tokens.tail_px * 0.6;
   const tail = tip[1] > y1 ? `${baseX - half},${y1 - 2} ${baseX + half},${y1 - 2} ${tip[0]},${tip[1]}` : null;
-  const grow = interpolate(local, [0, swapIn ? tokens.out_f : tokens.pop_f], [swapIn ? 0.85 : 0, 1], {
-    easing: Easing.out(Easing.back(1.8)), extrapolateRight: "clamp",
-  });
-  const shrink = swapOut ? 1 : interpolate(local, [bubble.frames - tokens.out_f, bubble.frames], [1, 0], {
-    easing: Easing.in(Easing.quad), extrapolateLeft: "clamp", extrapolateRight: "clamp",
-  });
-  const scale = Math.min(grow, shrink);
+  const { scale, opacity } = bubbleScale(local, bubble.frames, swapIn, swapOut, tokens);
   const stroke = tokens.outline_px * 2;
 
   return (
     <div style={{
-      position: "absolute", inset: 0, scale: String(scale), opacity: shrink,
+      position: "absolute", inset: 0, scale: String(scale), opacity,
       transformOrigin: `${tip[0]}px ${tip[1]}px`, filter: `drop-shadow(${tokens.shadow})`,
     }}>
       <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
