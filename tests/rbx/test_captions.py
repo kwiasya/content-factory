@@ -19,7 +19,7 @@ def _clock(text, step_f=10, gap_f=2):
     for w in text.split():
         words.append((w, at, at + step_f))
         at += step_f + gap_f
-    return narration.Clock(lines={"L1": {"start_f": 0, "end_f": at, "words": words}}), {
+    return narration.Clock(lines={"L1": {"start_f": 0, "end_f": at, "words": words}}, end_f=at + 60), {
         "lines": [{"id": "L1", "text": text}]}
 
 
@@ -107,3 +107,11 @@ def test_a_cue_never_ends_on_a_lone_first_word_and_lasts_at_least_its_minimum():
 def test_a_short_sentence_joins_the_next_one_of_its_line_when_they_fit_together():
     clock, script = _clock("Honestly? Weird town.", step_f=6, gap_f=0)
     assert [rows for _, _, rows in _blocks(captions.srt(clock, script, 30))] == [["Honestly? Weird town."]]
+
+
+def test_no_cue_runs_past_the_episode_end_and_a_short_last_cue_keeps_what_remains():
+    clock, script = _clock("Weird town.", step_f=6, gap_f=0)
+    clock.slots["S1"] = {"start_f": 30, "end_f": 42, "tag": "both: huh"}
+    clock.end_f = 46
+    cues = _blocks(captions.srt(clock, script, 30))
+    assert cues[-1] == (2, "00:00:01,000 --> 00:00:01,533", ["[both: huh]"])

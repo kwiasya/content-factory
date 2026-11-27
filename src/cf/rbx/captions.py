@@ -87,15 +87,15 @@ def _cues(words: list[tuple[str, int, int]], fps: int) -> list[tuple[int, int, l
             for ws in out]
 
 
-def _held(cues: list[tuple[int, int, list[str]]], fps: int) -> list[tuple[int, int, list[str]]]:
+def _held(cues: list[tuple[int, int, list[str]]], fps: int, end: int) -> list[tuple[int, int, list[str]]]:
     """``cues`` in time order, each one shorter than ``MIN_CUE_S`` held on into the gap after it, up to the next
-    cue."""
+    cue, and none past ``end``, where a short last cue keeps what remains."""
     cues = sorted(cues, key=lambda c: c[0])
     out = []
     for k, (a, b, rs) in enumerate(cues):
-        nxt = cues[k + 1][0] if k + 1 < len(cues) else None
+        nxt = cues[k + 1][0] if k + 1 < len(cues) else end
         want = max(b, a + round(MIN_CUE_S * fps))
-        out.append((a, max(b, want if nxt is None else min(want, nxt)), rs))
+        out.append((a, min(max(b, min(want, nxt)), end), rs))
     return out
 
 
@@ -110,10 +110,10 @@ def srt(clock, script: dict, fps: int) -> str:
     and ``MAX_CUE_S``, a cue closing at a sentence end and, when the next word does not fit, after its last comma or
     other break past its first word (else before that word); a word longer than a row is cut into rows; and
     ``[tag]`` over each slot. A cue under ``MIN_CUE_S`` joins its neighbour in the same line when they fit together,
-    else it is held on into the gap after it."""
+    else it is held on into the gap after it; no cue runs past the clock's ``end_f``."""
     texts = {ln["id"]: str(ln.get("text", "")) for ln in script.get("lines", [])}
     cues = [c for lid, line in clock.lines.items() for c in _cues(_timed(line, texts[lid]), fps)]
     cues += [(s["start_f"], s["end_f"], [f"[{s['tag']}]"]) for s in clock.slots.values()]
     blocks = [f"{n}\n{_time(a, fps)} --> {_time(b, fps)}\n" + "\n".join(rs)
-              for n, (a, b, rs) in enumerate(_held(cues, fps), 1)]
+              for n, (a, b, rs) in enumerate(_held(cues, fps, clock.end_f), 1)]
     return "\n\n".join(blocks) + "\n"
