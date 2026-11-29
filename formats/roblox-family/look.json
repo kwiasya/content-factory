@@ -3,6 +3,11 @@
   "id": "roblox-family/look",
   "status": "ready",
   "engine": { "app": "blender", "version": "5.3", "render_engine": "EEVEE" },
+  "render_scales": {
+    "$comment": "Stills are the preset resolution (canvas pixels, the space of style.json, framing.json and the zones) times the scale: final 2160x3840 full Short, 2160x2580 letterbox picture, 3840x2160 long; preview keeps 1080 for tests. The camera view is the same at every scale.",
+    "final": 2,
+    "preview": 1
+  },
   "presets": {
     "vertical": { "resolution": [1080, 1290], "sensor_fit": "VERTICAL", "sensor_mm": 36.0, "file_format": "PNG" },
     "vertical_full": { "resolution": [1080, 1920], "sensor_fit": "VERTICAL", "sensor_mm": 36.0, "frame_window": "layout_full", "file_format": "PNG" },

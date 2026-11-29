@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { readInputs, stageFile } from "./src/rbxshort/assembly.mjs";
+import { canvasScale as styleScale, readInputs, stageFile } from "./src/rbxshort/assembly.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = resolve(here, "..");
@@ -20,9 +20,10 @@ const entry = "src/index.ts";
 const composition = "RbxShort";
 const config = "--config=remotion.rbxshort.config.ts";
 const usage = `Usage
-  node overlays/rbxshort.mjs render --props FILE --out DIR [--name NAME] [--frames START-END] [--master] [--canvas test|final]
-  node overlays/rbxshort.mjs stills --props FILE --out DIR --frames phone=30,shatter=60 [--canvas test|final]
+  node overlays/rbxshort.mjs render --props FILE --out DIR [--name NAME] [--frames START-END] [--master] [--canvas final|preview]
+  node overlays/rbxshort.mjs stills --props FILE --out DIR --frames phone=30,shatter=60 [--canvas final|preview]
   node overlays/rbxshort.mjs studio --props FILE [--port 3000] [--no-open]
+--canvas final (the default) renders 2160x3840 from 2x Blender frames; preview keeps 1080x1920.
 See overlays/src/rbxshort/README.md for props and examples.`;
 
 function run(bin, args, seconds, { capture = false, env = process.env } = {}) {
@@ -86,13 +87,8 @@ function bundleOnce(publicDir, work) {
 }
 
 function canvasScale(format, canvas) {
-  if (canvas === undefined) return [];
   const { canvases } = JSON.parse(readFileSync(join(root, "formats", format, "style.json"), "utf8"));
-  const scale = canvases?.[canvas]?.scale;
-  if (!Number.isFinite(scale)) {
-    throw new Error(`--canvas ${canvas}: formats/${format}/style.json has canvases ${Object.keys(canvases ?? {}).join(", ") || "none"}`);
-  }
-  return [`--scale=${scale}`];
+  return [`--scale=${styleScale(canvases, canvas, format)}`];
 }
 
 const safeName = (name) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(name);

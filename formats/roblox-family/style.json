@@ -1,11 +1,15 @@
 {
-  "$comment": "Title, layout and insert tokens of the Roblox family Format (STYLE.md has the rules), read by overlays/src/rbxshort; cf.rbx and the long read layout_full and layout. Layout in canvas px at 1080x1920; sizes tuned on rendered frames. canvas.fps is the default; an episode's own fps wins. layout_full (Blender renders the whole 1080x1920 frame; frame_window is the old 1290 px view inside it; face_aim_y is the canvas y every shot's head span is shifted to, inside safe_zone.face_keep_in below title_box, so heads clear the title and stay above the bottom UI) is the default; layout and title are the superseded letterbox, kept for old props and for the long.",
+  "$comment": "Title, layout and insert tokens of the Roblox family Format (STYLE.md has the rules), read by overlays/src/rbxshort; cf.rbx and the long read layout_full and layout. Layout in canvas px at 1080x1920; sizes tuned on rendered frames. canvas.fps is the default; an episode's own fps wins. layout_full (Blender renders the whole 1080x1920 frame; frame_window is the old 1290 px view inside it; face_aim_y is the canvas y every shot's head span is shifted to, inside safe_zone.face_keep_in below title_box, so heads clear the title and stay above the bottom UI) is the default; layout and title are the superseded letterbox, kept for old props and for the long. Every pixel token is in canvas px; canvases.final.scale (2, the default of the assembler's --canvas) renders the 2160x3840 final, canvases.preview the 1x test.",
   "id": "roblox-family/full",
   "status": "v1",
   "canvas": {
     "width": 1080,
     "height": 1920,
     "fps": 30
+  },
+  "canvases": {
+    "preview": { "scale": 1 },
+    "final": { "scale": 2 }
   },
   "layout": {
     "kind": "letterbox",

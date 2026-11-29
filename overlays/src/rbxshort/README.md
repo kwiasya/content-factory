@@ -12,7 +12,7 @@ node overlays/rbxshort.mjs studio --props /path/to/props.json
 
 `render` writes H.264/AAC MP4 in Rec.709. `--master` also writes a ProRes 422 HQ MOV with PCM audio. `--frames 0-89` limits the render to that inclusive range and muxes the corresponding WAV samples. Audio begins at episode frame 0. The assembler trims or pads it to picture length without changing mix gain. Pass `null` for a silent picture export.
 
-`--canvas test|final` (render and stills) reads `canvases.<canvas>.scale` from `formats/<format>/style.json` and passes it as Remotion `--scale`: `roblox-world` renders 1080×1920 on `test` and 2160×3840 on `final` from the same 1080-unit layout. Without it the picture is 1080×1920; a Format without `canvases` refuses the flag.
+`--canvas final|preview` (render and stills) reads `canvases.<canvas>.scale` from `formats/<format>/style.json` and passes it as Remotion `--scale`: every Roblox Format renders 2160×3840 on `final`, the default, and 1080×1920 on `preview` (`roblox-world` also keeps `test`) from the same 1080-unit layout. Remotion draws the page at that device scale, so the title, cards and bubbles are re-rasterised sharp, and frames Blender rendered at the final size (`python -m cf.rbx render --size final`) fill the picture pixel for pixel; 1080 frames under a final canvas are upscaled by the browser. `overlays/rbxlong.mjs` takes the same `--canvas` (3840×2160 final, 1920×1080 preview).
 
 `stills` writes named lossless PNGs at episode frame offsets. All output commands refuse existing files. `studio` stages the same props and plays the WAV during playback.
 

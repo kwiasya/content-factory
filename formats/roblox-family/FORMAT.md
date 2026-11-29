@@ -2,7 +2,7 @@
 
 - id: `roblox-family`; series name Lil Bro Files (@lilbrofiles)
 - Platform: vertical Shorts (YouTube Shorts first)
-- Length: 38–45 s, 1080×1920 at 30 fps (60 fps is a look preset flag, `look.json`)
+- Length: 38–45 s at 30 fps (60 fps is a look preset flag, `look.json`). The final is 2160×3840: Blender renders its frames at twice the 1080×1920 layout (`look.json` `render_scales.final`) and `overlays/rbxshort.mjs` assembles at `canvases.final` (scale 2, the default). 1080×1920 (`--size preview`, `--canvas preview`) is for tests and previews only
 - Source: picture first. Wordless family sitcom gags acted by Roblox models in a Roblox-style house, rendered in Blender 5.3 (EEVEE) from rig code; no footage, no AI video
 - Script: `episode.json` in the Video folder (`cf-rbx-episode/1`, `docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters speak in interjections only (meme sounds and one ElevenLabs interjection set per character), so there is nothing to caption or dub
@@ -25,7 +25,7 @@ Beats are new per episode; a Reference's gag order is never copied.
 
 ## On screen
 
-Full screen, 1080×1920 (the default, `STYLE.md` Title and layout): the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card) fill the frame, with the action framed in the frame window. Over the picture at the top: the one-line title for the whole Video, with no band. The watermark slot sits inside the safe zone, empty until the author asks for a watermark. Nothing else: no captions, no subtitles, no stickers, no end card. The earlier letterbox (title on a black top band, picture window, black bottom band) is superseded; old props without a layout still render that way.
+Full screen, 2160×3840 in the final, laid out in 1080×1920 canvas pixels (the default, `STYLE.md` Title and layout): the house, the cast, props and the four 2D inserts (phone screen, shattering card, day→night clouds, time card) fill the frame, with the action framed in the frame window. Over the picture at the top: the one-line title for the whole Video, with no band. The watermark slot sits inside the safe zone, empty until the author asks for a watermark. Nothing else: no captions, no subtitles, no stickers, no end card. The earlier letterbox (title on a black top band, picture window, black bottom band) is superseded; old props without a layout still render that way.
 
 ## Deviations from author-wide rules
 

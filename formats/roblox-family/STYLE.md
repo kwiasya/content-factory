@@ -95,7 +95,7 @@ Each episode plays one template; the title names it.
 A finished Video passes all of these:
 
 - `python -m cf.rbx validate` reports no problems and no warnings.
-- Length 38–45 s at 1080×1920; median shot 1.2–1.8 s; frame 0 a `face_xcu` in motion.
+- Length 38–45 s, laid out at 1080×1920 and delivered at 2160×3840; median shot 1.2–1.8 s; frame 0 a `face_xcu` in motion.
 - Title on every frame, at most two rows, inside the title box; no other text except time cards and phone screens.
 - Faces and action inside the safe zone; the watermark slot is empty.
 - Every shot has at most 3 camera impulses, at least 8 frames apart.

@@ -1,11 +1,15 @@
 {
-  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate) and cf.rbx.pace (python -m cf.rbx pace); sound by cf.rbx.sound (python -m cf.rbx mix) and cf.rbx.pace; chapter_card and pov_card are for the overlay lane. canvas.fps is the default; an episode's own fps wins.",
+  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate) and cf.rbx.pace (python -m cf.rbx pace); sound by cf.rbx.sound (python -m cf.rbx mix) and cf.rbx.pace; chapter_card and pov_card are for the overlay lane. canvas.fps is the default; an episode's own fps wins. Every pixel token is in canvas px; canvases.final.scale (2, the default of the assembler's --canvas) renders the 3840x2160 final, canvases.preview the 1x test.",
   "id": "roblox-family-long/full",
   "status": "v1",
   "canvas": {
     "width": 1920,
     "height": 1080,
     "fps": 30
+  },
+  "canvases": {
+    "preview": { "scale": 1 },
+    "final": { "scale": 2 }
   },
   "layout": {
     "kind": "full",

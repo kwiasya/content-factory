@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { listFrames, readInputs } from "./assembly.mjs";
 
 function fixture(t, names) {
@@ -70,4 +71,25 @@ test("old roblox-family props read as before and take no bubbles", (t) => {
   assert.deepEqual(inputs.bubbles, []);
   assert.throws(() => readInputs({ ...props, title: null }, dir, []), /title must be non-empty/);
   assert.throws(() => readInputs({ ...props, bubbles: [] }, dir, []), /bubbles are only for roblox-world/);
+});
+
+test("canvasScale defaults to the final canvas and names the ones a style has", async () => {
+  const { canvasScale, FINAL_CANVAS } = await import("./assembly.mjs");
+  const canvases = { preview: { scale: 1 }, final: { scale: 2 } };
+  assert.equal(FINAL_CANVAS, "final");
+  assert.equal(canvasScale(canvases, undefined, "roblox-family"), 2);
+  assert.equal(canvasScale(canvases, "final", "roblox-family"), 2);
+  assert.equal(canvasScale(canvases, "preview", "roblox-family"), 1);
+  assert.throws(() => canvasScale(canvases, "4k", "roblox-family"), /--canvas 4k: formats\/roblox-family\/style.json has canvases preview, final/);
+  assert.throws(() => canvasScale(undefined, undefined, "x"), /has canvases none/);
+});
+
+test("every Roblox Format style has a 1080 preview and a 2x final canvas", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { canvasScale } = await import("./assembly.mjs");
+  for (const format of ["roblox-family", "roblox-family-long", "roblox-world"]) {
+    const { canvases } = JSON.parse(readFileSync(new URL(`../../../formats/${format}/style.json`, import.meta.url), "utf8"));
+    assert.equal(canvasScale(canvases, "preview", format), 1, format);
+    assert.equal(canvasScale(canvases, undefined, format), 2, format);
+  }
 });

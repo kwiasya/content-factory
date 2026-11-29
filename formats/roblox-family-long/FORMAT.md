@@ -2,7 +2,7 @@
 
 - id: `roblox-family-long`; series Lil Bro Files (@lilbrofiles), the long-form sibling of `roblox-family`
 - Platform: YouTube long video (landscape), with YouTube chapters and an end screen
-- Length: 3:50–4:40 (230–280 s), 1920×1080 at 30 fps (`style.json` `canvas`, `pacing`); no padding: a gag is as long as its beats
+- Length: 3:50–4:40 (230–280 s), 30 fps; the final is 3840×2160 (Blender frames at `look.json` `render_scales.final`, `overlays/rbxlong.mjs --canvas final`, the default), laid out in 1920×1080 canvas pixels (`style.json` `canvas`, `canvases`, `pacing`); 1920×1080 (`--size preview`, `--canvas preview`) is for tests only; no padding: a gag is as long as its beats
 - Source: picture first, as in `roblox-family`: wordless family sitcom gags acted by Roblox models in the Family Home set, rendered in Blender from rig code; no footage, no AI video
 - Script: `episode.json` in the Video folder, `cf-rbx-episode/2` with `"format": "roblox-family-long"`, `"aspect": "landscape"`, `"layout": "full"` and `chapters` (`docs/rbx-episode.md`), checked by `python -m cf.rbx validate`
 - Face and voice: no Author face or voice, no narrator, no dialogue; characters react in interjections from a fixed palette each

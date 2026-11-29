@@ -47,6 +47,26 @@ def preset(aspect: str) -> dict:
     return load_preset()["presets"][aspect]
 
 
+FINAL = "final"
+
+
+def render_scale(name: str = FINAL) -> int:
+    """How many times the canvas-pixel picture of a preset a render writes: look.json render_scales, final (2,
+    the 4K deliverable) by default, preview 1 for tests."""
+    scales = load_preset()["render_scales"]
+    if name not in scales or name.startswith("$"):
+        raise ValueError(f"unknown render size {name!r}: expected "
+                         f"{', '.join(k for k in scales if not k.startswith('$'))}")
+    return scales[name]
+
+
+def render_size(key: str, name: str = FINAL) -> tuple[int, int]:
+    """The pixel size of a preset's stills at a render size."""
+    width, height = preset(key)["resolution"]
+    scale = render_scale(name)
+    return width * scale, height * scale
+
+
 def picture_key(episode: dict) -> str:
     """The look preset of an episode: vertical_full for a full-screen Short, else its aspect."""
     return "vertical_full" if full_short(episode) else episode.get("aspect", "vertical")

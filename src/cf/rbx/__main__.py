@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import wave
 
 from pathlib import Path
@@ -266,23 +267,98 @@ def _screens(args) -> int:
 
 
 def _render(args) -> int:
+    if args.jobs > 1 and args.blend:
+        print("render --jobs with --blend: the parts would save the same <out>/<shot>.blend; "
+              "save the .blend files with --jobs 1")
+        return 2
     path = episode.episode_path(args.path)
-    if args.audio and episode.is_long(episode.load(path)):
+    doc = episode.load(path)
+    if args.audio and episode.is_long(doc):
         print("render --audio writes rbxshort.json for a Short; for a long episode render without it, "
               "then run python -m cf.rbx props <episode> --kind long --frames <out>/frames --audio <mix.wav> "
               "--out <rbxlong.json>")
         return 2
     blender = os.environ.get("CF_BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
-    cmd = [blender, "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code", "1",
-           "--python", str(BUILDER), "--", str(path), "--out", str(Path(args.out).expanduser())]
-    for flag in ("shots", "frames", "audio"):
-        if getattr(args, flag):
-            cmd += [f"--{flag}", getattr(args, flag)]
-    if args.blend:
-        cmd.append("--blend")
+    out = Path(args.out).expanduser()
+    base = [blender, "-b", "--factory-startup", "--python-use-system-env", "--python-exit-code", "1",
+            "--python", str(BUILDER), "--", str(path), "--out", str(out)]
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO / "src"), env.get("PYTHONPATH")) if p)
-    return subprocess.run(cmd, env=env).returncode
+
+    def flags(*names):
+        given = [[f"--{name}", getattr(args, name)] for name in names if getattr(args, name)]
+        return [x for pair in given for x in pair] + ["--blend"] * args.blend + ["--resume"] * args.resume
+
+    if args.jobs == 1:
+        return subprocess.run(base + flags("shots", "frames", "audio", "size"), env=env).returncode
+    return _render_split(args, doc, path, out, base + flags("shots", "audio", "size"), env)
+
+
+def _render_split(args, doc, path, out, base, env) -> int:
+    """Render one request as up to --jobs background Blender processes, each a contiguous run of its frames."""
+    from cf.rbx.blender import look, render
+    from cf.rbx.blender.clock import Clock, frame_list
+
+    clock = Clock(doc)
+    shots = {s for s in args.shots.split(",") if s} if args.shots else None
+    chosen = frame_list(args.frames) if args.frames else None
+    picture = look.picture_key(doc)
+    file_format = look.preset(picture)["file_format"]
+    size = look.render_size(picture, args.size or look.FINAL)
+    table = render.shot_todo(doc, clock, out / "frames", size, file_format, shots=shots, frames=chosen,
+                             resume=args.resume)
+    requested = [f for wanted, _, _ in table.values() for f in wanted]
+    todo = [f for _, frames, _ in table.values() for f in frames]
+    if args.resume and episode.full_short(doc):
+        # A shot rendered whole but missing from framing.json is built again for its framing, as one builder does:
+        # a part gets its first frame, which the resume keeps.
+        framed = zones.framed_shots(out / "framing.json", look.preset(picture)["resolution"])
+        todo += [wanted[0] for shot_id, (wanted, frames, _) in table.items()
+                 if wanted and not frames and shot_id not in framed]
+    runs = render.split_frames(todo, args.jobs) if todo else []
+    out.mkdir(parents=True, exist_ok=True)
+    procs = []
+    for i, run in enumerate(runs, 1):
+        cmd = base + ["--frames", render.frame_ranges(run), "--part", f"{i}/{len(runs)}"]
+        log = open(out / f"render-part{i}.log", "a", encoding="utf-8")
+        log.write(f"\n=== cf.rbx render part {i}/{len(runs)} {time.strftime('%Y-%m-%d %H:%M:%S')} "
+                  f"frames {render.frame_ranges(run)} ({len(run)})\n")
+        log.flush()
+        print(f"part {i}/{len(runs)}: frames {render.frame_ranges(run)} ({len(run)}), log {log.name}")
+        procs.append((i, subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT), log))
+    failed = False
+    for i, proc, log in procs:
+        code = proc.wait()
+        log.close()
+        if code:
+            failed = True
+            print(f"part {i}/{len(runs)} failed (exit {code}): {log.name}")
+    if failed:
+        return 1
+    if not runs:
+        print(f"nothing to render: all {len(requested)} frames are already whole and current in {out / 'frames'}")
+    return _finish_split(doc, path, out, args.audio and Path(args.audio).expanduser(), requested, file_format)
+
+
+def _finish_split(doc, path, out, audio, requested, file_format) -> int:
+    """What one builder process does after its last shot: the Short's props and the contact sheet."""
+    from cf.rbx.blender.render import frame_path
+    from cf.rbx.blender.shots import contact_sheet
+
+    if episode.is_long(doc):
+        print("long episode: write rbxlong.json with python -m cf.rbx props <episode> --kind long "
+              f"--frames {out / 'frames'} [--audio mix.wav] --out <rbxlong.json>")
+    else:
+        try:
+            assemble.write_props(doc, path.parent, out / "frames", audio, out / "rbxshort.json")
+        except ValueError as e:
+            print(f"rbxshort.json not written: {e}")
+    rendered = [p for p in (frame_path(out / "frames", f, file_format) for f in requested) if p.is_file()]
+    if rendered:
+        step = max(1, len(rendered) // 12)
+        contact_sheet(rendered[::step], out / "contact-sheet.png", columns=4)
+    print(f"{len(rendered)} frames in {out / 'frames'}")
+    return 0
 
 
 def _zones(args) -> int:
@@ -413,7 +489,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--shots", help="comma-separated shot ids (default: all)")
     r.add_argument("--frames", help="episode frames to render, e.g. 0-59 or 0,15,40-45 (stills for a sheet)")
     r.add_argument("--audio", help="WAV of the mix for the assembler props")
-    r.add_argument("--blend", action="store_true", help="also save each built shot as <out>/<shot>.blend")
+    r.add_argument("--blend", action="store_true", help="also save each built shot as <out>/<shot>.blend (--jobs 1 only)")
+    r.add_argument("--size", choices=("final", "preview"),
+                   help="final (the builder's default): twice the canvas, 2160x3840 for a full Short, 3840x2160 for "
+                        "a long; preview: 1080 for tests")
+    r.add_argument("--resume", action="store_true",
+                   help="keep the stills already whole at this size and recorded with their shot's fingerprint "
+                        "(<out>/frames/.fingerprints.json) and render only the rest")
+    r.add_argument("--jobs", type=int, choices=(1, 2, 3), default=1,
+                   help="background Blender processes sharing the frames, each a contiguous run, its output appended "
+                        "to <out>/render-partI.log (default 1)")
     r.set_defaults(func=_render)
     z = sub.add_parser("zones", help="check a full-screen Short's face boxes (renders/vNN/framing.json) against the "
                                      "title box and the face keep-in, and draw the zone sheet")

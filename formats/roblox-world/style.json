@@ -8,6 +8,9 @@
     "fps": 30
   },
   "canvases": {
+    "preview": {
+      "scale": 1
+    },
     "test": {
       "scale": 1
     },

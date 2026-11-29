@@ -2,6 +2,20 @@ import { constants, copyFileSync, linkSync, mkdirSync, readdirSync, statSync } f
 import { dirname, join, resolve } from "node:path";
 
 export const isText = (value) => typeof value === "string" && value.trim().length > 0;
+
+export const FINAL_CANVAS = "final";
+
+// The Remotion --scale of a named canvas in a Format's style.json canvases: final (the default, 2x the 1080
+// layout: 2160x3840 or 3840x2160) or preview (1x). Remotion renders the DOM at that device scale, so text and
+// cards stay vector-sharp and Blender frames rendered at 2x land on the picture pixel for pixel.
+export function canvasScale(canvases, name = FINAL_CANVAS, format = "?") {
+  const scale = canvases?.[name ?? FINAL_CANVAS]?.scale;
+  if (!Number.isFinite(scale)) {
+    const names = Object.keys(canvases ?? {}).filter((key) => !key.startsWith("$"));
+    throw new Error(`--canvas ${name ?? FINAL_CANVAS}: formats/${format}/style.json has canvases ${names.join(", ") || "none"}`);
+  }
+  return scale;
+}
 const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
 
 export function listFrames(directory) {

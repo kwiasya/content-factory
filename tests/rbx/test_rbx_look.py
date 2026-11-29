@@ -106,7 +106,9 @@ def _mock_render(monkeypatch, *, fail_on=None):
         frame_subframe=0.5,
         camera="current camera",
         name="Test",
-        render=SimpleNamespace(filepath="original", image_settings=SimpleNamespace(file_format="PNG")),
+        render=SimpleNamespace(filepath="original", image_settings=SimpleNamespace(file_format="PNG"),
+                               resolution_x=4, resolution_y=3, resolution_percentage=100),
+        rendered=[],
     )
 
     def set_frame(frame, subframe=0.0):
@@ -117,6 +119,7 @@ def _mock_render(monkeypatch, *, fail_on=None):
     def render(**kwargs):
         assert kwargs == {"scene": "Test", "write_still": True}
         Path(scene.render.filepath).write_text(str(scene.frame_current))
+        scene.rendered.append((scene.frame_current, scene.render.resolution_percentage))
         return {"CANCELLED"} if fail_on == scene.frame_current else {"FINISHED"}
 
     scene.frame_set = set_frame
@@ -141,6 +144,50 @@ def test_render_shot_uses_webp_suffix_for_landscape(tmp_path, monkeypatch):
     paths = render_shot(scene, {"frames": 2}, tmp_path, start=8)
     assert paths == [tmp_path / "0008.webp", tmp_path / "0009.webp"]
     assert [path.read_text() for path in paths] == ["9", "10"]
+
+
+def test_render_frames_scales_the_picture_for_the_render_only(tmp_path, monkeypatch):
+    scene = _mock_render(monkeypatch)
+    render_frames(scene, [0, 1], tmp_path, scale=2)
+    assert scene.rendered == [(1, 200), (2, 200)]
+    assert scene.render.resolution_percentage == 100
+    with pytest.raises(ValueError, match="scale"):
+        render_frames(scene, [0], tmp_path, scale=0)
+
+
+def test_render_frames_resume_keeps_whole_stills_at_the_scaled_size(tmp_path, monkeypatch):
+    from test_render_resume import _png
+
+    scene = _mock_render(monkeypatch)
+    _png(frame_path(tmp_path, 0), 8, 6)
+    _png(frame_path(tmp_path, 1), 4, 3)
+    paths = render_frames(scene, [0, 1, 2], tmp_path, scale=2, resume=True)
+    assert paths == [frame_path(tmp_path, f) for f in (0, 1, 2)]
+    assert [frame for frame, _ in scene.rendered] == [2, 3]
+    assert render_frames(scene, [0], tmp_path, scale=2, resume=True) == [frame_path(tmp_path, 0)]
+    assert len(scene.rendered) == 2
+
+
+def test_render_frames_records_the_fingerprint_of_each_still(tmp_path, monkeypatch):
+    from cf.rbx.blender import render as render_mod
+
+    scene = _mock_render(monkeypatch)
+    render_frames(scene, [0, 1], tmp_path, fingerprint="abc")
+    assert render_mod.read_fingerprints(tmp_path) == {0: "abc", 1: "abc"}
+
+
+def test_render_frames_stops_when_the_first_still_shows_the_rest_will_not_fit(tmp_path, monkeypatch):
+    import errno
+
+    from cf.rbx.blender import render as render_mod
+
+    scene = _mock_render(monkeypatch)
+    floor = render_mod.FLOOR_GIB * 1024 ** 3
+    monkeypatch.setattr(render_mod.shutil, "disk_usage", lambda p: type("U", (), {"free": floor + 50})())
+    with pytest.raises(OSError) as raised:
+        render_frames(scene, list(range(100)), tmp_path)
+    assert raised.value.errno == errno.ENOSPC and "99 frames" in str(raised.value)
+    assert [frame for frame, _ in scene.rendered] == [1]
 
 
 def test_failed_frame_keeps_prior_png_and_restores_scene(tmp_path, monkeypatch):

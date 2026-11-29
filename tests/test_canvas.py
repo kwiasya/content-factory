@@ -164,5 +164,39 @@ class UpscalePlanTest(unittest.TestCase):
             upscale_plan(CLIPS, from_style(STYLE), dict(STYLE, upscale={"sharpness": 1.5}))
 
 
+class ScaledCanvasTest(unittest.TestCase):
+    """A Roblox Format lays out in canvas px and names scale-only canvases: the final is the canvas times
+    canvases.final.scale and is the default; preview keeps the canvas."""
+
+    FORMATS = Path(__file__).resolve().parents[1] / "formats"
+
+    def style(self, fmt):
+        return json.loads((self.FORMATS / fmt / "style.json").read_text(encoding="utf-8"))
+
+    def test_the_final_is_the_default_and_twice_the_canvas(self):
+        for fmt, size in (("roblox-family", (2160, 3840)), ("roblox-family-long", (3840, 2160)),
+                          ("roblox-world", (2160, 3840))):
+            c = resolve(self.style(fmt))
+            self.assertEqual((c.width, c.height, c.fps), (*size, 30), fmt)
+            self.assertEqual(c.scale, 2, fmt)
+            self.assertEqual(c.preset, "final", fmt)
+            self.assertEqual((resolve(self.style(fmt), "final").width, resolve(self.style(fmt), "final").height),
+                             size, fmt)
+
+    def test_preview_keeps_the_layout_canvas(self):
+        c = resolve(self.style("roblox-family"), "preview")
+        self.assertEqual((c.width, c.height, c.scale), (1080, 1920, 1))
+        c = resolve(self.style("roblox-family-long"), "preview")
+        self.assertEqual((c.width, c.height, c.scale), (1920, 1080, 1))
+
+    def test_render_check_by_format_expects_the_final(self):
+        from cf.render_check import expected_for, format_profile
+
+        exp = expected_for(for_reel(format_profile("roblox-family-long")))
+        self.assertEqual((exp["width"], exp["height"]), (3840, 2160))
+        exp = expected_for(for_reel(format_profile("roblox-family")))
+        self.assertEqual((exp["width"], exp["height"]), (2160, 3840))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -61,7 +61,7 @@ Format `roblox-family`, series and channel Lil Bro Files (@lilbrofiles). Wordles
 | writer | `brief.md` | `episode.json` | `python -m cf.rbx validate`, `docs/rbx-episode.md` |
 | motion | `episode.json` | `renders/vNN/`, locked cut list | `src/cf/rbx/blender/build.py` (Blender) |
 | sound | cut list | cue sheet `sound.json`, mix at −14 LUFS | `python -m cf.rbx cues`, `python -m cf.rbx mix`; sounds from the Library Pack `myinstants-memes` |
-| finish | renders + mix | final MP4 + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.render_check --canvas 1080x1920` |
+| finish | renders + mix | final MP4 + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render` (a long: `python -m cf.rbx props --kind long`, `node overlays/rbxlong.mjs render`), `python -m cf.render_check --format roblox-family` (a long: `--format roblox-family-long`), which expects the Format's final, 2160×3840 or 3840×2160 (`style.json` `canvas` × `canvases.final.scale`); `--canvas preview` checks a 1080 test render |
 
 Renders are versioned: each build writes a new `renders/vNN/` and never overwrites an earlier one. Series rules, the loop seam included: `formats/roblox-family/STYLE.md`.
 
@@ -76,7 +76,7 @@ Format `roblox-world`, the narrated spin-off of Lil Bro Files. A narrator reads 
 | writer | `brief.md` | `vo-lines-en.json`, `episode.json` with `narration` and `cut` anchors | `python -m cf.rbx validate`, `docs/rbx-episode.md` (Version 3) |
 | sound | lines | takes under `audio/`, their `words.json` (`cf-toon-words/1`), shot frames from the clock, `sound.json`, mix at −14 LUFS | `python -m cf.rbx vo fish\|words\|eleven <video>`, `python -m cf.rbx clock <video> --words <words.json> --write`, `python -m cf.rbx cues`, `python -m cf.rbx mix` |
 | motion | clocked `episode.json` | `renders/vNN/` | `src/cf/rbx/blender/build.py` (Blender) |
-| finish | renders + mix + words | final MP4, EN SRT + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.rbx srt <video>`, `python -m cf.render_check` |
+| finish | renders + mix + words | final MP4, EN SRT + checks | `python -m cf.rbx props`, `node overlays/rbxshort.mjs render`, `python -m cf.rbx srt <video>`, `python -m cf.render_check --format roblox-world` (expects the 2160×3840 final) |
 
 A new take (Fish test pass, then the final ElevenLabs batch) gets its own `words.json`; `clock --words <it> --write` retimes the picture and points `narration.words` at it, so the mix and the SRT use the same take. Series rules: `formats/roblox-world/STYLE.md`.
 

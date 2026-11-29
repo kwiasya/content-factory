@@ -11,14 +11,15 @@ import { dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import { parseArgs } from "node:util";
-import { filePath, stageFile } from "./src/rbxshort/assembly.mjs";
+import { canvasScale, filePath, stageFile } from "./src/rbxshort/assembly.mjs";
 import { chapterMetadata, validateOverlays } from "./src/rbxlong/assembly.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const style = readJson(join(here, "../formats/roblox-family-long/style.json"));
 const sources = readJson(join(here, "src/rbxshort/font-sources.json"));
-const usage = "Usage: node overlays/rbxlong.mjs render <rbxlong.json> --out <video.mp4>";
+const usage = "Usage: node overlays/rbxlong.mjs render <rbxlong.json> --out <video.mp4> [--canvas final|preview]\n"
+  + "--canvas final (the default) renders 3840x2160 from 2x Blender frames; preview keeps 1920x1080.";
 
 let activeCommand;
 
@@ -83,10 +84,12 @@ async function stageProps(props, dir, pub) {
 
 async function main() {
   const { positionals, values } = parseArgs({
-    allowPositionals: true, options: { out: { type: "string" }, help: { type: "boolean", short: "h" } },
+    allowPositionals: true,
+    options: { out: { type: "string" }, canvas: { type: "string" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) return console.log(usage);
   if (positionals.length !== 2 || positionals[0] !== "render" || !values.out) throw new Error(usage);
+  const scale = canvasScale(style.canvases, values.canvas, "roblox-family-long");
   const path = resolve(positionals[1]);
   const props = readJson(path);
   const out = resolve(values.out);
@@ -113,7 +116,7 @@ async function main() {
     await run(join(here, "node_modules/.bin/remotion"), [
       "render", "src/index.ts", "RbxLong", picture, "--config=remotion.rbxlong.config.ts",
       `--public-dir=${pub}`, `--props=${stagedPath}`, "--codec=h264", "--crf=17", "--pixel-format=yuv420p",
-      "--muted", "--image-format=png", "--concurrency=4",
+      "--muted", "--image-format=png", "--concurrency=4", `--scale=${scale}`,
     ], 3600);
     const target = join(work, "final.mp4");
     const audioArgs = audio ? ["-i", audio] : [];

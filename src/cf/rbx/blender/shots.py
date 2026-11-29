@@ -1110,6 +1110,13 @@ def head_boxes(scene, camera, heads: dict, start: int, frames: int) -> dict:
     return head_boxes_cut(scene, camera, heads, start, frames)[0]
 
 
+def canvas_px(scene) -> tuple[float, float]:
+    """The scene's picture in canvas pixels: its resolution, whatever resolution_percentage a preview
+    (look.apply_look(preview=True)) or a final render (render.render_frames(scale=2)) sets, so framing, aim and
+    zones match style.json at every render size."""
+    return float(scene.render.resolution_x), float(scene.render.resolution_y)
+
+
 def head_boxes_cut(scene, camera, heads: dict, start: int, frames: int, *, clip: bool = True) -> tuple[dict, dict]:
     """Each head's box in render pixels on every frame of a shot, after the camera's moves and impulses:
     ``{handle: [[x0, y0, x1, y1] or None, …]}`` by local frame, y down from the top, and the local frames on
@@ -1121,8 +1128,7 @@ def head_boxes_cut(scene, camera, heads: dict, start: int, frames: int, *, clip:
     import bpy
     from bpy_extras.object_utils import world_to_camera_view
 
-    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
-    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    width, height = canvas_px(scene)
     near = camera.data.clip_start
     boxes = {handle: [] for handle in heads}
     cut = {handle: [] for handle in heads}
@@ -1181,8 +1187,7 @@ def _scale_lens(scene, camera, start: int, frames: int, k: float) -> None:
 def _aimed_boxes(scene, camera, shot: dict, aimed: dict, start: int, zone, face: bool,
                  exits: dict, held: dict) -> tuple[list, list]:
     found, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"], clip=False)
-    canvas = tuple(getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100
-                   for axis in "xy")
+    canvas = canvas_px(scene)
     shaking = jolt_frames(shot, scene.render.fps)
     tall, wide = [], []
     for handle, seen in found.items():
@@ -1217,8 +1222,7 @@ def _put_shift(scene, camera, start: int, frames: int, base: list, deltas: dict,
 
 def _anchor(scene, camera, subject: dict, start: int, frames: int, base: list, size: float, zooms: dict) -> dict:
     found, _ = head_boxes_cut(scene, camera, subject, start, frames, clip=False)
-    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
-    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    width, height = canvas_px(scene)
     cx, cy = width / 2 - base[0] * size, height / 2 + base[1] * size
     deltas, last = {}, (0.0, 0.0)
     for f, box in enumerate(next(iter(found.values()))):
@@ -1231,7 +1235,7 @@ def _anchor(scene, camera, subject: dict, start: int, frames: int, base: list, s
 
 def _zone_failures(scene, camera, shot: dict, aimed: dict, start: int, style: dict) -> dict:
     boxes, cut = head_boxes_cut(scene, camera, aimed, start, shot["frames"])
-    canvas = [getattr(scene.render, f"resolution_{axis}") * scene.render.resolution_percentage / 100 for axis in "xy"]
+    canvas = list(canvas_px(scene))
     entry = {"start": 0, "frames": shot["frames"], "heads": boxes, "cut": cut,
              "shake": sorted(jolt_frames(shot, scene.render.fps))}
     failing: dict = {}
@@ -1244,8 +1248,7 @@ def _aim_round(scene, camera, shot: dict, aimed: dict, start: int, zone, aim, mi
                held: dict, zooms: dict, base: list, keyed: bool) -> tuple[dict, list, bool]:
     result = {"move": [0.0, 0.0], "lens": 1.0, "clamped": False}
     frames = shot["frames"]
-    width = scene.render.resolution_x * scene.render.resolution_percentage / 100
-    height = scene.render.resolution_y * scene.render.resolution_percentage / 100
+    width, height = canvas_px(scene)
     size = max(width, height)
     x0, y0 = zone[0] + AIM_MARGIN_PX, zone[1] + AIM_MARGIN_PX
     x1, y1 = zone[2] - AIM_MARGIN_PX, zone[3] - AIM_MARGIN_PX
@@ -1304,7 +1307,7 @@ def _aim_pov(scene, camera, shot: dict, heads: dict, keep: dict, start: int, asp
     title = None if spec is None else (spec["x"], spec["y"], spec["x"] + spec["w"], spec["y"] + spec["h"])
     frames = shot["frames"]
     shaking = jolt_frames(shot, scene.render.fps)
-    size = max(scene.render.resolution_x, scene.render.resolution_y) * scene.render.resolution_percentage / 100
+    size = max(canvas_px(scene))
 
     def boxes(names):
         found = head_boxes_cut(scene, camera, names, start, frames, clip=False)[0] if names else {}

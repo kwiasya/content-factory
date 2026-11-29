@@ -305,7 +305,18 @@ def _interjections(at: list[int], episode: dict, dur: float, tok: dict) -> dict:
 
 MOTION_SIZE = (320, 180)
 ANALYSIS_RATE = 22050
-CANVAS = [1920, 1080]
+
+
+def size_criterion(width: int, height: int, episode: dict | None) -> dict:
+    """The MP4 must be the Format's final: its canvas times ``canvases.final.scale`` (3840x2160 for the long).
+    The 1x preview fails, with a note saying so."""
+    style = format_style((episode or {}).get("format") or DEFAULT_FORMAT)
+    canvas, scale = style["canvas"], style["canvases"]["final"]["scale"]
+    expected = [canvas["width"] * scale, canvas["height"] * scale]
+    out = {"value": [width, height], "expected": expected, "pass": [width, height] == expected}
+    if [width, height] == [canvas["width"], canvas["height"]]:
+        out["note"] = "the 1080 preview; render the final with --size final and --canvas final"
+    return out
 
 
 def motion(video: Path, level: int) -> np.ndarray:
@@ -444,8 +455,7 @@ def run(video: Path, mix: Path | None = None, sheet_path: Path | None = None,
     if chapter is not None:
         length = {"value": length["value"], "skipped": f"--chapter {chapter}"}
     pic = {"length_s": length,
-           "size": {"value": [vs["width"], vs["height"]], "expected": CANVAS,
-                    "pass": [vs["width"], vs["height"]] == CANVAS},
+           "size": size_criterion(vs["width"], vs["height"], ep),
            "fps": {"value": fps, "expected": 30, "pass": fps == 30},
            **picture(c2, measured)}
     if ep:

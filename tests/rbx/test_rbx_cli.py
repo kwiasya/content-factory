@@ -100,14 +100,13 @@ def test_render_runs_the_blender_builder(tmp_path, monkeypatch):
 
 def test_render_space_covers_the_frames_and_a_floor(tmp_path, monkeypatch):
     gib = 1024 ** 3
-    need = render.render_bytes(1000)
-    assert render.FRAME_BYTES == round(1.19 * 1024 ** 2)
-    assert need == 1000 * render.FRAME_BYTES + 10 * gib
+    need = render.render_bytes(1000, (2160, 3840))
+    assert need == round(1000 * 2160 * 3840 * render.BYTES_PER_PIXEL) + 10 * gib
     monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": need - 1})())
     with pytest.raises(OSError, match="1000 frames"):
-        render.check_render_space(tmp_path, 1000)
+        render.check_render_space(tmp_path, 1000, (2160, 3840))
     monkeypatch.setattr(shutil, "disk_usage", lambda p: type("U", (), {"free": need})())
-    render.check_render_space(tmp_path, 1000)
+    render.check_render_space(tmp_path, 1000, (2160, 3840))
 
 
 def test_props_kind_long_names_a_float_wav(long_video, capsys):

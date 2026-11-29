@@ -4,7 +4,7 @@ From the repository root, with the series assets built::
 
     PYTHONPATH=src blender -b --factory-startup --python-use-system-env --python-exit-code 1 \\
         --python src/cf/rbx/blender/build.py -- EPISODE --out DIR \\
-        [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend]
+        [--shots s01,s02] [--frames 0-59] [--audio mix.wav] [--blend] [--size final|preview] [--resume]
 
 Each shot is built in a fresh file: its room from its set (``cf.rbx.blender.sets``:
 ``house``, ``family_home`` or ``town``), its cast from ``cast/cast.blend``, their clips from
@@ -27,7 +27,13 @@ entry lists under ``hide`` (``hide_for_camera``: the window pane window_out look
 furniture (``shots.clear_sightline``). A shot with no cast still renders its room,
 so the numbering has no gaps. Frames render with the episode's look preset (``look.picture_key``: vertical_full for
 a full-screen Short, else its aspect) to ``DIR/frames/NNNN.png`` (``.webp`` in landscape), numbered by
-zero-based episode frame. A full-screen Short also writes ``DIR/framing.json`` (``cf.rbx.zones``): each cast
+zero-based episode frame, at the look's render size (``--size``, ``look.render_scales``: ``final``, the default,
+writes twice the canvas pixels, 2160x3840 for a full Short; ``preview`` writes them 1:1 for tests); framing, aim and
+zones stay in canvas pixels at both. ``--resume`` keeps every still already whole at that size and recorded with its
+shot's fingerprint (``render.shot_todo``; ``DIR/frames/.fingerprints.json``) and skips building a shot with nothing
+left to render unless a full Short's framing lacks it. ``--part I/N`` marks one process of a split render
+(``python -m cf.rbx render --jobs N``): it builds only the shots its frames touch and leaves ``rbxshort.json`` and
+the contact sheet to the launcher; it refuses ``--blend``. A full-screen Short also writes ``DIR/framing.json`` (``cf.rbx.zones``): each cast
 member's head box in canvas pixels on every frame of the built shots, merged into an earlier one, and prints a
 ``WARN zones`` line for each run of frames a built shot fails the zones check on (``zones.shot_lines``). Once the
 directory holds every frame of the episode,
@@ -64,11 +70,11 @@ from cf.rbx.blender import cable, vehicles
 from cf.rbx.blender.cast import Character, append_character, head_parts, look_at, set_face, set_outfit
 from cf.rbx.blender.clock import Clock, bf, frame_list, mf
 from cf.rbx.blender.gestures import POCKET
-from cf.rbx.blender.look import (apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share,
-                                 frame_window, picture_key, preset, use_style)
+from cf.rbx.blender.look import (FINAL, apply_look, cast_only_fill, face_fill, face_fill_props, face_fill_share,
+                                 frame_window, picture_key, preset, render_scale, render_size, use_style)
 from cf.rbx.blender.props import (HAND_BONES, HIPS_BONE, hide_unlisted, hold_keys, prop_anchor, prop_states,
                                   room_anchors, spot_offset, stage_prop)
-from cf.rbx.blender.render import check_render_space, render_frames
+from cf.rbx.blender.render import check_render_space, frame_path, render_frames, shot_todo
 from cf.rbx.blender.screens import set_image
 from cf.rbx.blender.sets import append_room, practical_objects
 from cf.rbx.blender.shots import (HALF_SENSOR_MM, HEAD_SAMPLE_STEP, MIN_LENS_MM, POV_BACK_MAX_M,
@@ -628,7 +634,8 @@ def build_shot(scene, episode: dict, shot: dict, start: int, *, library: ActionL
     return {handle: head_parts(character) for handle, character in characters.items()}
 
 
-def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None, save_blend=False) -> list[Path]:
+def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None, save_blend=False, size: str = FINAL,
+          resume: bool = False, part: str | None = None) -> list[Path]:
     episode = load(episode_path)
     problems = validate(episode).problems
     if problems:
@@ -643,15 +650,24 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
     reasons = plan.unbuildable(chosen, faces)
     if reasons:
         raise ValueError("cannot build these shots:\n" + "\n".join(reasons))
-    total = sum(1 for shot_id in clock.order if not shots or shot_id in shots
-                for f in range(*clock.span(shot_id)) if frames is None or f in frames)
-    check_render_space(out, total)
+    picture = picture_key(episode)
+    scale, pixels, file_format = render_scale(size), render_size(picture, size), preset(picture)["file_format"]
+    canvas = preset(picture)["resolution"]
+    framed = zones.framed_shots(out / "framing.json", canvas) if full_short(episode) else set()
+    table = shot_todo(episode, clock, out / "frames", pixels, file_format, shots=shots, frames=frames, resume=resume)
+    left = sum(len(todo) for _, todo, _ in table.values())
+    check_render_space(out, left, pixels)
     rendered, framing = [], {}
-    for shot_id in clock.order:
-        if shots and shot_id not in shots:
-            continue
+    for shot_id, (wanted, todo, fingerprint) in table.items():
         shot = clock.shots[shot_id]
-        start, end = clock.span(shot_id)
+        start = clock.span(shot_id)[0]
+        left -= len(todo)
+        if part and not wanted:
+            continue
+        if resume and not todo and (not full_short(episode) or shot_id in framed):
+            print(f"resume {shot_id}: {len(wanted)} frames already rendered")
+            rendered += [frame_path(out / "frames", f, file_format) for f in wanted]
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         heads = build_shot(scene, episode, shot, start, library=library, faces=faces, props=props,
@@ -664,17 +680,18 @@ def build(episode_path: Path, out: Path, *, shots=None, audio=None, frames=None,
                                ("title_only", title_only_heads(shot, list(boxes)))):
                 if found:
                     framing[shot_id][key] = found
-            for line in zones.shot_lines(shot_id, framing[shot_id], style,
-                                         preset(picture_key(episode))["resolution"]):
+            for line in zones.shot_lines(shot_id, framing[shot_id], style, canvas):
                 print(f"WARN zones {line}")
+            write_framing(out / "framing.json", canvas, frame_window(picture), {shot_id: framing[shot_id]})
         if save_blend:
             bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{shot_id}.blend"))
-        wanted = [f for f in range(start, end) if frames is None or f in frames]
-        rendered += render_frames(scene, wanted, out / "frames")
+        rendered += render_frames(scene, wanted, out / "frames", scale=scale, resume=resume, fingerprint=fingerprint,
+                                  frames_after=left)
     if framing:
-        key = picture_key(episode)
-        written = write_framing(out / "framing.json", preset(key)["resolution"], frame_window(key), framing)
-        print(f"framing: {written}")
+        print(f"framing: {out / 'framing.json'}")
+    if part:
+        print(f"part {part}: {len(rendered)} frames; the launcher writes the props and the contact sheet")
+        return rendered
     if is_long(episode):
         print("long episode: write rbxlong.json with python -m cf.rbx props <episode> --kind long "
               f"--frames {out / 'frames'} [--audio mix.wav] --out <rbxlong.json>")
@@ -697,11 +714,19 @@ def main(argv):
     parser.add_argument("--frames", type=frame_list, help="episode frames to render, e.g. 0-59 or 0,15,40-45")
     parser.add_argument("--audio", type=Path, help="WAV of the mix for rbxshort.json")
     parser.add_argument("--blend", action="store_true", help="also save each built shot as DIR/<shot>.blend")
+    parser.add_argument("--size", choices=("final", "preview"), default=FINAL,
+                        help="final (default): twice the canvas, 2160x3840 for a full Short; preview: 1080 for tests")
+    parser.add_argument("--resume", action="store_true",
+                        help="keep stills already whole at this size and recorded with the shot's fingerprint")
+    parser.add_argument("--part", help="I/N: one process of a split render (python -m cf.rbx render --jobs N)")
     args = parser.parse_args(argv)
+    if args.part and args.blend:
+        parser.error("--blend with --part: the parts of a split render would save the same <shot>.blend")
     out = args.out.expanduser()
     out.mkdir(parents=True, exist_ok=True)
     paths = build(args.episode.expanduser(), out, shots={s for s in args.shots.split(",") if s},
-                  audio=args.audio and args.audio.expanduser(), frames=args.frames, save_blend=args.blend)
+                  audio=args.audio and args.audio.expanduser(), frames=args.frames, save_blend=args.blend,
+                  size=args.size, resume=args.resume, part=args.part)
     print(f"{len(paths)} frames in {out / 'frames'}")
 
 

@@ -187,7 +187,7 @@ def test_cli_pace_measures_the_latest_cut_of_a_video_folder_and_fails_what_misse
     report = json.loads(out.read_text())
     assert Path(report["video"]).name == "ep-v02.mp4" and Path(report["mix"]).name == "mix-v02.wav"
     pic, snd = report["picture"], report["sound"]
-    assert pic["size"] == {"value": [640, 360], "expected": [1920, 1080], "pass": False}
+    assert pic["size"] == {"value": [640, 360], "expected": [3840, 2160], "pass": False}
     assert pic["fps"]["value"] == 30
     assert pic["length_s"]["value"] == pytest.approx(2.0) and pic["length_s"]["pass"] is False
     assert pic["motion_share"]["value"] == pytest.approx(0.0, abs=0.07)
@@ -283,3 +283,11 @@ def test_cli_pace_chapter_refuses_a_mix_that_is_neither_the_episode_nor_the_chap
     assert main(["pace", str(video), "--chapter", "g02", "--out", str(tmp_path / "pace.json")]) == 2
     assert "mix-v01.wav" in capsys.readouterr().out
     assert not (tmp_path / "pace.json").exists()
+
+
+def test_final_size_is_twice_the_long_canvas_and_a_preview_is_named():
+    from cf.rbx.pace import size_criterion
+
+    assert size_criterion(3840, 2160, None) == {"value": [3840, 2160], "expected": [3840, 2160], "pass": True}
+    preview = size_criterion(1920, 1080, None)
+    assert preview["pass"] is False and "preview" in preview["note"]

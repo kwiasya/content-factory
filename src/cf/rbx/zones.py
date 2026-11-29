@@ -59,16 +59,36 @@ def episode_style(episode: dict) -> dict:
 
 
 def write_framing(path: Path, canvas, window, shots: dict) -> Path:
-    """Write framing.json, keeping the shots of an earlier framing.json at path that this render did not build."""
+    """Write framing.json, keeping the shots of an earlier framing.json at path that this render did not build.
+
+    The read, merge and write hold an exclusive lock on ``.framing.lock`` beside it and the file is replaced whole,
+    so the parts of a split render (``cf.rbx render --jobs``) can each merge their shots."""
+    import fcntl
+    import os
+
     path = Path(path)
-    doc = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    kept = doc.get("shots", {}) if doc.get("schema") == SCHEMA and doc.get("canvas") == list(canvas) else {}
-    merged = dict(sorted({**kept, **shots}.items(), key=lambda item: item[1]["start"]))
-    x, y, w, h = window
-    doc = {"schema": SCHEMA, "canvas": list(canvas), "frame_window": {"x": x, "y": y, "w": w, "h": h},
-           "shots": merged}
-    path.write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(".framing.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        doc = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        kept = doc.get("shots", {}) if doc.get("schema") == SCHEMA and doc.get("canvas") == list(canvas) else {}
+        merged = dict(sorted({**kept, **shots}.items(), key=lambda item: item[1]["start"]))
+        x, y, w, h = window
+        doc = {"schema": SCHEMA, "canvas": list(canvas), "frame_window": {"x": x, "y": y, "w": w, "h": h},
+               "shots": merged}
+        staged = path.with_name(f".{path.name}.{os.getpid()}")
+        staged.write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
+        staged.replace(path)
     return path
+
+
+def framed_shots(path: Path, canvas) -> set[str]:
+    """The shot ids an earlier framing.json at path holds for this canvas (none without one)."""
+    path = Path(path)
+    if not path.is_file():
+        return set()
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return set(doc.get("shots", {})) if doc.get("schema") == SCHEMA and doc.get("canvas") == list(canvas) else set()
 
 
 def _box(spec: dict) -> tuple[float, float, float, float]:
