@@ -8,7 +8,9 @@ remove-channel, add-query, add-reference), ``taxonomy`` (list, approve, reject),
 restore, note, brief, candidates), ``summary`` (hooks, formats, topics), ``hooks``
 (save, remove, list, export: the Hook library of a Format), ``notes`` (list, add,
 resolve, delete: Notes from the Author), ``own`` (sync, report, mark, unmark: the
-Author's Instagram reels with insights), ``ig`` (token-status, token-refresh), ``references`` (relativize), ``db`` (init, check,
+Author's Instagram reels with insights; ``--platform youtube``: own YouTube videos with Analytics), ``yt-auth``
+(the channel owner's OAuth login for YouTube Analytics), ``comments`` (read-only YouTube comments and a heuristic
+summary), ``ig`` (token-status, token-refresh), ``references`` (relativize), ``db`` (init, check,
 backup, migrate, renumber, merge: the store file itself). Every command takes
 ``--json`` (machine output on stdout) and ``--db`` (default ``CF_FACTORY_DB`` or
 ``<shared root>/factory.db``). Human output is a Markdown table in Russian.
@@ -29,8 +31,9 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from cf.research import (backup, brief, card, env, feed, fetch, hooks, ideas, instagram, merge, notes, own, picks,
-                         pornhub, quota, refpaths, renumber, scout, summary, taxonomy, traits, watchlist, youtube)
+from cf.research import (backup, brief, card, comments, env, feed, fetch, hooks, ideas, instagram, merge, notes, own,
+                         ownyt, picks, pornhub, quota, refpaths, renumber, scout, summary, taxonomy, traits, watchlist,
+                         youtube, ytanalytics, ytauth)
 from cf.research.kinds import KINDS
 from cf.research.store import (OLD_NUMBERING_HINT, PLATFORMS, SCHEMA_VERSION, BUSY_MESSAGE, StoreError, connect, default_db_path,
                                ensure_shared_root, is_busy, journal_mode, missing_message, mount_hint, old_numbering, open_store,
@@ -41,6 +44,7 @@ USER_ERRORS: tuple[type[Exception], ...] = (
     watchlist.WatchlistError, taxonomy.TaxonomyError, quota.QuotaExceeded,
     youtube.YouTubeError, StoreError, fetch.FetchError, card.CardError, ideas.IdeaError, hooks.HookError,
     notes.NoteError, instagram.InstagramError, own.OwnError, pornhub.PornhubError,
+    ytauth.AuthError, ytanalytics.AnalyticsError, ownyt.OwnYouTubeError, comments.CommentError,
 )
 
 
@@ -967,7 +971,31 @@ def _num(v: float | None) -> str | None:
     return None if v is None else f"{v:,.0f}".replace(",", " ")
 
 
+def _yt_sync_human(r: ownyt.YtSyncResult) -> str:
+    if r.dry_run:
+        p = r.planned
+        tok = p["token"]
+        return "\n".join([
+            f"Пробный прогон, API не вызывались. Свои видео YouTube (папки Video с video.json youtube.video_id): "
+            f"{r.videos}.", "",
+            md_table(["Video", "video_id", "Format", "Язык", "Часы голоса"],
+                     [(v["slug"], v["video_id"], v["format"], v["language"], v["clock"]) for v in p["videos"]]), "",
+            "План вызовов: " + ", ".join(f"{m} × {n}" for m, n in p["calls"].items()),
+            f"Токен OAuth: {'есть' if tok['present'] else 'нет, сначала `python -m cf.research yt-auth`'} ({tok['path']})",
+            f"Ключ YOUTUBE_API_KEY: {'есть' if p['api_key'] else 'нет'}"])
+    out = (f"Снимок {r.taken_at}: {r.videos} видео, с кривой удержания {r.with_retention}, новых отчётов reach "
+           f"{r.reach_reports} (задание {r.reach_job or '—'}). Вызовы API: {_calls_text(r.calls)}")
+    out += "".join(f"\n- {n}" for n in r.notes)
+    out += ("\n\nОшибки:" + "".join(f"\n- {e}" for e in r.errors)) if r.errors else ""
+    return out + _stopped_text(r.stopped)
+
+
 def cmd_own_sync(args, store) -> int:
+    if args.platform == "youtube":
+        r = ownyt.sync(store, dry_run=args.dry_run, since=args.since)
+        return emit(args, r.to_dict(), lambda: _yt_sync_human(r))
+    if args.dry_run or args.since:
+        raise own.OwnError("--dry-run and --since are for --platform youtube")
     r = own.sync(store, pages=args.pages, discovery_pages=args.discovery_pages)
 
     def human() -> str:
@@ -1002,7 +1030,67 @@ def _own_human(r: own.OwnReport) -> str:
     return "\n".join(out)
 
 
+def _vs(v: ownyt.YtVideo, metric: str, value: str | None) -> str | None:
+    if value is None:
+        return None
+    b = v.band.get(metric) or {}
+    if not b.get("n"):
+        return value
+    med = b["median"]
+    med_text = _num(med) if metric == "views" else f"{med:.2f}".replace(".", ",") if med is not None else "—"
+    if metric == "impressions_ctr" and med is not None:
+        med_text = f"{med * 100:.1f}".replace(".", ",")
+    return f"{value} (мед. {med_text}; {b['rank']}/{b['of']})"
+
+
+def _f(x: float | None, d: int = 1) -> str | None:
+    return None if x is None else f"{x:.{d}f}".replace(".", ",")
+
+
+def _yt_report_human(r: ownyt.YtReport) -> str:
+    if not r.videos:
+        return "Снимков своих видео YouTube нет: `python -m cf.research own sync --platform youtube`."
+    head = (f"Свои видео YouTube: {len(r.videos)}. В скобках: медиана {r.band_size} своих видео того же Format, "
+            f"опубликованных последними до этого, и место среди них (1 = лучшее). Порогов «хорошо/плохо» нет "
+            f"(R14-01); сравнивайте видео одного возраста (R14-02: не раньше 48 ч).")
+    table = md_table(["Video", "Format", "Опубл.", "Возраст, дн", "Просмотры", "Ср. досмотр, %", "Показы", "CTR, %",
+                      "Потеря до 0:30, п.п.", "Середина, п.п./мин", "Отн. удержание на 0:30"],
+                     [(v.slug or v.video_id, v.format_id, v.published, _f(v.age_days),
+                       _vs(v, "views", _num(v.views)), _vs(v, "avg_view_pct", _f(v.avg_view_pct)), v.impressions,
+                       _vs(v, "impressions_ctr", _f(None if v.impressions_ctr is None else v.impressions_ctr * 100)),
+                       _vs(v, "hook_loss_pts", _f(v.hook_loss_pts)),
+                       _vs(v, "middle_slope_pts_per_min", _f(v.middle_slope_pts_per_min)),
+                       _vs(v, "relative_at_hook", _f(v.relative_at_hook, 2))) for v in r.videos])
+    scale = {"ratio": "доля 0–1", "percent": "проценты 0–100", "mixed": "в разных файлах по-разному"}
+    reach = []
+    for v in r.videos:
+        if v.reach_from:
+            covers = (f"; данные reach есть только с {v.reach_covers_from} (30 дней до создания задания "
+                      f"{(v.reach_job_created or '')[:10]})" if v.reach_covers_from else "")
+            reach.append(f"- {v.slug or v.video_id}: показы и CTR за {v.reach_from} – {v.reach_to} (внутри окна "
+                         f"просмотров){covers}; CTR в CSV прочитан как {scale.get(v.ctr_scale, v.ctr_scale)}")
+        else:
+            reach.append(f"- {v.slug or v.video_id}: показов в окне просмотров нет (задание reach ещё не дало отчётов "
+                         f"за эти дни)")
+    out = [head, "", table, "", "Показы и CTR (Reporting API, channel_reach_basic_a1):", *reach]
+    for v in r.videos:
+        if not v.drops:
+            continue
+        where = {"in": "в строке", "pause after": "пауза после", "after the last line": "после последней строки",
+                 "before the first line": "до первой строки"}
+        out += ["", f"Крутые падения: {v.slug or v.video_id} (часы: {v.clock or 'нет'})", "",
+                md_table(["#", "Время", "Потеряно, п.п.", "п.п./с", "Где", "Строка", "Бит", "Текст"],
+                         [(i, f"{_mmss(d['from_s'])}–{_mmss(d['to_s'])}", _f(d["lost_pts"], 2), _f(d["pts_per_s"], 2),
+                           where.get((d["line"] or {}).get("where"), (d["line"] or {}).get("where")),
+                           (d["line"] or {}).get("id"), (d["line"] or {}).get("beat"), (d["line"] or {}).get("text"))
+                          for i, d in enumerate(v.drops, 1)])]
+    return "\n".join(out)
+
+
 def cmd_own_report(args, store) -> int:
+    if args.platform == "youtube":
+        r = ownyt.report(store, format_id=args.format, band=args.band)
+        return emit(args, r.to_dict(), lambda: _yt_report_human(r))
     r = own.report(store, days=args.days)
     return emit(args, r.to_dict(), lambda: _own_human(r))
 
@@ -1017,16 +1105,28 @@ def cmd_own_unmark(args, store) -> int:
 
 
 def register_own(sub, common) -> None:
-    g = sub.add_parser("own", help="the Author's own Instagram reels with insights over time")
+    g = sub.add_parser("own", help="the Author's own Instagram reels with insights, or (--platform youtube) her "
+                       "YouTube videos with Analytics, over time")
     gs = g.add_subparsers(dest="cmd", required=True)
     p = gs.add_parser("sync", parents=[common], help="store the account and its reels with insights "
-                      "(one call per 50 media, hourly instagram bucket)")
+                      "(one call per 50 media, hourly instagram bucket); --platform youtube: an Analytics snapshot "
+                      "of every Video folder with video.json youtube.video_id (OAuth: yt-auth)")
+    p.add_argument("--platform", choices=("instagram", "youtube"), default="instagram")
+    p.add_argument("--dry-run", action="store_true", dest="dry_run",
+                   help="youtube: list the videos, voice clocks and planned calls; call nothing")
+    p.add_argument("--since", help="youtube: start of the Analytics range (YYYY-MM-DD; default the publish date)")
     p.add_argument("--pages", type=int, default=own.DEFAULT_PAGES, help="pages of 50 media at most (default %(default)s)")
     p.add_argument("--discovery-pages", type=int, default=own.DEFAULT_PAGES,
                    help="Business Discovery pages at most for the views of reels without insights (default %(default)s)")
     p.set_defaults(func=cmd_own_sync)
-    p = gs.add_parser("report", parents=[common], help="own reels ranked by views with reach, shares, saves, medians")
+    p = gs.add_parser("report", parents=[common], help="own reels ranked by views with reach, shares, saves, medians; "
+                      "--platform youtube: retention (hook loss, steepest drops on the voice clock, middle slope), "
+                      "views, CTR against the last own videos of the same Format")
+    p.add_argument("--platform", choices=("instagram", "youtube"), default="instagram")
     p.add_argument("--days", type=float, help="reels published in the last N days only")
+    p.add_argument("--format", help="youtube: one Format only")
+    p.add_argument("--band", type=int, default=ownyt.BAND,
+                   help="youtube: compare with the last N own videos of the same Format (default %(default)s)")
     p.set_defaults(func=cmd_own_report)
     for name, func, text in (("mark", cmd_own_mark, "label an own reel (e.g. closeup_emotion) for the report"),
                              ("unmark", cmd_own_unmark, "take a label off an own reel")):
@@ -1034,6 +1134,87 @@ def register_own(sub, common) -> None:
         p.add_argument("ref", help="reel link or shortcode")
         p.add_argument("mark", help="a-z, 0-9, _")
         p.set_defaults(func=func)
+
+
+# --- yt-auth ------------------------------------------------------------------------
+
+def cmd_yt_auth(args, store) -> int:
+    if args.status:
+        st = ytauth.status(store)
+
+        def human() -> str:
+            if st.valid:
+                return f"Токен YouTube OAuth действует: канал {st.channel_title} ({st.channel_id}). Файл: {st.path}"
+            return f"Токен YouTube OAuth НЕ действует ({st.path}): {st.error}"
+        emit(args, st.to_dict(), human)
+        return 0 if st.valid else 1
+    r = ytauth.login(store, port=args.port, open_url=(lambda u: False) if args.no_browser else None)
+    return emit(args, r.to_dict(), lambda: f"Вход выполнен: канал {r.channel_title} ({r.channel_id}). Токен записан "
+                                           f"в {r.path} (права 600); сам токен не выводится.")
+
+
+def register_yt_auth(sub, common) -> None:
+    p = sub.add_parser("yt-auth", parents=[common],
+                       help="log in as the YouTube channel owner (browser, loopback) and keep the refresh token for "
+                            "YouTube Analytics and Reporting in <shared root>/youtube-oauth-<CF_PERSON>.env "
+                            "(never printed)")
+    p.add_argument("--status", action="store_true", help="check the stored token and name its channel")
+    p.add_argument("--port", type=int, default=0, help="loopback port (default: any free one)")
+    p.add_argument("--no-browser", action="store_true", dest="no_browser",
+                   help="only print the link (open it in the browser where the channel owner is logged in)")
+    p.set_defaults(func=cmd_yt_auth)
+
+
+# --- comments -----------------------------------------------------------------------
+
+def _comments_human(f: comments.FetchResult | None, s: comments.Summary, drafts: str | None) -> str:
+    out = []
+    if f is not None:
+        out.append(f"Прочитано комментариев: {f.threads} (новых {f.new}) у {len(f.videos)} видео. "
+                   f"Вызовы API: {_calls_text(f.calls)}" + "".join(f"\n- {e}" for e in f.errors)
+                   + _stopped_text(f.stopped))
+    out.append(f"Эвристика (не ручная разметка): {s.comments} комментариев, вопросов {s.questions}, "
+               f"поправок {s.corrections}.")
+    if s.question_groups:
+        out += ["", "Вопросы, сгруппированные по общим словам:", "",
+                md_table(["#", "Комментариев", "Лайков", "Пример", "Общие слова"],
+                         [(i, g["size"], g["likes"], g["example"], ", ".join(g["words"]))
+                          for i, g in enumerate(s.question_groups, 1)])]
+    if s.corrections_top:
+        out += ["", "Поправки (по лайкам):", "",
+                md_table(["Лайков", "Ответов", "Текст", "Ссылка"],
+                         [(c["likes"], c["replies"], c["text"], c["url"]) for c in s.corrections_top])]
+    out += ["", "Правила: " + "; ".join(s.rules)]
+    if drafts:
+        out += ["", f"Черновики ответов (ничего не публикуется): file://{drafts}"]
+    return "\n".join(out)
+
+
+def cmd_comments(args, store) -> int:
+    ids = comments.targets(store, args.target, own=args.own, top=args.top)
+    f = None if args.no_fetch else comments.fetch(store, ids, pages=args.pages, order=args.order)
+    s = comments.summary(store, ids, limit=args.limit)
+    drafts = str(comments.write_drafts(s, Path(args.drafts).expanduser().resolve())) if args.drafts else None
+    data = {"videos": ids, "fetch": None if f is None else f.to_dict(), "summary": s.to_dict(), "drafts": drafts}
+    return emit(args, data, lambda: _comments_human(f, s, drafts))
+
+
+def register_comments(sub, common) -> None:
+    p = sub.add_parser("comments", parents=[common],
+                       help="read YouTube comments (API key, public only; 1 unit per 100 threads) of a video, a "
+                            "Watchlist's top YouTube References or the own Video folders, and summarise questions "
+                            "and corrections (heuristic); replies are never posted")
+    p.add_argument("target", nargs="?", help="YouTube video id or link, or a Watchlist name")
+    p.add_argument("--own", action="store_true", help="every Video folder with video.json youtube.video_id")
+    p.add_argument("--top", type=int, default=comments.DEFAULT_TOP,
+                   help="Watchlist: its top N YouTube References by Outlier score (default %(default)s)")
+    p.add_argument("--pages", type=int, default=comments.DEFAULT_PAGES,
+                   help="pages of 100 threads per video at most (default %(default)s)")
+    p.add_argument("--order", choices=("relevance", "time"), default="relevance")
+    p.add_argument("--no-fetch", action="store_true", dest="no_fetch", help="summarise the stored comments only")
+    p.add_argument("--limit", type=int, default=10, help="question groups and corrections shown (default %(default)s)")
+    p.add_argument("--drafts", help="write a Markdown file of reply drafts (never posted) to this path")
+    p.set_defaults(func=cmd_comments)
 
 
 # --- ig -----------------------------------------------------------------------------
@@ -1251,7 +1432,7 @@ GROUPS: list[Callable] = [register_watchlist, register_taxonomy, register_quota,
                           register_scout, register_snapshot, register_feed, register_traits, register_fetch,
                           register_card,
                           register_ideas, register_summary, register_hooks, register_notes, register_own,
-                          register_ig, register_references, register_db]
+                          register_yt_auth, register_comments, register_ig, register_references, register_db]
 
 
 def build_parser() -> argparse.ArgumentParser:

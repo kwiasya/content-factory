@@ -2,7 +2,8 @@
 
 The personal ``<repo>/.env`` (``CF_ENV_FILE`` points elsewhere) holds what differs per person: ``CF_PERSON``
 and the roots. The shared ``<shared root>/secrets.env`` (``CF_SECRETS_FILE`` points elsewhere) holds the API
-credentials both people use: the YouTube key and the Instagram token, app and user. ``load_env`` and
+credentials both people use: the YouTube key, the YouTube OAuth client and the Instagram token, app and user;
+each person's YouTube OAuth refresh token sits next to it in ``youtube-oauth-<CF_PERSON>.env`` (``yt-auth``). ``load_env`` and
 ``load_secrets`` read ``KEY=VALUE`` lines (comments and blank lines skipped, optional quotes stripped) and set
 each key in ``os.environ`` unless it is already set, so the shell wins over ``.env``, which wins over
 ``secrets.env``. The roots read ``.env`` on their first lookup; ``secrets.env`` is read only when a secret is
@@ -40,6 +41,30 @@ IG_APP_SECRET_VAR = "INSTAGRAM_APP_SECRET"
 IG_HELP = (f"{IG_TOKEN_VAR} and {IG_USER_VAR} are not set; put them into <shared root>/{SECRETS_NAME} (another "
            f"file via {SECRETS_VAR}, key names in .env.example) or export them. The token is a long-lived Facebook "
            f"user token with instagram_basic and instagram_manage_insights (ADR 0010)")
+
+
+# YouTube Analytics and Reporting APIs (own videos): an OAuth client of type "Desktop app" in the Cloud project of
+# the API key, shared in secrets.env, and each person's refresh token in a file of their own next to it
+# (``yt_token_path``), since a token belongs to the channel owner who logged in (``cf.research yt-auth``).
+YT_CLIENT_ID_VAR = "YOUTUBE_OAUTH_CLIENT_ID"
+YT_CLIENT_SECRET_VAR = "YOUTUBE_OAUTH_CLIENT_SECRET"
+YT_TOKEN_VAR = "CF_YT_TOKEN_FILE"  # another token file (tests)
+YT_CLIENT_HELP = (f"{YT_CLIENT_ID_VAR} and {YT_CLIENT_SECRET_VAR} are not set; create an OAuth client (Desktop app) "
+                  f"in the Google Cloud project of {KEY_VAR} and put both lines into <shared root>/{SECRETS_NAME} "
+                  f"(docs/shared-setup.md, YouTube Analytics)")
+
+
+def yt_token_path(person: str | None = None) -> Path:
+    """``$CF_YT_TOKEN_FILE``, else ``youtube-oauth-<person>.env`` next to ``secrets.env`` (``person``: CF_PERSON)."""
+    if os.environ.get(YT_TOKEN_VAR):
+        return Path(os.environ[YT_TOKEN_VAR])
+    from cf.research.store import person as current
+    return secrets_path().parent / f"youtube-oauth-{person or current()}.env"
+
+
+def read_file(p: Path) -> dict[str, str]:
+    """The ``KEY=VALUE`` pairs of ``p`` (empty when it is missing), without touching ``os.environ``."""
+    return _read(p)
 
 
 def env_path(path: Path | None = None) -> Path:

@@ -5,7 +5,10 @@ method's units to today's row in ``quota`` or raises ``QuotaExceeded`` when the
 call would take its bucket past the daily limit. Google's buckets (2026,
 developers.google.com/youtube/v3/determine_quota_cost): ``search.list`` has its
 own bucket of 100 calls a day at 1 unit each; all other methods share 10 000
-units a day. Limits can be raised for a project with more quota through
+units a day. The YouTube Analytics and Reporting APIs (own videos, OAuth) publish
+no daily limit: their calls count in the ``analytics`` bucket, 1 000 calls a day
+(``CF_QUOTA_ANALYTICS``), a guard against a runaway loop rather than Google's
+number. Limits can be raised for a project with more quota through
 ``CF_QUOTA_DEFAULT`` / ``CF_QUOTA_SEARCH``. The quota day follows Google's reset
 at midnight Pacific time. ``check`` tests a run's whole plan up front.
 
@@ -32,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 from cf.research.store import Store, now_iso
 
-DEFAULT_LIMITS = {"default": 10_000, "search": 100}
+DEFAULT_LIMITS = {"default": 10_000, "search": 100, "analytics": 1_000}
 HOURLY_LIMITS = {"instagram": 100, "pornhub": 600}  # calls in any 60 minutes
 PRESSURE_SOURCES = {"instagram": "Meta", "pornhub": "Pornhub"}
 STOP_PCT = 90       # Meta's reported usage share (percent) from which the bucket pauses
@@ -48,6 +51,12 @@ COSTS = {
     "commentThreads.list": ("default", 1),
     "videoCategories.list": ("default", 1),
     "captions.list": ("default", 50),
+    # YouTube Analytics API reports.query and the Reporting API (cf.research.ytanalytics), OAuth of the owner
+    "yta.query": ("analytics", 1),
+    "ytr.jobs.list": ("analytics", 1),
+    "ytr.jobs.create": ("analytics", 1),
+    "ytr.reports.list": ("analytics", 1),
+    "ytr.download": ("analytics", 1),
     # Instagram Graph API (cf.research.instagram): every call is one call of the hourly bucket
     "ig.account": ("instagram", 1),
     "ig.business_discovery": ("instagram", 1),

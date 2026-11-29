@@ -111,3 +111,12 @@ def search_list(store: Store, q: str, *, published_after: str | None = None, ord
               "regionCode": region_code, "videoDuration": video_duration,
               "pageToken": page_token, "maxResults": max_results}
     return _call(store, "search.list", params, transport)
+
+
+def comment_threads_list(store: Store, video_id: str, *, page_token: str | None = None, order: str = "relevance",
+                         max_results: int = 100, transport: Transport | None = None) -> dict:
+    """One page of ``commentThreads.list``: top-level comments of a public video with reply counts, read only
+    (``order``: relevance or time)."""
+    params = {"part": "snippet", "videoId": video_id, "maxResults": max_results, "order": order,
+              "textFormat": "plainText", "pageToken": page_token}
+    return _call(store, "commentThreads.list", params, transport)

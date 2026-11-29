@@ -385,9 +385,73 @@ ALTER TABLE idea_video_new RENAME TO idea_video;
 CREATE INDEX idea_video_slug ON idea_video (video_slug);
 """
 
+# Version 11: own YouTube videos with Analytics, and read-only comments.
+# - ``yt_analytics``: one snapshot of an own video at ``taken_at`` (Analytics API totals and the retention curve
+#   ``[[elapsedVideoTimeRatio, audienceWatchRatio, relativeRetentionPerformance], ...]``, impressions and CTR summed
+#   from the ``yt_reach`` days of the same range: ``reach_from``/``reach_to`` the days found, ``reach_job_created``
+#   the job's creation (reach starts 30 days before it), ``ctr_scale`` the CSV scale assumed); ``owner``, ``slug``
+#   and ``format_id`` name the Video folder it came from;
+# - ``yt_reach``: one day of the Reporting API's ``channel_reach_basic_a1`` per video id (any video of the channel,
+#   by its YouTube id), the newest report's numbers for the day kept, ``ctr_raw`` as the CSV gave it and
+#   ``ctr_scale`` (ratio or percent, decided once per report file); ``yt_report``: the reports already read;
+# - ``comment``: top-level comments of a video (``commentThreads.list``), never written back to YouTube.
+V11 = """
+CREATE TABLE yt_analytics (
+    id              INTEGER PRIMARY KEY,
+    video_id        INTEGER NOT NULL REFERENCES video (id) ON DELETE CASCADE,
+    taken_at        TEXT NOT NULL,
+    owner           TEXT NOT NULL DEFAULT '',
+    slug            TEXT,
+    format_id       TEXT,
+    start_date      TEXT,
+    end_date        TEXT,
+    views           INTEGER,
+    avg_view_s      REAL,
+    avg_view_pct    REAL,
+    impressions     INTEGER,
+    impressions_ctr REAL,
+    reach_from      TEXT,
+    reach_to        TEXT,
+    reach_job_created TEXT,
+    ctr_scale       TEXT,
+    retention       TEXT NOT NULL DEFAULT '[]',
+    UNIQUE (video_id, taken_at)
+);
+CREATE TABLE yt_reach (
+    video_external_id TEXT NOT NULL,
+    day               TEXT NOT NULL,
+    impressions       INTEGER,
+    ctr               REAL,
+    ctr_raw           REAL,
+    ctr_scale         TEXT,
+    report_id         TEXT NOT NULL,
+    report_created    TEXT,
+    PRIMARY KEY (video_external_id, day)
+);
+CREATE TABLE yt_report (
+    report_id   TEXT PRIMARY KEY,
+    job_id      TEXT NOT NULL,
+    start_time  TEXT,
+    create_time TEXT,
+    read_at     TEXT NOT NULL
+);
+CREATE TABLE comment (
+    id           INTEGER PRIMARY KEY,
+    video_id     INTEGER NOT NULL REFERENCES video (id) ON DELETE CASCADE,
+    external_id  TEXT NOT NULL UNIQUE,
+    author       TEXT,
+    text         TEXT NOT NULL,
+    likes        INTEGER,
+    reply_count  INTEGER,
+    published_at TEXT,
+    fetched_at   TEXT NOT NULL
+);
+CREATE INDEX comment_video ON comment (video_id);
+"""
+
 PLATFORMS = ("youtube", "instagram", "pornhub")
 
-MIGRATIONS: list[str] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10]  # MIGRATIONS[i] takes the store from version i to i + 1
+MIGRATIONS: list[str] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11]  # MIGRATIONS[i] takes the store from version i to i + 1
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

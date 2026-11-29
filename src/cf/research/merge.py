@@ -19,6 +19,9 @@ channels, videos and Ideas:
 - ``note`` is added unless the same (kind, key, text, created_at) is there;
 - ``quota`` sums calls and units per (day, method), ``rate`` keeps base per (minute, method),
   ``rate_pressure`` keeps the later reading per bucket;
+- not merged: ``yt_analytics``, ``yt_reach``, ``yt_report`` and ``comment`` (V11) keep base's rows only; the other's
+  are left out, since this one-off tool was written for the 2026-10-20 merge (ADR 0014) and they are re-read from
+  YouTube (``own sync --platform youtube``, ``comments``);
 - Packs: a Pack whose id is already in base is skipped with its Author rows and aliases. ``skip`` imports
   a Pack row only when its root is a folder on this Mac; for any other Pack it keeps the Author rows and
   aliases (keyed by content id and Pack id, they attach again when the Pack is re-added under the same id)

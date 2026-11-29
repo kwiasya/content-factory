@@ -1,0 +1,20 @@
+{
+ "reports": [
+  {
+   "id": "r1",
+   "jobId": "job-reach-1",
+   "startTime": "2026-11-20T08:00:00Z",
+   "endTime": "2026-11-21T08:00:00Z",
+   "createTime": "2026-11-22T10:00:00Z",
+   "downloadUrl": "https://youtubereporting.googleapis.com/v1/media/CHANNEL/x/jobs/job-reach-1/reports/r1?alt=media"
+  },
+  {
+   "id": "r2",
+   "jobId": "job-reach-1",
+   "startTime": "2026-11-21T08:00:00Z",
+   "endTime": "2026-11-22T08:00:00Z",
+   "createTime": "2026-11-23T10:00:00Z",
+   "downloadUrl": "https://youtubereporting.googleapis.com/v1/media/CHANNEL/x/jobs/job-reach-1/reports/r2?alt=media"
+  }
+ ]
+}

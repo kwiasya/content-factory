@@ -1,0 +1,81 @@
+{
+ "kind": "youtube#commentThreadListResponse",
+ "pageInfo": {
+  "totalResults": 3,
+  "resultsPerPage": 3
+ },
+ "items": [
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00005",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00005",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "Which engine was the mirror made with",
+      "textOriginal": "Which engine was the mirror made with",
+      "authorDisplayName": "@viewer5",
+      "likeCount": 1,
+      "publishedAt": "2026-11-25T12:00:00Z",
+      "updatedAt": "2026-11-25T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 0,
+    "isPublic": true
+   }
+  },
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00006",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00006",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "А как сделать такое зеркало в Build?",
+      "textOriginal": "А как сделать такое зеркало в Build?",
+      "authorDisplayName": "@viewer6",
+      "likeCount": 2,
+      "publishedAt": "2026-11-26T12:00:00Z",
+      "updatedAt": "2026-11-26T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 0,
+    "isPublic": true
+   }
+  },
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00007",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00007",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "На самом деле это была версия 1.3d, а не 1.5",
+      "textOriginal": "На самом деле это была версия 1.3d, а не 1.5",
+      "authorDisplayName": "@viewer7",
+      "likeCount": 5,
+      "publishedAt": "2026-11-27T12:00:00Z",
+      "updatedAt": "2026-11-27T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 1,
+    "isPublic": true
+   }
+  }
+ ]
+}

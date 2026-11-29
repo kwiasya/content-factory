@@ -132,8 +132,8 @@ class V8Test(unittest.TestCase):
 
 
 class V9Test(unittest.TestCase):
-    def test_schema_version_is_10(self):
-        self.assertEqual(st.SCHEMA_VERSION, 10)
+    def test_schema_version_is_11(self):
+        self.assertEqual(st.SCHEMA_VERSION, 11)
 
     def test_v9_moves_the_notes_of_ingest_walk_to_ingest_footage_once(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -173,7 +173,7 @@ class V10Test(unittest.TestCase):
             """)
             conn.close()
             with st.open_store(path, seed=False, create=True) as s:
-                self.assertEqual(s.schema_version(), 10)
+                self.assertEqual(s.schema_version(), st.SCHEMA_VERSION)
                 self.assertEqual(s.one("SELECT idea_id, owner, video_slug FROM idea_video"),
                                  {"idea_id": 1, "owner": "", "video_slug": "a-walk"})
                 self.assertEqual(s.one("SELECT brief_owner FROM idea"), {"brief_owner": None})

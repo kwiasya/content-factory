@@ -1,0 +1,106 @@
+{
+ "kind": "youtube#commentThreadListResponse",
+ "nextPageToken": "PAGE2",
+ "pageInfo": {
+  "totalResults": 4,
+  "resultsPerPage": 4
+ },
+ "items": [
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00001",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00001",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "What engine did they use for the mirror?",
+      "textOriginal": "What engine did they use for the mirror?",
+      "authorDisplayName": "@viewer1",
+      "likeCount": 12,
+      "publishedAt": "2026-11-21T12:00:00Z",
+      "updatedAt": "2026-11-21T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 2,
+    "isPublic": true
+   }
+  },
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00002",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00002",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "what engine is the mirror made in?",
+      "textOriginal": "what engine is the mirror made in?",
+      "authorDisplayName": "@viewer2",
+      "likeCount": 3,
+      "publishedAt": "2026-11-22T12:00:00Z",
+      "updatedAt": "2026-11-22T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 0,
+    "isPublic": true
+   }
+  },
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00003",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00003",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "Great video, loved the explanation",
+      "textOriginal": "Great video, loved the explanation",
+      "authorDisplayName": "@viewer3",
+      "likeCount": 40,
+      "publishedAt": "2026-11-23T12:00:00Z",
+      "updatedAt": "2026-11-23T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 0,
+    "isPublic": true
+   }
+  },
+  {
+   "kind": "youtube#commentThread",
+   "id": "Ug00004",
+   "snippet": {
+    "channelId": "UCown",
+    "videoId": "AAAAAAAAAA1",
+    "topLevelComment": {
+     "kind": "youtube#comment",
+     "id": "Ug00004",
+     "snippet": {
+      "videoId": "AAAAAAAAAA1",
+      "textDisplay": "Actually the mirror in Duke 3D is not a hole, it duplicates the sector.",
+      "textOriginal": "Actually the mirror in Duke 3D is not a hole, it duplicates the sector.",
+      "authorDisplayName": "@viewer4",
+      "likeCount": 25,
+      "publishedAt": "2026-11-24T12:00:00Z",
+      "updatedAt": "2026-11-24T12:00:00Z"
+     }
+    },
+    "canReply": true,
+    "totalReplyCount": 4,
+    "isPublic": true
+   }
+  }
+ ]
+}

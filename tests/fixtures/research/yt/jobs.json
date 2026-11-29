@@ -1,0 +1,16 @@
+{
+ "jobs": [
+  {
+   "id": "job-reach-1",
+   "reportTypeId": "channel_reach_basic_a1",
+   "name": "cf-research reach",
+   "createTime": "2026-11-01T10:00:00Z"
+  },
+  {
+   "id": "job-other",
+   "reportTypeId": "channel_basic_a2",
+   "name": "other",
+   "createTime": "2026-11-01T10:00:00Z"
+  }
+ ]
+}

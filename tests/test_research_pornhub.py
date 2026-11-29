@@ -84,7 +84,7 @@ class Case(unittest.TestCase):
 class AdapterTest(Case):
     def test_platforms_include_pornhub(self):
         self.assertIn("pornhub", st.PLATFORMS)
-        self.assertEqual(st.SCHEMA_VERSION, 10)
+        self.assertEqual(st.SCHEMA_VERSION, 11)
 
     def test_video_by_id_returns_the_video_and_charges_the_hourly_bucket(self):
         got = pornhub.video_by_id(self.store, VK, transport=lambda p, q: payload("ph_video_by_id.json"))

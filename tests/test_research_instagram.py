@@ -304,7 +304,8 @@ class HourlyQuotaTest(Case):
         u = quota.usage(self.store, now=self.T + timedelta(minutes=60))
         ig = [b for b in u.buckets if b.bucket == "instagram"][0]
         self.assertEqual((ig.window, ig.used, ig.remaining), ("hour", 1, 99))
-        self.assertEqual({b.bucket: b.used for b in u.buckets if b.window == "day"}, {"default": 0, "search": 0})
+        self.assertEqual({b.bucket: b.used for b in u.buckets if b.window == "day"},
+                         {"default": 0, "search": 0, "analytics": 0})
 
     def test_a_plan_mixes_daily_and_hourly_buckets(self):
         with mock.patch.dict(os.environ, {"CF_QUOTA_INSTAGRAM": "3"}):

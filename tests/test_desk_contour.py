@@ -333,9 +333,9 @@ class QuotaTest(ContourCase):
     def test_quota_shows_today_per_bucket_and_method(self):
         got = self.get("/api/contour/quota")
         buckets = {b["bucket"]: b for b in got["buckets"]}
-        self.assertEqual(set(buckets), {"default", "search", "instagram", "pornhub"})
+        self.assertEqual(set(buckets), {"default", "search", "analytics", "instagram", "pornhub"})
         self.assertEqual({b: v["window"] for b, v in buckets.items()},
-                         {"default": "day", "search": "day", "instagram": "hour", "pornhub": "hour"})
+                         {"default": "day", "search": "day", "analytics": "day", "instagram": "hour", "pornhub": "hour"})
         self.assertEqual(buckets["default"]["remaining"], buckets["default"]["limit"] - buckets["default"]["used"])
         self.assertEqual(buckets["default"]["used"], sum(m["units"] for m in got["by_method"]))
         self.assertRegex(got["day"], r"^\d{4}-\d{2}-\d{2}$")

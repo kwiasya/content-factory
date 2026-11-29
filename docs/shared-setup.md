@@ -28,9 +28,22 @@ Stored paths are absolute and use `/Users/Shared/content-factory/...`. With the 
 | File | Holds | Who |
 |---|---|---|
 | `<repo>/.env` (gitignored) | `CF_PERSON` (default: the macOS user name), optional `CF_LOCAL_ROOT`, `CF_SHARED_ROOT`, `CF_FACTORY_DB` | each person, never secrets |
-| `<shared root>/secrets.env` | `YOUTUBE_API_KEY`, `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_USER_ID` | one file for both, mode 600 |
+| `<shared root>/secrets.env` | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT_ID`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_USER_ID` | one file for both, mode 600 |
+| `<shared root>/youtube-oauth-<CF_PERSON>.env` | `YOUTUBE_OAUTH_REFRESH_TOKEN`, `YOUTUBE_OAUTH_CHANNEL_ID`, written by `yt-auth` | one per person (a token belongs to the channel owner who logged in), mode 600 |
 
 Order: the shell wins over `.env`, which wins over `secrets.env`. `CF_ENV_FILE` and `CF_SECRETS_FILE` point at other files (the tests point both at missing ones). `ig token-refresh` rewrites the token line in the file it came from; if the atomic write fails over SMB, the author writes the new token line into `secrets.env` on the server Mac by hand. Both people share one YouTube quota and one Instagram rate bucket.
+
+## YouTube Analytics: one-time OAuth
+
+The API key reads public data only. Retention, watch time, impressions and CTR of the own videos (`own sync --platform youtube`) need the channel owner's consent once. **[author]**, in the Google Cloud project that holds `YOUTUBE_API_KEY`:
+
+1. APIs & Services → Library: enable **YouTube Analytics API** and **YouTube Reporting API**.
+2. Google Auth Platform (OAuth consent screen): user type External, any app name, your email. Audience: add the channel owner's Google account as a test user, then **Publish app** (In production). In Testing, Google expires the refresh token after 7 days. The app stays unverified: on the consent page choose Advanced → Go to the app.
+3. Clients → Create client → application type **Desktop app**. Put its two values into `<shared root>/secrets.env` (mode 600): `YOUTUBE_OAUTH_CLIENT_ID=…` and `YOUTUBE_OAUTH_CLIENT_SECRET=…`.
+4. On a Mac whose browser is logged in as the channel owner: `.venv/bin/python -m cf.research yt-auth`. The browser opens Google's page (`--no-browser` only prints the link). Pick the account, and the channel if it is a Brand account. Tick both permissions (view YouTube Analytics reports, view your YouTube account). The terminal names the channel. The refresh token goes to `<shared root>/youtube-oauth-<CF_PERSON>.env` and is never printed.
+5. Check it with `yt-auth --status`, then run `own sync --platform youtube --dry-run` and then the same without `--dry-run`. The first real run creates the Reporting API job `channel_reach_basic_a1`. Impressions and CTR appear within 48 hours, the 30 days before the job included.
+
+`invalid_grant` (the token was revoked, or the app is still in Testing) means running `yt-auth` again. "No refresh token" means removing the app at myaccount.google.com/permissions and running it again. The first command of a checkout with store V11 migrates the store (`pre-v11` backup first; over SMB that takes minutes).
 
 ## `db` commands
 
