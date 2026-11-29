@@ -95,6 +95,7 @@ const linkInto = (pub, rel) => {
 
 const propsMedia = (props) => [
   ...props.shots.filter((s) => s.plate).map((s) => s.plate.src),
+  ...props.shots.filter((s) => s.inset).map((s) => s.inset.src),
   ...props.quotes.filter((q) => q.photo).map((q) => q.photo),
   ...props.diagrams.filter((d) => d.kind === "image").map((d) => d.src),
   ...(props.cardMap ? [props.cardMap.src] : []),
@@ -274,6 +275,19 @@ if (cmd === "props") {
       d.w = Math.round((d.h * j.streams[0].width) / j.streams[0].height);
     }
     d.src = pubPath(d.src);
+  }
+  // Insets: a Video-folder clip; its frame count and aspect (the window's height) come from the file.
+  for (const sh of props.shots) {
+    if (!sh.inset) continue;
+    const file = join(v, sh.inset.src);
+    if (!existsSync(file)) throw new Error(`shot ${sh.id}: no inset clip ${sh.inset.src} in the Video folder`);
+    const st = probe(file, "stream=nb_frames,width,height,r_frame_rate").streams[0];
+    if (st.r_frame_rate !== "30/1") console.warn(`warning: inset ${sh.inset.src} is ${st.r_frame_rate} fps, not 30`);
+    sh.inset.frames = Number(st.nb_frames);
+    sh.inset.box[3] = Math.round((sh.inset.box[2] * st.height) / st.width);
+    const need = sh.inset.in_f + (sh.inset.to_f - sh.inset.from_f);
+    if (sh.inset.frames < need) console.warn(`warning: shot ${sh.id}: inset ${sh.inset.src} has ${sh.inset.frames} frames, it is on for ${need - sh.inset.in_f} from frame ${sh.inset.in_f} (the last frame holds)`);
+    sh.inset.src = pubPath(sh.inset.src);
   }
   if (opt("audio")) props.audio = pubPath(opt("audio"));
   const out = resolve(opt("out"));

@@ -48,7 +48,7 @@ import {
   type QuoteCard,
   type Vo,
 } from "../gameshort/types";
-import { blackAt, clamp01, easeInOut, moveAt, plateFrameAt } from "./geom";
+import { blackAt, clamp01, easeInOut, moveAt, plateBlendAt, plateFrameAt } from "./geom";
 import { gl } from "./tokens";
 import type { Card, CardMap, Diagram, GameLongProps, Shot, Tag } from "./types";
 
@@ -255,6 +255,11 @@ const buildLayout = (
       throw new Error(
         `gamelong: quote line "${q.line}" is not in the ${lang} voice-over`,
       );
+    const name = pick(q.name, lang, "quote name");
+    // No-text mode (the long_16x9 default, `words: false`): name, year and the waveform only; the voice carries the
+    // words, so nothing on screen needs a dub.
+    if (!quoteHasWords(q))
+      return { q, words: [], pages: [], name, nameW: measureHand(name, Q.name_size), size: 0, lines: 0 };
     const [o, c] = QUOTES[lang];
     // The card shows the source's own words (`text`, verbatim: "2 years", "(real)", "[…]") when the voice reads
     // them differently; each shown word takes the time of the spoken word at the same relative place.
@@ -300,7 +305,6 @@ const buildLayout = (
       words,
       times,
     }));
-    const name = pick(q.name, lang, "quote name");
     const size = Math.min(...pg.map((x) => x.size));
     return {
       q,
@@ -388,7 +392,7 @@ const CardMapView: React.FC<{ t: number; c: Card; m: CardMap }> = ({ t, c, m }) 
     <AbsoluteFill style={{ opacity: rise, translate: `0px ${(1 - rise) * gl.quote.photo_rise_px}px` }}>
       <Img
         src={src(m.src)}
-        style={{ position: "absolute", left: x0, top: y0, width: w, height: h, boxShadow: gl.quote.photo_shadow }}
+        style={{ position: "absolute", left: x0, top: y0, width: w, height: h, filter: (gl.card as { map_shadow?: string }).map_shadow ?? "drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6))" }}
       />
       <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>
         {Object.entries(m.pins).map(([name, q]) =>
@@ -466,24 +470,112 @@ const Plate: React.FC<{ sh: Shot }> = ({ sh }) => {
     objectFit: "cover",
     ...moved,
   };
+  const ib = insetBg(sh, f);
+  const dim = 1 - (1 - sh.dim) * (1 - gl.inset.bg_dim * ib);
   return (
     <AbsoluteFill>
-      {p.kind === "video" ? (
-        // The plate frame is chosen here (fitted rate, slowed under a part card), the same function that keys
-        // the anchors, so notes stay on their points.
-        <Freeze frame={plateFrameAt(sh, f)}>
-          <OffthreadVideo src={src(p.src)} muted style={box} />
-        </Freeze>
-      ) : (
-        <Img src={src(p.src)} style={box} />
-      )}
-      {sh.dim > 0 ? (
+      <AbsoluteFill style={ib > 0 ? { filter: `blur(${(gl.inset.bg_blur_px * ib).toFixed(2)}px)` } : undefined}>
+        {p.kind === "video" ? (
+          // The plate frame is chosen here (fitted rate, slowed under a part card), the same function that keys
+          // the anchors, so notes stay on their points.
+          <>
+            <Freeze frame={plateFrameAt(sh, f)}>
+              <OffthreadVideo src={src(p.src)} muted style={box} />
+            </Freeze>
+            {/* Slowed under a part card: the next plate frame blends in by the fraction, so no frame repeats. */}
+            {(() => {
+              const b = plateBlendAt(sh, f);
+              return b ? (
+                <AbsoluteFill style={{ opacity: b.w }}>
+                  <Freeze frame={b.next}>
+                    <OffthreadVideo src={src(p.src)} muted style={box} />
+                  </Freeze>
+                </AbsoluteFill>
+              ) : null;
+            })()}
+          </>
+        ) : (
+          <Img src={src(p.src)} style={box} />
+        )}
+      </AbsoluteFill>
+      {dim > 0 ? (
         <AbsoluteFill
-          style={{ backgroundColor: gl.color.outline, opacity: sh.dim }}
+          style={{ backgroundColor: gl.color.outline, opacity: dim }}
         />
       ) : null}
+      <InsetView sh={sh} f={f} />
     </AbsoluteFill>
   );
+};
+
+/** The honesty icon (no words): `real` a video camera with a red record dot, `render` an isometric cube. */
+const MarkIcon: React.FC<{ kind: "real" | "render"; cx: number; cy: number; op: number }> = ({ kind, cx, cy, op }) => {
+  const M = gl.mark;
+  const r = M.d / 2;
+  if (op <= 0) return null;
+  return (
+    <svg width={M.d + 4} height={M.d + 4} viewBox={`${-r - 2} ${-r - 2} ${M.d + 4} ${M.d + 4}`}
+      style={{ position: "absolute", left: cx - r - 2, top: cy - r - 2, opacity: op, filter: M.shadow, overflow: "visible" }}>
+      <circle r={r} fill={M.glass} stroke={M.edge} strokeWidth={2} />
+      {kind === "real" ? (
+        <g>
+          <rect x={-17} y={-11} width={24} height={22} rx={4} fill={M.ink} />
+          <path d="M9 -5 L19 -11 V11 L9 5 Z" fill={M.ink} />
+          <circle cx={-5} cy={0} r={5.5} fill={M.rec} />
+        </g>
+      ) : (
+        <g fill="none" stroke={M.ink} strokeWidth={3.2} strokeLinejoin="round">
+          <path d="M0 -17 L15 -8.5 V8.5 L0 17 L-15 8.5 V-8.5 Z" />
+          <path d="M-15 -8.5 L0 0 L15 -8.5 M0 0 V17" />
+        </g>
+      )}
+    </svg>
+  );
+};
+
+/** A framed proof clip over the plate: pops in, plays 1x from in_f, pushes in slowly. */
+const InsetView: React.FC<{ sh: Shot; f: number }> = ({ sh, f }) => {
+  const k = sh.inset;
+  if (!k || f < k.from_f || f >= k.to_f) return null;
+  const I = gl.inset;
+  const fps = gl.canvas.fps;
+  const pop = easeOut(clamp01((f - k.from_f) / (I.pop_s * fps)));
+  const life = clamp01((f - k.from_f) / Math.max(1, k.to_f - k.from_f - 1));
+  const [cx, cy, w, h] = k.box;
+  const s = I.pop_from + (1 - I.pop_from) * pop;
+  const clipF = Math.min((k.frames ?? 1e9) - 1, k.in_f + (f - k.from_f));
+  return (
+    <AbsoluteFill>
+      <div style={{ position: "absolute", left: cx - w / 2, top: cy - h / 2, width: w, height: h, opacity: pop, scale: String(s),
+        borderRadius: I.radius, overflow: "hidden", boxShadow: `0 0 0 ${I.border_px}px ${I.edge}, ${I.shadow}` }}>
+        <Freeze frame={clipF}>
+          <OffthreadVideo src={src(k.src)} muted style={{ width: w, height: h, objectFit: "cover", scale: String(1 + (k.push - 1) * easeInOut(life)) }} />
+        </Freeze>
+      </div>
+      <MarkIcon kind={k.mark} cx={cx + (w / 2) * s + gl.mark.inset_dx} cy={cy - (h / 2) * s + gl.mark.inset_dy} op={pop} />
+    </AbsoluteFill>
+  );
+};
+
+/** The plate's dim and blur while its inset is up (eased in with the pop). */
+const insetBg = (sh: Shot, f: number): number => {
+  const k = sh.inset;
+  if (!k || f < k.from_f || f >= k.to_f) return 0;
+  return easeOut(clamp01((f - k.from_f) / (gl.inset.pop_s * gl.canvas.fps)));
+};
+
+/** Where the frame's icon (or the inset's) sits on frame f, for the label check: [x0, y0, x1, y1] or null. */
+const markBox = (sh: Shot, f: number): [number, number, number, number] | null => {
+  const M = gl.mark;
+  const r = M.d / 2 + 6;
+  const k = sh.inset;
+  if (k && f >= k.from_f && f < k.to_f) {
+    const [cx, cy, w, h] = k.box;
+    const x = cx + w / 2 + M.inset_dx;
+    const y = cy - h / 2 + M.inset_dy;
+    return [x - r, y - r, x + r, y + r];
+  }
+  return sh.mark ? [M.cx - r, M.cy - r, M.cx + r, M.cy + r] : null;
 };
 
 const Note: React.FC<{
@@ -971,18 +1063,35 @@ const CtaView: React.FC<{ t: number; d: Extract<Diagram, { kind: "cta" }>; lang:
   );
 };
 
-/** The bottom of a quote card's name line (layout px): a note whose label lies wholly below it stays on during the quote. */
-const quoteBottom = (l: Layout["quotes"][number]): number => {
-  const Q = gl.quote;
+/** Does this quote card show the quoted words? Its own `words`, else the style's `quote.words` (long_16x9: false). */
+const quoteHasWords = (q: QuoteCard): boolean => (q.words ?? (gl.quote as { words?: boolean }).words ?? true) !== false;
+
+/** A quote card's vertical layout (layout px): the photo or waveform box, the words block, the name and the year. */
+const quoteGeom = (l: Layout["quotes"][number]) => {
+  const Q = gl.quote as typeof gl.quote & { year_size?: number; year_gap_px?: number };
   const q = l.q;
   const wave = q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
   const box = wave ? { w: Q.max_w * 0.7, h: Q.wave_h } : photoBox(q.photoSize, Q);
+  const year = q.year !== undefined && q.year !== null && q.year !== "" ? String(q.year) : null;
+  const yearSize = Q.year_size ?? Math.round(Q.name_size * 0.85);
+  const yearH = year ? (Q.year_gap_px ?? 8) + yearSize * 1.1 : 0;
+  if (!quoteHasWords(q)) {
+    // No words: the waveform (or photo), the name and the year as one group centred on bare_center_y.
+    const art = wave || q.photo ? box.h + Q.photo_gap_px : 0;
+    const top = Math.round(Q.bare_center_y - (art + Q.name_size * 1.1 + yearH) / 2);
+    const nameTop = top + art;
+    return { wave, box, photo: art ? top : null, words: nameTop, wordsH: 0, nameTop, year, yearSize, yearTop: nameTop + Q.name_size * 1.1 + (Q.year_gap_px ?? 8), bottom: nameTop + Q.name_size * 1.1 + yearH };
+  }
   const wordsH = l.lines * l.size * Q.line_height;
-  const top = !(wave || q.photo)
-    ? Math.round(Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2)
-    : quoteTops(box.h, Q).words;
-  return top + wordsH + Q.name_gap_px + Q.name_size * 1.1;
+  const tops = !(wave || q.photo)
+    ? { photo: null, words: Math.round(Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2) }
+    : quoteTops(box.h, Q);
+  const nameTop = tops.words + wordsH + Q.name_gap_px;
+  return { wave, box, photo: tops.photo, words: tops.words, wordsH, nameTop, year, yearSize, yearTop: nameTop + Q.name_size * 1.1 + (Q.year_gap_px ?? 8), bottom: nameTop + Q.name_size * 1.1 + yearH };
 };
+
+/** The bottom of a quote card's name (and year) line (layout px): a note whose label lies wholly below it stays on during the quote. */
+const quoteBottom = (l: Layout["quotes"][number]): number => quoteGeom(l).bottom;
 
 const QuoteView: React.FC<{
   t: number;
@@ -993,23 +1102,9 @@ const QuoteView: React.FC<{
   const q = l.q;
   const op = Math.min(ramp(t, q.from, Q.fade_s), 1 - ramp(t, q.to, Q.fade_s));
   if (op <= 0) return null;
-  const wave =
-    q.waveform && typeof q.waveform === "object" ? q.waveform.env : null;
-  const box = wave
-    ? { w: Q.max_w * 0.7, h: Q.wave_h }
-    : photoBox(q.photoSize, Q);
-  const wordsH = l.lines * l.size * Q.line_height;
-  // Without a photo or waveform the words and the name sit centred in the picture above the captions.
-  const bare = !(wave || q.photo);
-  const tops = bare
-    ? {
-        photo: null,
-        words: Math.round(
-          Q.bare_center_y - (wordsH + Q.name_gap_px + Q.name_size * 1.1) / 2,
-        ),
-      }
-    : quoteTops(box.h, Q);
-  const nameTop = tops.words + wordsH + Q.name_gap_px;
+  const G = quoteGeom(l);
+  const { wave, box, wordsH, nameTop } = G;
+  const tops = { photo: G.photo, words: G.words };
   const write = ramp(t, q.from + 0.1, N.label_write_s);
   const rise = easeOut(ramp(t, q.from, Q.photo_in_s));
   const ws = strokeOf("white");
@@ -1108,6 +1203,21 @@ const QuoteView: React.FC<{
       >
         {l.name}
       </div>
+      {G.year ? (
+        <div
+          style={{
+            position: "absolute",
+            left: Q.center_x - 400,
+            width: 800,
+            textAlign: "center",
+            top: G.yearTop,
+            ...handFont(G.yearSize),
+            opacity: ramp(t, q.from + 0.25, N.label_write_s),
+          }}
+        >
+          {G.year}
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
@@ -1182,6 +1292,20 @@ const checkLayout = (p: GameLongProps, layout: Layout): string[] => {
   const keep = [...(p.keepOut ?? [])];
   for (const g of p.tags ?? [])
     keep.push({ what: `corner tag ${g.id}`, from_f: Math.floor(g.from * fps), to_f: Math.ceil((g.until + gl.corner_tag.fade_s) * fps), box: tagBox(g, lang, layout.texts) });
+  // ... and the honesty icons (the frame's, or the inset's while it is up).
+  for (const sh of p.shots) {
+    const spans: [number, number][] = sh.inset ? [[sh.from_f, sh.inset.from_f - 1], [sh.inset.from_f, sh.inset.to_f - 1], [sh.inset.to_f, sh.to_f - 1]] : [[sh.from_f, sh.to_f - 1]];
+    for (const [a, b] of spans) {
+      const box = b >= a ? markBox(sh, a) : null;
+      if (box) keep.push({ what: `${sh.id} icon`, from_f: a, to_f: b, box });
+    }
+    // ... and the inset window itself (its edge included): a label never sits on the A/B clip.
+    if (sh.inset) {
+      const [cx, cy, w, h] = sh.inset.box;
+      const e = gl.inset.border_px + 8;
+      keep.push({ what: `${sh.id} inset`, from_f: sh.inset.from_f, to_f: sh.inset.to_f - 1, box: [cx - w / 2 - e, cy - h / 2 - e, cx + w / 2 + e, cy + h / 2 + e] });
+    }
+  }
   const T = gl.timeline;
   const D = gl.diagram;
   for (const d of p.diagrams) {
@@ -1338,6 +1462,11 @@ export const GameLong: React.FC<GameLongProps> = (p) => {
           {p.showCaptions !== false ? <Captions t={t} l={layout} /> : null}
         </AbsoluteFill>
       ) : null}
+      {(() => {
+        const sh = p.shots.find((s) => frame >= s.from_f && frame < s.to_f);
+        if (!sh?.mark || (sh.inset && frame >= sh.inset.from_f && frame < sh.inset.to_f)) return null;
+        return <MarkIcon kind={sh.mark} cx={gl.mark.cx} cy={gl.mark.cy} op={1 - card} />;
+      })()}
       {p.flashes.map((fl) => {
         const a = Math.round(fl.at * fps);
         const b = Math.max(a + 1, Math.round(fl.until * fps));

@@ -187,7 +187,11 @@
       "pad_after_s": 0.45,
       "wave_h": 150,
       "dim_bg": 0.55,
-      "bare_center_y": 450
+      "bare_center_y": 450,
+      "words": false,
+      "year_size": 56,
+      "year_gap_px": 6,
+      "$comment": "GameLong quote cards. `words: false` (the default here) is the no-text card: the name, the year and the live waveform over the moving, dimmed plate; the voice carries the words (nothing to dub). A card sets `words: true` to show the quoted words in pages."
     },
     "note": {
       "label_size": 84,
@@ -275,22 +279,23 @@
       "shadow": "drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5))"
     },
     "card": {
-      "$comment": "Part cards (v3): 'lie N/6' small on top, the title under it, the small trick map with this part's pin lit, all handwritten, no panel, over the previous part's last shot played at `slow` x its rate; at most max_s long. `dim` darkens the plate a little under the writing.",
+      "$comment": "Part cards (v3): 'lie N/6' small on top, the title under it, the small trick map with this part's pin lit, all handwritten, no panel, over the previous part's last shot played at `slow` x its rate; at most max_s long. `top` (\"N/6\") is written large enough to read at a glance; the map image is a transparent PNG and casts `map_shadow` (a drop-shadow filter, never a box). `dim` darkens the plate a little under the writing.",
       "slow": 0.25,
       "max_s": 2.0,
       "fade_s": 0.18,
-      "dim": 0.18,
-      "top_size": 72,
-      "top_y": 190,
+      "dim": 0.34,
+      "top_size": 112,
+      "top_y": 180,
       "title_size": 150,
-      "title_y": 320,
+      "title_y": 330,
       "map_h": 380,
       "map_cy": 640,
       "map_line_px": 4,
       "pin_r": 14,
       "pin_lit_r": 46,
       "pin_pop_s": 0.3,
-      "write_s": 0.35
+      "write_s": 0.35,
+      "map_shadow": "drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6))"
     },
     "corner_tag": {
       "$comment": "The corner tag after a card: small handwriting top left inside the safe area, only for its 4 s; labels keep out of its box.",
@@ -299,6 +304,31 @@
       "size": 58,
       "fade_s": 0.25,
       "write_s": 0.4
+    },
+    "mark": {
+      "$comment": "Honesty icons, no words (GameLong Shot.mark, Inset.mark): `real` = a real-game capture (a video camera with a red record dot), `render` = our engine (an isometric cube). Clean UI like the cta: a dark glass disc with a white glyph and a soft shadow. Frame icon: top right inside the safe area; inset icon: inside the inset's top-right corner. Fades under quote and part cards; labels keep out of its box.",
+      "d": 64,
+      "cx": 1776,
+      "cy": 120,
+      "inset_dx": -44,
+      "inset_dy": 44,
+      "glass": "rgba(18, 18, 22, 0.72)",
+      "edge": "rgba(255, 255, 255, 0.85)",
+      "ink": "#FFFFFF",
+      "rec": "#E8322B",
+      "shadow": "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45))",
+      "fade_s": 0.2
+    },
+    "inset": {
+      "$comment": "A framed clip over the shot's plate (GameLong Shot.inset), for A/B comparisons only (two states side by side, e.g. with and without a fix). Real proof is never an inset: a real clip plays full frame as the shot's plate with the REAL mark under every line it proves. The plate behind dims and blurs a little, the window pops in (scale from pop_from) and the clip pushes in slowly; a white edge, rounded corners and a soft shadow. Clips graded beforehand.",
+      "border_px": 6,
+      "radius": 14,
+      "edge": "#FFFFFF",
+      "shadow": "0 14px 40px rgba(0, 0, 0, 0.6)",
+      "bg_dim": 0.38,
+      "bg_blur_px": 6,
+      "pop_s": 0.22,
+      "pop_from": 0.9
     }
   }
 }

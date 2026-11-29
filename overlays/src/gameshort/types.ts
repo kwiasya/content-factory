@@ -66,6 +66,11 @@ export type QuoteCard = Timed & {
    * In the cue fragment `true`; gameshort.mjs props replaces it with the line's loudness per frame
    * (`env`, 0..1, frame 0 = `from`). Takes precedence over `photo`. */
   waveform?: boolean | { env: number[] } | null;
+  /** GameLong: show the quoted words (default: the style's `quote.words`; long_16x9 has false, a no-text card of
+   * the name, the year and the waveform, so the voice carries the words). */
+  words?: boolean | null;
+  /** GameLong: the year under the name (a no-text card's second line). */
+  year?: string | number | null;
 };
 
 /** Loop numbers of one explosion clip, over style.json `loop` (frames of the clip). */

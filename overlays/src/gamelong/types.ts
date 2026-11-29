@@ -35,7 +35,18 @@ export type SrcShot = {
   /** Cuts inside the plate (its own hard changes of picture, e.g. lava → tunnel → canyon): no label lives across
    * them, as across a shot's cut. A plate can also flag them per frame (`"cut": true` on its anchors row). */
   cuts?: Key[];
+  /** The honesty icon in the frame's top-right corner: `real` (a real-game capture), `render` (our engine), or none
+   * (a diagram on black). No words; style.json long_16x9.mark. Hidden while an inset carries its own icon. */
+  mark?: "real" | "render" | null;
+  /** A framed clip over this shot's plate (style.json long_16x9.inset), with its own icon: for an A/B comparison only
+   * (the plate one state, the inset the other). Real proof is the shot's plate itself, full frame, `mark: "real"`. */
+  inset?: SrcInset | null;
 };
+
+/** A framed A/B insert: `src` a Video-folder clip already conformed to 30 fps and graded; `box` its centre and width
+ * in layout px (height from the clip's aspect); on from `from` (default the shot's start) to `until` (default its end);
+ * `in_s` the clip second shown first; the clip plays 1× while it slowly pushes in (`push`, the zoom at the end). */
+export type SrcInset = { src: string; box: [number, number, number]; from?: Key; until?: Key; in_s?: number; push?: number; mark?: "real" | "render" };
 
 /** A part card: handwritten `text` ("lie 3/6", or "the rule" alone) plus `title` (≤ 3 words) over the previous
  * part's last shot, whose last frames play slowed (never black), with `pin` lighting up on the small trick map. */
@@ -118,7 +129,15 @@ export type Shot = {
   move: [number, number, number, number][] | null;
   /** Under a part card: from `from_f` on, the plate advances at `k` × its fitted rate (its last frames slowed). */
   slow: { from_f: number; k: number } | null;
+  /** The honesty icon of the frame (null: none). */
+  mark?: "real" | "render" | null;
+  /** A framed proof insert over the plate. */
+  inset?: Inset | null;
 };
+
+/** A resolved inset: public path, box [cx, cy, w, h] in layout px, frames on the clock (`to_f` exclusive), the clip
+ * frame shown at `from_f`, the clip's frame count, the push-in zoom at its end and its icon. */
+export type Inset = { src: string; box: [number, number, number, number]; from_f: number; to_f: number; in_f: number; frames: number | null; push: number; mark: "real" | "render" };
 
 export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null };
 export type Tag = { id: string; chapter: number; text: L10n; from: number; until: number };
