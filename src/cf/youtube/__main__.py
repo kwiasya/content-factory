@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from cf import publish as pub
-from cf.youtube import chapters, check, cover, srt, upload
+from cf.youtube import chapters, check, cover, packaging, srt, upload
 from cf.youtube import spec as sp
 
 
@@ -113,9 +113,12 @@ def cmd_chapters(a: argparse.Namespace) -> int:
 def cmd_check(a: argparse.Namespace) -> int:
     video_dir, spec = _load(a)
     found = check.check(video_dir, spec)
+    code = _print_problems(found)
+    for w in check.warnings(video_dir, spec):
+        print(f"WARN {w}")
     if not found:
         print("ok")
-    return _print_problems(found)
+    return code
 
 
 def cmd_fields(a: argparse.Namespace) -> int:
@@ -129,16 +132,20 @@ def cmd_fields(a: argparse.Namespace) -> int:
     video = sp.resolve(video_dir, spec["video"])
     problems = upload.problems(video_dir, spec, pub._duration_s(video) if video.is_file() else None)
     gaps = upload.gaps(video_dir, spec)
+    previews = packaging.previews(spec)
     if a.json:
         print(json.dumps({"fields": [{"key": r.field.key, "phase": r.field.phase, "page": r.field.page,
                                       "label": r.field.label, "value": r.value, "source": r.source,
                                       "missing": r.missing} for r in rows],
-                          "gaps": [str(p) for p in gaps], "problems": [str(p) for p in problems]},
+                          "gaps": [str(p) for p in gaps], "problems": [str(p) for p in problems],
+                          "title_preview": previews},
                          ensure_ascii=False, indent=1))
     else:
         keys = {r.field.key for r in rows}
         for r in rows:
             print(upload.line(r))
+        for row in previews:
+            print(packaging.preview_line(row))
         for p in [*gaps, *problems]:
             if p.where.split(" ", 1)[0] not in keys:
                 print(p)
@@ -178,9 +185,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--force", action="store_true", help="overwrite an existing SRT")
     s.set_defaults(fn=cmd_srt)
     for name, fn, text in (("chapters", cmd_chapters, "print the chapter lines of every language"),
-                           ("check", cmd_check, "check publish.json against the Video's files; ok or one problem a line"),
-                           ("fields", cmd_fields, ("every YouTube Studio field with its value and source; exit 1 "
-                                                   "naming each field still to fill in"))):
+                           ("check", cmd_check, ("check publish.json against the Video's files; ok or one problem a line, "
+                                                 "then WARN lines of packaging advice that never stop it")),
+                           ("fields", cmd_fields, ("every YouTube Studio field with its value and source, then each "
+                                                   "title cut at about 40 and 60 characters; exit 1 naming each "
+                                                   "field still to fill in"))):
         s = sub.add_parser(name, help=text)
         s.add_argument("video_dir", type=Path)
         s.add_argument("--spec", type=Path, help="default: <video_dir>/publish.json")

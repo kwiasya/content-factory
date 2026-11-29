@@ -7,8 +7,8 @@ Order for a YouTube Video, after a verified render:
 1. `python -m cf.youtube srt <video>`: the EN SRT from the final clock; then `--lang <l>` for each Dub language with a display clock.
 2. `python -m cf.youtube cover <video>`: the Covers from `cover/cover.json`.
 3. `python -m cf.youtube chapters <video>`: the chapter lines of every language, to read over.
-4. `python -m cf.youtube check <video>`: `ok`, or one problem a line and exit 1.
-5. `python -m cf.youtube fields <video> [--json]`: every Studio field with its value and source; exit 1 naming each field still to fill in (`docs/youtube-upload.md`); the upload waits for exit 0.
+4. `python -m cf.youtube check <video>`: `ok`, or one problem a line and exit 1; `WARN` lines (packaging advice, below) come before `ok` and never stop it.
+5. `python -m cf.youtube fields <video> [--json]`: every Studio field with its value and source, then the title preview (below); exit 1 naming each field still to fill in (`docs/youtube-upload.md`); the upload waits for exit 0.
 6. Only when the author asks: `python -m cf.publish <video> --platform youtube [--copy]`.
 7. Only on the author's go: `/upload-youtube`.
 
@@ -135,6 +135,15 @@ Writes `<stem>-<id>[-<lang>]-4k.png`, `<stem>-<id>[-<lang>].jpg` (thumb size, un
 - each Dub is as long as the video within one frame;
 - each Cover is a JPEG, 1280×720 or 1080×1920, under 2 MB.
 - what is present of the Studio values is well formed: the channel defaults file (when it exists) is an object with keys of the right type and a plain-text links block, the tags are written without `#` or commas within 500 characters, no Video has cards, and a long's end screen starts 5–20 s before the end while a Short has none. Fields still to fill in do not stop `check` or staging: `fields` and the checklist list them (`docs/youtube-upload.md`).
+
+Packaging warnings, printed as `WARN <where>: <what>` after the problems; they never change the exit code, staging or the upload (`cf.youtube.packaging`):
+
+- Title against cover (R12-08, the title and the cover carry different halves of the hook): each language's title, and each `upload.ab_titles` entry after the first against the master language's covers, shares no content word with the hook text of that language's covers in `cover/cover.json`. A cover is matched to its variant by file name (`<stem>-<id>[-<lang>].jpg`); a language without its own covers takes the shared list. In Title and thumbnail mode (`upload.ab_titles` with 2 or more master-language covers, B7 in `docs/youtube-upload.md`) master title i is compared only with its paired cover i; otherwise every title meets every cover of its language. Content words: runs of letters, marks and digits, NFC-normalized, case-folded, ё read as е, minus a short stopword list for en, ru, uk, de, fr, es, pt and it (other languages compare every word; no stemming); ja, zh and th, written without spaces, are not compared. No `cover/cover.json`: nothing to compare; one that cannot be read or is not the `cf-cover/1` shape (a variant without a string id, `layers` not a list, a layer or hook not an object, a line not a list of `[text, colour]` runs), or whose stem makes none of the listed covers: one warning, and nothing is compared.
+- A/B titles that reword one title (R14-12, test deliberately different variants): the game name (`upload.game`, else `video.json game.title`) is left out of every title, and with 3 titles so are the words all three share; then two `upload.ab_titles` sharing 60 % or more of their content words (shared over all, Jaccard) warn.
+
+## Title preview
+
+`cf.youtube fields` prints, after the field lines, one `title preview <lang> (<characters>): 40 → … | 60 → …` line per language and per A/B title after the first (`<master> ab <n>`): what survives a cut at about 40 characters (a mobile feed) and 60 (desktop search), with `…`, or the whole title when it fits. An East Asian Wide or Fullwidth character (CJK, Hangul, full-width forms) counts 2. The cut falls at the last space that fits, or between two characters of a CJK run (Japanese, Chinese; not Hangul, which breaks at spaces), so a ja title with a Latin prefix is cut inside its Japanese; with neither, at the limit. The count in brackets is characters. `--json` gives the same as `title_preview`. A preview only: R12-07 calls 50 characters a heuristic, so nothing passes or fails on length.
 
 ## Staging
 

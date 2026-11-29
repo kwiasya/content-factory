@@ -7,7 +7,8 @@ within one frame. Covers: JPEG, 1280×720 or 1080×1920, under 2 MB, at most 3 p
 language, the description counted with the channel's links block. The Studio values present
 (``cf.youtube.upload.problems``): the channel defaults file's shape, the tags, no cards, the end screen in the last
 5–20 s of a long and none on a Short; fields still to fill in are ``fields``'s gaps, not problems here. ffprobe goes
-through ``cf.publish`` so tests can patch it.
+through ``cf.publish`` so tests can patch it. ``warnings`` is packaging advice (``cf.youtube.packaging``) that never
+stops anything.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 from cf import publish as pub
-from cf.youtube import chapters, srt, texts, upload
+from cf.youtube import chapters, packaging, srt, texts, upload
 from cf.youtube import spec as sp
 from cf.youtube.spec import Problem
 
@@ -121,3 +122,10 @@ def check(video_dir: Path, spec: dict) -> list[Problem]:
         out.extend(texts.problems(lang, block, chapters.lines(chs, titles), short, links))
     out.extend(upload.problems(video_dir, spec, end_s))
     return out
+
+
+def warnings(video_dir: Path, spec: dict) -> list[Problem]:
+    """Packaging advice (title against cover words, A/B titles that reword one title); [] for a broken spec."""
+    if sp.problems(spec):
+        return []
+    return packaging.warnings(Path(video_dir).expanduser().resolve(), spec)
