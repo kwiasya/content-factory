@@ -23,7 +23,7 @@ const usage = "Usage: node overlays/rbxlong.mjs render <rbxlong.json> --out <vid
 let activeCommand;
 
 async function run(bin, args, seconds) {
-  activeCommand = spawn(process.execPath, [join(homedir(), ".claude/scripts/bounded.mjs"), String(seconds), "--", bin, ...args], {
+  activeCommand = spawn(process.execPath, [fileURLToPath(new URL("./bounded.mjs", import.meta.url)), String(seconds), "--", bin, ...args], {
     cwd: here, stdio: "inherit",
   });
   try {

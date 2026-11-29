@@ -45,6 +45,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -55,7 +56,7 @@ const opt = (k, d) => {
   return i < 0 ? d : argv[i + 1];
 };
 const flag = (k) => argv.includes(`--${k}`);
-const bounded = join(homedir(), ".claude/scripts/bounded.mjs");
+const bounded = fileURLToPath(new URL("./bounded.mjs", import.meta.url));
 const run = (bin, args, secs = 1800) => execFileSync("node", [bounded, String(secs), "--", bin, ...args], { cwd: here, stdio: "inherit" });
 const CONFIG = "--config=remotion.gameshort.config.ts";
 // Remotion names sequence frames with as many digits as the largest frame it renders has.

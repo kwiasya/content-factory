@@ -1,6 +1,6 @@
 # Roblox family assembler
 
-Install the pinned overlay dependencies with `npm ci` in `overlays/`. The CLI uses Python 3 for the frozen insert tags in `cf.rbx.episode`, the `~/.claude/scripts/bounded.mjs` time-limit wrapper (outside the repo), and FFmpeg for the WAV mux. `CF_PYTHON` can point to the project venv.
+Install the pinned overlay dependencies with `npm ci` in `overlays/`. The CLI uses Python 3 for the frozen insert tags in `cf.rbx.episode`, the `overlays/bounded.mjs` time-limit wrapper, and FFmpeg for the WAV mux. `CF_PYTHON` can point to the project venv.
 
 Run these commands from the repository root.
 
