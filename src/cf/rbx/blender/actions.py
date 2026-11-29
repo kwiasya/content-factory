@@ -1052,6 +1052,7 @@ def build(out_dir, only=None, previews=True):
     for solver in solvers.values():
         solver.close()
     from cf.rbx.blender import gestures as self_made
+    from cf.rbx.blender.loop_check import seam_report, summary_line
 
     for entry, action in zip(entries, actions):
         if entry["loop"] and "locomotion" in entry["tags"]:
@@ -1061,6 +1062,11 @@ def build(out_dir, only=None, previews=True):
         offset = root_offset(rig, action, entry["frame_range"][1])
         if math.hypot(*offset) > ROOT_OFFSET_MIN_M:
             entry["root_offset"] = offset
+        if entry["loop"]:
+            _set_action(rig, action)
+            seam = seam_report(rig, entry["id"], entry["frame_range"])
+            if seam["pops"] or seam["hitches"]:
+                print("WARN " + summary_line(seam))
     rig.animation_data.action = None
 
     out_dir.mkdir(parents=True, exist_ok=True)
