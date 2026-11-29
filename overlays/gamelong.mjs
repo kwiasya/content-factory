@@ -42,6 +42,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -52,7 +53,7 @@ const opt = (k, d) => {
   return i < 0 ? d : argv[i + 1];
 };
 const flag = (k) => argv.includes(`--${k}`);
-const bounded = join(homedir(), ".claude/scripts/bounded.mjs");
+const bounded = fileURLToPath(new URL("./bounded.mjs", import.meta.url));
 const run = (bin, args, secs = 1800) => execFileSync("node", [bounded, String(secs), "--", bin, ...args], { cwd: here, stdio: "inherit" });
 const CONFIG = "--config=remotion.gamelong.config.ts";
 const style = JSON.parse(readFileSync(join(here, "../formats/game-mechanics-short/style.json"), "utf8"));
