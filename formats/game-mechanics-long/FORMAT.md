@@ -56,10 +56,14 @@ A **refrain number** (one number from the hook) comes back in at least 4 chapter
 - The closing line does not name the tiles, so any linked video fits.
 - The publish pack gives the start time and the zones, and the author places the elements in Studio.
 
+## Search
+
+- The writer names in `brief.md` 3 search queries the Video should win; the title and the first two lines of the description carry their words.
+
 ## Shorts from the long
 
 - Every long video is cut into Shorts afterwards. The writer lists 4–6 candidates in `brief.md` as line ranges: a self-contained claim plus proof plus payoff, 30–60 s of the long's own VO.
-- A Short re-uses the long's VO takes, picture and honesty icons, reframed to 1080×1920 (GameShort layout). It gets its own first line only when the cut needs one, voiced in the same batch rules.
+- A Short re-uses the long's VO takes, picture and honesty icons, reframed to the GameShort layout (1080×1920, rendered at `--scale 2` to 2160×3840). It gets its own first line only when the cut needs one, voiced in the same batch rules.
 - A Short never carries a fact that the long video's checks did not cover.
 
 ## Dub-ready rules

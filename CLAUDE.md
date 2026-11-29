@@ -22,7 +22,12 @@ Content Factory: an Editor agent that assembles the user's own Instagram Reels (
 
 ## Video production
 
-Making or continuing a Video, Reel, explainer or motion piece: run `/produce`. The main session is the **producer** (talks to the author only); it launches project-local agents in `.claude/agents/video-*` and does not gather, plan, edit or review itself. Handoff contract and Format chains: `docs/agents/video-chain.md`. Walk Reel skill map remains `/reel` (artifacts those agents invoke). Code-driven motion: producer → `video-motion` → `overlays/CLAUDE.md` (kit for that agent), not a free-for-all in the main session.
+Two workflows, by what the task changes:
+
+- **A Video** (making or continuing a Video, Reel, explainer or motion piece, in its Video folder): run `/produce`. The main session is the producer: it talks to the author and launches `video-planner`, `video-maker`, `video-checker`, `video-context`. No devkit chain.
+- **Engine code** (`src/cf/`, `overlays/src/`, `overlays/*.mjs`, `tools/`, `tests/`): the devkit workflow in `.claude/rules/devkit-workflow.md` with the `opus-*` agents and its skills (`tdd`, `diagnosing-bugs`, `code-review`, …). A Video that needs an engine feature hands it over as `Engine work:` from `video-planner` or `BLOCKED` from `video-maker`.
+
+Video chains and stages: `docs/agents/video-chain.md`. The author's standing rules (4K, captions, voice, dubs, YouTube): `docs/agents/rules.md`.
 
 HyperFrames telemetry is off project-wide (`HYPERFRAMES_NO_TELEMETRY=1`, `.claude/settings.json`): skip the HyperFrames skills' usage note. Don't ask about it, and don't run `npx hyperframes events` or `npx hyperframes feedback`.
 
@@ -33,3 +38,5 @@ Before writing any text the author will post (hook, overlay, caption) or acting 
 ## Git
 
 Commits carry no Co-Authored-By or other AI attribution lines. Author is the configured git identity; never set or override it.
+
+@AGENTS.md

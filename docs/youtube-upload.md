@@ -6,8 +6,8 @@ One field registry (`cf.youtube.upload.FIELDS`) is the source for the staged che
 
 ## Who fills what
 
-- video-writer writes `upload.tags`, `upload.game`, `upload.pinned_comment` and `upload.ab_titles` with the YouTube texts.
-- video-finish (or video-motion, which places the end card) writes `upload.end_screen.start_s` from the end card's timing.
+- The write stage writes `upload.tags`, `upload.game`, `upload.pinned_comment` and `upload.ab_titles` with the YouTube texts.
+- The finish stage (or motion, when it places the end card) writes `upload.end_screen.start_s` from the end card's timing.
 - The channel defaults are written once per Channel, from the channel's settings in Studio.
 
 ## Procedure

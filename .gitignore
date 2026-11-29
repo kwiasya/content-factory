@@ -36,3 +36,6 @@ formats/game-mechanics-short/style-frames/
 # HyperFrames project output: default renders and the check and state cache (pass -o for real renders)
 overlays/hyperframes/*/renders/
 overlays/hyperframes/*/.hyperframes/
+
+# Playwright MCP session output (screenshots, downloads)
+.playwright-mcp/

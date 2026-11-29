@@ -72,7 +72,7 @@ A line break after a sentence end or a clause mark is preferred over one after a
 
 ## Display clock (`cf-display-clock/1`)
 
-The written subtitle words of one Dub language on the master clock, at `dub/<lang>/vo-<lang>-display.json`; `video.json paths.vo_display.<lang>` points at it. video-sound writes it for each Dub language that gets subtitles.
+The written subtitle words of one Dub language on the master clock, at `dub/<lang>/vo-<lang>-display.json`; `video.json paths.vo_display.<lang>` points at it. The sound stage writes it for each Dub language that gets subtitles.
 
 ```json
 {"schema": "cf-display-clock/1", "language": "ru", "source_clock": "dub/ru/vo-ru-on-en.json",

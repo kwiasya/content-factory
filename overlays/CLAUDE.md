@@ -1,10 +1,10 @@
 # Motion kit (overlays)
 
-Rules for the **`video-motion`** agent (and anyone it delegates to) when building code-driven video in this folder. Entered via `/produce` on motion / Tech explainer chains. Walk Reel text overlays still go through `Overlay.tsx` + `render.mjs` and `/build-reel` (`video-picture`); this file is for richer Remotion (or HyperFrames) motion work.
+Rules for the motion stage (`docs/agents/video-chain.md`) when building code-driven video in this folder. Walk Reel text overlays still go through `Overlay.tsx` + `render.mjs` and `/build-reel` (picture stage); this file is for richer Remotion (or HyperFrames) motion work.
 
 ## Engine
 
-1. **Remotion** is the default. Load `/remotion-best-practices` (and the branch skill it points at) before writing composition code. Drive every animation from `useCurrentFrame()` / `interpolate` — never wall-clock timers, `requestAnimationFrame`, or unsynced springs that ignore the frame.
+1. **Remotion** is the default. Load `/remotion-best-practices` (and the branch file it points at) before writing composition code. Drive every animation from `useCurrentFrame()` / `interpolate` — never wall-clock timers, `requestAnimationFrame`, or unsynced springs that ignore the frame.
 2. **HyperFrames** only when the author asks for HyperFrames, HTML/GSAP, or a Remotion→HyperFrames port. Then read `/hyperframes` first (CLI: `/hyperframes-cli`, registry: `/hyperframes-registry`, port: `/remotion-to-hyperframes`). CLI is `npx hyperframes` from this folder.
 
 Do not invent a third renderer. Do not drop to Resolve Fusion for motion that belongs in this kit.
@@ -36,8 +36,8 @@ Fonts for `Overlay` and the Toon engine stay on `@remotion/google-fonts` / `src/
 
 | When | Load |
 |---|---|
-| Any Remotion composition work | `/remotion-best-practices` → branch skill |
-| Captions from audio | `/remotion-captions` |
+| Any Remotion composition work | `/remotion-best-practices` → branch file |
+| Captions from audio | `/remotion-best-practices` → `remotion-captions/REFERENCE.md` |
 | HyperFrames brief or port | `/hyperframes` (and siblings above) |
 | Walk Reel assembly in Resolve | `/reel` / `/build-reel` — not this kit’s freeform path |
 
