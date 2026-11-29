@@ -346,7 +346,7 @@ def register_fetch(sub, common) -> None:
     p.add_argument("--retranscribe", action="store_true",
                    help="transcribe again in the video's own language, fetch its captions and remake the Shot log "
                         "from the media already in the folder (no download; the analysis is kept)")
-    p.set_defaults(func=cmd_fetch, backup="pre-fetch")
+    p.set_defaults(func=cmd_fetch)
 
 
 # --- scout, snapshot, feed ---------------------------------------------------
@@ -409,7 +409,7 @@ def register_scout(sub, common) -> None:
                    help="pages of 50 results per query (default %(default)s; 1 search call each)")
     p.add_argument("--duration", choices=("any", "short", "medium", "long"),
                    help="search.list videoDuration: short < 4 min, medium 4-20, long > 20")
-    p.set_defaults(func=cmd_scout, backup="pre-scout")
+    p.set_defaults(func=cmd_scout)
 
 
 def cmd_snapshot(args, store) -> int:
@@ -428,7 +428,7 @@ def register_snapshot(sub, common) -> None:
     p = sub.add_parser("snapshot", parents=[common],
                        help="record views, likes and comments of every Reference of a Watchlist")
     p.add_argument("name")
-    p.set_defaults(func=cmd_snapshot, backup="pre-snapshot")
+    p.set_defaults(func=cmd_snapshot)
 
 
 def cmd_feed(args, store) -> int:
@@ -1024,7 +1024,7 @@ def register_own(sub, common) -> None:
     p.add_argument("--pages", type=int, default=own.DEFAULT_PAGES, help="pages of 50 media at most (default %(default)s)")
     p.add_argument("--discovery-pages", type=int, default=own.DEFAULT_PAGES,
                    help="Business Discovery pages at most for the views of reels without insights (default %(default)s)")
-    p.set_defaults(func=cmd_own_sync, backup="pre-own")
+    p.set_defaults(func=cmd_own_sync)
     p = gs.add_parser("report", parents=[common], help="own reels ranked by views with reach, shares, saves, medians")
     p.add_argument("--days", type=float, help="reels published in the last N days only")
     p.set_defaults(func=cmd_own_report)
@@ -1271,9 +1271,6 @@ def main(argv: list[str] | None = None) -> int:
         if not getattr(args, "opens_store", True):
             return args.func(args)
         with open_store(args.db) as store:
-            backup.ensure_daily(store)
-            if getattr(args, "backup", None):
-                backup.before(store, args.backup)
             return args.func(args, store)
     except USER_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -22,7 +22,6 @@ from cf.library import index as index_mod
 from cf.library.errors import AssetNotFound, LibraryError, PackError
 from cf.library.library import Asset, card, load
 from cf.library.refs import CATEGORIES, RIGHTS
-from cf.research import backup
 from cf.research.store import BUSY_MESSAGE, StoreError, ensure_shared_root, is_busy, open_store
 
 USER_ERRORS: tuple[type[Exception], ...] = (LibraryError, StoreError)
@@ -116,7 +115,7 @@ def register_pack(sub, common) -> None:
     p.set_defaults(func=cmd_pack_list)
     p = gs.add_parser("remove", parents=[common], help="unregister a Pack (its cache stays)")
     p.add_argument("id")
-    p.set_defaults(func=cmd_pack_remove, backup="pre-pack-remove")
+    p.set_defaults(func=cmd_pack_remove)
 
 
 # --- index ----------------------------------------------------------------------
@@ -158,7 +157,7 @@ def register_index(sub, common) -> None:
     p.add_argument("--no-loudness", action="store_true", help="skip loudness measurement")
     p.add_argument("--only", action="append", metavar="REL", help="index only this subtree (repeatable)")
     p.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
-    p.set_defaults(func=cmd_index, backup="pre-index")
+    p.set_defaults(func=cmd_index)
 
 
 # --- show / suggest / query --------------------------------------------------------
@@ -343,9 +342,6 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         with open_store(args.db, seed=False) as store:
-            backup.ensure_daily(store)
-            if getattr(args, "backup", None):
-                backup.before(store, args.backup)
             return args.func(args, store)
     except USER_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -219,18 +219,6 @@ class BackupTest(Base):
         backup.prune(folder)
         self.assertEqual((old.exists(), fresh.exists(), p.exists()), (False, True, True))
 
-    def test_ensure_daily_once_per_day(self):
-        self.assertIsNotNone(backup.ensure_daily(self.store, datetime(2026, 10, 15, 8, 0)))
-        self.assertIsNone(backup.ensure_daily(self.store, datetime(2026, 10, 15, 20, 0)))
-        self.assertIsNotNone(backup.ensure_daily(self.store, datetime(2026, 10, 16, 8, 0)))
-
-    def test_ensure_daily_refuses_a_store_failing_quick_check_and_writes_nothing(self):
-        with mock.patch.object(backup, "quick_check", return_value="*** in database main ***\nPage 3 is never used"):
-            with self.assertRaises(st.StoreError) as cm:
-                backup.ensure_daily(self.store)
-        self.assertIn("quick_check", str(cm.exception))
-        self.assertFalse((self.dir / "backups").exists())
-
 
 class DbCommandsTest(Base):
     def test_init_creates_at_the_default_path_and_other_commands_do_not(self):
@@ -279,21 +267,19 @@ class DbCommandsTest(Base):
         code, out, _ = run(["db", "migrate", "--db", str(path), "--json"])
         self.assertEqual((code, json.loads(out)["version"]), (0, st.SCHEMA_VERSION))
 
-    def test_the_first_command_of_the_day_takes_the_daily_backup(self):
+    def test_commands_take_no_automatic_backup(self):
         path = self.dir / "f.db"
         st.open_store(path, create=True).close()
-        run(["watchlist", "list", "--db", str(path)])
-        run(["watchlist", "list", "--db", str(path)])
-        labels = [label for _, label, _ in backup.listing(self.dir / "backups")]
-        self.assertEqual(labels, ["daily"])
-
-    def test_bulk_commands_carry_their_backup_label(self):
-        parser = cli.build_parser()
-        for argv, label in ((["scout", "w"], "pre-scout"), (["snapshot", "w"], "pre-snapshot"),
-                            (["fetch", "x"], "pre-fetch"), (["own", "sync"], "pre-own"),
-                            (["watchlist", "list"], None)):
-            with self.subTest(argv=argv):
-                self.assertEqual(getattr(parser.parse_args(argv), "backup", None), label)
+        self.assertEqual(run(["watchlist", "list", "--db", str(path)])[0], 0)
+        self.assertEqual(run(["watchlist", "add", "w", "--format", "tech_explainer", "--channel", "yt-main",
+                              "--db", str(path)])[0], 0)
+        with mock.patch.object(cli, "cmd_fetch", return_value=0) as fetch:
+            self.assertEqual(run(["fetch", "x", "--db", str(path)])[0], 0)
+        fetch.assert_called_once()
+        from cf.library import cli as library_cli
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(library_cli.main(["pack", "list", "--db", str(path)]), 0)
+        self.assertFalse((self.dir / "backups").exists())
 
 
 if __name__ == "__main__":

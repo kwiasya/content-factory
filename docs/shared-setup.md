@@ -43,7 +43,7 @@ Order: the shell wins over `.env`, which wins over `secrets.env`. `CF_ENV_FILE` 
 | `db renumber [--db P]` | repairs a store migrated by the pre-merge checkout (Library as V6, idea_video as V7; every command on it fails with this hint), backup `pre-renumber` first, then migrates; idempotent |
 | `db merge --base A --other N --out OUT --base-person NAME --other-person NAME [--packs skip\|import] [--dry-run]` | merges two stores into a new file; inputs are only read; every Brief, Video link and video Note gets its owner written out (an empty owner only exists in a store that was never merged and means its single person); prints and saves `<OUT>.merge-report.json`; deletes `OUT` on any FAIL and on `--dry-run` |
 
-Backups: `daily` at the first CLI command of the day (after a passing `quick_check`; a failing one stops the command and never overwrites good backups), `pre-scout`, `pre-snapshot`, `pre-fetch`, `pre-own`, `pre-index`, `pre-pack-remove` before those commands (the newest 10 kept), the newest 14 `daily`; `pre-v<N>`, `pre-renumber`, `manual` and any other label are kept until removed by hand.
+Backups: automatic backups are off since 2026-11-29 by the author's decision. The `daily` backup at the first command of the day and the `pre-scout`, `pre-snapshot`, `pre-fetch`, `pre-own`, `pre-index`, `pre-pack-remove` backups copied the whole store over SMB, 11–12 minutes each, and blocked the CLI (two at once hung). Before risky work, take one by hand: `python -m cf.research db backup` (label `manual`, or `--label L`). Only two copies are still taken by themselves: `pre-v<N>` before a schema migration and `pre-renumber` before `db renumber`. Old `daily` and `pre-<command>` files still in `backups/` are pruned to the newest 14 and 10; `pre-v<N>`, `pre-renumber`, `manual` and any other label are kept until removed by hand.
 
 ## Server Mac
 
@@ -51,7 +51,7 @@ The Mac `Konstantins-MacBook-Pro.local` (Bonjour name "Konstantin’s MacBook Pr
 
 - **Access.** File Sharing gives `Shared` "Everyone: Read & Write"; guest login is refused, so "Everyone" means any account on the server. Each person mounts with their own server account: the author's is `madvil2`; Nastya needs her own (a sharing-only user is enough), which is not created yet. Share permissions apply to the share point, not to the files already in it: after the move, `secrets.env` is mode 600 owned by `madvil2`, `factory.db` 644, folders 755, with no ACLs (`rsync -a` does not copy them). Another account can then neither write the store and its journal nor read `secrets.env`; the inherited ACLs of S6 give both accounts access.
 - **Always on.** The server must never sleep and must start again by itself after a power loss. A sleeping or rebooting server is an unmounted share on both Macs.
-- **Wired Ethernet**, strongly recommended. The current link measured 3.3 MB/s in bulk and 360 KB/s on many small files; `db check` (`quick_check` of the 50 MB store) took over 2 minutes, and the `daily` backup at the first CLI command of the day copies the store over the network, so that first command can take minutes.
+- **Wired Ethernet**, strongly recommended. The current link measured 3.3 MB/s in bulk and 360 KB/s on many small files; `db check` (`quick_check` of the 50 MB store) took over 2 minutes.
 
 ## Move to the server Mac (S), 2026-11-05
 
@@ -169,7 +169,7 @@ N4. Copy her References to the share once (no name clash with the author's Watch
 
 N5. `python -m cf.research db check`; `watchlist list` (3 rows); `feed me-walks` shows her picks; `card show Dctv4nEslv4`; `notes list --all` shows her 20 Notes. Access both ways (the S6 ACLs): she runs `touch /Users/Shared/content-factory/.nastya-test` and the author deletes it; she deletes a file the author made. One write: `python -m cf.research notes add general "" "Nastya connected"`, the author resolves it with `python -m cf.research notes resolve` and the id it printed. Her local store stays in place until N5a passes.
 
-N5a. Lock test, the go-live gate; run it after her first CLI command of the day (so the `daily` backup does not skew the timing).
+N5a. Lock test, the go-live gate.
 1. The author holds the write lock for 40 s:
    ```sh
    .venv/bin/python -c "import sqlite3,time; c=sqlite3.connect('/Users/Shared/content-factory/factory.db', timeout=10); c.execute('BEGIN IMMEDIATE'); print('holding 40 s'); time.sleep(40); c.rollback(); print('released')"
@@ -201,4 +201,4 @@ Rollback of the server move: S-rollback, after S7. Rollback of the 2026-10-20 mo
 
 Hot journal: a `factory.db-journal` left by a crashed writer is rolled back by the next read-write opener (any `cf.research` or `cf.library` command); read-only openers (Desk reads, `db check`, the Notes hook) cannot roll it back and fail with a read-only error until one does. Never delete the journal while any process might run: it holds the pages that undo the half-written transaction.
 
-Restore a damaged store (`db check` reports a failing `quick_check`, or a command says so): stop Desk and every `cf.*` on both Macs; `cp` the newest good file from `backups/` over `factory.db` (remove a stale `factory.db-journal` only now, with nothing running, since the restored file replaces what it would undo); `db check`. Writes since that backup are lost; re-run `scout` or `snapshot` to refill measurements.
+Restore a damaged store (`db check` reports a failing `quick_check`): stop Desk and every `cf.*` on both Macs; `cp` the newest good file from `backups/` over `factory.db` (remove a stale `factory.db-journal` only now, with nothing running, since the restored file replaces what it would undo); `db check`. Writes since that backup are lost; re-run `scout` or `snapshot` to refill measurements.
