@@ -27,6 +27,9 @@ export type SrcShot = {
   fit?: "rate" | "trim";
   /** Darken the plate (0..1), e.g. under a diagram or a quote. */
   dim?: number;
+  /** A gentle grade inside the shot: from `at` the plate's dim eases in-out from `dim` to `to` over `over_s` (default
+   * 1 s) and holds to the shot's end (e.g. under the end screen's tiles). */
+  dim_ramp?: { at: Key; to: number; over_s?: number };
   /** A still's camera: centre (layout px of the 1920×1080 image) and zoom at keys, eased between them. Values not
    * given are carried from the key before (first key defaults: 960, 540, 1). */
   move?: SrcMoveKey[];
@@ -73,20 +76,40 @@ export type SrcQuote = Omit<QuoteCard, "from" | "to"> & { from?: Key; to?: Key; 
  * anchors of their own); `color` fixes the tick's colour (default: the newest tick red, older ones white). */
 export type SrcTick = { at: Key; label?: L10n | null; sub?: L10n | null; x?: number; year?: number; color?: "marker" | "white" };
 
-export type SrcDiagram =
+/** Every diagram: `fixed` keeps it on screen when its shot has a camera move (default: it rides the move, registered to the
+ *  plate). */
+type SrcDiagramBase = { fixed?: boolean };
+
+/** One bar of a `bars` chart: grows from `at` to `value` (its count ticks up with it); `label` names it. */
+export type SrcBar = { at: Key; value: number; label?: L10n | null; color?: "marker" | "white" };
+
+export type SrcDiagram = SrcDiagramBase & (
   | { kind: "timeline"; id: string; shot?: string; from: Key; until: Key; y?: number; x?: [number, number]; range?: [number, number]; ticks: SrcTick[] }
   | { kind: "rename"; id: string; shot?: string; from: Key; swap: Key; until: Key; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; shot?: string; from: Key; strike: Key; until: Key; x: number; y: number; text: L10n }
-  | { kind: "path"; id: string; shot?: string; from: Key; until: Key; d?: string; points?: [number, number][]; closed?: boolean; color?: "marker" | "white"; draw_s?: number }
-  /** A picture (Video-folder path) centred on (x, y), `h` px high, rising in at `from`. */
-  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean }
+  /** A marker line drawn on over `draw_s`; with `stagger_s` each subpath (each M) starts that much after the one before. */
+  | { kind: "path"; id: string; shot?: string; from: Key; until: Key; d?: string; points?: [number, number][]; closed?: boolean; color?: "marker" | "white"; draw_s?: number; stagger_s?: number }
+  /** A picture (Video-folder path) centred on (x, y), `h` px high, rising in at `from`. `flat`: a registered layer (e.g. a
+   *  full-frame transparent overlay drawn to the plate's anchors): it only fades in and out, never moves, casts no shadow;
+   *  `bottom` is its drawing's lowest y (layout px) for the caption-band check, when that is above the image's edge. */
+  /** `anchor`: a point of its shot (the shot's own anchors or its plate's anchor rows); then x, y are the offset from it and the image rides it frame by frame. */
+  | { kind: "image"; id: string; shot?: string; from: Key; until: Key; src: string; x: number; y: number; h: number; w?: number; pixelated?: boolean; flat?: boolean; bottom?: number; anchor?: string; pop?: boolean; drift?: [number, number] }
   /** The mid-roll ask badge inside `box` [x0, y0, x1, y1]: a drawn thumbs-up writes on at `from` (over `write_s`), a red
    *  marker pill with `text` pops at `pill`; both fade over `fade_s` from `until`. Marker style, no platform logo. */
   | { kind: "badge"; id: string; shot?: string; from: Key; pill: Key; until: Key; box: [number, number, number, number]; text: L10n; write_s?: number; fade_s?: number }
   /** The mid-roll ask as UI: a like pill and a subscribe pill pop in at `from`, a drawn cursor clicks like at `like` and
    *  subscribe at `sub` (it turns into "subscribed" with a check, the bell rings), all out by `until`. Style: style.json
    *  long_16x9.cta. Its event times go to the props' `events` for the sound. */
-  | { kind: "cta"; id: string; shot?: string; from: Key; like: Key; sub: Key; until: Key; cx?: number; cy?: number; text?: { like?: L10n; sub?: L10n; done?: L10n } };
+  | { kind: "cta"; id: string; shot?: string; from: Key; like: Key; sub: Key; until: Key; cx?: number; cy?: number; text?: { like?: L10n; sub?: L10n; done?: L10n } }
+  /** Horizontal bars in the box (x, y, w, h): each grows from its `at` over `grow_s` (default 0.8) to value / `max`
+   *  (default the largest value) of `w`, its number counting up at its tip, its label above it. */
+  | { kind: "bars"; id: string; shot?: string; from: Key; until: Key; x: number; y: number; w: number; h: number; bars: SrcBar[]; max?: number; grow_s?: number }
+  /** A handwritten number centred on (x, y) counting from `start` (default 0) to `value` over `count_s` (default 0.8),
+   *  with an optional `label` under it. */
+  | { kind: "counter"; id: string; shot?: string; from: Key; until: Key; x: number; y: number; value: number; start?: number; count_s?: number; size?: number; label?: L10n | null; color?: "marker" | "white" }
+  /** A marker dot at (x, y) with a ring that pulses at each key (`at`, default `from`) and, with `every_s`, every
+   *  `every_s` s until `until`. */
+  | { kind: "pulse"; id: string; shot?: string; from: Key; until: Key; x: number; y: number; r?: number; at?: Key[]; every_s?: number; color?: "marker" | "white"; anchor?: string });
 
 export type ChapterFile = {
   schema: "gamelong-chapter/1";
@@ -125,6 +148,8 @@ export type Shot = {
   to_f: number;
   plate: PlateRef | null;
   dim: number;
+  /** The dim eases in-out from `dim` to `to` over frames `from_f`..`to_f` and holds after (motion.ts dimAt). */
+  dimRamp?: { from_f: number; to_f: number; to: number } | null;
   /** A still's camera per key: [frame, x, y, zoom] (eased in-out between keys, held past the ends). */
   move: [number, number, number, number][] | null;
   /** Under a part card: from `from_f` on, the plate advances at `k` × its fitted rate (its last frames slowed). */
@@ -137,9 +162,10 @@ export type Shot = {
 
 /** A resolved inset: public path, box [cx, cy, w, h] in layout px, frames on the clock (`to_f` exclusive), the clip
  * frame shown at `from_f`, the clip's frame count, the push-in zoom at its end and its icon. */
-export type Inset = { src: string; box: [number, number, number, number]; from_f: number; to_f: number; in_f: number; frames: number | null; push: number; mark: "real" | "render" };
+export type Inset = { src: string; box: [number, number, number, number]; from_f: number; to_f: number; in_f: number; frames: number | null; push: number; mark: "real" | "render" | null };
 
-export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null };
+/** `pinAt`: a card over the trick map itself lights the plate's own pin there (layout px); `pin` is then null. */
+export type Card = { id: string; chapter: number; text: L10n; title: L10n | null; from: number; until: number; pin: string | null; pinAt?: { x: number; y: number } | null };
 export type Tag = { id: string; chapter: number; text: L10n; from: number; until: number };
 export type Part = { key: string; title: string; order: number | null; files: number[]; from_f: number; card_f: number | null };
 /** The small trick map inside the cards: a still (public path), its size in px, and its pins in its own px. */
@@ -147,14 +173,20 @@ export type CardMap = { src: string; size: [number, number]; pins: Record<string
 
 export type Tick = { at: number; label: L10n | null; sub: L10n | null; x: number; color: "marker" | "white" | null };
 
-export type Diagram =
+export type Bar = { at: number; value: number; label: L10n | null; color: "marker" | "white" };
+
+/** `shot`: the shot the diagram starts in (it rides that shot's camera move unless `fixed`). */
+export type Diagram = { shot?: string | null; fixed?: boolean } & (
   | { kind: "timeline"; id: string; from: number; until: number; y: number; x: [number, number]; ticks: Tick[] }
   | { kind: "rename"; id: string; from: number; swap: number; until: number; x: number; y: number; a: L10n; b: L10n }
   | { kind: "strike"; id: string; from: number; strike: number; until: number; x: number; y: number; text: L10n }
-  | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number }
-  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean }
+  | { kind: "path"; id: string; from: number; until: number; d: string; color: "marker" | "white"; draw_s: number; stagger_s?: number }
+  | { kind: "image"; id: string; from: number; until: number; src: string; x: number; y: number; h: number; w: number | null; pixelated: boolean; flat?: boolean; bottom?: number | null; anchor?: string; pop?: boolean; drift?: [number, number] }
   | { kind: "badge"; id: string; from: number; pill: number; until: number; box: [number, number, number, number]; text: L10n; write_s: number; fade_s: number }
-  | { kind: "cta"; id: string; from: number; like: number; sub: number; bell: number; out: number; until: number; cx: number; cy: number; text: { like: L10n; sub: L10n; done: L10n } };
+  | { kind: "cta"; id: string; from: number; like: number; sub: number; bell: number; out: number; until: number; cx: number; cy: number; text: { like: L10n; sub: L10n; done: L10n } }
+  | { kind: "bars"; id: string; from: number; until: number; x: number; y: number; w: number; h: number; bars: Bar[]; max: number; grow_s: number }
+  | { kind: "counter"; id: string; from: number; until: number; x: number; y: number; value: number; start: number; count_s: number; size: number | null; label: L10n | null; color: "marker" | "white" }
+  | { kind: "pulse"; id: string; from: number; until: number; x: number; y: number; r: number; keys: number[]; period_s: number; color: "marker" | "white"; anchor?: string });
 
 /** A named moment of a diagram for the sound (SFX keyed to it): seconds and frame on the clock. */
 export type PictureEvent = { id: string; name: string; t: number; f: number };
@@ -194,6 +226,9 @@ export type GameLongProps = {
   /** false: the captions are not drawn (a Video dubbed into other languages as separate audio tracks); their data stays
    *  in `vo`. true or absent: drawn. Quote cards, labels, cards and tags are design text and always drawn. */
   showCaptions?: boolean | null;
+  /** false: no REAL/RENDER corner icons (every shot's and inset's `mark` is null, so labels no longer keep out of the
+   *  icon's box). true or absent: drawn. */
+  showMarks?: boolean | null;
   /** Only cues living in these frames are checked (a section render); null checks all. */
   checkRange: [number, number] | null;
   /** true when the clock is the writer's estimate (vo-est-*.json): renders on it are provisional. */
