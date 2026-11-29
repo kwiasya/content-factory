@@ -1,6 +1,6 @@
 ---
 name: produce
-description: Produce a Video with the project agents (video-planner, video-maker, video-checker, video-context) by its Format's chain - Walk Reel, Meme cut, Text list, Tech explainer, Game-mechanics short and long, Cartoon, Roblox family, Travel long. Use when the author asks to make, finish or continue a Video, Reel, explainer or motion piece; not for research-only or Desk-only tasks.
+description: Produce a Video with the project agents (video-planner, video-maker, video-checker, video-context) by its Format's chain - Walk Reel, Meme cut, Text list, Tech explainer, Game-mechanics short and long, Cartoon, Roblox family, Roblox world, Travel long. Use when the author asks to make, finish or continue a Video, Reel, explainer or motion piece; not for research-only or Desk-only tasks.
 ---
 
 # Produce a Video

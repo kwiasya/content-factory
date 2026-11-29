@@ -26,7 +26,7 @@ A maker gets one stage (or a named run of them) per launch.
 | `tech-explainer` | write → sound (VO first) → motion → finish |
 | `game-mechanics-short`, `game-mechanics-long` | capture → write → capture → sound (EN VO, then dubs after the EN lock) → motion → finish |
 | `cartoon` | write (`episode.json`) → sound (character voices) → motion (`cf.toon`) → finish (Resolve assembly) |
-| `roblox-family`, `roblox-family-long` | write (`episode.json`) → motion (Blender, locks the cut list) → sound (meme music bed, dense SFX) → finish; wordless, no dubs |
+| `roblox-family`, `roblox-family-long` (series and channel Lil Bro Files, @lilbrofiles) | write (`episode.json`) → motion (Blender, locks the cut list) → sound (meme music bed, dense SFX) → finish; wordless, no dubs |
 | `roblox-world` | write (`vo-lines-en.json`, `episode.json` with `narration` and `cut` anchors) → sound (VO takes, word times, clock, cues, mix) → motion (Blender) → finish (with the EN SRT); the voice sets the clock |
 | `travel-long` | the planner names the phase scope |
 
@@ -37,7 +37,7 @@ Not in the table, or two Formats fit: stop and ask the author.
 The tools per stage, `docs/rbx-episode.md` for the details:
 
 - write: `python -m cf.rbx validate`.
-- sound: wordless Formats `python -m cf.rbx cues`, `python -m cf.rbx mix` (sounds from the Library Pack `myinstants-memes`), mix at −14 LUFS; `roblox-world` first `python -m cf.rbx vo fish|words|eleven <video>` and `python -m cf.rbx clock <video> --words <words.json> --write`, so a new take retimes the picture and the mix and the SRT use the same take.
+- sound: wordless Formats `python -m cf.rbx cues`, `python -m cf.rbx mix` (sounds from the Library Pack `myinstants-memes`), mix at −14 LUFS; `roblox-world` first `python -m cf.rbx vo fish|words|eleven <video>` and `python -m cf.rbx clock <video> --words <words.json> --write`. A new take (the Fish test pass, then the final ElevenLabs batch) gets its own `words.json`; `clock --words <it> --write` retimes the picture and points `narration.words` at it, so the mix and the SRT use the same take.
 - motion: `python -m cf.rbx render` (`src/cf/rbx/blender/build.py`); each build writes a new `renders/vNN/` and never overwrites an earlier one.
 - finish: `python -m cf.rbx props` and `node overlays/rbxshort.mjs render` (a long: `python -m cf.rbx props --kind long`, `node overlays/rbxlong.mjs render`), `roblox-world` also `python -m cf.rbx srt <video>`; then `python -m cf.render_check --format <format id>`, which expects the Format's final, 2160×3840 or 3840×2160 (`style.json` `canvas` × `canvases.final.scale`); `--canvas preview` checks a 1080 test render.
 

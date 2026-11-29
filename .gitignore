@@ -39,3 +39,6 @@ overlays/hyperframes/*/.hyperframes/
 
 # Playwright MCP session output (screenshots, downloads)
 .playwright-mcp/
+
+# The author's nested Zonos clone, not part of this repo
+zonos3-src/
