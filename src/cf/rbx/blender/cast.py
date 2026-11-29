@@ -979,10 +979,7 @@ def _studio(scene, width):
     for light in (sun, fill):
         scene.collection.objects.link(light)
 
-    try:
-        scene.render.engine = "BLENDER_EEVEE"
-    except TypeError:
-        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = 32
     scene.render.resolution_x, scene.render.resolution_y = 1080, 1290
     scene.render.resolution_percentage = 100

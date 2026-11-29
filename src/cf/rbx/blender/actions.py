@@ -867,12 +867,7 @@ def _preview_face(collection):
 
 def _preview_scene():
     scene = bpy.context.scene
-    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
-        try:
-            scene.render.engine = engine
-            break
-        except TypeError:
-            continue
+    scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = 8
     scene.render.resolution_x, scene.render.resolution_y = 300, 420
     scene.render.image_settings.file_format = "PNG"
