@@ -1,0 +1,115 @@
+{
+ "schema": "cf-rbx-episode/3",
+ "series": "roblox-family",
+ "format": "roblox-world",
+ "aspect": "vertical",
+ "fps": 30,
+ "layout": "full",
+ "part": "clock fixture: two narration lines and one meme slot",
+ "narration": {
+  "script": "vo-lines-en.json",
+  "words": "words-fish.json",
+  "voice": "narrator-en-duke",
+  "lead_in_f": 6,
+  "tail_f": 12,
+  "items": [
+   {"line": "L01"},
+   {"slot": "m01", "ref": "@sfx/vine-boom-sound-effect-kt89xiq", "tag": "vine boom", "dur_f": 18},
+   {"line": "L02", "gap_before_f": 6}
+  ]
+ },
+ "shots": [
+  {
+   "id": "s01",
+   "set": "town",
+   "room": "town_street",
+   "camera": "face_xcu",
+   "subject": "mailman",
+   "camera_move": "push",
+   "frames": 35,
+   "cast": [
+    {"role": "mailman", "clip": "idle_fidget", "pos": [0, 0], "faces": [{"key": "neutral", "at": 0}]}
+   ]
+  },
+  {
+   "id": "s02",
+   "set": "town",
+   "room": "town_street",
+   "camera": "wide",
+   "frames": 20,
+   "cut": {"line": "L01", "word": "nobody"},
+   "cast": [
+    {"role": "customer", "id": "customer_a", "outfit": "red_hoodie", "clip": "idle", "pos": [-0.6, 0],
+     "faces": [{"key": "confused", "at": 0}]},
+    {"role": "customer", "id": "customer_b", "clip": "idle", "pos": [0.6, 0], "faces": [{"key": "neutral", "at": 0}]}
+   ],
+   "bubbles": [
+    {"role": "customer_a", "emoji": ["❓"], "at_f": 2, "dur_f": 12},
+    {"role": "customer_b", "emoji": ["💬", "❓"], "at_f": 6, "dur_f": 12}
+   ]
+  },
+  {
+   "id": "s03",
+   "set": "town",
+   "room": "classroom",
+   "camera": "medium",
+   "subject": "teacher",
+   "frames": 10,
+   "cast": [
+    {"role": "teacher", "clip": "idle", "pos": [0, 1], "faces": [{"key": "suspicious", "at": 0}]}
+   ]
+  },
+  {
+   "id": "s04",
+   "set": "town",
+   "room": "town_street",
+   "camera": "face_xcu",
+   "subject": "seller",
+   "frames": 14,
+   "cut": {"slot": "m01"},
+   "cast": [
+    {"role": "seller", "clip": "idle_fidget", "pos": [0, 0], "faces": [{"key": "shocked", "at": 0}]}
+   ],
+   "bubbles": [
+    {"role": "seller", "emoji": ["💥"], "at_f": 0, "dur_f": 12}
+   ]
+  },
+  {
+   "id": "s05",
+   "set": "town",
+   "room": "town_street",
+   "camera": "two_shot",
+   "subject": "cop",
+   "partner": "driver",
+   "frames": 36,
+   "cut": {"slot": "m01", "edge": "end", "offset_f": -4},
+   "cast": [
+    {"role": "cop", "clip": "idle", "pos": [-0.5, 0], "faces": [{"key": "angry", "at": 0}]},
+    {"role": "driver", "clip": "idle", "pos": [0.5, 0], "faces": [{"key": "nervous_sweat", "at": 0}]}
+   ]
+  },
+  {
+   "id": "s06",
+   "set": "family_home",
+   "room": "kitchen",
+   "camera": "medium",
+   "subject": "lil_bro",
+   "frames": 14,
+   "cut": {"line": "L02", "word": "much"},
+   "cast": [
+    {"role": "lil_bro", "clip": "idle", "mark": "seat_lil", "faces": [{"key": "grin_smug", "at": 0}]}
+   ]
+  },
+  {
+   "id": "s07",
+   "set": "town",
+   "room": "town_street",
+   "camera": "wide",
+   "frames": 12,
+   "cast": [
+    {"role": "kid", "id": "kid_a", "clip": "idle", "pos": [0, 0], "faces": [{"key": "smile", "at": 0}]},
+    {"role": "neighbour", "clip": "idle", "pos": [1, 0], "faces": [{"key": "neutral", "at": 0}]}
+   ]
+  }
+ ]
+}

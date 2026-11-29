@@ -1,0 +1,65 @@
+{
+ "schema": "cf-toon-words/1",
+ "episode": "rbx-world-fixture",
+ "fps": 30,
+ "aligner": "fixture fish",
+ "lines": {
+  "L01": {
+   "file": "audio/vo-fish/L01.wav",
+   "text_sha": "1879f6cb511c384b800161cf7ed2206883fdce8b244bdf9c7202108168feba07",
+   "words": [
+    {
+     "w": "In",
+     "at_f": 3,
+     "end_f": 8
+    },
+    {
+     "w": "this",
+     "at_f": 8,
+     "end_f": 14
+    },
+    {
+     "w": "world,",
+     "at_f": 14,
+     "end_f": 24
+    },
+    {
+     "w": "nobody",
+     "at_f": 30,
+     "end_f": 40
+    },
+    {
+     "w": "talks.",
+     "at_f": 40,
+     "end_f": 52
+    }
+   ]
+  },
+  "L02": {
+   "file": "audio/vo-fish/L02.wav",
+   "text_sha": "1cc5efe426173aa672ebfbb3cfb4db4347c81d96e653a818176b958ba6c6012f",
+   "words": [
+    {
+     "w": "Huh",
+     "at_f": 2,
+     "end_f": 10
+    },
+    {
+     "w": "means",
+     "at_f": 12,
+     "end_f": 20
+    },
+    {
+     "w": "how",
+     "at_f": 20,
+     "end_f": 26
+    },
+    {
+     "w": "much?",
+     "at_f": 26,
+     "end_f": 36
+    }
+   ]
+  }
+ }
+}

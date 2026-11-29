@@ -80,6 +80,20 @@ def _from_preset(style: dict, name: str | None, c: dict, size: tuple[int, int] |
                   c.get("safe_zone"), c.get("overlay_positions"), c.get("slots"))
 
 
+def _scaled(style: dict, name: str, p: dict) -> Canvas:
+    """A scale-only preset (``{"scale": 2}``, the Roblox Formats): style.json ``canvas`` is its reference space and
+    the preset multiplies it."""
+    base = style.get("canvas") or {}
+    width, height = int(base.get("width", DEFAULT_CANVAS[0])), int(base.get("height", DEFAULT_CANVAS[1]))
+    scale = p["scale"]
+    return Canvas(round(width * scale), round(height * scale), int(p.get("fps", base.get("fps", DEFAULT_CANVAS[2]))),
+                  width, name, p.get("safe_zone"), p.get("overlay_positions"), p.get("slots"))
+
+
+def _is_scaled(p: dict) -> bool:
+    return "scale" in p and "width" not in p
+
+
 def _same_aspect(a: tuple[int, int], b: tuple[int, int]) -> bool:
     return a[0] * b[1] == a[1] * b[0]
 
@@ -97,14 +111,20 @@ def _default_preset(style: dict) -> tuple[str | None, dict]:
 def resolve(style: dict, spec: str | None = None) -> Canvas:
     """The canvas for ``spec``: None = style.json ``canvas`` (the active default); a name from
     ``canvases`` (``'landscape'``); or ``'WxH'``, which takes the geometry (fps, reference width,
-    safe zone, positions) of the preset with the same aspect ratio, the active one first.
+    safe zone, positions) of the preset with the same aspect ratio, the active one first. A style whose
+    ``canvases`` are scale-only (``{"final": {"scale": 2}, "preview": {"scale": 1}}``, the Roblox Formats) lays out
+    in ``canvas`` and delivers ``final`` by default.
     Raises ValueError for an unknown name or an aspect no preset has."""
     spec = (spec or "").strip()
+    table = presets(style)
+    if not spec and _is_scaled(table.get("final", {})):
+        return _scaled(style, "final", table["final"])
     if not spec:
         name, c = _default_preset(style)
         return _from_preset(style, name, c)
-    table = presets(style)
     if spec in table:
+        if _is_scaled(table[spec]):
+            return _scaled(style, spec, table[spec])
         return _from_preset(style, spec, table[spec])
     if not any(ch.isdigit() for ch in spec):
         raise ValueError(f"unknown canvas {spec!r}; style.json canvases has {sorted(table)} (or give WxH)")
@@ -114,9 +134,9 @@ def resolve(style: dict, spec: str | None = None) -> Canvas:
     if _same_aspect(size, cs):
         return _from_preset(style, name, c, size)
     for pname, p in table.items():
-        if _same_aspect(size, (int(p["width"]), int(p["height"]))):
+        if not _is_scaled(p) and _same_aspect(size, (int(p["width"]), int(p["height"]))):
             return _from_preset(style, pname, p, size)
-    have = ", ".join(f"{k} {v.get('width')}x{v.get('height')}" for k, v in table.items())
+    have = ", ".join(f"{k} {v.get('width')}x{v.get('height')}" for k, v in table.items() if not _is_scaled(v))
     raise ValueError(f"canvas {spec}: no style.json canvases preset has that aspect ratio (has {have})")
 
 

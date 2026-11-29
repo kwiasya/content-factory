@@ -1,0 +1,313 @@
+{
+ "schema": "cf-rbx-episode/3",
+ "series": "roblox-family",
+ "format": "roblox-world",
+ "aspect": "vertical",
+ "fps": 30,
+ "layout": "full",
+ "part": "town smoke: one wide shot per room, pos-only cast; the police car drives up behind the parked car",
+ "narration": {
+  "script": "vo-lines-en.json",
+  "words": "words-fish.json",
+  "voice": "narrator-en-duke",
+  "lead_in_f": 6,
+  "tail_f": 12,
+  "items": [
+   {
+    "line": "L01"
+   },
+   {
+    "slot": "m01",
+    "ref": "@sfx/vine-boom-sound-effect-kt89xiq",
+    "tag": "vine boom",
+    "dur_f": 18
+   },
+   {
+    "line": "L02",
+    "gap_before_f": 6
+   }
+  ]
+ },
+ "shots": [
+  {
+   "id": "s01",
+   "set": "town",
+   "room": "town_street",
+   "camera": "wide",
+   "frames": 99,
+   "cast": [
+    {
+     "role": "granny",
+     "clip": "idle",
+     "pos": [
+      0,
+      0.25
+     ],
+     "facing": 180,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    },
+    {
+     "role": "mailman",
+     "clip": "idle",
+     "pos": [
+      0,
+      -1.1
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s02",
+   "set": "town",
+   "room": "kiosk",
+   "camera": "wide",
+   "frames": 6,
+   "cast": [
+    {
+     "role": "customer",
+     "clip": "idle",
+     "pos": [
+      0,
+      0.15
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    },
+    {
+     "role": "seller",
+     "clip": "idle",
+     "pos": [
+      0,
+      1.75
+     ],
+     "facing": 180,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "id": "burger",
+     "slot": "counter_top"
+    }
+   ]
+  },
+  {
+   "id": "s03",
+   "set": "town",
+   "room": "road",
+   "camera": "wide",
+   "frames": 12,
+   "cast": [
+    {
+     "role": "cop",
+     "clip": "idle",
+     "pos": [
+      -0.6,
+      -1.0
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "id": "driver_car",
+     "mark": "stop"
+    },
+    {
+     "id": "police_car",
+     "pos": [
+      1.3,
+      -14.0
+     ],
+     "vehicle": true,
+     "path": [
+      {
+       "pos": [
+        1.3,
+        -6.5
+       ],
+       "at": 11
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s04",
+   "set": "town",
+   "room": "classroom",
+   "camera": "wide",
+   "frames": 6,
+   "cast": [
+    {
+     "role": "teacher",
+     "clip": "idle",
+     "pos": [
+      -2.9,
+      3.05
+     ],
+     "facing": 180,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    },
+    {
+     "role": "kid",
+     "clip": "idle",
+     "pos": [
+      0.4,
+      3.0
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s05",
+   "set": "town",
+   "room": "it_room",
+   "camera": "wide",
+   "frames": 6,
+   "cast": [
+    {
+     "role": "kid",
+     "clip": "idle",
+     "pos": [
+      0.6,
+      -0.4
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "s06",
+   "set": "town",
+   "room": "cafe",
+   "camera": "wide",
+   "frames": 6,
+   "cast": [
+    {
+     "role": "neighbour",
+     "clip": "idle",
+     "pos": [
+      0,
+      0.2
+     ],
+     "facing": 180,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ],
+     "id": "waiter"
+    }
+   ],
+   "props": [
+    {
+     "id": "tray",
+     "held_by": "waiter",
+     "hand": "both"
+    }
+   ]
+  },
+  {
+   "id": "s07",
+   "set": "town",
+   "room": "lil_bro_house",
+   "camera": "wide",
+   "frames": 6,
+   "cast": [
+    {
+     "role": "mailman",
+     "clip": "idle",
+     "pos": [
+      -0.9,
+      -3.0
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    },
+    {
+     "role": "granny",
+     "clip": "idle",
+     "pos": [
+      0.8,
+      -3.2
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    },
+    {
+     "role": "cop",
+     "clip": "idle",
+     "pos": [
+      -0.1,
+      -4.6
+     ],
+     "facing": 0,
+     "faces": [
+      {
+       "key": "neutral",
+       "at": 0
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

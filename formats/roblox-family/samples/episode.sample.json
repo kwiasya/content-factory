@@ -1,0 +1,1210 @@
+{
+  "schema": "cf-rbx-episode/1",
+  "series": "roblox-family",
+  "title": "POV: lil bro hides the last burger from big bro 💀",
+  "fps": 30,
+  "layout": "letterbox",
+  "notes": "Schema sample built on the episode 1 premise, not an approved script: the write stage writes the real one.",
+  "shots": [
+    {
+      "id": "s01",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "face_xcu",
+      "frames": 40,
+      "subject": "lil_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "sneak_peek",
+          "faces": [
+            {
+              "key": "side_eye",
+              "at": 0
+            },
+            {
+              "key": "evil_grin",
+              "at": 20
+            }
+          ],
+          "mark": "fridge_front",
+          "facing": 180
+        }
+      ],
+      "light": "day",
+      "sound": [
+        {
+          "kind": "bed",
+          "at": 0,
+          "hint": "sneaky pizzicato"
+        },
+        {
+          "kind": "hit",
+          "at": 20
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "pov_hands",
+      "frames": 42,
+      "subject": "lil_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "grab_from_fridge",
+          "faces": [
+            {
+              "key": "drool",
+              "at": 0
+            }
+          ],
+          "mark": "fridge_front",
+          "facing": 0
+        }
+      ],
+      "set_state": [
+        {
+          "object": "fridge_door",
+          "state": "open",
+          "at": 0
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "states": [
+            {
+              "at": 0,
+              "slot": "fridge_shelf"
+            },
+            {
+              "at": 10,
+              "held_by": "lil_bro",
+              "hand": "right"
+            }
+          ]
+        }
+      ],
+      "sound": [
+        {
+          "kind": "sfx",
+          "at": 0,
+          "hint": "fridge open"
+        },
+        {
+          "kind": "hit",
+          "at": 30,
+          "hint": "pop"
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "wide",
+      "frames": 48,
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "tiptoe",
+          "faces": [
+            {
+              "key": "nervous_sweat",
+              "at": 0
+            }
+          ],
+          "mark": "fridge_front",
+          "facing": 90,
+          "path": [
+            {
+              "pos": [
+                -1.23,
+                0.44
+              ],
+              "at": 44
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "lil_bro",
+          "hand": "right"
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "doorway",
+      "frames": 40,
+      "door": "kitchen_door",
+      "cast": [
+        {
+          "role": "big_bro",
+          "clip": "walk_in",
+          "faces": [
+            {
+              "key": "neutral",
+              "at": 0
+            },
+            {
+              "key": "suspicious",
+              "at": 12
+            }
+          ],
+          "mark": "kitchen_door",
+          "facing": 180,
+          "path": [
+            {
+              "pos": [
+                -1.16,
+                -1.88
+              ],
+              "at": 30
+            }
+          ]
+        }
+      ],
+      "set_state": [
+        {
+          "object": "kitchen_door",
+          "state": "open",
+          "at": 2
+        }
+      ],
+      "sound": [
+        {
+          "kind": "interjection",
+          "at": 26,
+          "role": "big_bro",
+          "hint": "hmm?"
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "face_xcu",
+      "frames": 33,
+      "subject": "lil_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "pose": "freeze",
+          "faces": [
+            {
+              "key": "shocked",
+              "at": 0
+            }
+          ],
+          "mark": "center",
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            }
+          ],
+          "pos": [
+            -1.16,
+            -1.88
+          ],
+          "facing": 336
+        }
+      ],
+      "impulse": {
+        "kind": "snap_zoom",
+        "at": 4
+      },
+      "sound": [
+        {
+          "kind": "stinger",
+          "at": 0,
+          "hint": "vine boom"
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "ots",
+      "frames": 45,
+      "subject": "lil_bro",
+      "over": "big_bro",
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            }
+          ],
+          "mark": "center",
+          "look_at": "lil_bro"
+        },
+        {
+          "role": "lil_bro",
+          "clip": "hide_behind_back",
+          "faces": [
+            {
+              "key": "smile",
+              "at": 0
+            }
+          ],
+          "mark": "fridge_front",
+          "look_at": "big_bro"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "lil_bro",
+          "hand": "right"
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 54,
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "run",
+          "faces": [
+            {
+              "key": "nervous_sweat",
+              "at": 0
+            }
+          ],
+          "path": [
+            {
+              "mark": "sofa_side",
+              "at": 50
+            }
+          ],
+          "facing": 270,
+          "pos": [
+            0.12,
+            -2.72
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "lil_bro",
+          "hand": "right"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "bed",
+          "at": 0,
+          "hint": "chase music"
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "set": "house",
+      "room": "living_room",
+      "camera": "floor",
+      "frames": 45,
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": [
+            {
+              "clip": "flip_cushion",
+              "at": 0
+            },
+            {
+              "clip": "stuff_under_cushion",
+              "at": 14,
+              "speed": 1.2
+            }
+          ],
+          "faces": [
+            {
+              "key": "evil_grin",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "sofa_cushion",
+          "state": "up",
+          "at": 6
+        },
+        {
+          "object": "sofa_cushion",
+          "state": "down",
+          "at": 34
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "states": [
+            {
+              "at": 0,
+              "held_by": "lil_bro",
+              "hand": "right"
+            },
+            {
+              "at": 24,
+              "slot": "sofa_cushion"
+            }
+          ]
+        }
+      ],
+      "sound": [
+        {
+          "kind": "hit",
+          "at": 34
+        }
+      ]
+    },
+    {
+      "id": "s09",
+      "set": "house",
+      "room": "living_room",
+      "camera": "doorway",
+      "frames": 39,
+      "door": "living_door",
+      "cast": [
+        {
+          "role": "big_bro",
+          "clip": "walk_in",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            }
+          ],
+          "mark": "living_door",
+          "path": [
+            {
+              "pos": [
+                0.0,
+                -2.03
+              ],
+              "at": 36
+            }
+          ]
+        }
+      ],
+      "set_state": [
+        {
+          "object": "living_door",
+          "state": "open",
+          "at": 0
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "set": "house",
+      "room": "living_room",
+      "camera": "face_xcu",
+      "frames": 30,
+      "subject": "big_bro",
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "sniff",
+          "faces": [
+            {
+              "key": "drool",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_front"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "interjection",
+          "at": 6,
+          "role": "big_bro",
+          "hint": "sniff"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 48,
+      "cast": [
+        {
+          "role": "big_bro",
+          "clip": "flip_cushion",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            },
+            {
+              "key": "grin_smug",
+              "at": 18
+            }
+          ],
+          "mark": "sofa_front"
+        },
+        {
+          "role": "lil_bro",
+          "pose": "peek",
+          "faces": [
+            {
+              "key": "shocked",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "sofa_cushion",
+          "state": "up",
+          "at": 12
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "slot": "sofa_cushion"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "hit",
+          "at": 18
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "set": "house",
+      "room": "living_room",
+      "camera": "face_xcu",
+      "frames": 30,
+      "subject": "lil_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "cry",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "interjection",
+          "at": 2,
+          "role": "lil_bro",
+          "hint": "nooo"
+        },
+        {
+          "kind": "interjection",
+          "at": 16,
+          "role": "big_bro",
+          "offscreen": true,
+          "hint": "evil laugh"
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "set": "house",
+      "room": "living_room",
+      "camera": "ots",
+      "frames": 42,
+      "subject": "lil_bro",
+      "over": "big_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "snatch_back",
+          "faces": [
+            {
+              "key": "angry",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side",
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            },
+            {
+              "key": "shocked",
+              "at": 16
+            }
+          ],
+          "mark": "sofa_front"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "states": [
+            {
+              "at": 0,
+              "held_by": "big_bro",
+              "hand": "right"
+            },
+            {
+              "at": 4,
+              "held_by": "lil_bro",
+              "hand": "right"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 48,
+      "cast": [
+        {
+          "role": "lil_bro",
+          "clip": "hide_in_cabinet",
+          "faces": [
+            {
+              "key": "evil_grin",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "tv_cabinet_doors",
+          "state": "open",
+          "at": 6
+        },
+        {
+          "object": "tv_cabinet_doors",
+          "state": "closed",
+          "at": 37
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "states": [
+            {
+              "at": 0,
+              "held_by": "lil_bro",
+              "hand": "right"
+            },
+            {
+              "at": 12,
+              "slot": "tv_cabinet_inside"
+            }
+          ]
+        }
+      ],
+      "sound": [
+        {
+          "kind": "sfx",
+          "at": 40,
+          "hint": "cabinet click"
+        }
+      ],
+      "inserts": [
+        {
+          "type": "day_night",
+          "at": 36,
+          "frames": 24,
+          "notes": "clouds cover the window on the cut into s15, which opens at night"
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 30,
+      "cast": [],
+      "inserts": [
+        {
+          "type": "time_card",
+          "at": 12,
+          "frames": 18,
+          "text": "That night"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "stinger",
+          "at": 12,
+          "hint": "spongebob time card"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s16",
+      "set": "house",
+      "room": "living_room",
+      "camera": "face_xcu",
+      "frames": 36,
+      "subject": "big_bro",
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "sniff",
+          "faces": [
+            {
+              "key": "suspicious",
+              "at": 0
+            },
+            {
+              "key": "evil_grin",
+              "at": 22
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s17",
+      "set": "house",
+      "room": "living_room",
+      "camera": "pov_hands",
+      "frames": 42,
+      "subject": "big_bro",
+      "cast": [
+        {
+          "role": "big_bro",
+          "clip": "open_cabinet",
+          "faces": [
+            {
+              "key": "evil_grin",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "tv_cabinet_doors",
+          "state": "open",
+          "at": 10
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "slot": "tv_cabinet_inside"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "hit",
+          "at": 24
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s18",
+      "set": "house",
+      "room": "living_room",
+      "camera": "face_xcu",
+      "frames": 27,
+      "subject": "lil_bro",
+      "cast": [
+        {
+          "role": "lil_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "void_eyes",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "impulse": {
+        "kind": "shake",
+        "at": 0
+      },
+      "sound": [
+        {
+          "kind": "stinger",
+          "at": 0,
+          "hint": "dramatic"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s19",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 60,
+      "cast": [
+        {
+          "role": "big_bro",
+          "clip": "raise_trophy",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        },
+        {
+          "role": "lil_bro",
+          "clip": [
+            {
+              "clip": "kneel_down",
+              "at": 0
+            },
+            {
+              "clip": "beg_kneel",
+              "at": 30
+            }
+          ],
+          "faces": [
+            {
+              "key": "begging",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side",
+          "look_at": "big_bro"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "big_bro",
+          "hand": "right"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "bed",
+          "at": 0,
+          "hint": "victory"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s20",
+      "set": "house",
+      "room": "living_room",
+      "camera": "doorway",
+      "frames": 42,
+      "door": "living_door",
+      "cast": [
+        {
+          "role": "mom",
+          "clip": "walk_in",
+          "faces": [
+            {
+              "key": "neutral",
+              "at": 0
+            },
+            {
+              "key": "angry",
+              "at": 26
+            }
+          ],
+          "mark": "living_door",
+          "path": [
+            {
+              "pos": [
+                0.49,
+                -2.09
+              ],
+              "at": 30
+            }
+          ],
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "set_state": [
+        {
+          "object": "living_door",
+          "state": "open",
+          "at": 0
+        }
+      ],
+      "sound": [
+        {
+          "kind": "stinger",
+          "at": 26
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s21",
+      "set": "house",
+      "room": "living_room",
+      "camera": "face_xcu",
+      "frames": 30,
+      "subject": "big_bro",
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "freeze",
+          "faces": [
+            {
+              "key": "nervous_sweat",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "interjection",
+          "at": 4,
+          "role": "big_bro",
+          "hint": "uh oh"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s22",
+      "set": "house",
+      "room": "living_room",
+      "camera": "ots",
+      "frames": 45,
+      "subject": "big_bro",
+      "over": "mom",
+      "cast": [
+        {
+          "role": "mom",
+          "clip": "point",
+          "faces": [
+            {
+              "key": "furious",
+              "at": 0
+            }
+          ],
+          "mark": "center",
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "nervous_sweat",
+              "at": 0
+            }
+          ],
+          "mark": "tv_cabinet"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "big_bro",
+          "hand": "right"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s23",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 48,
+      "cast": [
+        {
+          "role": "mom",
+          "clip": "take_item",
+          "faces": [
+            {
+              "key": "furious",
+              "at": 0
+            },
+            {
+              "key": "smile",
+              "at": 30
+            }
+          ],
+          "mark": "center",
+          "look_at": "big_bro"
+        },
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "nervous_sweat",
+              "at": 0
+            },
+            {
+              "key": "cry",
+              "at": 30
+            }
+          ],
+          "mark": "tv_cabinet"
+        },
+        {
+          "role": "lil_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "states": [
+            {
+              "at": 0,
+              "held_by": "big_bro",
+              "hand": "right"
+            },
+            {
+              "at": 10,
+              "held_by": "mom",
+              "hand": "right"
+            }
+          ]
+        }
+      ],
+      "sound": [
+        {
+          "kind": "hit",
+          "at": 30
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s24",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "face_xcu",
+      "frames": 45,
+      "subject": "mom",
+      "cast": [
+        {
+          "role": "mom",
+          "clip": "eat",
+          "faces": [
+            {
+              "key": "chewing",
+              "at": 0
+            },
+            {
+              "key": "smile",
+              "at": 30
+            }
+          ],
+          "mark": "table"
+        }
+      ],
+      "props": [
+        {
+          "id": "burger",
+          "held_by": "mom",
+          "hand": "right"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "bed",
+          "at": 0,
+          "hint": "calm elevator"
+        },
+        {
+          "kind": "interjection",
+          "at": 30,
+          "role": "mom",
+          "hint": "mmm"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s25",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 42,
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "shocked",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_front"
+        },
+        {
+          "role": "lil_bro",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "shocked",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "inserts": [
+        {
+          "type": "shatter_card",
+          "at": 24,
+          "frames": 18
+        }
+      ],
+      "sound": [
+        {
+          "kind": "stinger",
+          "at": 24,
+          "hint": "glass"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s26",
+      "set": "house",
+      "room": "living_room",
+      "camera": "wide",
+      "frames": 54,
+      "cast": [
+        {
+          "role": "big_bro",
+          "pose": "lie_floor",
+          "faces": [
+            {
+              "key": "cry",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_front"
+        },
+        {
+          "role": "lil_bro",
+          "pose": "lie_floor",
+          "faces": [
+            {
+              "key": "cry",
+              "at": 0
+            }
+          ],
+          "mark": "sofa_side"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "bed",
+          "at": 0,
+          "hint": "sad violin"
+        }
+      ],
+      "light": "night"
+    },
+    {
+      "id": "s27",
+      "set": "house",
+      "room": "kitchen",
+      "camera": "face_xcu",
+      "frames": 75,
+      "subject": "mom",
+      "cast": [
+        {
+          "role": "mom",
+          "pose": "stand",
+          "faces": [
+            {
+              "key": "grin_smug",
+              "at": 0
+            }
+          ],
+          "mark": "table"
+        }
+      ],
+      "sound": [
+        {
+          "kind": "hit",
+          "at": 12
+        }
+      ],
+      "light": "night"
+    }
+  ]
+}

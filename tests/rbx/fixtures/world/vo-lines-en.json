@@ -1,0 +1,9 @@
+{
+ "slug": "rbx-world-fixture",
+ "lang": "en",
+ "format": "roblox-world",
+ "lines": [
+  {"id": "L01", "speaker": "narrator", "text": "In this world, nobody talks.", "say": "In this world, nobody talks."},
+  {"id": "L02", "speaker": "narrator", "text": "\"Huh\" means \"how much?\"", "say": "Huh means how much?"}
+ ]
+}

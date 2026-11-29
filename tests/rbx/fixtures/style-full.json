@@ -1,0 +1,19 @@
+{
+  "id": "roblox-family/full-fixture",
+  "canvas": { "width": 1080, "height": 1920, "fps": 30 },
+  "layout_full": {
+    "kind": "full",
+    "picture": { "x": 0, "y": 0, "w": 1080, "h": 1920 },
+    "frame_window": { "x": 0, "y": 480, "w": 1080, "h": 1290 },
+    "title_box": { "x": 162, "y": 300, "w": 756, "h": 176 },
+    "face_aim_y": 900
+  },
+  "safe_zone": {
+    "top": 288,
+    "bottom": 672,
+    "left": 130,
+    "right": 130,
+    "right_rail": { "width": 230, "from_y": 1150 },
+    "face_keep_in": { "x0": 60, "x1": 940, "y0": 220, "y1": 1490 }
+  }
+}

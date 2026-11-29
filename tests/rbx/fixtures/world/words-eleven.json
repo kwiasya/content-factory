@@ -1,0 +1,65 @@
+{
+ "schema": "cf-toon-words/1",
+ "episode": "rbx-world-fixture",
+ "fps": 30,
+ "aligner": "fixture eleven",
+ "lines": {
+  "L01": {
+   "file": "audio/vo-eleven/L01.wav",
+   "text_sha": "1879f6cb511c384b800161cf7ed2206883fdce8b244bdf9c7202108168feba07",
+   "words": [
+    {
+     "w": "In",
+     "at_f": 0,
+     "end_f": 4
+    },
+    {
+     "w": "this",
+     "at_f": 4,
+     "end_f": 9
+    },
+    {
+     "w": "world,",
+     "at_f": 9,
+     "end_f": 18
+    },
+    {
+     "w": "nobody",
+     "at_f": 24,
+     "end_f": 33
+    },
+    {
+     "w": "talks.",
+     "at_f": 33,
+     "end_f": 45
+    }
+   ]
+  },
+  "L02": {
+   "file": "audio/vo-eleven/L02.wav",
+   "text_sha": "1cc5efe426173aa672ebfbb3cfb4db4347c81d96e653a818176b958ba6c6012f",
+   "words": [
+    {
+     "w": "Huh",
+     "at_f": 5,
+     "end_f": 12
+    },
+    {
+     "w": "means",
+     "at_f": 14,
+     "end_f": 22
+    },
+    {
+     "w": "how",
+     "at_f": 22,
+     "end_f": 27
+    },
+    {
+     "w": "much?",
+     "at_f": 27,
+     "end_f": 38
+    }
+   ]
+  }
+ }
+}

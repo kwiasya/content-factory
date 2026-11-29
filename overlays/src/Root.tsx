@@ -5,6 +5,8 @@ import { OverlayProps, Style } from "./style";
 import { ToonCompositions } from "./toon/Compositions";
 import { GameShortCompositions } from "./gameshort/Compositions";
 import { GameLongCompositions } from "./gamelong/Compositions";
+import { RbxShortCompositions } from "./rbxshort/Compositions";
+import { RbxLongCompositions } from "./rbxlong/Compositions";
 
 const style = styleJson as unknown as Style;
 
@@ -32,5 +34,7 @@ export const RemotionRoot: React.FC = () => (
     <ToonCompositions />
     <GameShortCompositions />
     <GameLongCompositions />
+    <RbxShortCompositions />
+    <RbxLongCompositions />
   </>
 );

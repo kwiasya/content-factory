@@ -8,7 +8,9 @@ Checks (docs/research/03-color-iphone-osmo/result-a.md Section D, and
 docs/research/05-music-and-sound/result-a.md for loudness): ffprobe says
 bt709/bt709/bt709, color_range tv, yuv420p, the canvas size and fps (``--canvas``, else the
 ``canvas`` of ``<reel>/script.json`` for a file in ``<reel>/out/``, else ``style.json`` canvas:
-2160x3840, 30 fps; ``--canvas 1080x1920`` checks a comparison render), no Dolby Vision side data,
+2160x3840, 30 fps; ``--canvas 1080x1920`` checks a comparison render; ``--format ID`` takes the canvas of
+``formats/<ID>/style.json``, and a Roblox Format, whose ``canvases`` only scale its layout ``canvas``, gives
+its final, ``canvas`` x ``canvases.final.scale``, with ``--canvas preview`` for a 1080 test), no Dolby Vision side data,
 AAC 48 kHz audio; ffmpeg ``loudnorm`` (print mode) gives integrated loudness within
 ``--lufs-tolerance`` LU of the target and true peak at or below the target.
 Prints a PASS/FAIL table and exits 1 on any FAIL.

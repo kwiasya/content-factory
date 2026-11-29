@@ -1,0 +1,103 @@
+{
+  "$comment": "Tokens of the Roblox family long Format (STYLE.md has the rules). pacing is read by cf.rbx.episode (python -m cf.rbx validate) and cf.rbx.pace (python -m cf.rbx pace); sound by cf.rbx.sound (python -m cf.rbx mix) and cf.rbx.pace; chapter_card and pov_card are for the overlay lane. canvas.fps is the default; an episode's own fps wins. Every pixel token is in canvas px; canvases.final.scale (2, the default of the assembler's --canvas) renders the 3840x2160 final, canvases.preview the 1x test.",
+  "id": "roblox-family-long/full",
+  "status": "v1",
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  },
+  "canvases": {
+    "preview": { "scale": 1 },
+    "final": { "scale": 2 }
+  },
+  "layout": {
+    "kind": "full",
+    "picture": { "x": 0, "y": 0, "w": 1920, "h": 1080 }
+  },
+  "pacing": {
+    "length_s": [230, 280],
+    "median_shot_s": [1.1, 1.5],
+    "max_hold_s": 3,
+    "long_shot_s": 2,
+    "long_shot_share_max": 0.15,
+    "card_shot_extra_f": 45,
+    "motion_pixel_level": 12,
+    "motion_pixel_share": 0.002,
+    "motion_share_min": 0.75,
+    "gag_motion_share_min": 0.65,
+    "still_run_f": 15,
+    "still_runs_05_per_min_max": 5,
+    "still_runs_1_per_min_max": 0.5,
+    "still_max_s": 1.4,
+    "still_share_max": 0.06,
+    "card_motion_f": 6,
+    "impulses_per_shot_min": 0.5,
+    "wide_share_max": 0.45,
+    "pov_card_frames": [36, 45],
+    "end_face_f": [24, 36]
+  },
+  "chapter_card": {
+    "frames": 36,
+    "max_words": 4,
+    "emoji": ["💀", "😭"],
+    "font": "card",
+    "emoji_font": "emoji",
+    "x": 960,
+    "y": 215,
+    "anchor": { "x": 0.5, "y": 0.5 },
+    "font_size": 110,
+    "line_height": 1.12,
+    "fill": "#FFFFFF",
+    "outline": "#101018",
+    "outline_px": 10,
+    "padding": { "x": 96, "y": 12 }
+  },
+  "pov_card": {
+    "frames": [30, 75],
+    "max_words": 8,
+    "max_rows": 2,
+    "emoji": ["💀", "😭"],
+    "font": "title",
+    "bar": { "h": 200, "fill": "#000000" },
+    "size": 72,
+    "size_min": 56,
+    "line_height": 1.15,
+    "max_w": 1760,
+    "center_y": 100,
+    "fill": "#FFFFFF",
+    "outline": "#000000",
+    "outline_px": 4
+  },
+  "sound": {
+    "hits_per_min": [60, 80],
+    "max_hits_per_s": 4,
+    "max_hit_gap_s": 1.5,
+    "generic_repeat_s": 3,
+    "no_repeat_s": 20,
+    "palette_repeat_s": 8,
+    "bed_silence_max_s": 0.25,
+    "bed_silence_marked_only": true,
+    "bed_change_max_s": 5,
+    "bed_duck_db": 4,
+    "bed_duck_s": 0.25,
+    "audible_rise_db": 3,
+    "audible_share_min": 0.9,
+    "audible_per_min_min": 55,
+    "interjections_per_min_min": 15,
+    "interjections_per_gag_min": 6,
+    "dead_air_db": -40,
+    "dead_air_s": 0.3,
+    "bed_present_min": 0.95,
+    "bed_level_db_min": -15.5,
+    "lufs": [-15, -13],
+    "max_tp_db": -1,
+    "allow_loop": false,
+    "trim_peak_overshoot": true
+  },
+  "fonts": {
+    "title": { "family": "Noto Sans", "weight": 700, "file": "fonts/rbx-noto-sans.ttf" },
+    "emoji": { "family": "Noto Color Emoji", "file": "fonts/rbx-noto-color-emoji.ttf" },
+    "card": { "family": "Noto Sans", "weight": 900, "file": "fonts/rbx-noto-sans.ttf" }
+  }
+}

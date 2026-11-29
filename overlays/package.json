@@ -44,6 +44,6 @@
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
     "render": "node render.mjs",
-    "test": "node --test \"src/toon/**/*.test.ts\" \"src/gameshort/*.test.ts\" \"src/gamelong/*.test.ts\""
+    "test": "node --test \"src/toon/**/*.test.ts\" \"src/gameshort/*.test.ts\" \"src/gamelong/*.test.ts\" \"src/rbxshort/*.test.ts\" \"src/rbxshort/*.test.mjs\" \"src/rbxlong/*.test.mjs\""
   }
 }
