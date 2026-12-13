@@ -128,7 +128,7 @@ CHANNEL_KEYS = {
     "made_for_kids": "flag", "age_restriction": "flag", "paid_promotion": "flag", "collaborators": "texts",
     "auto_chapters": "flag", "auto_places": "flag", "auto_concepts": "flag", "caption_certification": "text",
     "license": "text", "embedding": "flag", "notify_subscribers": "flag", "remixing": "text", "category": "text",
-    "comments": "text", "show_likes": "flag", "end_screen_elements": "texts+",
+    "comments": "text", "show_likes": "flag",
 }
 OPTIONAL_KEYS = {"made_for_kids"}
 GAMING = "Gaming"
@@ -270,14 +270,9 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         es = up.get("end_screen")
         if not es:
             return None, "publish.json upload.end_screen", "upload.end_screen.start_s in publish.json"
-        els = es.get("elements")
-        if not els:
-            v, _, miss = chan("end_screen_elements", "; ".join)
-            if miss:
-                return None, "publish.json upload.end_screen + channel defaults", miss
-            return (f"from {_stamp(es['start_s'])}: {v}",
-                    "publish.json upload.end_screen.start_s + channel defaults end_screen_elements", None)
-        return f"from {_stamp(es['start_s'])}: {'; '.join(els)}", "publish.json upload.end_screen", None
+        return (f"from {_stamp(es['start_s'])}: Import from video → the channel's latest video before this one "
+                "(pick it in Studio's list); check it against the end card, change only the start time if Studio "
+                "allows it"), "publish.json upload.end_screen.start_s", None
 
     def description() -> tuple[str | None, str, str | None]:
         src = "publish.json languages + channel defaults links_block"

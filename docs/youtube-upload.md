@@ -77,10 +77,12 @@ Phases A and B end on Private. Public, Schedule, Unlisted and deleting a video b
 | A27 | Show more | Show how many viewers like this video | all | C | `show_likes` |
 | A28 | Show more | Related video | short | P | `upload.related_video`, else none |
 | A29 | Video elements | Add subtitles: upload file, with timing | all | P | the EN SRT (`srt.en`); skip when `srt` is false |
-| A30 | Video elements | Add an end screen | long | P+C | from `upload.end_screen.start_s` (5–20 s before the end): `upload.end_screen.elements`, else channel `end_screen_elements` |
+| A30 | Video elements | Add an end screen | long | P+C | from `upload.end_screen.start_s` (5–20 s before the end): Import from video → the channel's latest video before this one; check it against the end card, change only the start time |
 | A31 | Video elements | Add cards | long | P | none: the author's rule is no cards |
 | A32 | Checks | Copyright and ad suitability | all | R | wait, screenshot, record the copyright and ad results; stop on a claim |
 | A33 | Visibility | Save or publish | all | R | Private → Save |
+
+A30: in Studio's end-screen editor, Import from video and pick the channel's latest video before this one, set the start time to `upload.end_screen.start_s`, then check the imported elements against the end card; when they clash, change only the start time, if Studio allows it. The elements themselves are never rebuilt by hand. An end screen the author edited in Studio afterwards is her edit, not drift: B1 and a resume read back only that an end screen exists, and leave it as it is.
 
 ## Phase B: after processing
 
@@ -108,7 +110,7 @@ Public or Schedule, the test's status, the pinned comment and the link from the 
 
 ## Channel defaults (`cf-youtube-channel/1`)
 
-One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. A JSON object; every key below is required except `made_for_kids`, with the type shown (strings non-empty, lists of strings, `playlists` and `end_screen_elements` non-empty, `true`/`false` flags). A missing file or key is a gap (`fields`, the checklist); a file that is not a JSON object, a wrong schema or a key of the wrong type is a problem (`check`, staging).
+One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this Mac. A JSON object; every key below is required except `made_for_kids`, with the type shown (strings non-empty, lists of strings, `playlists` non-empty, `true`/`false` flags). A missing file or key is a gap (`fields`, the checklist); a file that is not a JSON object, a wrong schema or a key of the wrong type is a problem (`check`, staging).
 
 ```json
 {"schema": "cf-youtube-channel/1",
@@ -121,15 +123,14 @@ One per Channel, at `<CF_LOCAL_ROOT>/channels/<channel>/youtube.json`, on this M
  "caption_certification": "This content has never aired on television in the U.S.",
  "license": "Standard YouTube License", "embedding": true, "notify_subscribers": true,
  "remixing": "Allow video and audio remixing", "category": "Gaming",
- "comments": "On; moderation Basic; who Anyone; sort Top", "show_likes": true,
- "end_screen_elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]}
+ "comments": "On; moderation Basic; who Anyone; sort Top", "show_likes": true}
 ```
 
 - `channel_name`: the channel's display name in Studio; the skill checks the active channel against it.
 - `made_for_kids`: optional; without it the skill asks the author before A6.
 - `links_block`: plain text as Studio shows it (`1. My TG channel: https://t.me/…`), without `<`, `>` or Markdown links (`[…](…)`), appended after the description in the staged text of every language and counted toward the 5000-character description limit.
 - `default_tags` are always kept; `publish.json upload.tags` are appended after them, duplicates (ignoring case) dropped.
-- `end_screen_elements`: what the end screen holds; the author's rule is two videos (the previous in the series, Best for viewer) and Subscribe.
+- `end_screen_elements` is no longer read (the end screen is imported, A30); an old file that has it still passes.
 - `playlists`: the channel's series playlist; every Video of the channel, long or Short, goes in it; `upload.playlists` adds more.
 
 ## The `upload` block of `publish.json`
@@ -138,15 +139,16 @@ Optional; every key optional. Unknown keys are a problem.
 
 ```json
 "upload": {"tags": ["duke nukem 3d", "build engine"], "playlists": ["Build engine"], "game": "Duke Nukem 3D",
-           "recording_date": "2026-11-20", "location": "Berlin", "related_video": "Duke Nukem 3D lies to you six times",
-           "end_screen": {"start_s": 907, "elements": ["Video: previous in the series", "Video: Best for viewer", "Subscribe"]},
+           "recording_date": "2026-11-20", "location": "Berlin",
+           "end_screen": {"start_s": 907},
            "cards": [], "pinned_comment": "Which lie got you?",
            "ab_titles": ["Duke Nukem 3D lies to you six times", "Six lies Duke Nukem 3D tells you"]}
 ```
 
 - `ab_titles`: 2–3 distinct titles (ignoring case and outer spaces) for Test & compare (B7), each 1–100 characters without `<` or `>`; the first is the master language's title. Studio pairs title i with cover i, so with 2 or more master-language covers their count equals the titles' count; with fewer than 2 covers (none or one) the test covers titles only. A Short with `ab_titles` is a problem. Without it the test covers thumbnails only.
 
-- A long needs `end_screen.start_s`, 5–20 s before the video's end; `elements` default to the channel's `end_screen_elements`.
+- `related_video`: a Short's Related video (A28); a long ignores it.
+- A long needs `end_screen.start_s`, 5–20 s before the video's end. `end_screen.elements` is no longer read; an old `publish.json` with it still validates.
 - A Short with `end_screen` is a problem. Non-empty `cards` are a problem on any Video (the author's rule: no cards).
 
 ## Upload log (`cf-youtube-upload/1`)

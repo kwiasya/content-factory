@@ -145,7 +145,9 @@ class ResolveTest(Fixture):
         self.assertEqual(rows["A25"].source, "video.json game.title")
         self.assertEqual(rows["A29"].value, f"{NAME} — субтитры EN.srt")
         self.assertEqual(rows["A30"].value,
-                         "from 15:07: Video: previous in the series; Video: Best for viewer; Subscribe")
+                         ("from 15:07: Import from video → the channel's latest video before this one (pick it in Studio's list); "
+                          "check it against the end card, change only the start time if Studio allows it"))
+        self.assertEqual(rows["A30"].source, "publish.json upload.end_screen.start_s")
         self.assertEqual(rows["A31"].value, "none")
         self.assertIn("Private", rows["A33"].value)
         self.assertEqual(rows["B7"].value, "Thumbnail only: " + ", ".join(COVERS) + INELIGIBLE)
@@ -386,12 +388,11 @@ class CheckUploadTest(Fixture):
 
     def test_channel_defaults_key_types(self):
         self.defaults.update(default_tags="mad", playlists="How Games Really Work", auto_concepts="yes",
-                             end_screen_elements=[1], category=7)
+                             category=7)
         self.write_defaults()
         found = self.problems()
         for key, kind in (("default_tags", "a list of strings"), ("playlists", "a non-empty list of strings"),
-                          ("auto_concepts", "true or false"), ("end_screen_elements", "a non-empty list of strings"),
-                          ("category", "a non-empty string")):
+                          ("auto_concepts", "true or false"), ("category", "a non-empty string")):
             self.assertTrue(any(p.startswith("channel:") and f"{key} must be {kind}" in p for p in found), (key, found))
 
     def test_channel_name_is_required(self):
@@ -409,11 +410,16 @@ class CheckUploadTest(Fixture):
         self.write_defaults()
         self.assertTrue(any("made_for_kids must be true or false" in p for p in self.problems()), self.problems())
 
-    def test_end_screen_elements_not_empty(self):
+    def test_end_screen_elements_are_no_longer_read(self):
+        del self.defaults["end_screen_elements"]
+        self.write_defaults()
+        self.assertEqual(self.gaps(), [])
         self.defaults["end_screen_elements"] = []
         self.write_defaults()
-        self.assertTrue(any("end_screen_elements must be a non-empty list" in p for p in self.problems()),
-                        self.problems())
+        self.assertEqual(self.problems(), [])
+        self.spec["upload"]["end_screen"] = {"start_s": 907, "elements": ["Video: Best for viewer"]}
+        self.assertEqual(self.problems(), [])
+        self.assertIn("from 15:07: Import from video", self.rows()["A30"].value)
 
     def test_links_block_in_plain_text(self):
         self.defaults["links_block"] = "1. TG: [https://t.me/x](https://t.me/x)"
