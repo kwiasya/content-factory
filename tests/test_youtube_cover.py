@@ -17,6 +17,7 @@ GREEN, ORANGE = (0, 255, 0), (0xFF, 0x5A, 0x36)
 CAVEAT = str(cover.FONTS_ROOT / "fonts" / "Caveat-Bold.ttf")
 PTSANS = str(cover.FONTS_ROOT / "fonts" / "PTSans-Bold.ttf")
 GEEZA, KOHINOOR = "/System/Library/Fonts/GeezaPro.ttc", "/System/Library/Fonts/Kohinoor.ttc"
+NOTO_HEBREW = str(cover.FONTS_ROOT / "fonts" / "NotoSansHebrew-Bold.ttf")
 COMPARE_PIXELS = "aa532c443f6cc445bfa1e39f58a8ca740c7680cb3baebb206e86c6d7a37208e1"
 LATIN_PIXELS = {"a": "23e3b56fd6f61463289a7c88c92756da94adb8b497b08311dd41725a9242db8d",
                 "c": "de76130e994df187e237b7ac813fd344db6216e8d42174bd94355c62cf2c1ee8"}
@@ -71,8 +72,11 @@ class CoverTest(unittest.TestCase):
             return hashlib.sha256(im.tobytes()).hexdigest()
 
     def _hook_variant(self, text, lang, font, size=60):
-        return {"id": "h", "lang": lang, "src": "cover/src/f.png", "font": font,
-                "layers": [{"hook": {"lines": [[[text, "white"]]], "centre": [384, 216], "size": size}}]}
+        v = {"id": "h", "lang": lang, "src": "cover/src/f.png",
+             "layers": [{"hook": {"lines": [[[text, "white"]]], "centre": [384, 216], "size": size}}]}
+        if font is not None:
+            v["font"] = font
+        return v
 
     @staticmethod
     def _unshaped_width(path, index, text):
@@ -181,12 +185,73 @@ class CoverTest(unittest.TestCase):
         self.assertIn("PT Sans Regular", err)
 
     def test_complex_script_without_raqm_is_refused(self):
-        self.spec["variants"][1]["lang"] = "ar"
+        self.spec["variants"][1]["layers"][0]["hook"]["lines"] = [[["כולם", "white"]]]
         self._write()
         with mock.patch.object(cover.features, "check", return_value=False):
             rc, err = self._err()
         self.assertEqual(rc, 1)
         self.assertIn("raqm", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
+    def test_shaping_follows_the_text_script(self):
+        for text in ("ALL DEAD", "ВСЕ", "全員なし", "모두", "1991"):
+            with self.subTest(text=text):
+                self.assertIsNone(cover.shaping(text, "xx"))
+        for text in ("מתים", "موتى", "3 חדרים"):
+            with self.subTest(text=text):
+                self.assertEqual(cover.shaping(text, None), {"direction": "rtl"})
+        for text in ("সবাই", "ਸਾਰੇ", "മരിച്ചു", "இறந்தனர்", "చనిపోయారు", "सब"):
+            with self.subTest(text=text):
+                self.assertEqual(cover.shaping(text, None), {"direction": "ltr"})
+        self.assertEqual(cover.shaping("מתים", "he"), {"direction": "rtl", "language": "he"})
+
+    @unittest.skipUnless(features.check("raqm"), "needs raqm")
+    def test_hebrew_reads_right_to_left(self):
+        def draw(text, engine, **kw):
+            font = ImageFont.truetype(NOTO_HEBREW, 120, layout_engine=engine)
+            im = Image.new("L", (900, 220), 0)
+            ImageDraw.Draw(im).text((40, 30), text, font=font, fill=255, stroke_width=9, stroke_fill=128, **kw)
+            return im.tobytes()
+
+        shaped = draw("כולם", ImageFont.Layout.RAQM, **cover.shaping("כולם", "he"))
+        self.assertEqual(shaped, draw("םלוכ", ImageFont.Layout.BASIC))
+
+    @unittest.skipUnless(features.check("raqm"), "needs raqm")
+    def test_indic_conjuncts_are_shaped(self):
+        for lang, word, font in (("bn", "ক্ষ", "Bengali"), ("ml", "ക്ക", "Malayalam"), ("pa", "ਸ੍ਰ", "Gurmukhi"),
+                                 ("ta", "க்ஷ", "Tamil"), ("te", "క్ష", "Telugu")):
+            with self.subTest(lang=lang):
+                path = str(cover.FONTS_ROOT / "fonts" / f"NotoSans{font}-Bold.ttf")
+                unshaped = self._unshaped_width(path, 0, word)
+                self.assertLess(self._text_width(self._hook_variant(word, lang, None)), unshaped * 0.9)
+
+    @unittest.skipUnless(features.check("raqm"), "needs raqm")
+    def test_script_default_font_when_style_font_lacks_glyphs(self):
+        self.spec["variants"] = [self._hook_variant("מתים כולם", "he", None)]
+        self._write()
+        self.assertEqual(self._run()[0], 0)
+        default = self._pixels("h-he")
+        self.spec["variants"] = [self._hook_variant("מתים כולם", "he", {"file": NOTO_HEBREW})]
+        self._write()
+        self.assertEqual(self._run()[0], 0)
+        self.assertEqual(self._pixels("h-he"), default)
+
+    def test_font_lacking_a_character_is_refused(self):
+        self.spec["variants"].append(self._hook_variant("כולם", "he", {"file": PTSANS}))
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("variant h-he", err)
+        self.assertIn("כ", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
+    def test_script_without_a_default_font_is_refused(self):
+        self.spec["variants"].append(self._hook_variant("ა", "ka", None))
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("variant h-ka", err)
+        self.assertIn("give the variant a font", err)
         self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
 
     @unittest.skipUnless(features.check("raqm") and Path(GEEZA).is_file(), "needs raqm and Geeza Pro")

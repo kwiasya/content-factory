@@ -3,10 +3,12 @@
 Each variant takes one source frame (a file or ``{"video": REL, "frame": N}``), crops a box of it back to the canvas or
 places it scaled on a ``bg`` colour, then draws its layers in order: hand-drawn marker ``loop``s and marker ``hook``s
 (white text with a halo and a soft shadow). Colours ``white``, ``accent`` and ``halo`` and the font come from the
-Format's ``style.json``; a variant's ``font`` (a file, a face index, the face's family) replaces the font for scripts it
-lacks. Arabic and Devanagari are shaped with raqm, which Pillow finds only when fribidi is on the library path; without
-it those variants are refused, never drawn unjoined. A hook's text box must stay clear of every ``keep_out`` zone (YouTube's duration badge by
-default) and inside a ``keep_in`` zone. The drawing is ported from ``duke-build-long/cover/build-cover.py`` with the
+Format's ``style.json``; a variant's ``font`` (a file, a face index, the face's family) replaces it. Without one, a
+variant whose text the style's font lacks takes the default font of the missing characters' script (``SCRIPT_FONTS``);
+a font that still lacks a character is refused. A hook whose text has a script outside ``BASIC_SCRIPTS`` is shaped with
+raqm in the direction of its first strong character, which Pillow finds only when fribidi is on the library path;
+without it those variants are refused, never drawn unjoined. A hook's text box must stay clear of every ``keep_out``
+zone (YouTube's duration badge by default) and inside a ``keep_in`` zone. The drawing is ported from ``duke-build-long/cover/build-cover.py`` with the
 same PIL operations in the same order, so it reproduces those covers pixel for pixel. ``docs/youtube.md``.
 """
 from __future__ import annotations
@@ -16,8 +18,11 @@ import math
 import random
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 
+from fontTools import unicodedata as fu
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from cf.youtube.spec import resolve
@@ -28,7 +33,21 @@ FONTS_ROOT = REPO_ROOT / "overlays" / "public"
 BADGE = [0.80, 0.82, 1.0, 1.0]
 JPEG_MAX_BYTES = 2_000_000
 JPEG_Q_START, JPEG_Q_MIN, JPEG_Q_STEP, JPEG_Q_FULL_CHROMA = 92, 70, 4, 88
-SHAPED = {"ar": "rtl", "hi": "ltr"}
+BASIC_SCRIPTS = {"Latn", "Cyrl", "Grek", "Zyyy", "Zinh", "Hani", "Hira", "Kana", "Hang", "Bopo"}
+HIRAGINO = ("/System/Library/Fonts/ヒラギノ角ゴシック W8.ttc", 0)
+SCRIPT_FONTS = {
+    "Beng": (str(FONTS_ROOT / "fonts" / "NotoSansBengali-Bold.ttf"), 0),
+    "Guru": (str(FONTS_ROOT / "fonts" / "NotoSansGurmukhi-Bold.ttf"), 0),
+    "Hebr": (str(FONTS_ROOT / "fonts" / "NotoSansHebrew-Bold.ttf"), 0),
+    "Mlym": (str(FONTS_ROOT / "fonts" / "NotoSansMalayalam-Bold.ttf"), 0),
+    "Taml": (str(FONTS_ROOT / "fonts" / "NotoSansTamil-Bold.ttf"), 0),
+    "Telu": (str(FONTS_ROOT / "fonts" / "NotoSansTelugu-Bold.ttf"), 0),
+    "Arab": ("/System/Library/Fonts/GeezaPro.ttc", 1),
+    "Deva": ("/System/Library/Fonts/Kohinoor.ttc", 3),
+    "Hang": ("/System/Library/Fonts/AppleSDGothicNeo.ttc", 6),
+    "Hani": HIRAGINO, "Hira": HIRAGINO, "Kana": HIRAGINO,
+}
+UNDRAWN = {"Zs", "Cc", "Cf"}
 RAQM_HINT = "brew install libraqm, then run with DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib"
 ANCHORS = {"top-left": (0, 0), "top-right": (1, 0), "bottom-left": (0, 1), "bottom-right": (1, 1), "center": (0.5, 0.5)}
 
@@ -52,13 +71,35 @@ def load_style(ref: str) -> dict:
     return json.loads((p if p.is_absolute() else REPO_ROOT / p).read_text())
 
 
+def shaping(text: str, lang: str | None) -> dict | None:
+    """raqm's layout arguments for a text with a script outside ``BASIC_SCRIPTS``, else None (the basic layout).
+
+    The direction is the first strong character's (right to left for Hebrew and Arabic letters); ``lang`` is passed on
+    as raqm's language."""
+    if all(fu.script(c) in BASIC_SCRIPTS for c in text):
+        return None
+    strong = next((unicodedata.bidirectional(c) for c in text if unicodedata.bidirectional(c) in ("L", "R", "AL")), "L")
+    kw = {"direction": "rtl" if strong in ("R", "AL") else "ltr"}
+    if lang:
+        kw["language"] = lang
+    return kw
+
+
+def _hook_text(layer: dict) -> str:
+    return "".join(t for parts in layer["hook"]["lines"] for t, _ in parts)
+
+
+def _variant_text(variant: dict) -> str:
+    return "".join(_hook_text(layer) for layer in variant.get("layers", []) if "hook" in layer)
+
+
 def hook(img, lines, centre, size, font_path, halo, line_gap=0.98, align="center", font_index=0, lang=None):
     """lines: list of [(text, colour), ...] left to right on screen; centre: (x, y) of the block. Returns the text box.
 
-    A ``lang`` in ``SHAPED`` is laid out with raqm in its direction; every other text keeps the basic layout."""
-    if lang in SHAPED:
+    A text that ``shaping`` marks is laid out with raqm; every other text keeps the basic layout."""
+    kw = shaping("".join(t for parts in lines for t, _ in parts), lang)
+    if kw is not None:
         font = ImageFont.truetype(font_path, size, index=font_index, layout_engine=ImageFont.Layout.RAQM)
-        kw = {"direction": SHAPED[lang], "language": lang}
     else:
         font = ImageFont.truetype(font_path, size, index=font_index, layout_engine=ImageFont.Layout.BASIC)
         kw = {}
@@ -179,11 +220,34 @@ def _source(video_dir: Path, src, tmp: Path) -> Image.Image:
         return im.convert("RGB")
 
 
-def _font(video_dir: Path, variant: dict, key: str, default: str) -> tuple[str, int]:
-    """The variant's ``font`` (file, index, family) checked against the file, else the style's font."""
-    f = variant.get("font")
-    if f is None:
+def _missing(path: str, index: int, text: str) -> list[str]:
+    """The characters of ``text`` the face has no glyph for, in order, once each; spaces and controls are skipped."""
+    tt = TTFont(path, fontNumber=index) if path.lower().endswith((".ttc", ".otc")) else TTFont(path)
+    cmap = tt.getBestCmap()
+    return list(dict.fromkeys(c for c in text if unicodedata.category(c) not in UNDRAWN and ord(c) not in cmap))
+
+
+def _script_font(key: str, default: str, text: str) -> tuple[str, int]:
+    """The style's font when it covers ``text``, else the one ``SCRIPT_FONTS`` font for the characters it lacks."""
+    missing = _missing(default, 0, text)
+    if not missing:
         return default, 0
+    scripts = sorted({fu.script(c) for c in missing})
+    found = {SCRIPT_FONTS.get(sc) for sc in scripts}
+    if len(found) == 1 and None not in found:
+        path, index = found.pop()
+        if Path(path).is_file() and not _missing(path, index, text):
+            return path, index
+    raise CoverError(f"variant {key}: the style font lacks {''.join(missing)} ({', '.join(scripts)}) and no default "
+                     "font covers the whole text: give the variant a font")
+
+
+def _font(video_dir: Path, variant: dict, key: str, default: str) -> tuple[str, int]:
+    """The variant's ``font`` (file, index, family) checked against the file and the text, else the script's font."""
+    f = variant.get("font")
+    text = _variant_text(variant)
+    if f is None:
+        return _script_font(key, default, text)
     path, index = resolve(video_dir, f["file"]), int(f.get("index", 0))
     if not path.is_file():
         raise CoverError(f"variant {key}: font file {path} not found")
@@ -194,6 +258,9 @@ def _font(video_dir: Path, variant: dict, key: str, default: str) -> tuple[str, 
     name = " ".join(face.getname())
     if "family" in f and f["family"] != name:
         raise CoverError(f"variant {key}: font {path} face {index} is {name!r}, not {f['family']!r}")
+    missing = _missing(str(path), index, text)
+    if missing:
+        raise CoverError(f"variant {key}: font {path} face {index} lacks {''.join(missing)}")
     return str(path), index
 
 
@@ -227,7 +294,9 @@ def build(video_dir: Path, spec: dict, out: Path, only: set[str] | None = None) 
         raise CoverError(f"no variant {', '.join(sorted(only))} in the cover spec")
     keys = [v["id"] + (f"-{v['lang']}" if v.get("lang") else "") for v in variants]
     fonts = [_font(video_dir, v, key, font_path) for v, key in zip(variants, keys, strict=True)]
-    shaped = [key for v, key in zip(variants, keys, strict=True) if v.get("lang") in SHAPED]
+    shaped = [key for v, key in zip(variants, keys, strict=True)
+              if any(shaping(_hook_text(layer), v.get("lang")) is not None
+                     for layer in v.get("layers", []) if "hook" in layer)]
     if shaped and not features.check("raqm"):
         raise CoverError(f"variants {', '.join(shaped)} need complex-script shaping and Pillow has no raqm: {RAQM_HINT}")
     out.mkdir(parents=True, exist_ok=True)
