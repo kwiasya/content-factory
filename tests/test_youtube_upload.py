@@ -273,7 +273,7 @@ class ResolveTest(Fixture):
         self.spec["dubs"] = {}
         self.spec["auto_dub"] = ["ru", "de"]
         self.assertEqual(self.rows()["B4"].value,
-                         "skip: dubs: {}; keep YouTube's auto-dub (upload nothing, remove nothing): DE, RU")
+                         "no dubs of ours (dubs: {}); keep YouTube's auto-dub (upload nothing, remove nothing): DE, RU")
 
     def test_no_defaults_leaves_channel_fields_unresolved(self):
         rows = {r.field.key: r for r in upload.resolve(self.v, self.spec, None)}

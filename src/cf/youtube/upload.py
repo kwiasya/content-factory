@@ -328,8 +328,10 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
         subs = "skip: srt: false" if spec.get("srt") is False else "none: only the master language"
     auto = [x.lang.upper() for x in others if x.auto_dub]
     keep = "; keep YouTube's auto-dub (upload nothing, remove nothing): " + ", ".join(auto) if auto else ""
-    dubs = ("skip: dubs: {}" if spec.get("dubs") == {}
-            else "remove the auto-dub first; " + per_lang("dub", "none")) + keep
+    if spec.get("dubs") == {}:
+        dubs = "no dubs of ours (dubs: {})" + keep if auto else "skip: dubs: {}"
+    else:
+        dubs = "remove the auto-dub first; " + per_lang("dub", "none") + keep
     ab_titles = up.get("ab_titles")
     if ab_titles and len(shared) > 1:
         test_compare = "Title and thumbnail: " + "; ".join(f"{i} {t} + {c}" for i, (t, c) in

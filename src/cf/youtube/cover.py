@@ -8,8 +8,9 @@ variant whose text the style's font lacks takes the default font of the missing 
 a font that still lacks a character is refused. A hook whose text has a script outside ``BASIC_SCRIPTS`` is shaped with
 raqm in the direction of its first strong character, which Pillow finds only when fribidi is on the library path;
 without it those variants are refused, never drawn unjoined. A hook's text box must stay clear of every ``keep_out``
-zone (YouTube's duration badge by default) and inside a ``keep_in`` zone. The drawing is ported from ``duke-build-long/cover/build-cover.py`` with the
-same PIL operations in the same order, so it reproduces those covers pixel for pixel. ``docs/youtube.md``.
+zone (YouTube's duration badge by default) and inside a ``keep_in`` zone. The drawing is ported from
+``duke-build-long/cover/build-cover.py`` with the same PIL operations in the same order, so it reproduces those covers
+pixel for pixel. ``docs/youtube.md``.
 """
 from __future__ import annotations
 
@@ -232,14 +233,20 @@ def _script_font(key: str, default: str, text: str) -> tuple[str, int]:
     missing = _missing(default, 0, text)
     if not missing:
         return default, 0
-    scripts = sorted({fu.script(c) for c in missing})
-    found = {SCRIPT_FONTS.get(sc) for sc in scripts}
-    if len(found) == 1 and None not in found:
-        path, index = found.pop()
-        if Path(path).is_file() and not _missing(path, index, text):
-            return path, index
-    raise CoverError(f"variant {key}: the style font lacks {''.join(missing)} ({', '.join(scripts)}) and no default "
-                     "font covers the whole text: give the variant a font")
+    scripts = ", ".join(sorted({fu.script(c) for c in missing}))
+    found = {SCRIPT_FONTS.get(fu.script(c)) for c in missing}
+    if len(found) != 1 or None in found:
+        raise CoverError(f"variant {key}: the style font lacks {''.join(missing)} ({scripts}) and no one default "
+                         "font covers them: give the variant a font")
+    path, index = found.pop()
+    if not Path(path).is_file():
+        raise CoverError(f"variant {key}: the default font {path} for {scripts} is not on this machine: "
+                         "give the variant a font")
+    lacks = _missing(path, index, text)
+    if lacks:
+        raise CoverError(f"variant {key}: the default font {path} face {index} lacks {''.join(lacks)}: "
+                         "give the variant a font")
+    return path, index
 
 
 def _font(video_dir: Path, variant: dict, key: str, default: str) -> tuple[str, int]:

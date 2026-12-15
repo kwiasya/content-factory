@@ -245,6 +245,32 @@ class CoverTest(unittest.TestCase):
         self.assertIn("כ", err)
         self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
 
+    def test_default_font_lacking_a_character_is_refused(self):
+        cases = [("he", "5 גופות", "5", NOTO_HEBREW)]
+        if Path(GEEZA).is_file():
+            cases.append(("ar", "3 غرف", "3", GEEZA))
+        for lang, text, lacks, font in cases:
+            with self.subTest(lang=lang):
+                self.spec["variants"] = [self._hook_variant(text, lang, None)]
+                self._write()
+                rc, err = self._err()
+                self.assertEqual(rc, 1)
+                self.assertIn(f"variant h-{lang}: the default font {font}", err)
+                self.assertIn(f"lacks {lacks}:", err)
+                self.assertIn("give the variant a font", err)
+                self.assertFalse((self.v / "cover" / f"vid-cover-v1-h-{lang}.jpg").exists())
+
+    def test_characters_from_two_scripts_are_refused(self):
+        self.spec["variants"].append(self._hook_variant("שלום ক", "he", None))
+        self._write()
+        rc, err = self._err()
+        self.assertEqual(rc, 1)
+        self.assertIn("variant h-he", err)
+        self.assertIn("Beng", err)
+        self.assertIn("Hebr", err)
+        self.assertIn("give the variant a font", err)
+        self.assertFalse((self.v / "cover" / "vid-cover-v1-a.jpg").exists())
+
     def test_script_without_a_default_font_is_refused(self):
         self.spec["variants"].append(self._hook_variant("ა", "ka", None))
         self._write()
