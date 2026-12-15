@@ -47,6 +47,7 @@ class Language:
     srt: str | None
     dub: str | None
     covers: list[str]
+    auto_dub: bool
 
 
 def _f(key: str, page: str, label: str, applies: str = "all") -> Field:
@@ -239,8 +240,9 @@ def languages(video_dir: Path, spec: dict) -> list[Language]:
     by: dict[tuple[str, str | None], list[str]] = {}
     for _, dst, kind, lang in pub.youtube_files(video_dir, spec):
         by.setdefault((kind, lang), []).append(dst)
+    auto = set(sp.auto_dub_langs(spec))
     return [Language(lang, pub.text_name(spec, lang), (by.get(("srt", lang)) or [None])[0],
-                     (by.get(("dubs", lang)) or [None])[0], by.get(("covers", lang), []))
+                     (by.get(("dubs", lang)) or [None])[0], by.get(("covers", lang), []), lang in auto)
             for lang in sp.text_langs(spec)]
 
 
@@ -324,8 +326,10 @@ def resolve(video_dir: Path, spec: dict, channel_defaults: dict | None) -> list[
     subs = "; ".join(x for x in (per_lang("srt", ""), f"no subtitles: {', '.join(no_subs)}" if no_subs else "") if x)
     if spec.get("srt") is False or not subs:
         subs = "skip: srt: false" if spec.get("srt") is False else "none: only the master language"
+    auto = [x.lang.upper() for x in others if x.auto_dub]
+    keep = "; keep YouTube's auto-dub (upload nothing, remove nothing): " + ", ".join(auto) if auto else ""
     dubs = ("skip: dubs: {}" if spec.get("dubs") == {}
-            else "remove the auto-dub first; " + per_lang("dub", "none"))
+            else "remove the auto-dub first; " + per_lang("dub", "none")) + keep
     ab_titles = up.get("ab_titles")
     if ab_titles and len(shared) > 1:
         test_compare = "Title and thumbnail: " + "; ".join(f"{i} {t} + {c}" for i, (t, c) in

@@ -153,6 +153,21 @@ class TextsTest(Fixture):
         del spec["languages"]["en"]
         self.assertProblem("en", spec)
 
+    def test_auto_dub_language_needs_no_dub(self):
+        spec = copy.deepcopy(self.spec)
+        spec["languages"]["nl"] = lang("Duke Nukem 3D liegt zes keer", {k: f"NL {t}" for k, t in TITLES.items()})
+        self.assertProblem("'nl' has texts but no dub", spec)
+        spec["auto_dub"] = ["nl"]
+        self.assertEqual(self.problems(spec), [])
+
+    def test_auto_dub_shape_and_conflicts(self):
+        for value in ("nl", ["ru"], ["en"], ["fr"], ["ru", "ru"], [""]):
+            with self.subTest(auto_dub=value):
+                spec = copy.deepcopy(self.spec)
+                spec["auto_dub"] = value
+                found = [p for p in check.check(self.v, spec) if p.where.startswith("auto_dub")]
+                self.assertTrue(found, self.problems(spec))
+
     def test_missing_srt_key_fails_but_false_waives(self):
         spec = copy.deepcopy(self.spec)
         del spec["srt"]

@@ -283,6 +283,17 @@ class YouTubeStageTest(unittest.TestCase):
         self.assertTrue((folder / f"{NAME} — текст EN.txt").read_text().rstrip().endswith("#Duke #shorts"))
         self.assertIn("srt: false", (folder / f"{NAME} — как загрузить.txt").read_text())
 
+    def test_auto_dub_language_in_howto(self):
+        self.spec["languages"]["nl"] = {"title": f"{NAME} nl", "description": "Over (nl).\n\nChapters\n{chapters}",
+                                        "hashtags": ["#DukeNukem3D"],
+                                        "chapters": {k: f"{t} nl" for k, t in TITLES.items()}}
+        self.spec["auto_dub"] = ["nl"]
+        self._write()
+        self.stage()
+        howto = (self.root / "YouTube" / "how-games-really-work" / NAME / f"{NAME} — как загрузить.txt").read_text()
+        self.assertIn(f"NL: Title & description → {NAME} — текст NL.txt (с links_block); Subtitles → нет; "
+                      "Audio → автодубляж YouTube, не трогать", howto)
+
     def test_no_srt_row_when_waived(self):
         self.spec["srt"] = False
         self._write()

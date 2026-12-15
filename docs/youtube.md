@@ -39,7 +39,8 @@ One per Video, at `<video>/publish.json`. The writer writes `languages` (and the
 - `name`: the name in Готовые ролики; defaults to the master language's title. `/` becomes `-`, `:` becomes ` -`.
 - Required keys: `schema`, `video`, `master`, `srt`, `dubs`, `covers`, `chapters`, `languages`. A missing key is a problem.
 - `srt`: `{"en": PATH, "<lang>": PATH, …, "names": {speaker-key: NAME}}`, or `false` for a wordless Video. `en` is required; any other language is optional and must have texts in `languages`; a language without one gets no SRT. `names` maps quote speakers to their on-screen names, one Latin spelling shared by every language.
-- `dubs`: language → full-mix Dub track, `{}` for none. The `languages` keys must equal the master plus the dub languages.
+- `dubs`: language → full-mix Dub track, `{}` for none. The `languages` keys must equal the master plus the dub languages plus `auto_dub`.
+- `auto_dub`: optional list of languages whose audio is YouTube's auto-dub. Such a language has texts and optionally covers and an SRT but no dub of ours; it is not the master and not in `dubs`. Studio keeps its auto-dub (B4).
 - `covers`: one list for every language, or language → list (`{"en": […], "de": […]}`) for per-language Covers. At most 3 per language.
 - `chapters`: `{"props": PATH, "first": KEY}` from GameLong props, `{"list": [{"at_s": 0, "key": "intro"}, …]}` for other Formats, or `false` for a Short.
 - `languages.<lang>`: `title`, `description` with a single `{chapters}` line (none for a Short), `hashtags`, and `chapters`: a title for every chapter key.

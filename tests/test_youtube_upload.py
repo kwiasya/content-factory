@@ -245,6 +245,36 @@ class ResolveTest(Fixture):
         self.spec["covers"] = {"en": ["cover/c-a.jpg", "cover/c-b.jpg"], "de": ["cover/de.jpg"]}
         self.assertEqual(self.rows()["B5"].value, f"DE — {NAME} — обложка a DE.jpg")
 
+    def test_auto_dub_language_gets_texts_and_cover_but_no_dub_step(self):
+        self.spec["languages"]["nl"] = {"title": f"{NAME} nl", "description": "Over (nl).\n\nChapters\n{chapters}",
+                                        "hashtags": ["#DukeNukem3D"],
+                                        "chapters": {k: f"{t} nl" for k, t in TITLES.items()}}
+        for lang in ("de", "nl"):
+            (self.v / "cover" / f"{lang}.jpg").write_bytes((self.v / "cover" / "c-a.jpg").read_bytes())
+        self.spec["covers"] = {"en": ["cover/c-a.jpg"], "de": ["cover/de.jpg"], "nl": ["cover/nl.jpg"]}
+        self.spec["auto_dub"] = ["nl"]
+        langs = {r.lang: r for r in upload.languages(self.v, self.spec)}
+        self.assertTrue(langs["nl"].auto_dub)
+        self.assertIsNone(langs["nl"].dub)
+        self.assertFalse(langs["ru"].auto_dub)
+        rows = self.rows()
+        self.assertIn(f"NL — {NAME} — текст NL.txt", rows["B2"].value)
+        self.assertIn(f"NL — {NAME} — обложка a NL.jpg", rows["B5"].value)
+        b4 = rows["B4"].value
+        self.assertTrue(b4.startswith("remove the auto-dub first; "), b4)
+        self.assertIn(f"DE — {NAME} — дорожка DE.wav", b4)
+        self.assertIn(f"RU — {NAME} — дорожка RU.wav", b4)
+        self.assertNotIn("NL —", b4)
+        self.assertTrue(b4.endswith("keep YouTube's auto-dub (upload nothing, remove nothing): NL"), b4)
+        code, out = self.fields()
+        self.assertEqual(code, 0, out)
+
+    def test_b4_with_no_dubs_and_auto_dub(self):
+        self.spec["dubs"] = {}
+        self.spec["auto_dub"] = ["ru", "de"]
+        self.assertEqual(self.rows()["B4"].value,
+                         "skip: dubs: {}; keep YouTube's auto-dub (upload nothing, remove nothing): DE, RU")
+
     def test_no_defaults_leaves_channel_fields_unresolved(self):
         rows = {r.field.key: r for r in upload.resolve(self.v, self.spec, None)}
         self.assertTrue(rows["A24"].missing)

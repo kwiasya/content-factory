@@ -3,6 +3,7 @@
 Paths are relative to the Video folder or absolute. ``srt: false`` and ``dubs: {}`` are explicit waivers; a missing
 key is a problem, so the EN SRT cannot be skipped by accident. ``srt`` names the EN SRT as ``srt.en`` and may name one
 SRT per other language that has texts in ``languages``; ``srt.names`` maps speakers for every language.
+``auto_dub`` lists the languages whose audio is YouTube's own auto-dub: they have texts but no dub of ours.
 ``chapters: false`` marks a Short. The optional ``upload`` block holds the Studio values that are not texts or
 files (``docs/youtube-upload.md``). ``docs/youtube.md``.
 """
@@ -78,6 +79,14 @@ def srt_langs(spec: dict) -> list[str]:
     if not isinstance(srt, dict):
         return []
     return ["en", *sorted(k for k in srt if k not in ("en", "names"))]
+
+
+def auto_dub_langs(spec: dict) -> list[str]:
+    """The languages whose audio is YouTube's auto-dub, sorted; [] when ``auto_dub`` is missing or malformed."""
+    ad = spec.get("auto_dub")
+    if not isinstance(ad, list) or not all(isinstance(x, str) for x in ad):
+        return []
+    return sorted(ad)
 
 
 def text_langs(spec: dict) -> list[str]:
@@ -158,6 +167,9 @@ def problems(spec: dict) -> list[Problem]:
     ch = spec["chapters"]
     if ch is not False and not (isinstance(ch, dict) and ("props" in ch or "list" in ch)):
         out.append(Problem("chapters", "must be false (a Short), {props: …} or {list: […]}"))
+    ad = spec.get("auto_dub", [])
+    if not (isinstance(ad, list) and all(isinstance(x, str) and x for x in ad) and len(set(ad)) == len(ad)):
+        out.append(Problem("auto_dub", "must be a list of languages whose audio is YouTube's auto-dub"))
     langs = spec["languages"]
     if not isinstance(langs, dict):
         return out + [Problem("languages", "must be an object of language → texts")]
@@ -167,10 +179,19 @@ def problems(spec: dict) -> list[Problem]:
     master = spec["master"]
     if master not in langs:
         out.append(Problem("languages", f"the master language {master!r} is missing"))
+    for lang in auto_dub_langs(spec):
+        if lang == master:
+            out.append(Problem(f"auto_dub.{lang}", "the master language has no dub"))
+        elif isinstance(spec["dubs"], dict) and lang in spec["dubs"]:
+            out.append(Problem(f"auto_dub.{lang}", "also has a dub in dubs; a language takes our dub or YouTube's "
+                                                   "auto-dub, not both"))
+        elif lang not in langs:
+            out.append(Problem(f"auto_dub.{lang}", "no texts for this language in languages"))
     if isinstance(spec["dubs"], dict):
-        want = {master, *spec["dubs"]}
+        want = {master, *spec["dubs"], *auto_dub_langs(spec)}
         for lang in sorted(want - set(langs)):
             out.append(Problem("languages", f"{lang!r} has a dub but no texts"))
         for lang in sorted(set(langs) - want):
-            out.append(Problem("languages", f"{lang!r} has texts but no dub"))
+            out.append(Problem("languages", f"{lang!r} has texts but no dub (list it in auto_dub when YouTube's "
+                                                 "auto-dub is its audio)"))
     return out

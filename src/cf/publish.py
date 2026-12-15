@@ -246,7 +246,8 @@ def howto_text(video_dir: Path, spec: dict, channel: str, defaults: dict | None)
     if others:
         rows.append("\n".join(["Другие языки (Studio → Languages → язык):", *(
             f"{x.lang.upper()}: Title & description → {x.text} (с links_block); Subtitles → {x.srt or 'нет'}; "
-            f"Audio → {x.dub or 'нет'}" for x in others)]))
+            f"Audio → {x.dub or ('автодубляж YouTube, не трогать' if x.auto_dub else 'нет')}"
+            for x in others)]))
     if isinstance(spec.get("srt"), dict):
         missing = sorted(set(spec.get("languages") or {}) - set(sp.srt_langs(spec)))
         if missing:
