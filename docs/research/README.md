@@ -31,6 +31,7 @@ Deep research для сборки Editor. Промпты лежат в `prompts/
 | 12 | `prompts/12-packaging-titles-thumbnails-ideas.md` | Упаковка и идея: заголовки, превью, CTR, валидация идеи до съёмки | готово: `chatgpt.md`, `result-a.md`, `rules.md` |
 | 13 | `prompts/13-creator-playbooks.md` | Плейбуки креаторов: документ MrBeast, другие школы, что переносимо на одного человека | готово: `chatgpt.md`, `result-a.md`, `rules.md` |
 | 14 | `prompts/14-analytics-and-iteration.md` | Чтение аналитики, диагностика, программный доступ к удержанию (YouTube, TikTok, Instagram API) | готово: `chatgpt.md`, `result-a.md`, `rules.md` |
+| 15 | без промпта | Канал Hillier Smith: правила монтажа из 41 лонга и 21 шорта, прочитаны целиком | готово: `15-hillier-smith/rules.md`, `notes/` |
 
 Общий блок контекста, вставленный в каждый промпт: `prompts/_context.md`. Если меняется железо или сетап, править там и перегенерировать промпты.
 

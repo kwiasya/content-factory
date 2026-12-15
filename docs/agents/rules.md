@@ -7,7 +7,7 @@ The author's standing rules for every Video. A Format's `FORMAT.md` may override
 - Every final is true 4K: Shorts 2160×3840, longs 3840×2160. 1080 is for tests and previews only. Check the size before staging.
 - No burned captions on any video: one YouTube upload carries several dub tracks. Labels, cards and diagrams stay.
 - Few on-screen words: meaning goes into pictures, icons, arrows, numbers and moving diagrams, so dubs work. Minimal means less text, not fewer infographics.
-- No static frame longer than 3–5 s. Liveliness comes from content (camera moves, gameplay, draw-on, cuts), never from Ken Burns drift on a flat picture.
+- No static frame longer than 3–5 s. Liveliness comes first from content (camera moves, gameplay, draw-on, cuts). A slow push-in on a still is fine where the shot calls for it, not as the default on every picture.
 - No debug HUD or REAL/RENDER corner icons in captures. No jump cut between two near-identical views.
 
 ## Voice

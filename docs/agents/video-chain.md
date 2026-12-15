@@ -1,6 +1,6 @@
 # Video chain
 
-How `/produce` runs a Video with the four `video-*` agents in `.claude/agents/`: `video-planner` plans, `video-maker` does one stage, `video-checker` checks, `video-context` looks things up. Rules for every stage: `docs/agents/rules.md`. Terms: `GLOSSARY.md`.
+How `/produce` runs a Video with the four `video-*` agents in `.claude/agents/`: `video-planner` plans, `video-maker` does one stage, `video-checker` checks, `video-context` looks things up. Rules for every stage: `docs/agents/rules.md`. Optional techniques for write, picture, motion and sound: `docs/agents/techniques.md`. Terms: `GLOSSARY.md`.
 
 ## Stages
 

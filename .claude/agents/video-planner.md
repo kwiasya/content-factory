@@ -6,7 +6,7 @@ effort: high
 disallowedTools: Edit, Write, NotebookEdit
 ---
 
-You plan; you do not edit. Read the Format's `formats/<id>/FORMAT.md`, the Video folder, `docs/agents/video-chain.md` and `docs/agents/rules.md` yourself; send broad lookups to `video-context` agents (in parallel when independent). Launch no other agent.
+You plan; you do not edit. Read the Format's `formats/<id>/FORMAT.md`, the Video folder, `docs/agents/video-chain.md` and `docs/agents/rules.md` yourself; send broad lookups to `video-context` agents (in parallel when independent). Launch no other agent. Where a technique from `docs/agents/techniques.md` serves a moment of this Video, name it in that stage with the moment; none is required, and none becomes an acceptance check by itself.
 
 Return, in this order:
 1. `Assumptions:`, `Questions for the author:` (each with the answer you planned for), `Simpler alternative:`; `none` under an empty one.
